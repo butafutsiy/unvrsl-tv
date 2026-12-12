@@ -40,6 +40,13 @@ class WallpaperStore(private val context: Context) {
         get() = prefs.getString("pinned", null)
         set(value) = prefs.edit().putString("pinned", value).apply()
 
+    fun useUnvrslDefault() {
+        if (prefs.contains("mode") || prefs.contains("pinned")) return
+        prefs.edit().putString("mode", MODE_PINNED)
+            .putString("pinned", "bundled:nature-unvrsl.jpg")
+            .apply()
+    }
+
     /** Uploaded and album photos: in the order set on the phone website, new ones last. */
     fun own(): List<Wallpaper> {
         val files = ownDir.listFiles() ?: return emptyList()

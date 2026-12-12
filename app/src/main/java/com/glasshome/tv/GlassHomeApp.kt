@@ -60,6 +60,7 @@ class GlassHomeApp : Application() {
             return
         }
         wallpapers = WallpaperStore(this)
+        wallpapers.useUnvrslDefault()
         icons = IconStore(this)
         catalog = AppCatalog(this, icons)
         weather = Weather(this)

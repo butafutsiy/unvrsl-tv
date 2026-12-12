@@ -103,12 +103,13 @@
     </LinearLayout>
 
     <FrameLayout
+        android:id="@+id/glass_dock_frame"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
+        android:layout_gravity="bottom|center_horizontal"
         android:layout_marginStart="40dp"
         android:layout_marginEnd="40dp"
-        android:layout_marginBottom="66dp"
+        android:layout_marginBottom="42dp"
         android:background="@drawable/glass_panel"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -120,8 +121,8 @@
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -141,12 +142,16 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginStart="54dp"
-        android:layout_marginBottom="34dp"
+        android:layout_marginBottom="145dp"
+        android:background="@drawable/glass_panel"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
         android:shadowColor="#80000000"
         android:shadowRadius="10"
         android:textColor="@android:color/white"
-        android:textSize="15dp"
+        android:textSize="14dp"
         android:textStyle="bold" />
 
     <TextView

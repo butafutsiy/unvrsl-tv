@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
@@ -14,6 +15,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import com.unvrsl.tv.UnvrslToolsActivity
 
@@ -30,6 +32,7 @@ class Overlays(
     var onClosed: () -> Unit = {}
     var onWallpaperChanged: () -> Unit = {}
     var onDockChanged: () -> Unit = {}
+    var onUnvrslDimChanged: () -> Unit = {}
 
     private val handler = Handler(Looper.getMainLooper())
     private val thumbLoader = Background.executor("glasshome-thumbs")
@@ -45,8 +48,8 @@ class Overlays(
 
     fun openUnvrslTools() {
         val panel = newPanel("UNVRSL")
+        addAction(panel, "Центр управления") { openUnvrslControls() }
         val actions = listOf(
-            "Центр управления" to UnvrslToolsActivity.CONTROL,
             "VPN и Smart VPN" to UnvrslToolsActivity.VPN,
             "Виджеты, заметки и приложения" to null,
             "Управление с телефона · UNVRSL" to UnvrslToolsActivity.PHONE,
@@ -58,6 +61,57 @@ class Overlays(
             addAction(panel, label) { openUnvrslPage(page) }
         }
         show(panel, Gravity.CENTER)
+    }
+
+    private fun openUnvrslControls() {
+        val panel = newPanel("Центр управления")
+        val shortcuts = listOf(
+            "VPN" to UnvrslToolsActivity.VPN_TOGGLE,
+            "Сценарии" to UnvrslToolsActivity.SCENES,
+            "Настройки ТВ" to UnvrslToolsActivity.TV_SETTINGS,
+            "Wi-Fi" to UnvrslToolsActivity.WIFI,
+            "Bluetooth" to UnvrslToolsActivity.BLUETOOTH,
+            "Файлы" to UnvrslToolsActivity.FILES,
+        )
+        for (group in shortcuts.chunked(3)) {
+            val row = LinearLayout(activity)
+            for ((label, page) in group) {
+                val action = addAction(row, label) { openUnvrslPage(page) }
+                action.gravity = Gravity.CENTER
+                action.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            panel.addView(row)
+        }
+        val audio = activity.getSystemService(AudioManager::class.java)
+        addSlider(panel, "Громкость", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+            audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { value ->
+            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0) }
+        }
+        val settings = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
+        addSlider(panel, "Затемнение фона", 204, settings.getInt("dim", 0)) { value ->
+            settings.edit().putInt("dim", value).apply()
+            onUnvrslDimChanged()
+        }
+        addAction(panel, "Все функции UNVRSL") { openUnvrslTools() }
+        show(panel, Gravity.CENTER)
+    }
+
+    private fun addSlider(panel: LinearLayout, title: String, limit: Int, value: Int, update: (Int) -> Unit) {
+        val label = newText(title, 14f, 0xffe6edf2.toInt())
+        label.setPadding(dp(12), dp(12), dp(12), 0)
+        panel.addView(label)
+        val slider = SeekBar(activity)
+        slider.max = limit
+        slider.progress = value
+        slider.contentDescription = title
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(view: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) update(progress)
+            }
+            override fun onStartTrackingTouch(view: SeekBar) = Unit
+            override fun onStopTrackingTouch(view: SeekBar) = Unit
+        })
+        panel.addView(slider, LinearLayout.LayoutParams(dp(380), dp(40)))
     }
 
     private fun openUnvrslPage(page: String?) {

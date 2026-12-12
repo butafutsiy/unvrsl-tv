@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.tv.TvInputManager
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -54,6 +56,7 @@ class MainActivity : Activity() {
     private var vpnWatch: VpnWatch? = null
     private var dockLabel: TextView? = null
     private lateinit var nightShade: View
+    private lateinit var unvrslShade: View
     private lateinit var musicTint: View
     private lateinit var nowPlayingView: View
     private lateinit var nowPlayingArt: ImageView
@@ -114,6 +117,11 @@ class MainActivity : Activity() {
         dock = findViewById(R.id.dock)
         dockScroll = findViewById(R.id.dock_scroll)
         nightShade = findViewById(R.id.night_shade)
+        val layers = nightShade.parent as ViewGroup
+        unvrslShade = View(this)
+        layers.addView(unvrslShade, layers.indexOfChild(nightShade),
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateUnvrslDim()
         musicTint = findViewById(R.id.music_tint)
         nowPlayingView = findViewById(R.id.now_playing)
         nowPlayingArt = findViewById(R.id.now_playing_art)
@@ -137,6 +145,14 @@ class MainActivity : Activity() {
         tiles = DockTiles(this, theme) { item ->
             focusedKey = item.key
             dockLabel?.text = item.label
+            dockLabel?.post { alignGlassLabel() }
+        }
+        if (theme == "glass") {
+            val rail = findViewById<FrameLayout>(R.id.glass_dock_frame)
+            rail.layoutParams = rail.layoutParams.apply {
+                width = minOf(dp(650), resources.displayMetrics.widthPixels - dp(80)).coerceAtLeast(dp(280))
+            }
+            dockScroll.setOnScrollChangeListener { _, _, _, _, _ -> alignGlassLabel() }
         }
         nowPlaying = NowPlaying(this) { track -> runOnUiThread { showTrack(track) } }
         tvInputManager = getSystemService(Context.TV_INPUT_SERVICE) as TvInputManager?
@@ -172,6 +188,7 @@ class MainActivity : Activity() {
         overlays.onWallpaperChanged = { backdrop.reload(showNow = true) }
         app.server.signInGuard.onCodeChanged = codeChanged
         overlays.onDockChanged = { rebuildDock() }
+        overlays.onUnvrslDimChanged = { updateUnvrslDim() }
 
         // A batch of uploads arrives as many changes: refresh once, a moment after the last.
         app.server.onPhotosChanged = {
@@ -222,6 +239,7 @@ class MainActivity : Activity() {
         clockFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED)
         registerReceiver(clockReceiver, clockFilter)
         renderClock()
+        updateUnvrslDim()
         // The dock and the weather from last time are still on screen: check
         // them without holding up the first frame, and redraw only what changed.
         refreshDockQuietly()
@@ -774,6 +792,26 @@ class MainActivity : Activity() {
             }
         }
         target.requestFocus()
+    }
+
+    private fun updateUnvrslDim() {
+        val settings = getSharedPreferences("unvrsl_tv", MODE_PRIVATE)
+        unvrslShade.setBackgroundColor(Color.argb(settings.getInt("dim", 0).coerceIn(0, 204), 0, 0, 0))
+    }
+
+    private fun alignGlassLabel() {
+        if (theme != "glass") return
+        val label = dockLabel ?: return
+        val tile = dock.findViewWithTag<View>(focusedKey) ?: return
+        val rail = findViewById<View>(R.id.glass_dock_frame)
+        val root = findViewById<View>(R.id.root)
+        val rootLocation = IntArray(2)
+        val tileLocation = IntArray(2)
+        root.getLocationInWindow(rootLocation)
+        tile.getLocationInWindow(tileLocation)
+        val centered = tileLocation[0] - rootLocation[0] + (tile.width - label.width) / 2f
+        val right = maxOf(rail.left, rail.right - label.width)
+        label.translationX = centered.coerceIn(rail.left.toFloat(), right.toFloat()) - label.left
     }
 
     private fun open(item: DockItem) {

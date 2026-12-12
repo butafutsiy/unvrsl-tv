@@ -19,8 +19,12 @@ import java.util.*;
 public class UnvrslToolsActivity extends Activity {
     public static final String PAGE = "com.unvrsl.tv.PAGE";
     public static final String PACKAGE = "com.unvrsl.tv.PACKAGE";
-    public static final String CONTROL = "control";
     public static final String VPN = "vpn";
+    public static final String VPN_TOGGLE = "vpnToggle";
+    public static final String SCENES = "scenes";
+    public static final String TV_SETTINGS = "tvSettings";
+    public static final String WIFI = "wifi";
+    public static final String BLUETOOTH = "bluetooth";
     public static final String PHONE = "phone";
     public static final String APPS = "apps";
     public static final String FILES = "files";
@@ -54,8 +58,12 @@ public class UnvrslToolsActivity extends Activity {
         }
         if (page == null) return;
         switch (page) {
-            case CONTROL: controlCenter(); break;
             case VPN: vpnMenu(); break;
+            case VPN_TOGGLE: vpnClick(); break;
+            case SCENES: sceneMenu(); break;
+            case TV_SETTINGS: openTvSettings(); finish(); break;
+            case WIFI: openSettings(Settings.ACTION_WIFI_SETTINGS); finish(); break;
+            case BLUETOOTH: openSettings(Settings.ACTION_BLUETOOTH_SETTINGS); finish(); break;
             case PHONE: phoneNotes(); break;
             case APPS: manageApps(); break;
             case FILES: fileMenu(); break;

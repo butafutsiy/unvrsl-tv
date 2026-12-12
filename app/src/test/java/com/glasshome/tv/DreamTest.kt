@@ -22,10 +22,12 @@ class DreamTest {
     fun theTvCanPickIt() {
         val context = RuntimeEnvironment.getApplication()
         val found = context.packageManager.queryIntentServices(Intent(DreamService.SERVICE_INTERFACE).setPackage(context.packageName), PackageManager.GET_META_DATA)
-        assertEquals(1, found.size)
-        val service = found[0].serviceInfo
-        assertEquals(GlassHomeDream::class.java.name, service.name)
-        assertEquals(android.Manifest.permission.BIND_DREAM_SERVICE, service.permission)
+        val services = found.map { it.serviceInfo }
+        assertEquals(
+            setOf(GlassHomeDream::class.java.name, com.unvrsl.tv.ClockDream::class.java.name),
+            services.map { it.name }.toSet(),
+        )
+        assertTrue(services.all { it.permission == android.Manifest.permission.BIND_DREAM_SERVICE })
     }
 
     @Test
