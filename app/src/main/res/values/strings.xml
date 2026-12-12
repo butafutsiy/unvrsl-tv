@@ -1,3 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="remote_description">По вашему выбору перехватывает только кнопку настроек пульта (коды 176 и 83), чтобы открыть системное меню. Не читает экран, не записывает ввод и не передаёт данные.</string>
+    <string name="app_name">UNVRSL TV</string>
+    <string name="remote_description">Открывает системные настройки телевизора по кнопке пульта. Остальные кнопки и содержимое экрана не обрабатывает.</string>
+    <string name="home_override_description">Открывает UNVRSL TV кнопкой «Домой». Реагирует на эту кнопку и открытие главного экрана Google TV. Содержимое экрана не считывается.</string>
 </resources>

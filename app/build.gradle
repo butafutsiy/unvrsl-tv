@@ -1,8 +1,12 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
 android {
-    namespace 'com.unvrsl.tv'
-    compileSdk 35
-    defaultConfig { applicationId 'com.unvrsl.tv'; minSdk 26; targetSdk 34; versionCode 7; versionName '0.6.0' }
+    namespace 'com.glasshome.tv'
+    compileSdk 34
+    defaultConfig { applicationId 'com.unvrsl.tv'; minSdk 26; targetSdk 34; versionCode 8; versionName '0.7.0' }
+    defaultConfig.manifestPlaceholders = [launcherLabel: 'UNVRSL TV']
     if (System.getenv('UNVRSL_KEYSTORE')) {
         signingConfigs {
             release {
@@ -15,6 +19,23 @@ android {
         buildTypes { release { signingConfig signingConfigs.release } }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    testOptions { unitTests.includeAndroidResources = true }
+    buildTypes {
+        debug {
+            if (project.hasProperty('tvPreview')) {
+                applicationIdSuffix '.glasspreview'
+                versionNameSuffix '-preview'
+                manifestPlaceholders = [launcherLabel: 'UNVRSL Glass Preview']
+            }
+        }
+    }
 }
 
-dependencies { implementation 'com.google.zxing:core:3.5.3' }
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'io.nayuki:qrcodegen:1.8.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.13'
+}

@@ -7,5 +7,7 @@ local.properties
 *.jks
 *.keystore
 dist/
+.tv/
+keystore.properties
 *.jks
 *.keystore

@@ -20,8 +20,8 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"; fi
           test -x "$SDKMANAGER"
-          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          "$SDKMANAGER" 'platforms;android-34' 'build-tools;34.0.0'
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -38,12 +38,12 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$UNVRSL_KEYSTORE"
           trap 'rm -f "$UNVRSL_KEYSTORE"' EXIT
           bash tests/check.sh
-          gradle --no-daemon assembleRelease lintRelease
+          gradle --no-daemon assembleRelease testDebugUnitTest lintRelease
           code=$(sed -nE "s/.*versionCode ([0-9]+);.*/\1/p" app/build.gradle)
           version=$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" app/build.gradle)
           test "$GITHUB_REF_NAME" = "v$version"
           apk=app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
           cp "$apk" "UNVRSL-TV-$code.apk"
       - name: Publish release
         env:

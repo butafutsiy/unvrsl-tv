@@ -8,9 +8,9 @@ cd "$(dirname "$0")/.."
 : "${ANDROID_HOME:?Android SDK is required}"
 test -r "$UNVRSL_KEYSTORE"
 bash tests/check.sh
-gradle --no-daemon assembleRelease lintRelease
+gradle --no-daemon assembleRelease testDebugUnitTest lintRelease
 apk=app/build/outputs/apk/release/app-release.apk
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+"$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk"
 mkdir -p dist
 code=$(sed -nE 's/.*versionCode ([0-9]+);.*/\1/p' app/build.gradle)
 cp "$apk" "dist/UNVRSL-TV-$code.apk"

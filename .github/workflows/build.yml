@@ -16,13 +16,13 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"; fi
           test -x "$SDKMANAGER"
-          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          "$SDKMANAGER" 'platforms;android-34' 'build-tools;34.0.0'
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - run: bash tests/check.sh
-      - run: gradle --no-daemon assembleDebug lintDebug
+      - run: gradle --no-daemon assembleDebug testDebugUnitTest lintDebug
       - uses: actions/upload-artifact@v4
         with:
           name: UNVRSL-TV-debug
