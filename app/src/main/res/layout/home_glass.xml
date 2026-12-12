@@ -14,11 +14,13 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:alpha=".62"
         android:background="@drawable/shade_top" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:alpha=".62"
         android:background="@drawable/shade_bottom" />
 
     <View
@@ -33,7 +35,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0"
-        android:background="#FF1F0E00" />
+        android:background="#FF0B1522" />
 
     <TextView
         android:id="@+id/brand"
@@ -45,7 +47,8 @@
         android:shadowColor="#66000000"
         android:shadowRadius="10"
         android:textColor="@android:color/white"
-        android:textSize="19dp"
+        android:letterSpacing=".14"
+        android:textSize="14dp"
         android:textStyle="bold" />
 
     <include
@@ -60,7 +63,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="28dp"
+        android:layout_marginTop="41dp"
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
@@ -72,7 +75,7 @@
             android:shadowColor="#66000000"
             android:shadowRadius="16"
             android:textColor="@android:color/white"
-            android:textSize="50dp" />
+            android:textSize="64dp" />
 
         <TextView
             android:id="@+id/date"
@@ -82,7 +85,7 @@
             android:shadowColor="#66000000"
             android:shadowRadius="10"
             android:textColor="#E6FFFFFF"
-            android:textSize="14dp" />
+            android:textSize="16dp" />
 
         <TextView
             android:id="@+id/weather"
@@ -104,7 +107,7 @@
 
     <FrameLayout
         android:id="@+id/glass_dock_frame"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginStart="40dp"
@@ -115,15 +118,14 @@
         android:clipToPadding="false"
         android:padding="10dp">
 
-        <HorizontalScrollView
+        <FrameLayout
             android:id="@+id/dock_scroll"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingStart="11dp"
-            android:paddingEnd="11dp"
-            android:scrollbars="none">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <LinearLayout
                 android:id="@+id/dock"
@@ -132,9 +134,9 @@
                 android:clipChildren="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp" />
-        </HorizontalScrollView>
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp" />
+        </FrameLayout>
     </FrameLayout>
 
     <TextView
@@ -142,8 +144,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginBottom="145dp"
-        android:background="@drawable/glass_panel"
+        android:layout_marginBottom="134dp"
+        android:background="@drawable/glass_label"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
         android:paddingTop="4dp"

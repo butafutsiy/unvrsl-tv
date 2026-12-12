@@ -11,7 +11,7 @@ object Fonts {
             "dmserif" -> context.resources.getFont(R.font.dm_serif_display_regular)
             "bebas" -> context.resources.getFont(R.font.bebas_neue_regular)
             "spacemono" -> context.resources.getFont(R.font.space_mono_regular)
-            "modern" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            "modern" -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
             else -> context.resources.getFont(R.font.instrument_serif_regular)
         }
     }
@@ -22,7 +22,7 @@ object Fonts {
             "dmserif" -> context.resources.getFont(R.font.dm_serif_display_italic)
             "bebas" -> context.resources.getFont(R.font.bebas_neue_regular)
             "spacemono" -> context.resources.getFont(R.font.space_mono_italic)
-            "modern" -> Typeface.create("sans-serif-light", Typeface.ITALIC)
+            "modern" -> Typeface.create("sans-serif", Typeface.NORMAL)
             else -> context.resources.getFont(R.font.instrument_serif_italic)
         }
     }
@@ -32,7 +32,6 @@ object Fonts {
         return when (font) {
             "bebas" -> 1.05f
             "spacemono" -> 0.72f
-            "modern" -> 0.9f
             else -> 1f
         }
     }

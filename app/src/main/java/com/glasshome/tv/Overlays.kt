@@ -3,6 +3,7 @@ package com.glasshome.tv
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.os.Handler
@@ -15,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import com.unvrsl.tv.UnvrslToolsActivity
@@ -61,6 +63,68 @@ class Overlays(
             addAction(panel, label) { openUnvrslPage(page) }
         }
         show(panel, Gravity.CENTER)
+    }
+
+    fun openAppLibrary(items: List<DockItem>, onLaunch: (DockItem) -> Unit) {
+        val panel = newPanel("Все приложения")
+        val width = (activity.resources.configuration.screenWidthDp - 112).coerceIn(260, 730)
+        val columns = (width / 105).coerceIn(3, 6)
+        val grid = LinearLayout(activity)
+        grid.orientation = LinearLayout.VERTICAL
+        val scroll = ScrollView(activity)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(grid)
+        val maxHeight = activity.resources.configuration.screenHeightDp - 150
+        val neededHeight = ((items.size + columns - 1) / columns) * 100
+        panel.addView(scroll, LinearLayout.LayoutParams(dp(width), dp(minOf(maxHeight, neededHeight).coerceAtLeast(90))))
+        for ((rowIndex, entries) in items.chunked(columns).withIndex()) {
+            val row = LinearLayout(activity)
+            for ((column, item) in entries.withIndex()) {
+                val tile = appLibraryTile(item)
+                tile.setOnClickListener {
+                    close()
+                    onLaunch(item)
+                }
+                tile.setOnLongClickListener {
+                    openTileMenu(item, rowIndex * columns + column, items.size)
+                    true
+                }
+                val params = LinearLayout.LayoutParams(0, dp(91), 1f)
+                params.setMargins(dp(4), dp(4), dp(4), dp(5))
+                row.addView(tile, params)
+            }
+            repeat(columns - entries.size) {
+                row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
+                })
+            }
+            grid.addView(row)
+        }
+        show(panel, Gravity.CENTER)
+    }
+
+    private fun appLibraryTile(item: DockItem): LinearLayout {
+        val tile = LinearLayout(activity)
+        tile.orientation = LinearLayout.VERTICAL
+        tile.gravity = Gravity.CENTER
+        tile.isFocusable = true
+        tile.isClickable = true
+        tile.contentDescription = item.label
+        tile.setBackgroundResource(R.drawable.menu_item)
+        val icon = ImageView(activity)
+        icon.setImageDrawable(item.icon)
+        icon.setBackgroundResource(R.drawable.tile_clip)
+        icon.clipToOutline = true
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        tile.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val label = newText(item.label, 14f, 0xffe6edf2.toInt())
+        label.gravity = Gravity.CENTER
+        label.setSingleLine(true)
+        label.ellipsize = android.text.TextUtils.TruncateAt.END
+        label.setPadding(dp(6), dp(6), dp(6), 0)
+        tile.addView(label, LinearLayout.LayoutParams(-1, -2))
+        return tile
     }
 
     private fun openUnvrslControls() {
@@ -563,7 +627,7 @@ class Overlays(
         panel.setBackgroundResource(R.drawable.panel)
         panel.setPadding(dp(20), dp(16), dp(20), dp(16))
         val heading = newText(title, 22f, 0xFFFFFFFF.toInt())
-        heading.typeface = activity.resources.getFont(R.font.instrument_serif_regular)
+        heading.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         heading.setPadding(dp(8), 0, 0, dp(8))
         panel.addView(heading)
         return panel

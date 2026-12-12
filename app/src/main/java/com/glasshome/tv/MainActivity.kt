@@ -20,7 +20,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -146,13 +145,6 @@ class MainActivity : Activity() {
             focusedKey = item.key
             dockLabel?.text = item.label
             dockLabel?.post { alignGlassLabel() }
-        }
-        if (theme == "glass") {
-            val rail = findViewById<FrameLayout>(R.id.glass_dock_frame)
-            rail.layoutParams = rail.layoutParams.apply {
-                width = minOf(dp(650), resources.displayMetrics.widthPixels - dp(80)).coerceAtLeast(dp(280))
-            }
-            dockScroll.setOnScrollChangeListener { _, _, _, _, _ -> alignGlassLabel() }
         }
         nowPlaying = NowPlaying(this) { track -> runOnUiThread { showTrack(track) } }
         tvInputManager = getSystemService(Context.TV_INPUT_SERVICE) as TvInputManager?
@@ -421,7 +413,7 @@ class MainActivity : Activity() {
             "12" -> false
             else -> DateFormat.is24HourFormat(this)
         }
-        val pattern = if (use24Hours) "H:mm" else "h:mm"
+        val pattern = if (use24Hours) "HH:mm" else "h:mm"
         setTextIfChanged(timeView, DateFormat.format(pattern, now).toString())
 
         setTextIfChanged(dateView, formatDate(now, app.settings.dateFormat).toString())
@@ -435,8 +427,12 @@ class MainActivity : Activity() {
 
     /** Evenings: a warm veil over the photos and a dimmer clock. */
     private fun applyNightMode(isNight: Boolean) {
-        val shadeAlpha = if (isNight) NIGHT_SHADE_ALPHA else 0f
-        val textAlpha = if (isNight) NIGHT_TEXT_ALPHA else 1f
+        val shadeAlpha = when {
+            !isNight -> 0f
+            theme == "glass" -> 0.10f
+            else -> NIGHT_SHADE_ALPHA
+        }
+        val textAlpha = if (isNight && theme != "glass") NIGHT_TEXT_ALPHA else 1f
         if (nightShade.alpha != shadeAlpha) {
             nightShade.animate().alpha(shadeAlpha).setDuration(2_000).start()
         }
@@ -763,7 +759,9 @@ class MainActivity : Activity() {
         app.lastDock = fresh
         dock.removeAllViews()
         val wordFont = Fonts.clock(this, app.settings.clockFont)
-        for (item in items) {
+        val dockSlots = ((resources.configuration.screenWidthDp - 112) / 66).coerceIn(3, 8)
+        val dockItems = if (theme == "glass") items.take(dockSlots - 2) else items
+        for (item in dockItems) {
             val tile = tiles.make(item, wordFont)
             tile.setOnClickListener { open(item) }
             tile.setOnLongClickListener {
@@ -777,6 +775,13 @@ class MainActivity : Activity() {
         val shortcut = tiles.make(tools, wordFont)
         shortcut.setOnClickListener { overlays.openUnvrslTools() }
         dock.addView(shortcut, minOf(1, dock.childCount))
+        if (theme == "glass") {
+            val grid = getDrawable(R.drawable.apps_grid)
+            val all = DockItem("unvrsl:all-apps", "Все приложения", null, null, grid, grid)
+            val library = tiles.make(all, wordFont)
+            library.setOnClickListener { overlays.openAppLibrary(items, ::open) }
+            dock.addView(library)
+        }
         focusDock()
     }
 

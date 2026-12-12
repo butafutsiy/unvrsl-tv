@@ -39,7 +39,10 @@ class DockTiles(
 
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         when (theme) {
-            "glass" -> params.marginEnd = dp(14)
+            "glass" -> {
+                params.marginStart = dp(5)
+                params.marginEnd = dp(5)
+            }
             "postcard" -> params.bottomMargin = dp(2)
             "type" -> params.marginEnd = dp(34)
             else -> params.marginEnd = dp(21)
@@ -89,8 +92,8 @@ class DockTiles(
         tile.clipChildren = false
         tile.addView(parts.frame, FrameLayout.LayoutParams(dp(GLASS_ICON), dp(GLASS_ICON)))
         tile.setOnFocusChangeListener { _, hasFocus ->
-            val scale = if (hasFocus) 1.16f else 1f
-            val lift = if (hasFocus) -dp(6).toFloat() else 0f
+            val scale = if (hasFocus) 1.06f else 1f
+            val lift = if (hasFocus) -dp(2).toFloat() else 0f
             tile.animate().scaleX(scale).scaleY(scale).translationY(lift).setDuration(180).start()
             parts.ring.visibility = if (hasFocus) View.VISIBLE else View.INVISIBLE
             tile.elevation = if (hasFocus) dp(12).toFloat() else 0f
@@ -118,8 +121,7 @@ class DockTiles(
         name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
         name.setTextColor(context.resources.getColorStateList(R.color.menu_text, context.theme))
         name.paint.isFakeBoldText = true
-        // The row takes focus, not the name: share the row's state so the name
-        // turns dark on the row's white focus background.
+        // The name follows its row's focus state.
         name.isDuplicateParentStateEnabled = true
         val nameParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         nameParams.marginStart = dp(10)
@@ -207,7 +209,7 @@ class DockTiles(
     companion object {
         private const val CLOCK_ICON = 40
         private const val CLOCK_ICON_FOCUSED = 52
-        private const val GLASS_ICON = 62
+        private const val GLASS_ICON = 56
         private const val MENU_ICON = 26
         private const val UNFOCUSED_ALPHA = 0.78f
 

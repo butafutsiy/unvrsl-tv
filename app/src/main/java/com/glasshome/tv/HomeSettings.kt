@@ -57,7 +57,7 @@ class HomeSettings(context: Context) {
 
     /** Typeface for the clock and date: one of [FONTS]. */
     var clockFont: String
-        get() = valid(prefs.getString("clock_font", "instrument"), FONTS, "instrument")
+        get() = valid(prefs.getString("clock_font", "modern"), FONTS, "modern")
         set(value) = prefs.edit().putString("clock_font", value).apply()
 
     /**
