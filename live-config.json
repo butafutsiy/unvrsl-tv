@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "presets": [
+    {
+      "name": "OLED Night",
+      "theme": 3,
+      "accent": 0,
+      "dim": 0,
+      "tile": 0
+    },
+    {
+      "name": "Forest",
+      "theme": 1,
+      "accent": 0,
+      "dim": 51,
+      "tile": 1
+    },
+    {
+      "name": "Aurora",
+      "theme": 5,
+      "accent": 3,
+      "dim": 51,
+      "tile": 1
+    },
+    {
+      "name": "Graphite",
+      "theme": 0,
+      "accent": 1,
+      "dim": 0,
+      "tile": 1
+    },
+    {
+      "name": "Cinema Minimal",
+      "theme": 3,
+      "accent": 4,
+      "dim": 32,
+      "tile": 1,
+      "iconStyle": 2
+    },
+    {
+      "name": "Gaming Neon",
+      "theme": 2,
+      "accent": 0,
+      "dim": 10,
+      "tile": 0,
+      "iconStyle": 1
+    }
+  ]
+}

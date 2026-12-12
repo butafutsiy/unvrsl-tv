@@ -1,0 +1,72 @@
+PASS: Java source syntax (not Android API type checking)
+PASS: GET + HTML escaping
+PASS: invalid token rejected
+PASS: cross-origin write rejected
+PASS: UTF-8 note saved
+PASS: length limit enforced
+PASS: server closes
+PASS: separate task editor label and value
+PASS: separate editor state
+PASS: dashboard form loads
+PASS: dashboard saves validated data and escapes note
+PASS: invalid date rejected without overwriting
+PASS: phone wallpaper form
+PASS: wallpaper cross-origin denied
+PASS: wallpaper multipart bytes delivered
+PASS: malformed multipart rejected
+PASS: adaptive profile saved
+PASS: invalid profile rejected
+PASS: standard gear 176 enabled
+PASS: TCL 83 optional
+PASS: unrelated remote key 3 not captured
+PASS: unrelated remote key 4 not captured
+PASS: unrelated remote key 19 not captured
+PASS: unrelated remote key 20 not captured
+PASS: unrelated remote key 21 not captured
+PASS: unrelated remote key 22 not captured
+PASS: unrelated remote key 23 not captured
+PASS: unrelated remote key 66 not captured
+PASS: unrelated remote key 85 not captured
+PASS: adaptive low-RAM Turbo
+PASS: adaptive slow-frame fallback
+PASS: manual profiles respected
+PASS: VPN client labels
+PASS: VPN unique clients
+PASS: VPN v2rayNG command
+PASS: VPN Happ command
+PASS: VPN WireGuard up
+PASS: VPN WireGuard down
+PASS: VPN OpenVPN Android connect
+PASS: VPN OpenVPN Android disconnect
+PASS: VPN Connect connect
+PASS: VPN Connect disconnect
+PASS: VPN unsupported clients open only
+PASS: VPN profile required
+PASS: VPN profile validation
+PASS: VPN status must change
+VPN policy: 14 passed
+PASS: Smart four scheduled scenes
+PASS: Smart manual scene and daytime fallback
+PASS: Smart command allowlist and bounds
+PASS: Smart RSS URL policy
+PASS: Smart ten unique widget types
+PASS: Smart layout icon style validated
+PASS: Smart PIN required before dashboard
+PASS: Smart wrong PIN denied
+PASS: Smart unauthorized remote denied
+PASS: Smart PIN establishes cookie session
+PASS: Smart cross-origin remote blocked
+PASS: Smart authorized UTF-8 clipboard
+PASS: Smart unknown command rejected
+PASS: Smart second phone must re-pair
+PASS: Smart streamed APK upload bytes (not Android package validation)
+PASS: Smart malformed upload cleaned up
+Smart control: 16 passed
+PASS: XML app/src/main/AndroidManifest.xml
+PASS: XML app/src/main/res/drawable/banner.xml
+PASS: XML app/src/main/res/drawable/logo.xml
+PASS: XML app/src/main/res/values/strings.xml
+PASS: XML app/src/main/res/xml/remote_settings_service.xml
+
+PASS: publish-github.sh shell syntax; GitHub publication not executed.
+Android SDK build and TCL runtime not tested.
