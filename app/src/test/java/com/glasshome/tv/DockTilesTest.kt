@@ -70,12 +70,9 @@ class DockTilesTest {
         return null
     }
 
-    /**
-     * Regression: the focused Postcard row turns white, but its name stayed
-     * white too, so the focused app showed as an empty white bar.
-     */
+    /** A focused row uses the light text paired with the blue focus surface. */
     @Test
-    fun focusedPostcardRowShowsItsNameInDarkText() {
+    fun focusedPostcardRowUsesTheGlassFocusTextColor() {
         val tiles = DockTiles(activity, "postcard") { }
         val first = tile(tiles, "YouTube")
         val second = tile(tiles, "Netflix")
@@ -87,12 +84,12 @@ class DockTilesTest {
         val otherName = findText(second, "Netflix")
         assertNotNull(focusedName)
         assertNotNull(otherName)
-        assertEquals(0xFF1F2326.toInt(), focusedName!!.currentTextColor)
+        assertEquals(0xFFF5FAFE.toInt(), focusedName!!.currentTextColor)
         assertEquals(0xE6FFFFFF.toInt(), otherName!!.currentTextColor)
     }
 
     @Test
-    fun postcardNameTurnsLightAgainWhenFocusMoves() {
+    fun postcardNameReturnsToItsNormalColorWhenFocusMoves() {
         val tiles = DockTiles(activity, "postcard") { }
         val first = tile(tiles, "YouTube")
         val second = tile(tiles, "Netflix")
@@ -101,7 +98,7 @@ class DockTilesTest {
         second.requestFocus()
 
         assertEquals(0xE6FFFFFF.toInt(), findText(first, "YouTube")!!.currentTextColor)
-        assertEquals(0xFF1F2326.toInt(), findText(second, "Netflix")!!.currentTextColor)
+        assertEquals(0xFFF5FAFE.toInt(), findText(second, "Netflix")!!.currentTextColor)
     }
 
     @Test
@@ -172,7 +169,7 @@ class DockTilesTest {
         first.requestFocus()
         settle()
 
-        assertTrue("scale " + first.scaleX, first.scaleX > 1.1f)
+        assertTrue("scale " + first.scaleX, first.scaleX in 1.03f..1.09f)
         assertTrue("lift " + first.translationY, first.translationY < 0f)
         assertEquals(1f, second.scaleX, 0.001f)
         assertTrue(first.elevation > second.elevation)

@@ -35,12 +35,15 @@ class Overlays(
     var onWallpaperChanged: () -> Unit = {}
     var onDockChanged: () -> Unit = {}
     var onUnvrslDimChanged: () -> Unit = {}
+    var onGlassSettingsChanged: () -> Unit = {}
+    var onAppLibraryRequested: () -> Unit = {}
 
     private val handler = Handler(Looper.getMainLooper())
     private val thumbLoader = Background.executor("glasshome-thumbs")
     private val thumbs = ArrayList<Bitmap>()
     private var generation = 0
     private var showingPhoneInfo = false
+    private var onBack: (() -> Unit)? = null
 
     /** While the update question is open and nothing was picked: closing it counts as "Later". */
     private var updateLater: (() -> Unit)? = null
@@ -49,21 +52,144 @@ class Overlays(
         get() = container.visibility == View.VISIBLE
 
     fun openUnvrslTools() {
-        val panel = newPanel("UNVRSL")
-        addAction(panel, "Центр управления") { openUnvrslControls() }
-        val actions = listOf(
-            "VPN и Smart VPN" to UnvrslToolsActivity.VPN,
-            "Виджеты, заметки и приложения" to null,
-            "Управление с телефона · UNVRSL" to UnvrslToolsActivity.PHONE,
-            "Файлы и APK" to UnvrslToolsActivity.FILES,
-            "Настройки UNVRSL" to UnvrslToolsActivity.SETTINGS,
-            "Диагностика" to UnvrslToolsActivity.DIAGNOSTICS,
-        )
-        for ((label, page) in actions) {
-            addAction(panel, label) { openUnvrslPage(page) }
-        }
-        show(panel, Gravity.CENTER)
+        settingsPage("Настройки UNVRSL TV", null,
+            "Центр управления" to ::openUnvrslControls,
+            "Экран и обои" to ::openDisplaySettings,
+            "Часы и погода" to ::openClockSettings,
+            "Приложения и пульт" to ::openDockSettings,
+            "Подключения и телефон" to ::openConnectionSettings,
+            "Виджеты, заметки и файлы" to ::openDataSettings,
+            "Обслуживание" to ::openMaintenanceSettings)
     }
+
+    fun back() {
+        val goBack = onBack
+        if (goBack == null) close() else goBack()
+    }
+
+    private fun settingsPage(title: String, back: (() -> Unit)?, vararg actions: Pair<String, () -> Unit>) {
+        val panel = newPanel(title)
+        val width = minOf(460, activity.resources.configuration.screenWidthDp - 112).coerceAtLeast(235)
+        panel.minimumWidth = dp(width)
+        val body = LinearLayout(activity)
+        body.orientation = LinearLayout.VERTICAL
+        for ((label, action) in actions) addAction(body, label, action)
+        val scroll = ScrollView(activity)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(body)
+        val room = (activity.resources.configuration.screenHeightDp - 130).coerceAtLeast(120)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(room, actions.size * 38))))
+        show(panel, Gravity.CENTER)
+        onBack = back
+    }
+
+    private fun openDisplaySettings() {
+        val settings = app.settings
+        settingsPage("Экран и обои", ::openUnvrslTools,
+            "Тема · ${settings.theme}" to {
+                glassChoices("Тема", ::openDisplaySettings, settings.theme,
+                    listOf("glass" to "Стекло", "clock" to "Часы", "postcard" to "Открытка", "type" to "Текст")) {
+                    settings.theme = it
+                }
+            },
+            "Выбрать обои" to {
+                openWallpaperPicker()
+                onBack = ::openDisplaySettings
+            },
+            "Плавное движение фото · ${onOff(settings.photoMotion)}" to {
+                settings.photoMotion = !settings.photoMotion
+                onGlassSettingsChanged()
+                openDisplaySettings()
+            },
+            "Интервал смены фото · ${settings.photoIntervalSeconds} с" to {
+                glassChoices("Интервал смены фото", ::openDisplaySettings,
+                    settings.photoIntervalSeconds.toString(),
+                    listOf(15, 30, 45, 60, 120, 300, 600).map { it.toString() to "$it с" }) {
+                    settings.photoIntervalSeconds = it.toInt()
+                }
+            },
+            "Автоматический ночной режим · ${onOff(settings.nightEnabled)}" to {
+                settings.nightEnabled = !settings.nightEnabled
+                onGlassSettingsChanged()
+                openDisplaySettings()
+            },
+            "Сценарии UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.SCENES) },
+            "Свои фото, альбомы и заставка" to ::openSettings)
+    }
+
+    private fun openClockSettings() {
+        val settings = app.settings
+        settingsPage("Часы и погода", ::openUnvrslTools,
+            "Шрифт часов" to {
+                glassChoices("Шрифт часов", ::openClockSettings, settings.clockFont, listOf(
+                    "modern" to "Современный", "instrument" to "Instrument Serif", "dmserif" to "DM Serif",
+                    "bebas" to "Bebas Neue", "spacemono" to "Space Mono"
+                )) { settings.clockFont = it }
+            },
+            "Формат времени" to {
+                glassChoices("Формат времени", ::openClockSettings, settings.clockFormat,
+                    listOf("24" to "24 часа", "12" to "12 часов", "auto" to "Как в системе")) {
+                    settings.clockFormat = it
+                }
+            },
+            "Формат даты" to {
+                glassChoices("Формат даты", ::openClockSettings, settings.dateFormat, listOf(
+                    "dmy" to "13.12.2026", "mdy" to "12/13/2026", "iso" to "2026-12-13",
+                    "long" to "Воскресенье, 13 декабря", "short" to "Вс 13 дек.", "words" to "Дата словами"
+                )) { settings.dateFormat = it }
+            },
+            "Вид прогноза" to {
+                glassChoices("Вид прогноза", ::openClockSettings, settings.weatherStyle, listOf(
+                    "week" to "Неделя", "forecast" to "Три дня", "corner" to "В углу",
+                    "line" to "Строка", "compact" to "Значок и температура", "minimal" to "Только температура"
+                )) { settings.weatherStyle = it }
+            },
+            "Город и единицы температуры" to ::openSettings)
+    }
+
+    private fun openDockSettings(): Unit = settingsPage("Приложения и пульт", ::openUnvrslTools,
+        "Все приложения и меню плиток" to { onAppLibraryRequested() },
+        "Показать скрытые приложения" to {
+            app.catalog.showAll()
+            onDockChanged()
+            openDockSettings()
+        },
+        "Порядок дока, значки и цветные кнопки" to ::openSettings,
+        "Кнопка настроек телевизора" to { openUnvrslPage(UnvrslToolsActivity.REMOTE) })
+
+    private fun openConnectionSettings(): Unit = settingsPage("Подключения и телефон", ::openUnvrslTools,
+        "VPN и Smart VPN" to { openUnvrslPage(UnvrslToolsActivity.VPN) },
+        "Wi-Fi" to { openUnvrslPage(UnvrslToolsActivity.WIFI) },
+        "Bluetooth" to { openUnvrslPage(UnvrslToolsActivity.BLUETOOTH) },
+        "Настроить оформление с телефона" to ::openPhoneInfo,
+        "Пульт и заметки с телефона" to { openUnvrslPage(UnvrslToolsActivity.PHONE) })
+
+    private fun openDataSettings(): Unit = settingsPage("Виджеты, заметки и файлы", ::openUnvrslTools,
+        "Панель виджетов и заметок" to { openUnvrslPage(null) },
+        "Виджеты UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.WIDGETS) },
+        "Файлы и APK" to { openUnvrslPage(UnvrslToolsActivity.FILES) })
+
+    private fun openMaintenanceSettings(): Unit = settingsPage("Обслуживание", ::openUnvrslTools,
+        "Резервная копия UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.BACKUP) },
+        "Диагностика" to { openUnvrslPage(UnvrslToolsActivity.DIAGNOSTICS) },
+        "Обновления, язык и остальные настройки" to ::openSettings,
+        "Настройки и безопасный режим UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.SETTINGS) })
+
+    private fun glassChoices(
+        title: String, back: () -> Unit, current: String, choices: List<Pair<String, String>>,
+        apply: (String) -> Unit,
+    ) {
+        val actions = choices.map { (key, label) ->
+            checked(label, key == current) to {
+                apply(key)
+                onGlassSettingsChanged()
+                back()
+            }
+        }
+        settingsPage(title, back, *actions.toTypedArray())
+    }
+
+    private fun onOff(value: Boolean) = if (value) "вкл." else "выкл."
 
     fun openAppLibrary(items: List<DockItem>, onLaunch: (DockItem) -> Unit) {
         val panel = newPanel("Все приложения")
@@ -158,6 +284,7 @@ class Overlays(
         }
         addAction(panel, "Все функции UNVRSL") { openUnvrslTools() }
         show(panel, Gravity.CENTER)
+        onBack = ::openUnvrslTools
     }
 
     private fun addSlider(panel: LinearLayout, title: String, limit: Int, value: Int, update: (Int) -> Unit) {
@@ -190,6 +317,7 @@ class Overlays(
             return
         }
         generation += 1
+        onBack = null
         showingPhoneInfo = false
         val later = updateLater
         updateLater = null
@@ -250,8 +378,7 @@ class Overlays(
             }
         }
         addAction(panel, I18n.t("menu.wallpaper")) { openWallpaperPicker() }
-        addAction(panel, I18n.t("menu.tv_settings")) { openSettings() }
-        addAction(panel, "Функции UNVRSL") { openUnvrslTools() }
+        addAction(panel, I18n.t("menu.tv_settings")) { openUnvrslTools() }
         addAction(panel, I18n.t("menu.phone")) { openPhoneInfo() }
         val hiddenCount = app.catalog.hiddenCount()
         if (hiddenCount > 0) {
@@ -669,7 +796,7 @@ class Overlays(
     }
 
     private fun focusFirstAction(view: View): Boolean {
-        if (view.isFocusable && view !is ViewGroup) {
+        if (view.isFocusable && (view !is ViewGroup || view.isClickable)) {
             return view.requestFocus()
         }
         if (view is ViewGroup) {

@@ -33,6 +33,7 @@ class DockTiles(
             else -> clockTile(item)
         }
         tile.tag = item.key
+        tile.contentDescription = item.label
         tile.isFocusable = true
         tile.isClickable = true
         tile.isLongClickable = true

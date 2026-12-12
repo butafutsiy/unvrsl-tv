@@ -181,6 +181,8 @@ class MainActivity : Activity() {
         app.server.signInGuard.onCodeChanged = codeChanged
         overlays.onDockChanged = { rebuildDock() }
         overlays.onUnvrslDimChanged = { updateUnvrslDim() }
+        overlays.onGlassSettingsChanged = ::applyGlassSettings
+        overlays.onAppLibraryRequested = { overlays.openAppLibrary(items, ::open) }
 
         // A batch of uploads arrives as many changes: refresh once, a moment after the last.
         app.server.onPhotosChanged = {
@@ -199,18 +201,7 @@ class MainActivity : Activity() {
             runOnUiThread { backdrop.reload(showNow = true) }
         }
         app.server.onSettingsChanged = {
-            runOnUiThread {
-                if (app.settings.theme != theme || I18n.language != language) {
-                    // A new layout or language: build the screen again.
-                    recreate()
-                } else {
-                    applyFonts()
-                    renderClock()
-                    rebuildDock()
-                    refreshWeather()
-                    backdrop.reload(showNow = false)
-                }
-            }
+            runOnUiThread { applyGlassSettings() }
         }
 
         val packageFilter = IntentFilter()
@@ -221,6 +212,19 @@ class MainActivity : Activity() {
         registerReceiver(packageReceiver, packageFilter)
 
         hideSystemBars()
+    }
+
+    private fun applyGlassSettings() {
+        if (app.settings.theme != theme || I18n.language != language) {
+            recreate()
+            return
+        }
+        SystemClockFormat.sync(this, app.settings)
+        applyFonts()
+        renderClock()
+        rebuildDock()
+        refreshWeather()
+        backdrop.reload(showNow = false)
     }
 
     override fun onStart() {
@@ -354,7 +358,7 @@ class MainActivity : Activity() {
             return super.dispatchKeyEvent(event)
         }
         if (event.action == KeyEvent.ACTION_UP && overlays.isOpen) {
-            overlays.close()
+            overlays.back()
         }
         return true
     }
@@ -770,11 +774,12 @@ class MainActivity : Activity() {
             }
             dock.addView(tile)
         }
-        val icon = getDrawable(R.drawable.logo)
-        val tools = DockItem("unvrsl:tools", "UNVRSL", null, null, icon, icon)
+        val icon = getDrawable(R.drawable.unvrsl_settings)
+        val tools = DockItem("unvrsl:tools", "Настройки", null, null, icon, icon)
         val shortcut = tiles.make(tools, wordFont)
         shortcut.setOnClickListener { overlays.openUnvrslTools() }
-        dock.addView(shortcut, minOf(1, dock.childCount))
+        val settingsPosition = if (theme == "glass") dock.childCount else minOf(1, dock.childCount)
+        dock.addView(shortcut, settingsPosition)
         if (theme == "glass") {
             val grid = getDrawable(R.drawable.apps_grid)
             val all = DockItem("unvrsl:all-apps", "Все приложения", null, null, grid, grid)
@@ -820,6 +825,10 @@ class MainActivity : Activity() {
     }
 
     private fun open(item: DockItem) {
+        if (item.key == AppCatalog.SETTINGS_KEY) {
+            overlays.openUnvrslTools()
+            return
+        }
         val opened = app.catalog.open(item)
         if (!opened) {
             Toast.makeText(this, I18n.t("tv.could_not_open", "app" to item.label), Toast.LENGTH_SHORT).show()

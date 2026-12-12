@@ -25,6 +25,9 @@ public class UnvrslToolsActivity extends Activity {
     public static final String TV_SETTINGS = "tvSettings";
     public static final String WIFI = "wifi";
     public static final String BLUETOOTH = "bluetooth";
+    public static final String WIDGETS = "widgets";
+    public static final String REMOTE = "remote";
+    public static final String BACKUP = "backup";
     public static final String PHONE = "phone";
     public static final String APPS = "apps";
     public static final String FILES = "files";
@@ -64,6 +67,9 @@ public class UnvrslToolsActivity extends Activity {
             case TV_SETTINGS: openTvSettings(); finish(); break;
             case WIFI: openSettings(Settings.ACTION_WIFI_SETTINGS); finish(); break;
             case BLUETOOTH: openSettings(Settings.ACTION_BLUETOOTH_SETTINGS); finish(); break;
+            case WIDGETS: widgets(); break;
+            case REMOTE: remoteOptions(); break;
+            case BACKUP: backupMenu(); break;
             case PHONE: phoneNotes(); break;
             case APPS: manageApps(); break;
             case FILES: fileMenu(); break;
