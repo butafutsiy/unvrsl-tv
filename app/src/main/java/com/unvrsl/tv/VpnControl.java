@@ -23,7 +23,15 @@ final class VpnControl {
     };
     VpnControl(Activity host,Handler handler,Runnable changed){this.host=host;this.handler=handler;this.changed=changed;this.notify=changed;cm=(ConnectivityManager)host.getSystemService(Context.CONNECTIVITY_SERVICE);}
     private void signal(){handler.removeCallbacks(notify);handler.post(notify);}
-    void start(){if(registered||cm==null)return;try{cm.registerNetworkCallback(new NetworkRequest.Builder().clearCapabilities().addTransportType(NetworkCapabilities.TRANSPORT_VPN).build(),callback);registered=true;}catch(RuntimeException ignored){}}
+    void start(){if(registered||cm==null)return;try{cm.registerNetworkCallback(vpnRequest(),callback);registered=true;}catch(RuntimeException ignored){}}
+    private NetworkRequest vpnRequest(){
+        NetworkRequest.Builder builder=new NetworkRequest.Builder();
+        if(Build.VERSION.SDK_INT>=30)builder.clearCapabilities();
+        else builder.removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED);
+        return builder.addTransportType(NetworkCapabilities.TRANSPORT_VPN).build();
+    }
     void stop(){if(registered){try{cm.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}registered=false;}handler.removeCallbacks(notify);}
     State state(){Set<Network> found=new HashSet<>();if(cm==null)return new State(false,found);try{for(Network n:cm.getAllNetworks()){NetworkCapabilities c=cm.getNetworkCapabilities(n);if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN))found.add(n);}return new State(true,found);}catch(RuntimeException e){return new State(false,found);}}
     boolean installed(String pkg){try{host.getPackageManager().getApplicationInfo(pkg,0);return true;}catch(Exception e){return false;}}
