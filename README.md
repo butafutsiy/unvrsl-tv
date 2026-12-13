@@ -104,3 +104,6 @@ One launcher now supports Cinema, Studio Left, Studio Right, Compact, Ambient an
 
 ### Hidden bottom widgets
 Weather, notes and currency default to the hidden bottom drawer on new installs; existing explicit widget placements are preserved. Press Down from the dock to reveal the drawer, with selected widgets in the first row and system controls below. Press Up from the first row or Back to return to the dock. No drawer handle remains visible on the home screen. Each widget opens its full-screen detail on OK. Optional persistent system shortcuts are independently configurable.
+
+### Vertical navigation
+The lower section is a second full-screen page, not a drawer or overlay card. Down from the app dock translates the home page upward by one viewport while the lower page enters from below at the same speed. Up from the first row or Back reverses the movement. Wallpaper stays fixed behind both pages. Other menus and fullscreen widget details retain their own navigation; closing or changing pages cancels stale transitions.

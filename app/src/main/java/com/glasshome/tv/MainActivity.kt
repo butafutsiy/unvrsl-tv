@@ -459,7 +459,7 @@ class MainActivity : Activity() {
             }
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && overlays.isControlTop(currentFocus)) {
                 consumeControlUp = true
-                overlays.close()
+                overlays.returnFromControlPage()
                 return true
             }
         }

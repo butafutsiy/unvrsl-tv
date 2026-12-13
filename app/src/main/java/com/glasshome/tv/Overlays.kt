@@ -45,6 +45,23 @@ class Overlays(
     private var showingPhoneInfo = false
     private var onBack: (() -> Unit)? = null
     private val controlTop = mutableListOf<View>()
+    private val homePage: View get() = activity.findViewById(R.id.glass_home_page)
+    private var controlPage: View? = null
+    private var returningHome = false
+
+    /** Both full-screen pages move by the same distance, like a vertical page scroll. */
+    fun returnFromControlPage() {
+        val page = controlPage ?: run { close(); return }
+        if (returningHome) return
+        returningHome = true
+        val ticket = generation
+        val distance = container.height.coerceAtLeast(1).toFloat()
+        homePage.animate().cancel()
+        page.animate().cancel()
+        homePage.animate().translationY(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        page.animate().translationY(distance).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction { if (generation == ticket && controlPage === page) close() }.start()
+    }
     fun isControlTop(view: View?) = view != null && isOpen && view in controlTop
     fun openQuickPage(page: String) = openUnvrslPage(page)
 
@@ -67,6 +84,10 @@ class Overlays(
     }
 
     fun back() {
+        if (controlPage != null) {
+            returnFromControlPage()
+            return
+        }
         val goBack = onBack
         if (goBack == null) close() else goBack()
     }
@@ -311,6 +332,8 @@ class Overlays(
 
     fun openUnvrslControls() {
         val panel = newPanel("Нижняя панель")
+        panel.background = null
+        panel.setPadding(dp(48), dp(28), dp(48), dp(24))
         val settings = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
         val widgetSettings = app.settings
         val widgetKeys = widgetSettings.glassOrder.split(",").filter { widgetSettings.glassPlace(it) == "center" }
@@ -406,24 +429,38 @@ class Overlays(
             onUnvrslDimChanged()
         }
         addAction(panel, "Настройки UNVRSL TV") { openUnvrslTools() }
-        val scroll = ScrollView(activity)
-        // The panel is capped to the safe TV height; scrolling keeps all actions reachable.
-        val wrapper = LinearLayout(activity)
-        wrapper.orientation = LinearLayout.VERTICAL
-        scroll.addView(panel)
-        wrapper.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-        val room = (activity.resources.configuration.screenHeightDp - 72).coerceAtLeast(160)
-        val desired = if (widgetKeys.isEmpty()) 320 else 420
-        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, desired)))
-        wrapper.layoutParams = LinearLayout.LayoutParams(-1, -2)
-        show(wrapper, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, true)
-        wrapper.layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(58), 0, dp(58), dp(12))
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            addView(panel, ScrollView.LayoutParams(-1, -2))
         }
-        wrapper.translationY = dp(24).toFloat()
-        wrapper.alpha = 0f
-        wrapper.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        val page = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xE5202830.toInt(), 0xFA11151B.toInt()))
+            addView(scroll, LinearLayout.LayoutParams(-1, -1))
+        }
+        showControlPage(page)
         onBack = null
+    }
+
+    private fun showControlPage(page: LinearLayout) {
+        container.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        container.addView(page, FrameLayout.LayoutParams(-1, -1))
+        controlPage = page
+        returningHome = false
+        container.visibility = View.VISIBLE
+        onOpened()
+        val distance = homePage.height.coerceAtLeast(1).toFloat()
+        homePage.animate().cancel()
+        homePage.translationY = 0f
+        page.translationY = distance
+        val easing = android.view.animation.DecelerateInterpolator()
+        homePage.animate().translationY(-distance).setDuration(240).setInterpolator(easing).start()
+        page.animate().translationY(0f).setDuration(240).setInterpolator(easing).start()
+        focusFirstAction(page)
     }
 
     fun openWidget(key: String, fromCenter: Boolean = false) {
@@ -494,6 +531,11 @@ class Overlays(
             return
         }
         generation += 1
+        controlPage?.animate()?.cancel()
+        controlPage = null
+        returningHome = false
+        homePage.animate().cancel()
+        homePage.translationY = 0f
         controlTop.clear()
         onBack = null
         showingPhoneInfo = false

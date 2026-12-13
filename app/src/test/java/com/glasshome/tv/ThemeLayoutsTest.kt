@@ -28,6 +28,7 @@ class ThemeLayoutsTest {
     private val themesWithWeekPanel = setOf("glass")
 
     private val required = mapOf(
+        "glass_home_page" to R.id.glass_home_page,
         "time" to R.id.time,
         "date" to R.id.date,
         "weather" to R.id.weather,

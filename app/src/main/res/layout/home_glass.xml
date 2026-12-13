@@ -37,6 +37,11 @@
         android:alpha="0"
         android:background="#FF0B1522" />
 
+    <FrameLayout android:id="@+id/glass_home_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="true">
+
     <TextView android:id="@+id/brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"/>
     <include layout="@layout/part_now_playing" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|top" android:visibility="gone"/>
     <LinearLayout android:id="@+id/glass_canvas" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -149,7 +154,7 @@
         android:textSize="10dp" />
 
     <include layout="@layout/part_vpn" />
-
+    </FrameLayout>
 
     <FrameLayout
         android:id="@+id/overlay"
