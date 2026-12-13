@@ -1808,11 +1808,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         File single=dir==null?null:new File(dir,Config.WALLPAPER_NAME);
         if(single!=null&&single.isFile())images.add(0,single);
         images.addAll(WallpaperRotation.images(new File(getFilesDir(),"unvrsl-wallpapers")));
+        images.addAll(BuiltinWallpapers.files(this));
         return images;
     }
     String liveWallpaperName(){
         File f=wallpaperPlayer==null?null:wallpaperPlayer.currentFile();
-        return f==null?"Без обоев":f.getName();
+        return BuiltinWallpapers.label(this,f);
     }
     void liveWallpaperStep(int delta,Runnable complete){
         if(liveEditor==null||wallpaperPlayer==null){complete.run();return;}
