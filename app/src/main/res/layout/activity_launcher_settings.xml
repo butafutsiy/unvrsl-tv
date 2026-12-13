@@ -37,7 +37,8 @@
             android:id="@+id/unvrslSceneChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="10dp"
-            android:text="Главный экран · композиция и часы" />
+            android:text="Настройки экрана · живой предпросмотр" />
+        <TextView android:id="@+id/unvrslAdvancedSceneChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Расширенное оформление" />
 
         <TextView
             android:id="@+id/unvrslHubChoice"

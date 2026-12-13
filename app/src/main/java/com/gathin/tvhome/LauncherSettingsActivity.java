@@ -27,6 +27,7 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     static final String EXTRA_REORDER = "com.gathin.tvhome.extra.REORDER_FROM_SETTINGS";
+    static final String EXTRA_LIVE_EDITOR="com.gathin.tvhome.extra.LIVE_SCREEN_EDITOR";
     private SharedPreferences choices;
     private final TextView[] columnChoices = new TextView[4];
     private final TextView[] rowChoices = new TextView[4];
@@ -197,8 +198,10 @@ public final class LauncherSettingsActivity extends Activity {
                             .setPositiveButton("Продолжить",(dd,n)->pickBackup(export,true)).setNegativeButton("Отмена",null).show();
                     }else pickBackup(i==0,false);
                 }).setNegativeButton("Назад",null).show());
-        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v ->
-                SceneSettings.open(this,()->changed()));
+        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v -> {
+            setResult(RESULT_OK,new Intent().putExtra(EXTRA_LIVE_EDITOR,true));finish();
+        });
+        findViewById(R.id.unvrslAdvancedSceneChoice).setOnClickListener(v->SceneSettings.open(this,()->changed()));
         findViewById(R.id.unvrslHubChoice).setOnClickListener(v ->
                 UnvrslHub.configure(this, () -> changed()));
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->

@@ -146,6 +146,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private DockDecoration unvrslDock;
     private FrameLayout root;
     private UnvrslHub unvrslHub;
+    private LiveScreenEditor liveEditor;
+    boolean screenEditorOpen(){return liveEditor!=null;}
+    void openLiveEditor(){
+        if(liveEditor!=null||!resumed||!hasWindowFocus()||!tilesReady||reordering||openPopup!=null||cardPrompt!=null||!(root.getParent() instanceof FrameLayout))return;
+        if(unvrslHub.isOpen())unvrslHub.close(false);
+        if(volumeHud!=null)volumeHud.close();
+        root.removeCallbacks(showIdleClock);
+        cancelHoldOk();cancelPendingFocusScroll();
+        liveEditor=new LiveScreenEditor(this,root,this::remoteAppearanceChanged,()->{
+            liveEditor=null;remoteAppearanceChanged();
+            if(resumed){focusTile(lastFocused);restartIdleClock();}
+        });
+    }
+    private void openPendingLiveEditor(){
+        if(!getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,false)||!tilesReady||!resumed||!hasWindowFocus())return;
+        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR);openLiveEditor();
+    }
     private VolumeHud volumeHud;
     private int handledVolumeKey=-1;
     boolean remoteVolume(String key){
@@ -1245,6 +1262,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==LAUNCHER_SETTINGS_REQUEST&&resultCode==RESULT_OK&&data!=null&&data.getBooleanExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,false)){
+            getIntent().putExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,true);
+            root.post(this::openPendingLiveEditor);
+        }
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
@@ -1315,6 +1336,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // A newly installed app may have brought a card with it.
             tilesReady = true;
             startPendingSettingsReorder();
+            openPendingLiveEditor();
             showCardPrompt();
         }
     }
@@ -1383,12 +1405,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void restartIdleClock() {
         root.removeCallbacks(showIdleClock);
-        if (resumed && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
+        if (resumed && liveEditor==null && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        if(liveEditor!=null)liveEditor.close();
         handledVolumeKey=-1;
         if(volumeHud!=null)volumeHud.close();
         if(phoneRemote!=null)phoneRemote.pause();
@@ -1466,6 +1489,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             startPendingSettingsReorder();
+            openPendingLiveEditor();
             if (libraryFocusPending && appLibrary == null) focusLibrary();
             showCardPrompt();
         } else {
@@ -1550,6 +1574,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if(liveEditor!=null){
+            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)liveEditor.close();return true;}
+            return super.dispatchKeyEvent(event);
+        }
         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
         if (event.getAction() == KeyEvent.ACTION_DOWN) HomeKeyService.keyOnHome();
         if(resumed&&!reordering&&openPopup==null&&cardPrompt==null){
@@ -1727,6 +1755,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void remoteCommand(String key){
         if(!resumed||!hasWindowFocus()||isFinishing())return;
+        if(liveEditor!=null){
+            if("back".equals(key)||"home".equals(key)){liveEditor.close();return;}
+            int code="left".equals(key)?KeyEvent.KEYCODE_DPAD_LEFT:"right".equals(key)?KeyEvent.KEYCODE_DPAD_RIGHT:"up".equals(key)?KeyEvent.KEYCODE_DPAD_UP:"down".equals(key)?KeyEvent.KEYCODE_DPAD_DOWN:"ok".equals(key)?KeyEvent.KEYCODE_DPAD_CENTER:0;
+            if(code!=0){dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));}
+            return;
+        }
         if("volume_up".equals(key)||"volume_down".equals(key)||"mute".equals(key)){
             if(remoteVolume(key))return;
             android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
@@ -2055,6 +2089,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if(liveEditor!=null){liveEditor.close();return;}
         if (unvrslHub != null && unvrslHub.isOpen()) {
             unvrslHub.close(true);
             return;

@@ -252,6 +252,7 @@ final class UnvrslHub {
         if(any){section(body,"ВИДЖЕТЫ");body.addView(widgets);}
         section(body,"НАСТРОЙКИ");
         LinearLayout controls=row();
+        button(controls,"screen","Экран",R.drawable.hub_settings,false,()->{close(false);if(activity instanceof MainActivity)((MainActivity)activity).openLiveEditor();});
         button(controls,"shell","UNVRSL TV",R.drawable.hub_settings,false,()->{close(false);launcherSettings.run();});
         button(controls,"android","Настройки ТВ",R.drawable.hub_tv,false,()->system(Settings.ACTION_SETTINGS));
         button(controls,"more","Дополнительно",R.drawable.hub_more,false,this::more);

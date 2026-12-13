@@ -62,6 +62,10 @@ final class AdaptiveGlass {
         Bitmap bitmap=(Bitmap)value;
         if(last!=bitmap){last=bitmap;brightness=brightness(bitmap);localSample=-1;shader=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
         root.getLocationOnScreen(rootPosition);target.getLocationOnScreen(targetPosition);
+        // The live editor scales the full Home hierarchy. Convert screen offsets back to Home coordinates.
+        float sx=Math.max(.01f,root.getScaleX()),sy=Math.max(.01f,root.getScaleY());
+        targetPosition[0]=rootPosition[0]+Math.round((targetPosition[0]-rootPosition[0])/sx);
+        targetPosition[1]=rootPosition[1]+Math.round((targetPosition[1]-rootPosition[1])/sy);
         int x=Math.max(0,Math.min(bitmap.getWidth()-1,Math.round((targetPosition[0]-rootPosition[0]+rect.centerX())*bitmap.getWidth()/root.getWidth())));
         int y=Math.max(0,Math.min(bitmap.getHeight()-1,Math.round((targetPosition[1]-rootPosition[1]+rect.centerY())*bitmap.getHeight()/root.getHeight())));
         // Quantize the sample so slow focus motion does not introduce color flicker.
