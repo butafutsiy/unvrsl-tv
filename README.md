@@ -63,3 +63,6 @@ Optional local launch history, capped at 20, showing up to eight installed launc
 
 ## Alpha 15 — scheduled appearance
 Optional fixed-time or sunrise/sunset switching chooses Ambient/OLED at night without overwriting the manual daytime layout. Sunrise/sunset uses the original offline WallpaperMood/Sun engine and configured coordinates, with documented 07:00/18:30 fallback when unavailable. The phone editor and backup continue to use the base daytime layout. Source inspiration: inspected CleanMyTV DayNight. Schedule itself is not in the backup yet. Physical TV test remains required.
+
+## Alpha 16 — recovery and Watch Next
+Separate UNVRSL Recovery launcher entry with explicit confirmation; reset only appearance, schedule and widget placement, preserve notes, photos and app ordering. Safe preset disables wallpaper, scene depth and animation, and hides widgets. System launcher and Android settings are untouched. Optional read-only Android TV Watch Next uses READ_TV_LISTINGS only when granted; bounded list, maximum two entries per app, skip watchlist and hidden entries. A deep link is reconstructed within the originating app, without arbitrary extras or grants; fallback opens the app with notice. No access to private streaming history or Plex credentials. Backup now includes day/night schedule. Device testing remains required.

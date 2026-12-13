@@ -198,6 +198,9 @@ final class UnvrslHub {
             if(activity instanceof MainActivity)((MainActivity)activity).refreshUnvrslScene();
         }));
         body.addView(d);
+        LinearLayout media=row();
+        button(media,"Продолжить просмотр",()->WatchContinue.show(activity,()->close(false)));
+        body.addView(media);
         View previous=prior==null?null:page.findViewWithTag(prior);
         if(previous==null||!previous.requestFocus())top.get(0).requestFocus();
     }

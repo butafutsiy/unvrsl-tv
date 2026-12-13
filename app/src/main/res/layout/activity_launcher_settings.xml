@@ -189,6 +189,9 @@
         <TextView android:id="@+id/unvrslNetworkChoice" style="@style/SettingsRow"
             android:layout_marginTop="10dp" android:text="VPN и сеть" />
 
+        <TextView android:id="@+id/unvrslRecoveryChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Восстановление оформления" />
+
         <TextView
             android:id="@+id/unvrslBackupChoice"
             style="@style/SettingsRow"

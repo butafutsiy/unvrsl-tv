@@ -172,6 +172,7 @@ public final class LauncherSettingsActivity extends Activity {
             changed();
             refresh();
         });
+        findViewById(R.id.unvrslRecoveryChoice).setOnClickListener(v->startActivity(new Intent(this,RecoveryActivity.class)));
         findViewById(R.id.unvrslRemoteChoice).setOnClickListener(v->ShortcutSettings.open(this));
         findViewById(R.id.unvrslNetworkChoice).setOnClickListener(v->new HubNetwork(this).open(()->{},()->{}));
         findViewById(R.id.unvrslBackupChoice).setOnClickListener(v -> new AlertDialog.Builder(this)

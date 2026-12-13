@@ -22,6 +22,9 @@ final class UnvrslBackup {
         if(s.contains(Config.CLOCK_FORMAT_KEY))appearance.put(Config.CLOCK_FORMAT_KEY,s.getString(Config.CLOCK_FORMAT_KEY,"system"));
         SceneSettings scene=new SceneSettings(c);
         appearance.put("scene_layout",scene.baseLayout()).put("scene_font",scene.font()).put("scene_size",scene.size()).put("scene_glass",scene.glass()).put("scene_position",scene.position());
+        appearance.put("scene_schedule",new SceneSchedule(c).mode())
+            .put("scene_night",new SceneSchedule(c).nightLayout())
+            .put("scene_day_at",s.getInt("scene_day_at",420)).put("scene_night_at",s.getInt("scene_night_at",1320));
         HubData data=new HubData(c);
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
@@ -52,6 +55,15 @@ final class UnvrslBackup {
         for(String key:new String[]{"scene_size","scene_glass"})if(a.has(key)){
             Object v=a.get(key);if(!(v instanceof Integer))throw new java.io.IOException(key);int sceneValue=(Integer)v;
             if("scene_size".equals(key)?sceneValue<70||sceneValue>150:sceneValue<0||sceneValue>100)throw new java.io.IOException(key);s.putInt(key,sceneValue);
+        }
+        for(String key:new String[]{"scene_schedule","scene_night"})if(a.has(key)){
+            Object value=a.get(key);String[] allowed="scene_schedule".equals(key)?new String[]{"off","fixed","sun"}:new String[]{"ambient","oled"};
+            if(!(value instanceof String)||!Arrays.asList(allowed).contains(value))throw new java.io.IOException(key);
+            s.putString(key,(String)value);
+        }
+        for(String key:new String[]{"scene_day_at","scene_night_at"})if(a.has(key)){
+            Object value=a.get(key);if(!(value instanceof Integer)||(Integer)value<0||(Integer)value>=1440)throw new java.io.IOException(key);
+            s.putInt(key,(Integer)value);
         }
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);
