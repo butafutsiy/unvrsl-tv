@@ -29,19 +29,19 @@ internal class HomeExtras(
     private var loading = false
     private var searchId = 0
     private var colors = GlassColors.neutral
-    private val climate = chip("Погода\nВыбрать город") { forecast() }
+    private val climate: TextView = chip("Погода\nВыбрать город") { forecast() }
     private val row = LinearLayout(host)
-    private val vpn = chip("VPN") { menu.openUnvrslPage(Tools.VPN_TOGGLE) }
-    private val controls = chip("Пульт") { menu.openUnvrslControls() }
-    private val tv = chip("ТВ") { menu.openUnvrslPage(Tools.TV_SETTINGS) }
-    private val notes = chip("") { editNote() }
-    private val rates = chip("") { showRates() }
+    private val vpn: TextView = chip("VPN") { menu.openUnvrslPage(Tools.VPN_TOGGLE) }
+    private val controls: TextView = chip("Пульт") { menu.openUnvrslControls() }
+    private val tv: TextView = chip("ТВ") { menu.openUnvrslPage(Tools.TV_SETTINGS) }
+    private val notes: TextView = chip("") { editNote() }
+    private val rates: TextView = chip("") { showRates() }
     private val refresh = Runnable { updateRates() }
     private val width = (host.resources.configuration.screenWidthDp - 80).coerceIn(300,660)
     private val density = host.resources.displayMetrics.density
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density + .5f).toInt()
 
-    private fun chip(label: String, click: () -> Unit) = TextView(host).apply {
+    private fun chip(label: String, click: () -> Unit): TextView = TextView(host).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (host.resources.configuration.screenWidthDp < 665) 11f else 13f)
         setTextColor(Color.WHITE)
@@ -61,6 +61,7 @@ internal class HomeExtras(
 
     fun attach() {
         val root = host.findViewById<FrameLayout>(R.id.root)
+        row.id = R.id.home_shelf
         row.clipChildren = false
         row.gravity = Gravity.CENTER
         val cards = listOf(climate,rates,notes,vpn,controls,tv)
@@ -107,7 +108,7 @@ internal class HomeExtras(
             }?.requestFocus() == true
     }
     fun atBottom() = hasFocus()
-    private fun cardSurface(v:View) = colors.surface(density,17,prefs.getBoolean("softDock",false),
+    private fun cardSurface(v:View): android.graphics.drawable.GradientDrawable = colors.surface(density,17,prefs.getBoolean("softDock",false),
         band = when(v) { climate,rates -> 0; notes -> 1; else -> 2 })
 
     fun tint(next:GlassColors) {
