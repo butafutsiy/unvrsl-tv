@@ -219,6 +219,43 @@ final class PhoneRemote {
             }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Screen unavailable");}
             return;
         }
+        if("/depth-gallery".equals(path)||"/depth-apply".equals(path)){
+            try{
+                if(!foreground||!(activity instanceof MainActivity))throw new IOException("TV not ready");
+                MainActivity home=(MainActivity)activity;
+                java.util.List<File> choices=BuiltinWallpapers.gallery(activity);
+                if("/depth-gallery".equals(path)){
+                    java.util.concurrent.FutureTask<File> current=new java.util.concurrent.FutureTask<>(home::phoneWallpaper);
+                    activity.runOnUiThread(current);
+                    File selected=current.get(2,java.util.concurrent.TimeUnit.SECONDS);
+                    org.json.JSONArray items=new org.json.JSONArray();
+                    for(File file:choices){
+                        if(active!=s||!s.valid()||!foreground)throw new IOException("Session expired");
+                        items.put(new org.json.JSONObject().put("id",file.getName()).put("name",BuiltinWallpapers.label(activity,file)).put("image",PhonePreview.thumbnail(file)).put("selected",file.equals(selected)));
+                    }
+                    reply(peer,200,"application/json; charset=utf-8",new org.json.JSONObject().put("modern",BuiltinWallpapers.modernAvailable(activity)).put("items",items).toString());
+                }else{
+                    String id=new org.json.JSONObject(payload).getString("id");
+                    File file=null;for(File choice:choices)if(choice.getName().equals(id)){file=choice;break;}
+                    if(file==null)throw new IOException("Unknown wallpaper");
+                    final File selected=file;
+                    java.util.concurrent.CompletableFuture<Boolean> applied=new java.util.concurrent.CompletableFuture<>();
+                    java.util.concurrent.atomic.AtomicBoolean permit=new java.util.concurrent.atomic.AtomicBoolean(true);
+                    activity.runOnUiThread(()->{
+                        if(!ready()||active!=s||!s.valid()||!permit.get()){applied.complete(false);return;}
+                        home.phoneSetWallpaper(selected,()->permit.get()&&active==s&&s.valid()&&foreground,ok->{
+                            if(ok){appearanceChanged.run();home.depthCollectionChanged();}
+                            applied.complete(ok);
+                        });
+                    });
+                    boolean ok=false;
+                    try{ok=applied.get(12,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){permit.set(false);}
+                    if(!ok){permit.set(false);reply(peer,409,"text/plain","TV busy");return;}
+                    reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
+                }
+            }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Wallpaper unavailable");}
+            return;
+        }
         if("/preview".equals(path)){
             try{
                 if(!foreground||!(activity instanceof MainActivity))throw new IOException("TV not ready");
