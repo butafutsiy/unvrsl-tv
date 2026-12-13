@@ -54,6 +54,28 @@ final class WallpaperPlayer {
     private boolean active;
     private boolean closed;
     private boolean loading;
+    private boolean phoneStatic;
+    void applyPhoneWallpaper(File file,java.util.function.BooleanSupplier valid,java.util.function.Consumer<Boolean> done){
+        if(closed||!active||loading){done.accept(false);return;}
+        loading=true;
+        decoder.execute(()->{
+            Bitmap bitmap=decode(file);
+            root.post(()->{
+                loading=false;
+                if(bitmap==null||closed||!active||!valid.getAsBoolean()){
+                    if(bitmap!=null){frost.remove(bitmap);depth.remove(bitmap);bitmap.recycle();}
+                    done.accept(false);return;
+                }
+                files.clear();files.add(file);phoneStatic=true;
+                if(image.getParent()==null)root.addView(image,0,new FrameLayout.LayoutParams(-1,-1));
+                root.setTag(R.id.unvrsl_wallpaper_identity,DepthMaskEditor.key(file));
+                show(bitmap);displayed=file.getName();
+                if(caption!=null)caption.setVisibility(View.GONE);
+                preferences.edit().putString("collection",collectionKey(files)).putString("image",displayed).putLong("changed",System.currentTimeMillis()).apply();
+                done.accept(true);
+            });
+        });
+    }
     private String displayed = "";
     File currentFile(){for(File file:files)if(file.getName().equals(displayed)&&file.isFile())return file;return null;}
     /** wallpaper_captions: the shown picture's name from wallpapers/captions.txt; null when off or there are none. */
@@ -163,7 +185,7 @@ final class WallpaperPlayer {
 
     /** The pictures the rotation picks from now: wallpaper_moods' group for the time of day, or the whole collection. */
     private List<File> playable() {
-        if (moods.isEmpty()) return files;
+        if (phoneStatic||moods.isEmpty()) return files;
         LocalDateTime now = LocalDateTime.now();
         if (!now.toLocalDate().equals(sunDay)) {
             sunDay = now.toLocalDate();

@@ -1627,6 +1627,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
     java.io.File phoneWallpaper(){return wallpaperPlayer==null?null:wallpaperPlayer.currentFile();}
+    void phoneSetWallpaper(java.io.File file,java.util.function.BooleanSupplier valid,java.util.function.Consumer<Boolean> done){
+        if(wallpaperPlayer==null||!resumed||isFinishing()){done.accept(false);return;}
+        wallpaperPlayer.applyPhoneWallpaper(file,valid,ok->{
+            if(ok){
+                getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).edit()
+                    .putString(Config.WALLPAPER_CHOICE_KEY,file.getName()).apply();
+                root.invalidate();
+            }
+            done.accept(ok);
+        });
+    }
     org.json.JSONObject phoneOrder()throws Exception{
         org.json.JSONArray items=new org.json.JSONArray();
         if(adapter==null||!tilesReady||reordering)throw new IllegalStateException("TV busy");
@@ -1652,7 +1663,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Order order=new Order(Order.dockKey(dockApps),next,docked);
         if(!Order.save(Order.file(this),order))throw new java.io.IOException("Save");
         if(unvrslHub!=null&&unvrslHub.isOpen())unvrslHub.close(false);
-        adapter.setSavedOrder(Order.ranks(order,dockApps),Order.docked(order,dockApps));reloadTiles();
+        adapter.setSavedOrder(Order.ranks(order,dockApps),Order.docked(order,dockApps));reloadTiles();restoreFocus();
     }
     void refreshUnvrslScene(){remoteAppearanceChanged();}
     private void remoteAppearanceChanged(){
@@ -1695,6 +1706,28 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if("hub".equals(key)){
             if(!unvrslHub.isOpen()&&!reordering&&openPopup==null&&cardPrompt==null)unvrslHub.open(animations&&!reducedMotion);
             return;
+        }
+        if(("left".equals(key)||"right".equals(key))&&!reordering&&openPopup==null&&cardPrompt==null){
+            boolean right="right".equals(key);
+            if(unvrslHub.isOpen()){
+                View focus=getCurrentFocus();
+                View target=focus==null?null:focus.focusSearch(right?View.FOCUS_RIGHT:View.FOCUS_LEFT);
+                if(target!=null&&target.isShown()&&target.requestFocus())return;
+            }else if(adapter!=null&&tilesReady){
+                int pos=focusedTilePosition(), count=adapter.appCount();
+                boolean forward=right!=rtlAppGrid;
+                View current=getCurrentFocus();
+                if(current!=null&&current.getId()==R.id.btnLibrary&&!forward&&count>0){focusTile(count-1);return;}
+                if(pos>=0&&pos<count){
+                    int next=pos+(forward?1:-1);
+                    if(next>=count&&forward&&adapter.isLibraryAt(count)){focusLibrary();return;}
+                    if(next>=0&&next<count&&(singleRow||next/COLUMNS==pos/COLUMNS)){
+                        int target=adapter.focusablePosition(next);
+                        if(target!=pos&&(singleRow||target/COLUMNS==pos/COLUMNS))focusTile(target);
+                    }
+                    return;
+                }
+            }
         }
         int code;
         switch(key){

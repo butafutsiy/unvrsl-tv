@@ -164,12 +164,44 @@ final class PhoneRemote {
             try{
                 peer.setSoTimeout(5000);
                 PhoneTransfer.receive(activity,in,length,"/upload-apk".equals(req[1]),()->active==s&&s.valid()&&foreground);
-                reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
+                if("/upload-wallpaper".equals(req[1])&&activity instanceof MainActivity){
+                    File photo=PhoneTransfer.takePhoneWallpaper(activity);
+                    java.util.concurrent.CompletableFuture<Boolean> applied=new java.util.concurrent.CompletableFuture<>();
+                    java.util.concurrent.atomic.AtomicBoolean permit=new java.util.concurrent.atomic.AtomicBoolean(true);
+                    activity.runOnUiThread(()->{
+                        if(!ready()||active!=s||!s.valid()||!permit.get()){applied.complete(false);return;}
+                        ((MainActivity)activity).phoneSetWallpaper(photo,()->permit.get()&&active==s&&s.valid()&&foreground,applied::complete);
+                    });
+                    boolean ok=false;
+                    try{ok=applied.get(20,java.util.concurrent.TimeUnit.SECONDS);}
+                    catch(Exception failure){permit.set(false);}
+                    if(!ok){permit.set(false);reply(peer,409,"text/plain","Photo saved to library; return to Home and select it in wallpaper settings");return;}
+                    reply(peer,200,"application/json; charset=utf-8","{\"ok\":true,\"applied\":true}");
+                }else reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
             }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Invalid file or transfer failed");}
             return;
         }
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
         final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
+        if("/screen".equals(path)){
+            try{
+                if(!foreground)throw new IOException("TV not ready");
+                java.util.concurrent.CompletableFuture<android.graphics.Bitmap> shot=new java.util.concurrent.CompletableFuture<>();
+                activity.runOnUiThread(()->{
+                    if(active!=s||!s.valid()||!ready()){shot.completeExceptionally(new IOException("TV not ready"));return;}
+                    try{
+                        ViewScreenshot.capture(activity,shot);
+                    }catch(RuntimeException|OutOfMemoryError e){shot.completeExceptionally(e);}
+                });
+                android.graphics.Bitmap picture=shot.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                try(java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                    if(active!=s||!s.valid()||!foreground)throw new IOException("Session expired");
+                    if(!picture.compress(android.graphics.Bitmap.CompressFormat.JPEG,75,out)||out.size()>512*1024)throw new IOException("Screen");
+                    reply(peer,200,"application/json; charset=utf-8",new org.json.JSONObject().put("image",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)).toString());
+                }finally{picture.recycle();}
+            }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Screen unavailable");}
+            return;
+        }
         if("/preview".equals(path)){
             try{
                 if(!foreground||!(activity instanceof MainActivity))throw new IOException("TV not ready");

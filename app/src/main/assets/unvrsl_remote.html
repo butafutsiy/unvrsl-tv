@@ -6,7 +6,7 @@
 <body><h1>UNVRSL TV</h1><p>Локальное управление · доверенная сеть</p><nav><button id="remoteTab">Пульт</button><button id="designTab">Дизайн</button><button id="appsTab">Приложения</button></nav><p id="connection">Проверка подключения…</p><p id="status">Подключение…</p>
 <section id="remote"><h2>Пульт</h2><div class="pad"><span></span><button data-key="up">▲</button><span></span><button data-key="left">◀</button><button data-key="ok">OK</button><button data-key="right">▶</button><span></span><button data-key="down">▼</button><span></span><button data-key="back">Назад</button><button data-key="home">Домой</button><button data-key="hub">Панель</button><button data-key="volume_down">− Громкость</button><button data-key="mute">Без звука</button><button data-key="volume_up">+ Громкость</button></div><fieldset><legend>VPN</legend><p id="vpnClient">Клиент не выбран</p><button class="primary" id="vpnToggle" disabled>VPN · статус</button><button class="primary" id="vpnRefresh">Обновить статус</button><p>Клиент выбирается один раз на телевизоре.</p></fieldset></section>
 <section id="apps" class="hidden"><h2>Приложения ТВ</h2><p>Скрытые приложения не показываются. Сохранённое подключение действует, пока Android держит UNVRSL TV в памяти.</p><input id="appSearch" type="text" placeholder="Найти приложение"><button class="primary" id="reloadApps">Обновить список</button><div id="appList" style="display:grid;gap:8px;margin-top:12px"></div><fieldset><legend>Порядок Dock</legend><p>Переместите приложения вверх или вниз. Первые позиции заполняют Dock.</p><button id="loadOrder">Загрузить порядок</button><div id="orderList"></div><button class="primary" id="saveOrder" disabled>Сохранить порядок</button></fieldset></section>
-<section id="design" class="hidden"><h2>Оформление</h2><div class="preview" id="designPreview"><div class="clock" id="clock">13:50</div><div class="widgets left" id="left"></div><div class="widgets right" id="right"></div><div class="widgets bottom" id="bottom"></div><div class="dock" id="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p>Предпросмотр оформления, не трансляция экрана ТВ.</p><button id="tvPreview">Показать текущие обои ТВ</button>
+<section id="design" class="hidden"><h2>Оформление</h2><div class="preview" id="designPreview"><div class="clock" id="clock">13:50</div><div class="widgets left" id="left"></div><div class="widgets right" id="right"></div><div class="widgets bottom" id="bottom"></div><div class="dock" id="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p id="actualLayout">Черновик оформления</p><button id="tvPreview">Показать текущие обои ТВ</button><button id="actualScreen" style="margin-top:8px">Показать реальный экран ТВ</button><img id="screenImage" class="hidden" alt="Снимок текущего экрана оболочки" style="width:100%;margin-top:8px;border-radius:12px"><p id="screenNote" class="hidden">Снимок экрана в момент запроса. Для обновления нажмите кнопку ещё раз.</p>
 <div class="subnav" id="designNav"><button data-panel="screen">Экран</button><button data-panel="dockPanel">Dock</button><button data-panel="widgetsPanel">Виджеты</button><button data-panel="schedulePanel">Сценарии</button><button data-panel="systemPanel">Система</button><button data-panel="filesPanel">Файлы</button></div><div id="screen" class="designPanel">
 <label for="layout">Композиция</label><select id="layout"><option value="cinema">Cinema</option><option value="studio_left">Studio Left</option><option value="studio_right">Studio Right</option><option value="compact">Compact</option><option value="ambient">Ambient</option><option value="oled">OLED</option><option value="native">Классическая</option></select>
 <label for="font">Шрифт</label><select id="font"><option value="sans-serif-light">Light</option><option value="sans-serif">Modern</option><option value="sans-serif-medium">Medium</option><option value="sans-serif-condensed">Condensed</option><option value="serif">Serif</option><option value="monospace">Mono</option></select>
@@ -25,9 +25,9 @@
 <div id="schedulePanel" class="designPanel hidden"><label for="schedule">Автоматическое оформление</label><select id="schedule"><option value="off">Выключено</option><option value="fixed">По времени</option><option value="sun">По восходу и закату</option></select><label for="nightLayout">Ночной режим</label><select id="nightLayout"><option value="ambient">Ambient</option><option value="oled">OLED</option></select><label for="dayAt">Начало дня</label><input id="dayAt" type="time"><label for="nightAt">Начало ночи</label><input id="nightAt" type="time"></div>
 <div id="systemPanel" class="designPanel hidden"><label for="performance">Производительность</label><select id="performance"><option value="normal">Стандартный</option><option value="auto">Автоматический</option><option value="light">Облегчённый</option></select><p>Размер Dock, количество карточек, вид иконок, формат часов и производительность требуют перезапуска оболочки.</p></div>
 <div id="filesPanel" class="designPanel hidden"><fieldset><legend>Файлы на телевизор</legend>
-<label for="photoUpload">Обои · до 32 МБ</label><input id="photoUpload" type="file" accept="image/*"><img id="photoPreview" class="hidden" alt="Предпросмотр выбранных обоев" style="width:100%;margin-top:12px;border-radius:12px;aspect-ratio:16/9;object-fit:cover"><button class="primary" id="sendPhoto">Отправить обои</button>
+<label for="photoUpload">Обои · до 32 МБ</label><input id="photoUpload" type="file" accept="image/*"><img id="photoPreview" class="hidden" alt="Предпросмотр выбранных обоев" style="width:100%;margin-top:12px;border-radius:12px;aspect-ratio:16/9;object-fit:cover"><button class="primary" id="sendPhoto">Установить обои на ТВ</button>
 <label for="apkUpload">APK · до 128 МБ</label><input id="apkUpload" type="file" accept=".apk,application/vnd.android.package-archive"><button class="primary" id="sendApk">Отправить APK</button>
-<progress id="transferProgress" class="hidden" max="100" value="0" style="width:100%;margin-top:12px"></progress><p>После передачи откройте «Файлы с телефона» на нижнем экране ТВ и подтвердите действие. APK устанавливается только через Android.</p></fieldset></div>
+<progress id="transferProgress" class="hidden" max="100" value="0" style="width:100%;margin-top:12px"></progress><p>Обои применяются сразу, когда UNVRSL TV открыт. APK подтверждается отдельно на телевизоре.</p></fieldset></div>
 <div class="savebar"><p id="restartHint" class="hidden">Сохранено. Для применения части настроек нужен перезапуск, после него подключитесь по QR снова.</p><button class="primary" id="restart" style="display:none">Перезапустить оболочку</button><button class="primary" id="save">Применить на телевизоре</button><button id="reloadDesign" style="width:100%;margin-top:8px">Обновить настройки</button></div>
 </section>
 <script>
@@ -50,9 +50,18 @@ function draw(){const layout=$("layout").value;let pos=$("position").value;if(po
 }
 const rateCodes=["USD","EUR","CNY","GBP","JPY","CHF","HKD","AED","KZT","BYN","TRY","INR","TON","BTC","SOL","ETH","XRP"];
 rateCodes.forEach(code=>{const label=document.createElement("label"),box=document.createElement("input");box.type="checkbox";box.value=code;box.dataset.rate=code;label.append(box," "+code);$("fxChoices").append(label)});
-function fill(s){["layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface","dockScale","columns","clockFormat","tileStyle","performance","schedule","nightLayout"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style});const selected=new Set(s.fxCodes.split(","));document.querySelectorAll("[data-rate]").forEach(b=>b.checked=selected.has(b.value));$("fxSummary").textContent=s.fxSummary;$("dayAt").value=minuteText(s.dayAt);$("nightAt").value=minuteText(s.nightAt);connection(s.connection);restartHint(s.restartRequired);loaded=true;draw()}
+function fill(s){$("actualLayout").textContent="На ТВ: "+s.effectiveLayout+" · часы: "+({left:"слева",right:"справа",center:"по центру"}[s.effectivePosition]||s.effectivePosition)+" · черновик ниже";["layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface","dockScale","columns","clockFormat","tileStyle","performance","schedule","nightLayout"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style});const selected=new Set(s.fxCodes.split(","));document.querySelectorAll("[data-rate]").forEach(b=>b.checked=selected.has(b.value));$("fxSummary").textContent=s.fxSummary;$("dayAt").value=minuteText(s.dayAt);$("nightAt").value=minuteText(s.nightAt);connection(s.connection);restartHint(s.restartRequired);loaded=true;draw()}
 async function load(){fill(await request("/state",{}));status("Настройки загружены")}
-let photoUrl="",tvPhotoUrl="";
+let photoUrl="",tvPhotoUrl="",screenUrl="";
+async function actualScreen(){
+ const s=await request("/screen",{});
+ const bytes=Uint8Array.from(atob(s.image),c=>c.charCodeAt(0));
+ if(screenUrl)URL.revokeObjectURL(screenUrl);
+ screenUrl=URL.createObjectURL(new Blob([bytes],{type:"image/jpeg"}));
+ $("screenImage").src=screenUrl;$("screenImage").classList.remove("hidden");$("screenNote").classList.remove("hidden");
+ status("Снимок телевизора получен");
+}
+$("actualScreen").onclick=()=>run(actualScreen);
 $("tvPreview").onclick=()=>run(async()=>{
  const s=await request("/preview",{});if(tvPhotoUrl)URL.revokeObjectURL(tvPhotoUrl);tvPhotoUrl="";
  if(!s.image){status("На ТВ не выбраны обои");return}
@@ -77,13 +86,17 @@ async function upload(id,path,max){
  const progress=$("transferProgress");progress.value=0;progress.classList.remove("hidden");status("Передача…");
  try{
   await new Promise((resolve,reject)=>{
-   const xhr=new XMLHttpRequest();xhr.open("POST",path);xhr.setRequestHeader("X-UNVRSL-Token",token);xhr.timeout=105000;
+   const xhr=new XMLHttpRequest();xhr.open("POST",path);xhr.setRequestHeader("X-UNVRSL-Token",token);xhr.timeout=120000;
    xhr.upload.onprogress=e=>{if(e.lengthComputable){progress.value=Math.round(e.loaded*100/e.total);status("Передача · "+progress.value+"%")}};
    xhr.upload.onload=()=>status("Телевизор проверяет файл…");
-   xhr.onload=()=>xhr.status===200?resolve():reject(Error("Телевизор отклонил файл или сеанс закончился"));
+   xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.status===409?"Фото сохранено в библиотеке. Выберите его в настройках обоев ТВ.":"Телевизор отклонил файл. Проверьте формат и подключение"));
    xhr.onerror=()=>reject(Error("Нет связи с телевизором"));xhr.ontimeout=()=>reject(Error("Время передачи истекло"));xhr.onabort=()=>reject(Error("Передача отменена"));xhr.send(file);
   });
-  progress.value=100;status("Файл получен. Подтвердите действие в меню «Файлы с телефона» на ТВ.");$(id).value="";
+  progress.value=100;$(id).value="";
+  if(path==="/upload-wallpaper"){
+   status("Обои применены на телевизоре");
+   try{await actualScreen()}catch(e){status("Обои применены. Снимок экрана пока недоступен.")}
+  }else status("APK получен. Подтвердите установку на ТВ.");
  }finally{progress.classList.add("hidden")}
 }
 $("sendPhoto").onclick=()=>run(()=>upload("photoUpload","/upload-wallpaper",32*1024*1024));
@@ -110,16 +123,18 @@ $("vpnToggle").onclick=()=>run(async()=>{
 });
 $("remoteTab").onclick=()=>{tab("remote");run(vpnStatus)};
 $("designTab").onclick=()=>{tab("design");if(!loaded)run(load)};
-$("appsTab").onclick=()=>{tab("apps");run(loadApps)};
+$("appsTab").onclick=()=>{tab("apps");run(async()=>{await loadApps();await loadOrder()})};
 $("reloadApps").onclick=()=>run(loadApps);
 $("appSearch").oninput=renderApps;
 let orderItems=[],dockCount=0;
 function renderOrder(){
  const list=$("orderList");list.replaceChildren();
+ const shelf=document.createElement("div");shelf.className="dockMark";shelf.textContent="Dock · "+dockCount+" позиций";list.append(shelf);
  orderItems.forEach((item,i)=>{
   const row=document.createElement("div");row.className="orderRow";
   const label=document.createElement("span");label.textContent=(i<dockCount?"Dock · ":"")+(i+1)+". "+item.label;
   const up=document.createElement("button"),down=document.createElement("button");up.textContent="↑";down.textContent="↓";up.disabled=i===0;down.disabled=i===orderItems.length-1;
+  row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData("text/plain",String(i));row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();const from=Number(e.dataTransfer.getData("text/plain"));if(Number.isInteger(from)&&from>=0&&from<orderItems.length){const moved=orderItems.splice(from,1)[0];orderItems.splice(i,0,moved);renderOrder()}};
   function move(to){[orderItems[i],orderItems[to]]=[orderItems[to],orderItems[i]];renderOrder()}
   up.onclick=()=>move(i-1);down.onclick=()=>move(i+1);row.append(label,up,down);list.append(row);
  });$("saveOrder").disabled=!orderItems.length;
@@ -131,5 +146,5 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)run(async(
 setInterval(()=>{if(!document.hidden&&!busy)run(async()=>connection(await request("/status",{})))},12000);
 document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>run(async()=>{await request("/key",b.dataset.key);status("Команда выполнена")}));
 $("profile").onchange=()=>run(async()=>{fill(await request("/profile",{profile:Number($("profile").value)}));status("Профиль выбран")});
-$("design").addEventListener("input",draw);$("save").onclick=()=>run(async()=>{if(!loaded)return;const s={widgets:{}};["layout","font","position","notes","city","dockShape","dockSurface","clockFormat","tileStyle","performance","schedule","nightLayout"].forEach(k=>s[k]=$(k).value);["size","glass","profile","dockScale","columns"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value});s.dayAt=minuteValue("dayAt");s.nightAt=minuteValue("nightAt");if(s.schedule==="fixed"&&s.dayAt===s.nightAt)throw Error("Начало дня и ночи должно отличаться");s.fxCodes=Array.from(document.querySelectorAll("[data-rate]:checked")).map(b=>b.value).join(",");if(!s.fxCodes)throw Error("Выберите хотя бы одну валюту");const updated=await request("/settings",s);fill(updated);status(updated.restartRequired?"Сохранено · часть настроек требует перезапуска":"Оформление применено")});run(async()=>{await load();await vpnStatus()});
+$("design").addEventListener("input",draw);$("save").onclick=()=>run(async()=>{if(!loaded)return;const s={widgets:{}};["layout","font","position","notes","city","dockShape","dockSurface","clockFormat","tileStyle","performance","schedule","nightLayout"].forEach(k=>s[k]=$(k).value);["size","glass","profile","dockScale","columns"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value});s.dayAt=minuteValue("dayAt");s.nightAt=minuteValue("nightAt");if(s.schedule==="fixed"&&s.dayAt===s.nightAt)throw Error("Начало дня и ночи должно отличаться");s.fxCodes=Array.from(document.querySelectorAll("[data-rate]:checked")).map(b=>b.value).join(",");if(!s.fxCodes)throw Error("Выберите хотя бы одну валюту");const updated=await request("/settings",s);fill(updated);status(updated.restartRequired?"Сохранено · часть настроек требует перезапуска":"Оформление применено");if(!updated.restartRequired){await new Promise(r=>setTimeout(r,250));try{await actualScreen()}catch(e){status("Оформление применено. Снимок пока недоступен.")}}});run(async()=>{await load();await vpnStatus()});
 </script></body></html>

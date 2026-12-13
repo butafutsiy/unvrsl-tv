@@ -86,6 +86,15 @@ final class PhoneTransfer {
             publish(c,source,apk);
         }finally{raw.delete();if(converted!=null)converted.delete();}
     }
+    static File takePhoneWallpaper(Context c)throws IOException{
+        File file=snapshot(c,false);
+        try{
+            File dir=new File(c.getFilesDir(),"unvrsl-wallpapers");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Storage");
+            File target=File.createTempFile("unvrsl-phone-",".jpg",dir);
+            try{Files.move(file.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);return target;}
+            catch(IOException e){target.delete();throw e;}
+        }catch(IOException e){returnPending(c,file,false);throw e;}
+    }
     static void show(Activity a){
         File image=pending(a,false),apk=pending(a,true);
         String[] rows={image.isFile()?"Обои · готовы к применению":"Обои · нет файла",apk.isFile()?"APK · готов к проверке":"APK · нет файла","Удалить полученные файлы"};

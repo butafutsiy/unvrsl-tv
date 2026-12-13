@@ -23,6 +23,7 @@ final class PhoneSettings {
         JSONObject result=new JSONObject().put("layout",s.baseLayout()).put("font",s.font()).put("size",s.size())
             .put("glass",s.glass()).put("position",s.position()).put("depth",s.depth()).put("profile",p)
             .put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
+        result.put("effectiveLayout",s.layout()).put("effectivePosition",ScenePolicy.anchor(s.layout(),s.position()));
         result.put("fxCodes",RateOptions.selected(d,p)).put("fxSummary",RateOptions.display(d,p,true));
         DockOptions dock=new DockOptions(context);
         result.put("dockShape",dock.shape()).put("dockSurface",dock.surface()).put("dockScale",dock.scale())
@@ -32,7 +33,7 @@ final class PhoneSettings {
             .put("dayAt",appearance.getInt("scene_day_at",420)).put("nightAt",appearance.getInt("scene_night_at",1320))
             .put("restartRequired",restartPending);
         JSONObject widgets=new JSONObject();
-        for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)));
+        for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)).put("effectivePlace",d.zone(p,key,s.layout())));
         return result.put("widgets",widgets);
     }
     private static String choice(JSONObject o,String k,String[] allowed)throws Exception{
