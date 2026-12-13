@@ -734,6 +734,7 @@ final class Config {
         String wallpaperChoice = choices.getString(WALLPAPER_CHOICE_KEY, null);
         List<File> available=new ArrayList<>(dir==null?Collections.emptyList():WallpaperRotation.images(new File(dir,"wallpapers")));
         available.addAll(WallpaperRotation.images(new File(ctx.getFilesDir(),"unvrsl-wallpapers")));
+        available.addAll(BuiltinWallpapers.files(ctx));
         List<File> chosen = WallpaperRotation.chosen(available, wallpaper, wallpaperChoice);
         if (chosen != null) {
             wallpapers.clear();
