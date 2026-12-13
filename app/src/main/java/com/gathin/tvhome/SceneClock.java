@@ -84,8 +84,8 @@ final class SceneClock {
         View scrim=root.findViewById(R.id.heroScrim);
         root.addView(oledBackground,Math.max(0,root.indexOfChild(scrim)+1),new FrameLayout.LayoutParams(-1,-1));
         layer=new LinearLayout(a);layer.setOrientation(LinearLayout.VERTICAL);layer.setGravity(Gravity.CENTER_HORIZONTAL);
-        layer.setFocusable(false);layer.setClickable(false);
-        mainRow=new LinearLayout(a);mainRow.setGravity(Gravity.CENTER_VERTICAL);mainRow.setOrientation(LinearLayout.HORIZONTAL);
+        layer.setFocusable(false);layer.setClickable(false);layer.setClipChildren(false);
+        mainRow=new LinearLayout(a);mainRow.setGravity(Gravity.CENTER_VERTICAL);mainRow.setOrientation(LinearLayout.HORIZONTAL);mainRow.setClipChildren(false);
         bottom=new LinearLayout(a);bottom.setGravity(Gravity.CENTER);bottom.setOrientation(LinearLayout.HORIZONTAL);
         clockBox=new LinearLayout(a);clockBox.setOrientation(LinearLayout.VERTICAL);clockBox.setGravity(Gravity.CENTER);
         clock=new DepthTextClock(a,root,settings);clock.setFormat12Hour("h:mm a");clock.setFormat24Hour("HH:mm");
@@ -115,6 +115,7 @@ final class SceneClock {
         root.addView(layer,lp);
         layer.addView(mainRow,new LinearLayout.LayoutParams(-1,0,1));
         // Under-clock widgets stay inside the clock column, not in a separate full-width row.
+        clock.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->depthChanged());
         render();
     }
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
@@ -249,7 +250,10 @@ final class SceneClock {
         if("left".equals(anchor))mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
         if(g.reserveRight)mainRow.addView(right,new LinearLayout.LayoutParams(dp(g.side),-1));
         layer.setVisibility(custom||l+r>0?View.VISIBLE:View.GONE);
+        depthChanged();
     }
+    private final Runnable alignDepth=()->{if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);};
+    void depthChanged(){clock.removeCallbacks(alignDepth);clock.post(alignDepth);}
     void refreshAppearance(){
         String format=activity.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).getString(Config.CLOCK_FORMAT_KEY,"system");
         clock.setFormat12Hour("24".equals(format)?"HH:mm":"h:mm a");
