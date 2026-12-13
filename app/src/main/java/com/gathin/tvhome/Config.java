@@ -706,6 +706,10 @@ final class Config {
         else if("banner".equals(tileStyle))uniformTiles=false;
         animations = choices.getBoolean("animations", animations);
         advancedEffects = choices.getBoolean("advanced_effects", advancedEffects);
+        if(PerformanceMode.low(ctx)){
+            animations=false;advancedEffects=false;reducedMotion=true;focusOvershoot=false;
+            skyIntensity=0;ambientGlow=false;appGlow=false;cinematicArt=0;wallpaperTrueColor=false;
+        }
         File wallpaper = dir != null ? new File(dir, WALLPAPER_NAME) : null;
         if (wallpaper != null && !(wallpaper.isFile() && wallpaper.length() > 0)) wallpaper = null;
         // A theme can also switch the wallpaper off while the file is still there.

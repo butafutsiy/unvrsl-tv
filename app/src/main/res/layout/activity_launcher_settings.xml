@@ -146,6 +146,11 @@
 
         <TextView style="@style/UnvrslSectionTitle" android:text="ПРОИЗВОДИТЕЛЬНОСТЬ" />
 
+        <TextView android:id="@+id/unvrslPerformanceChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Режим производительности" />
+        <TextView android:id="@+id/unvrslDiagnosticsChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Диагностика памяти и запуска" />
+
         <TextView
             android:id="@+id/animationsChoice"
             style="@style/SettingsRow"

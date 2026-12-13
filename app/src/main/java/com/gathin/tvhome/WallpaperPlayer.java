@@ -40,6 +40,7 @@ final class WallpaperPlayer {
     private final SharedPreferences preferences;
     private final ExecutorService decoder = Executors.newSingleThreadExecutor();
     private final Random random = new Random();
+    private final boolean lightweight;
     private final int width;
     /** config wallpaper_true_color: ARGB_8888 instead of RGB_565. */
     private final Bitmap.Config bitmapConfig;
@@ -87,8 +88,9 @@ final class WallpaperPlayer {
                     .remove("image").remove("changed").apply();
         }
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-        width = metrics.widthPixels;
-        height = metrics.heightPixels;
+        lightweight=PerformanceMode.low(context);
+        int[] dimensions=PerformanceMode.limit(metrics.widthPixels,metrics.heightPixels,lightweight);
+        width=dimensions[0];height=dimensions[1];
         image = new ImageView(context);
         image.setTag("unvrsl_fixed_wallpaper");
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -334,9 +336,9 @@ final class WallpaperPlayer {
             // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
             Bitmap texture=null;
-            try{texture=AdaptiveGlass.prepare(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
+            if(!lightweight)try{texture=AdaptiveGlass.prepare(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
             float[] horizon=null;
-            try{horizon=WallpaperDepth.estimate(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
+            if(!lightweight)try{horizon=WallpaperDepth.estimate(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
             Bitmap result=gpu==null?decoded:gpu;
             if(texture!=null)frost.put(result,texture);

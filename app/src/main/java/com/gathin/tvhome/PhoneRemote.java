@@ -19,13 +19,15 @@ final class PhoneRemote {
     private final Consumer<String> command;
     private final Runnable appearanceChanged;
     private final PhoneSettings settings;
+    private final java.util.Set<String> excludedApps;
     private volatile Session active;
-    PhoneRemote(Activity a,Consumer<String> command,Runnable appearanceChanged){
-        activity=a;this.command=command;this.appearanceChanged=appearanceChanged;settings=new PhoneSettings(a);
+    PhoneRemote(Activity a,Consumer<String> command,Runnable appearanceChanged,java.util.Set<String> excludedApps){
+        activity=a;this.command=command;this.appearanceChanged=appearanceChanged;settings=new PhoneSettings(a);this.excludedApps=new java.util.HashSet<>(excludedApps);
     }
     private static final class Session {
         final ServerSocket server; final String token; final long expires;
         volatile Socket peer;
+        PhoneApps apps;
         void close(){
             try{server.close();}catch(IOException ignored){}
             Socket p=peer;if(p!=null)try{p.close();}catch(IOException ignored){}
@@ -154,6 +156,26 @@ final class PhoneRemote {
         }
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
         final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
+        if("/apps".equals(path)||"/launch".equals(path)){
+            try{
+                if(s.apps==null||"/apps".equals(path))s.apps=PhoneApps.load(activity,excludedApps);
+                if(!s.valid()||active!=s){reply(peer,403,"text/plain","Session expired");return;}
+                if("/apps".equals(path)){reply(peer,200,"application/json; charset=utf-8",s.apps.json());return;}
+                if(payload.length()>255){reply(peer,400,"text/plain","Invalid package");return;}
+                android.content.Intent intent=s.apps.intent(activity,payload);
+                if(intent==null){reply(peer,400,"text/plain","App unavailable");return;}
+                java.util.concurrent.FutureTask<Boolean> ready=new java.util.concurrent.FutureTask<>(()->active==s&&s.valid()&&activity.hasWindowFocus()&&!activity.isFinishing());
+                activity.runOnUiThread(ready);
+                if(!ready.get(2,java.util.concurrent.TimeUnit.SECONDS)){reply(peer,409,"text/plain","TV not ready");return;}
+                reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
+                activity.runOnUiThread(()->{
+                    if(active!=s||!s.valid()||!activity.hasWindowFocus()||activity.isFinishing())return;
+                    try{activity.startActivity(intent);RecentHistory.record(activity,payload);}
+                    catch(Exception e){Toast.makeText(activity,"Приложение недоступно",Toast.LENGTH_SHORT).show();}
+                });
+            }catch(Exception e){reply(peer,400,"text/plain","Application request failed");}
+            return;
+        }
         java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
             if(active!=s||!s.valid()||activity.isFinishing()||!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
             if("/state".equals(path))return settings.state().toString();

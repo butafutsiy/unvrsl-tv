@@ -474,6 +474,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        final long unvrslStart=android.os.SystemClock.elapsedRealtime();
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
@@ -524,7 +525,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         coocaaSources = cfg.coocaaSources;
 
         root = findViewById(R.id.root);
-        phoneRemote = new PhoneRemote(this,this::remoteCommand,this::remoteAppearanceChanged);
+        root.setTag(R.id.unvrsl_low_power,PerformanceMode.low(this));
+        root.getViewTreeObserver().addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener(){
+            private boolean recorded;
+            @Override public void onDraw(){
+                if(recorded)return;recorded=true;PerformanceMode.frame(unvrslStart);
+                root.post(()->{if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnDrawListener(this);});
+            }
+        });
+        java.util.Set<String> remoteExcluded=new java.util.HashSet<>(cfg.hiddenApps);remoteExcluded.addAll(cfg.libraryExcludedApps);
+        phoneRemote = new PhoneRemote(this,this::remoteCommand,this::remoteAppearanceChanged,remoteExcluded);
         unvrslHub = new UnvrslHub(this, root, () -> focusTile(lastFocused),
                 () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST),
                 this::onLibraryRequested,phoneRemote::pair);

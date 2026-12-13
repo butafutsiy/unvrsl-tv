@@ -17,7 +17,7 @@ final class DepthTextClock extends TextClock {
     DepthTextClock(Context c,View root,SceneSettings settings){super(c);this.root=root;this.settings=settings;}
     @Override protected void onDraw(Canvas canvas){
         Object tag=root.getTag(R.id.unvrsl_depth_line);
-        if(!settings.depth()||!"cinema".equals(settings.layout())||getHeight()==0||root.getWidth()==0){super.onDraw(canvas);return;}
+        if(Boolean.TRUE.equals(root.getTag(R.id.unvrsl_low_power))||!settings.depth()||!"cinema".equals(settings.layout())||getHeight()==0||root.getWidth()==0){super.onDraw(canvas);return;}
         Object identity=root.getTag(R.id.unvrsl_wallpaper_identity);
         long revision=DepthMaskEditor.revision();
         if(!java.util.Objects.equals(cachedIdentity,identity)||cachedRevision!=revision){
