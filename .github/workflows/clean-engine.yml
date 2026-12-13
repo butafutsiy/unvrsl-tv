@@ -3,6 +3,11 @@ on:
   push:
     branches: [clean-engine-2]
   workflow_dispatch:
+    inputs:
+      publish_ota:
+        description: Publish verified permanently signed APK to OTA channel
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -53,11 +58,48 @@ jobs:
             sleep $((attempt * 15))
           done
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha25-$mode.apk"
+          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha26-$mode.apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/*.apk
           (cd output && sha256sum *.apk > SHA256SUMS.txt)
           echo "Signing mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha25
+          name: UNVRSL-TV-2-alpha26
           path: output/
+  publish_ota:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_ota && github.ref == 'refs/heads/clean-engine-2'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UNVRSL-TV-2-alpha26
+          path: output
+      - name: Publish signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(output/*-SIGNED.apk)
+          [[ "${#files[@]}" == 1 ]] || { echo "Permanent signing key required"; exit 1; }
+          apk="${files[0]}"
+          (cd output && sha256sum -c SHA256SUMS.txt)
+          signer=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [[ "$signer" =~ ^[a-f0-9]{64}$ ]]
+          cp "$apk" unvrsl-tv.apk
+          export OTA_SIGNER="$signer"
+          python - <<'PY'
+          import hashlib,json,os,pathlib
+          p=pathlib.Path('unvrsl-tv.apk')
+          pathlib.Path('unvrsl-update.json').write_text(json.dumps(dict(versionCode=45,versionName='2.0.0-alpha26',packageName='com.unvrsl.tv.next',size=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),certificateSha256=os.environ['OTA_SIGNER'])))
+          PY
+          if ! gh release view unvrsl-tv-2-ota >/dev/null 2>&1; then
+            gh release create unvrsl-tv-2-ota --target "$GITHUB_SHA" --title "UNVRSL TV 2 OTA" --notes "Verified signed application updates" --prerelease --latest=false
+          fi
+          gh release upload unvrsl-tv-2-ota unvrsl-tv.apk --clobber
+          gh release upload unvrsl-tv-2-ota unvrsl-update.json --clobber
