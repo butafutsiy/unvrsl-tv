@@ -44,6 +44,9 @@ class Overlays(
     private var generation = 0
     private var showingPhoneInfo = false
     private var onBack: (() -> Unit)? = null
+    private val controlTop = mutableListOf<View>()
+    fun isControlTop(view: View?) = view != null && isOpen && view in controlTop
+    fun openQuickPage(page: String) = openUnvrslPage(page)
 
     /** While the update question is open and nothing was picked: closing it counts as "Later". */
     private var updateLater: (() -> Unit)? = null
@@ -86,11 +89,28 @@ class Overlays(
 
     private fun openCompositionSettings() {
         val settings = app.settings
-        val destinations = listOf("home" to "Главная", "center" to "Центр управления", "off" to "Скрыть")
+        val destinations = listOf("home" to "Автоматически по композиции", "left" to "Слева", "right" to "Справа", "bottom" to "Под часами", "center" to "Центр управления", "off" to "Скрыть")
         val actions = mutableListOf<Pair<String, () -> Unit>>(
             "Композиция" to {
                 glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
-                    listOf("split" to "Колонка слева, часы справа", "right" to "Колонка справа, часы слева", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
+                    listOf("split" to "Studio Left", "right" to "Studio Right", "center" to "Compact", "minimal" to "Cinema", "ambient" to "Ambient", "oled" to "OLED")) { settings.glassLayout = it }
+            },
+            "Положение часов" to {
+                glassChoices("Положение часов", ::openCompositionSettings, settings.clockPosition,
+                    listOf("auto" to "Авто", "left" to "Слева", "center" to "Центр", "right" to "Справа")) { settings.clockPosition = it }
+            },
+            "Формат Dock" to {
+                glassChoices("Формат Dock", ::openCompositionSettings, settings.dockFormat,
+                    listOf("wide" to "Широкие", "square" to "Квадратные")) { settings.dockFormat = it }
+            },
+            "Интенсивность стекла" to {
+                glassChoices("Интенсивность стекла", ::openCompositionSettings, settings.glassStrength.toString(),
+                    listOf(0, 25, 50, 65, 80, 100).map { it.toString() to "$it%" }) { settings.glassStrength = it.toInt() }
+            },
+            "Нижняя панель · ${if (settings.bottomStrip) "показана" else "скрыта"}" to {
+                settings.bottomStrip = !settings.bottomStrip
+                onGlassSettingsChanged()
+                openCompositionSettings()
             },
             "Глубина обоев · ${onOff(settings.glassDepth)}" to {
                 settings.glassDepth = !settings.glassDepth
@@ -108,7 +128,7 @@ class Overlays(
             },
             "Размер часов" to {
                 glassChoices("Размер часов", ::openCompositionSettings, settings.glassSize.toString(),
-                    listOf(120, 160, 200, 240, 280).map { it.toString() to "$it sp" }) { settings.glassSize = it.toInt() }
+                    listOf(100, 120, 140, 160, 180, 200, 240, 280).map { it.toString() to "$it sp" }) { settings.glassSize = it.toInt() }
             })
         for ((key, name) in listOf("weather" to "Погода", "fx" to "Валюты", "notes" to "Заметки")) {
             actions.add(name to {
@@ -308,12 +328,13 @@ class Overlays(
             UnvrslToolsActivity.PHONE to R.drawable.cc_phone,
             UnvrslToolsActivity.TV_SETTINGS to R.drawable.cc_settings
         )
-        for (group in shortcuts.chunked(3)) {
+        for ((index, group) in shortcuts.chunked(3).withIndex()) {
             val row = LinearLayout(activity)
             for ((label, subtitle, page) in group) {
                 val action = addAction(row, "$label\n$subtitle") {
                     if (page == UnvrslToolsActivity.PHONE) openPhoneInfo() else openUnvrslPage(page)
                 }
+                if (index == 0) controlTop.add(action)
                 action.gravity = Gravity.CENTER_VERTICAL
                 action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
                 action.setBackgroundResource(R.drawable.control_tile)
@@ -328,13 +349,19 @@ class Overlays(
             }
             panel.addView(row)
         }
+        val sliderRow = LinearLayout(activity)
+        val volumePanel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val dimPanel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        sliderRow.addView(volumePanel, LinearLayout.LayoutParams(0, -2, 1f))
+        sliderRow.addView(dimPanel, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(sliderRow)
         val audio = activity.getSystemService(AudioManager::class.java)
-        addSlider(panel, "Громкость", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+        addSlider(volumePanel, "Громкость", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
             audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { value ->
             runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0) }
         }
         val settings = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
-        addSlider(panel, "Затемнение фона", 204, settings.getInt("dim", 0)) { value ->
+        addSlider(dimPanel, "Затемнение фона", 204, settings.getInt("dim", 0)) { value ->
             settings.edit().putInt("dim", value).apply()
             onUnvrslDimChanged()
         }
@@ -359,9 +386,15 @@ class Overlays(
         scroll.addView(panel)
         wrapper.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         val room = (activity.resources.configuration.screenHeightDp - 72).coerceAtLeast(160)
-        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 390)))
+        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 320)))
         wrapper.layoutParams = LinearLayout.LayoutParams(-1, -2)
         show(wrapper, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, true)
+        wrapper.layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(58), 0, dp(58), dp(12))
+        }
+        wrapper.translationY = dp(24).toFloat()
+        wrapper.alpha = 0f
+        wrapper.animate().translationY(0f).alpha(1f).setDuration(180).start()
         onBack = null
     }
 
@@ -418,7 +451,7 @@ class Overlays(
             override fun onStartTrackingTouch(view: SeekBar) = Unit
             override fun onStopTrackingTouch(view: SeekBar) = Unit
         })
-        panel.addView(slider, LinearLayout.LayoutParams(dp(380), dp(40)))
+        panel.addView(slider, LinearLayout.LayoutParams(-1, dp(38)))
     }
 
     private fun openUnvrslPage(page: String?) {
@@ -433,6 +466,7 @@ class Overlays(
             return
         }
         generation += 1
+        controlTop.clear()
         onBack = null
         showingPhoneInfo = false
         val later = updateLater

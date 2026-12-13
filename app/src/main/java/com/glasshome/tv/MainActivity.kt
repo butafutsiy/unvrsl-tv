@@ -75,6 +75,10 @@ class MainActivity : Activity() {
     private var clockTone = 0f
     private var appliedDepth = false
     private var arrangingWidgets = false
+    private lateinit var weatherGroup: LinearLayout
+    private var widgetArrangement = ""
+    private var clockGeometry = ""
+    private var consumeControlUp = false
     private var consumeControlDown = false
     private var fxBusy = false
     private var fxAttempt = 0L
@@ -114,6 +118,16 @@ class MainActivity : Activity() {
         timeView = findViewById(R.id.time)
         dateView = findViewById(R.id.date)
         weatherView = findViewById(R.id.weather)
+        val info = findViewById<LinearLayout>(R.id.glass_info)
+        val weatherCaption = findViewById<TextView>(R.id.glass_weather_caption)
+        info.removeView(weatherView)
+        info.removeView(weatherCaption)
+        weatherGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(weatherView, LinearLayout.LayoutParams(-1, -2))
+            addView(weatherCaption, LinearLayout.LayoutParams(-1, -2))
+        }
+        info.addView(weatherGroup, 0, LinearLayout.LayoutParams(-1, -2))
         placeView = findViewById(R.id.place)
         dock = findViewById(R.id.dock)
         dockScroll = findViewById(R.id.dock_scroll)
@@ -161,11 +175,14 @@ class MainActivity : Activity() {
         }
         if (theme == "glass") {
             appliedDepth = app.settings.glassDepth
-            backdrop.depthEnabled = { app.settings.glassDepth }
+            backdrop.depthEnabled = { app.settings.glassDepth && app.settings.glassLayout !in listOf("ambient", "oled") &&
+                GlassComposition.clock(app.settings.glassLayout, app.settings.clockPosition) == "center" }
             backdrop.onDepth = { scene -> (timeView as? DepthClockView)?.scene = scene }
             backdrop.onGlassTexture = { sample, framing ->
                 val frame = findViewById<View>(R.id.glass_dock_frame)
-                frame.background = AdaptiveDockGlass(frame, sample, framing)
+                frame.background = if (app.settings.glassLayout == "oled") getDrawable(R.drawable.glass_panel)
+                    else AdaptiveDockGlass(frame, sample, framing)
+                applyGlassStrength()
             }
             backdrop.onGlassTint = { tint ->
                 val dockFrame = findViewById<View>(R.id.glass_dock_frame)
@@ -177,6 +194,7 @@ class MainActivity : Activity() {
                     cornerRadius = dp(25).toFloat()
                     setStroke(dp(1).coerceAtLeast(1), 0x30FFFFFF)
                 }
+                applyGlassStrength()
             }
         }
         val ambient: ImageView? = findViewById(R.id.ambient)
@@ -188,15 +206,18 @@ class MainActivity : Activity() {
         refreshGlassWidgets()
 
         overlays = Overlays(this, findViewById(R.id.overlay), app)
+        setupQuickStrip()
         overlays.onOpened = {
             dockLabel?.visibility = View.INVISIBLE
             dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            findViewById<LinearLayout>(R.id.glass_info)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            for (id in listOf(R.id.glass_info, R.id.glass_info_right, R.id.glass_info_bottom, R.id.glass_quick_strip))
+                findViewById<LinearLayout>(id).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         overlays.onClosed = {
             dockLabel?.visibility = View.VISIBLE
             dock.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            findViewById<LinearLayout>(R.id.glass_info)?.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            for (id in listOf(R.id.glass_info, R.id.glass_info_right, R.id.glass_info_bottom, R.id.glass_quick_strip))
+                findViewById<LinearLayout>(id).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             focusDock()
         }
         overlays.onWallpaperChanged = { backdrop.reload(showNow = true) }
@@ -281,6 +302,7 @@ class MainActivity : Activity() {
         }
         SystemClockFormat.sync(this, app.settings)
         applyFonts()
+        applyGlassStrength()
         renderClock()
         rebuildDock()
         shownWeather = null
@@ -290,7 +312,7 @@ class MainActivity : Activity() {
             appliedDepth = app.settings.glassDepth
             (timeView as? DepthClockView)?.scene = null
         }
-        backdrop.reload(showNow = depthChanged)
+        backdrop.reload(showNow = depthChanged || app.settings.glassDepth || app.settings.glassLayout == "oled")
     }
 
     override fun onStart() {
@@ -329,6 +351,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         consumeControlDown = false
+        consumeControlUp = false
         HomeScreenState.inFront = false
         app.updater.onNews = null
         handler.removeCallbacks(updateQuestion)
@@ -423,7 +446,19 @@ class MainActivity : Activity() {
             }
             if (!overlays.isOpen && currentFocus?.parent == dock && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 consumeControlDown = true
-                overlays.openUnvrslControls()
+                if (app.settings.bottomStrip) findViewById<LinearLayout>(R.id.glass_quick_strip).getChildAt(0)?.requestFocus()
+                else overlays.openUnvrslControls()
+                return true
+            }
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            if (consumeControlUp) {
+                if (event.action == KeyEvent.ACTION_UP) consumeControlUp = false
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && overlays.isControlTop(currentFocus)) {
+                consumeControlUp = true
+                overlays.close()
                 return true
             }
         }
@@ -512,7 +547,7 @@ class MainActivity : Activity() {
             "dark" -> true
             else -> clockTone > 0.78f
         }
-        val color = if (dark) 0xFF14212C.toInt() else Color.WHITE
+        val color = if (app.settings.glassLayout == "oled") 0xFFD0D0D0.toInt() else if (dark) 0xFF14212C.toInt() else Color.WHITE
         timeView.setTextColor(color)
         dateView.setTextColor(color)
         val shadow = if (dark) 0x20FFFFFF else 0x60000000
@@ -548,7 +583,8 @@ class MainActivity : Activity() {
         decorate(weatherView, "weather")
         decorate(note, "notes")
         decorate(fx, "fx")
-        fun home(key: String) = layout != "minimal" && app.settings.glassPlace(key) == "home"
+        fun position(key: String) = GlassComposition.place(layout, app.settings.glassPlace(key))
+        fun home(key: String) = position(key) in listOf("left", "right", "bottom")
         val notes = if ((0..3).any { localData.contains("note$it") })
             (0..3).mapNotNull { localData.getString("note$it", "")?.trim()?.takeIf(String::isNotEmpty) }
         else listOfNotNull(localData.getString("note", "")?.trim()?.takeIf(String::isNotEmpty))
@@ -566,56 +602,66 @@ class MainActivity : Activity() {
             if (reading != null) setTextIfChanged(weatherCaption, app.weather.place()?.name?.substringBefore(",").orEmpty() + " · " + reading.description + if (!app.weather.isFresh()) " · " + DateFormat.format("dd.MM HH:mm", app.weather.cachedAt()) else "")
         }
         weatherWeek?.visibility = View.GONE
-        val any = note.visibility == View.VISIBLE || fx.visibility == View.VISIBLE || weatherShown
-        info.visibility = if (any) View.VISIBLE else View.GONE
-        val vertical = layout == "center"
-        val orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        if (composition.orientation != orientation) composition.orientation = orientation
-        if ((vertical || layout == "right") && composition.indexOfChild(clock) != 0) {
-            composition.removeView(clock); composition.addView(clock, 0)
-        } else if (!vertical && layout != "right" && composition.indexOfChild(info) != 0) {
-            composition.removeView(info); composition.addView(info, 0)
-        }
-        fun size(view: View, w: Int, h: Int, weight: Float) {
-            val p = view.layoutParams as LinearLayout.LayoutParams
-            if (p.width != w || p.height != h || p.weight != weight) {
-                p.width = w; p.height = h; p.weight = weight; view.layoutParams = p
-            }
-        }
-        size(info, if (vertical) -1 else 0, if (vertical) -2 else -1, if (vertical) 0f else 1f)
-        size(clock, if (vertical) -1 else 0, if (vertical) 0 else -1, if (vertical) 1f else 2f)
-        val ordered = app.settings.glassOrder.split(",").flatMap {
-            when (it) {
-                "weather" -> listOf(weatherView, weatherCaption)
-                "fx" -> listOf(fx)
-                else -> listOf(note)
-            }
-        }
-        if (ordered.indices.any { info.getChildAt(it) !== ordered[it] }) {
+        weatherGroup.visibility = weatherView.visibility
+        val right = findViewById<LinearLayout>(R.id.glass_info_right)
+        val bottom = findViewById<LinearLayout>(R.id.glass_info_bottom)
+        val groups = mapOf("weather" to weatherGroup, "fx" to fx, "notes" to note)
+        val ordered = app.settings.glassOrder.split(",")
+        val signature = ordered.joinToString("|") { "$it:${position(it)}" }
+        if (signature != widgetArrangement) {
+            widgetArrangement = signature
             val focus = currentFocus
             arrangingWidgets = true
             try {
-                for ((index, view) in ordered.withIndex()) {
-                    if (info.getChildAt(index) !== view) { info.removeView(view); info.addView(view, index) }
+                for (view in groups.values) (view.parent as? ViewGroup)?.removeView(view)
+                for (key in ordered) {
+                    val view = groups.getValue(key)
+                    val target = when (position(key)) { "right" -> right; "bottom" -> bottom; else -> info }
+                    val horizontal = target === bottom
+                    val params = LinearLayout.LayoutParams(if (horizontal) 0 else -1, -2, if (horizontal) 1f else 0f)
+                    if (horizontal) params.setMargins(dp(8), dp(3), dp(8), dp(3))
+                    else params.setMargins(0, dp(7), 0, dp(7))
+                    target.addView(view, params)
                 }
             } finally { arrangingWidgets = false }
-            if (::overlays.isInitialized && !overlays.isOpen && focus != null && focus in ordered && focus.visibility == View.VISIBLE) focus.requestFocus()
+            if (::overlays.isInitialized && !overlays.isOpen && focus?.visibility == View.VISIBLE && focus.isFocusable) focus.requestFocus()
         }
-        info.gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
-        val orientationInfo = if (vertical) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        if (info.orientation != orientationInfo) info.orientation = orientationInfo
-        for (view in listOf(weatherView, fx, note)) {
-            val p = view.layoutParams as LinearLayout.LayoutParams
-            val wantedWidth = if (vertical) 0 else -1
-            val wantedWeight = if (vertical) 1f else 0f
-            val top = if (vertical || view == weatherView) 0 else dp(18)
-            if (p.width != wantedWidth || p.weight != wantedWeight || p.topMargin != top) {
-                p.width = wantedWidth; p.weight = wantedWeight; p.topMargin = top
+        for (column in listOf(info, right, bottom)) {
+            column.visibility = if ((0 until column.childCount).any { column.getChildAt(it).visibility == View.VISIBLE }) View.VISIBLE else View.GONE
+        }
+        val anchor = GlassComposition.clock(layout, app.settings.clockPosition)
+        val ambient = layout == "ambient"
+        val oled = layout == "oled"
+        findViewById<View>(R.id.photos).visibility = if (oled) View.INVISIBLE else View.VISIBLE
+        val geometry = "$layout|$anchor|${bottom.visibility}|${app.settings.glassSize}|${app.settings.clockFont}|${app.settings.bottomStrip}"
+        if (geometry != clockGeometry) {
+            clockGeometry = geometry
+            val h = resources.configuration.screenHeightDp
+            val maxSize = if (ambient) 48 else minOf(app.settings.glassSize, (h * if (bottom.visibility == View.VISIBLE) .25f else .34f).toInt())
+            val fontSize = (maxSize * Fonts.clockScale(app.settings.clockFont)).toInt().coerceAtLeast(32)
+            timeView.setAutoSizeTextTypeUniformWithConfiguration(24, fontSize, 2, TypedValue.COMPLEX_UNIT_SP)
+            timeView.layoutParams = (timeView.layoutParams as LinearLayout.LayoutParams).apply { height = dp(if (ambient) 60 else (h * if (bottom.visibility == View.VISIBLE) .30f else .39f).toInt()); weight = 0f }
+            val gravity = when (anchor) { "left" -> Gravity.START; "right" -> Gravity.END; else -> Gravity.CENTER_HORIZONTAL }
+            timeView.gravity = gravity or Gravity.CENTER_VERTICAL
+            dateView.gravity = gravity or Gravity.CENTER_VERTICAL
+            clock.gravity = gravity or if (ambient) Gravity.TOP else Gravity.CENTER_VERTICAL
+            clock.setPadding(dp(8), dp(if (ambient) 12 else 0), dp(8), 0)
+            for ((id, base) in listOf(R.id.glass_canvas to 116, R.id.glass_dock_frame to 28, R.id.dock_label to 105)) {
+                val view = findViewById<View>(id)
+                val p = view.layoutParams as FrameLayout.LayoutParams
+                p.bottomMargin = dp(base + if (app.settings.bottomStrip) 36 else 0)
                 view.layoutParams = p
             }
-            view.maxLines = if (vertical) 2 else if (view == weatherView) 2 else 4
+            findViewById<View>(R.id.glass_quick_strip).visibility = if (app.settings.bottomStrip) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.glass_handle).visibility = if (app.settings.bottomStrip) View.GONE else View.VISIBLE
         }
-        if (vertical) weatherCaption.visibility = View.GONE
+        // Depth clipping assumes a centered glyph; keep manually aligned and OLED clocks legible.
+        if (anchor != "center" || oled || ambient) (timeView as? DepthClockView)?.scene = null
+        if (oled) {
+            val minute = Calendar.getInstance().get(Calendar.MINUTE)
+            clock.translationX = dp((minute % 5) - 2).toFloat()
+            clock.translationY = dp(((minute / 5) % 5) - 2).toFloat()
+        } else { clock.translationX = 0f; clock.translationY = 0f }
         val fxWanted = app.settings.glassPlace("fx") == "center" || home("fx")
         if (HomeScreenState.inFront && fxWanted && !fxBusy && !fxLoader.isShutdown &&
             System.currentTimeMillis() - localData.getLong("fxTime", 0) >= 6 * 60 * 60_000L &&
@@ -867,7 +913,9 @@ class MainActivity : Activity() {
         app.lastDock = fresh
         dock.removeAllViews()
         val wordFont = Fonts.clock(this, app.settings.clockFont)
-        val dockSlots = ((resources.configuration.screenWidthDp - 136) / (DockTiles.GLASS_TILE_WIDTH + 10)).coerceIn(2, 7)
+        tiles.wide = app.settings.dockFormat == "wide"
+        val tileWidth = if (tiles.wide) DockTiles.GLASS_TILE_WIDTH else 56
+        val dockSlots = ((resources.configuration.screenWidthDp - 136) / (tileWidth + 10)).coerceIn(2, 9)
         val dockItems = items.filter { it.key != AppCatalog.SETTINGS_KEY }.take(dockSlots - 1)
         for (item in dockItems) {
             val tile = tiles.make(item, wordFont)
@@ -898,6 +946,33 @@ class MainActivity : Activity() {
             }
         }
         target.requestFocus()
+    }
+
+    private fun applyGlassStrength() {
+        findViewById<View>(R.id.glass_dock_frame).background?.alpha = (app.settings.glassStrength * 255 / 100)
+    }
+
+    private fun setupQuickStrip() {
+        val strip = findViewById<LinearLayout>(R.id.glass_quick_strip)
+        for ((label, glyph, action) in listOf(
+            Triple("VPN", R.drawable.cc_vpn, { overlays.openQuickPage(UnvrslToolsActivity.VPN_TOGGLE) }),
+            Triple("Wi-Fi", R.drawable.cc_wifi, { overlays.openQuickPage(UnvrslToolsActivity.WIFI) }),
+            Triple("ТВ", R.drawable.cc_settings, { overlays.openQuickPage(UnvrslToolsActivity.TV_SETTINGS) }),
+            Triple("Управление", R.drawable.cc_scenes, { overlays.openUnvrslControls() }),
+            Triple("Оболочка", R.drawable.cc_settings, { overlays.openUnvrslTools() })
+        )) {
+            val button = TextView(this).apply {
+                text = label; setTextColor(Color.WHITE); textSize = 14f
+                gravity = Gravity.CENTER; isFocusable = true; isClickable = true
+                setBackgroundResource(R.drawable.control_tile)
+                val icon = this@MainActivity.getDrawable(glyph)?.mutate()
+                icon?.setBounds(0, 0, dp(17), dp(17))
+                setCompoundDrawablesRelative(icon, null, null, null); compoundDrawablePadding = dp(6)
+                setPadding(dp(10), 0, dp(10), 0)
+                setOnClickListener { action() }
+            }
+            strip.addView(button, LinearLayout.LayoutParams(-2, dp(34)).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
     }
 
     private fun updateUnvrslDim() {

@@ -57,16 +57,16 @@ class HomeSettings(context: Context) {
 
     // Independent presentation settings; existing themes and user data remain intact.
     var glassLayout: String
-        get() = valid(prefs.getString("glass_layout", "split"), listOf("split", "right", "center", "minimal"), "split")
+        get() = valid(prefs.getString("glass_layout", "split"), GLASS_LAYOUTS, "split")
         set(value) = prefs.edit().putString("glass_layout", value).apply()
 
     fun glassPlace(widget: String): String {
         val fallback = if (widget == "fx") "center" else "home"
-        return valid(prefs.getString("glass_place_$widget", fallback), listOf("home", "center", "off"), fallback)
+        return valid(prefs.getString("glass_place_$widget", fallback), GLASS_PLACES, fallback)
     }
 
     fun setGlassPlace(widget: String, value: String) {
-        if (widget in listOf("weather", "fx", "notes") && value in listOf("home", "center", "off"))
+        if (widget in listOf("weather", "fx", "notes") && value in GLASS_PLACES)
             prefs.edit().putString("glass_place_$widget", value).apply()
     }
 
@@ -77,6 +77,22 @@ class HomeSettings(context: Context) {
         if (widget in listOf("weather", "fx", "notes") && value in listOf("bare", "glass", "solid"))
             prefs.edit().putString("glass_style_$widget", value).apply()
     }
+
+    var clockPosition: String
+        get() = valid(prefs.getString("glass_clock_position", "auto"), listOf("auto", "left", "center", "right"), "auto")
+        set(value) { if (value in listOf("auto", "left", "center", "right")) prefs.edit().putString("glass_clock_position", value).apply() }
+
+    var glassStrength: Int
+        get() = prefs.getInt("glass_strength", 65).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt("glass_strength", value.coerceIn(0, 100)).apply()
+
+    var dockFormat: String
+        get() = valid(prefs.getString("glass_dock_format", "wide"), listOf("wide", "square"), "wide")
+        set(value) { if (value in listOf("wide", "square")) prefs.edit().putString("glass_dock_format", value).apply() }
+
+    var bottomStrip: Boolean
+        get() = prefs.getBoolean("glass_bottom_strip", false)
+        set(value) = prefs.edit().putBoolean("glass_bottom_strip", value).apply()
 
     var glassDepth: Boolean
         get() = prefs.getBoolean("glass_depth", true)
@@ -176,6 +192,8 @@ class HomeSettings(context: Context) {
     }
 
     companion object {
+        val GLASS_LAYOUTS = listOf("split", "right", "center", "minimal", "ambient", "oled")
+        val GLASS_PLACES = listOf("home", "left", "right", "bottom", "center", "off")
         val GLASS_ORDERS = listOf("weather,fx,notes", "weather,notes,fx", "fx,weather,notes", "fx,notes,weather", "notes,weather,fx", "notes,fx,weather")
         val BUTTON_COLORS = listOf("red", "green", "yellow", "blue")
         val THEMES = listOf("glass")

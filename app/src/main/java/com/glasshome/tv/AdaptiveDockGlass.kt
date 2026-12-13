@@ -48,6 +48,7 @@ class AdaptiveDockGlass(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = owner.resources.displayMetrics.density
         paint.color = 0x30ffffff
+        paint.alpha = 0x30 * opacity / 255
         rect.inset(paint.strokeWidth / 2f, paint.strokeWidth / 2f)
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.style = Paint.Style.FILL

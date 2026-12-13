@@ -25,6 +25,8 @@ class DockTiles(
     private val onFocused: (DockItem) -> Unit,
 ) {
 
+    var wide = true
+
     fun make(item: DockItem, typeface: Typeface): View {
         val tile = when (theme) {
             "glass" -> glassTile(item)
@@ -88,10 +90,10 @@ class DockTiles(
     // ---------- glass: large icons, lift on focus ----------
 
     private fun glassTile(item: DockItem): View {
-        val parts = iconFrame(item, GLASS_ICON, wide = true)
+        val parts = iconFrame(item, GLASS_ICON, wide = wide)
         val tile = FrameLayout(context)
         tile.clipChildren = false
-        tile.addView(parts.frame, FrameLayout.LayoutParams(dp(GLASS_TILE_WIDTH), dp(GLASS_ICON)))
+        tile.addView(parts.frame, FrameLayout.LayoutParams(dp(if (wide) GLASS_TILE_WIDTH else GLASS_ICON), dp(GLASS_ICON)))
         tile.setOnFocusChangeListener { _, hasFocus ->
             val scale = if (hasFocus) 1.06f else 1f
             val lift = if (hasFocus) -dp(2).toFloat() else 0f

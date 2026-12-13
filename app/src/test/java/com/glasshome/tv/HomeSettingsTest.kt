@@ -88,6 +88,28 @@ class HomeSettingsTest {
     }
 
     @Test
+    fun constructorSettingsPersistIndependently() {
+        val settings = HomeSettings(context)
+        settings.glassLayout = "ambient"
+        settings.clockPosition = "right"
+        settings.setGlassPlace("weather", "left")
+        settings.setGlassPlace("notes", "bottom")
+        settings.setGlassPlace("fx", "right")
+        settings.dockFormat = "square"
+        settings.glassStrength = 35
+        settings.bottomStrip = true
+        val restored = HomeSettings(context)
+        assertEquals("ambient", restored.glassLayout)
+        assertEquals("right", restored.clockPosition)
+        assertEquals("left", restored.glassPlace("weather"))
+        assertEquals("bottom", restored.glassPlace("notes"))
+        assertEquals("right", restored.glassPlace("fx"))
+        assertEquals("square", restored.dockFormat)
+        assertEquals(35, restored.glassStrength)
+        assertEquals(true, restored.bottomStrip)
+    }
+
+    @Test
     fun depthAndWidgetOrderAreIndependentAndValidated() {
         val settings = HomeSettings(context)
         settings.glassDepth = false
