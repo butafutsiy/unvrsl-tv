@@ -44,7 +44,7 @@ class PhotoServerTest {
         private val method: NanoHTTPD.Method,
         private val uri: String,
         private val remote: String = "192.168.1.30",
-        host: String? = "192.168.1.20:8090",
+        host: String? = "192.168.1.20:8091",
         cookie: String? = null,
         private val form: Map<String, String> = emptyMap(),
         websiteHeader: Boolean = true,
@@ -136,7 +136,7 @@ class PhotoServerTest {
 
     @Test
     fun refusesAForeignHostHeader() {
-        val response = server.serve(FakeSession(NanoHTTPD.Method.GET, "/", host = "evil.example.com:8090"))
+        val response = server.serve(FakeSession(NanoHTTPD.Method.GET, "/", host = "evil.example.com:8091"))
         assertEquals(NanoHTTPD.Response.Status.FORBIDDEN, response.status)
     }
 
@@ -201,7 +201,7 @@ class PhotoServerTest {
     @Test
     fun postWithoutTheWebsiteHeaderIsRefused() {
         val session = object : NanoHTTPD.IHTTPSession by FakeSession(NanoHTTPD.Method.POST, "/api/login", form = mapOf("code" to "1")) {
-            override fun getHeaders(): Map<String, String> = mapOf("host" to "192.168.1.20:8090")
+            override fun getHeaders(): Map<String, String> = mapOf("host" to "192.168.1.20:8091")
         }
         assertEquals(NanoHTTPD.Response.Status.FORBIDDEN, server.serve(session).status)
     }

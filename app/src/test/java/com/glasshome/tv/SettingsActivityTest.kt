@@ -56,18 +56,18 @@ class SettingsActivityTest {
 
     @Test
     fun opensTheTvWebsite() {
-        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8090"))
-        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8090/"))
-        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8090/#look"))
-        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8090/?code=1"))
+        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8091"))
+        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8091/"))
+        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8091/#look"))
+        assertTrue(SettingsActivity.isTvWebsite("http://127.0.0.1:8091/?code=1"))
     }
 
     @Test
     fun refusesEverythingElse() {
         assertFalse(SettingsActivity.isTvWebsite("https://open-meteo.com/"))
-        assertFalse(SettingsActivity.isTvWebsite("http://127.0.0.1:80901/"))
-        assertFalse(SettingsActivity.isTvWebsite("http://127.0.0.1:8090.evil.example/"))
-        assertFalse(SettingsActivity.isTvWebsite("http://127.0.0.1:8090@evil.example/"))
+        assertFalse(SettingsActivity.isTvWebsite("http://127.0.0.1:80911/"))
+        assertFalse(SettingsActivity.isTvWebsite("http://127.0.0.1:8091.evil.example/"))
+        assertFalse(SettingsActivity.isTvWebsite("http://127.0.0.1:8091@evil.example/"))
         assertFalse(SettingsActivity.isTvWebsite("file:///sdcard/"))
     }
 }

@@ -907,7 +907,7 @@ class PhotoServer(
     }
 
     companion object {
-        const val PORT = 8090
+        const val PORT = 8091
         private const val TAG = "GlassHome"
         private const val MAX_UPLOAD_BYTES = 60L * 1024 * 1024
         private const val MAX_PHOTOS = 300

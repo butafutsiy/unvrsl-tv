@@ -30,24 +30,10 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        webView = WebView(this)
-        webView.setBackgroundColor(Color.parseColor("#14181F"))
-        webView.settings.javaScriptEnabled = true
-        webView.settings.userAgentString = webView.settings.userAgentString + " " + TV_MARKER
-        webView.webViewClient = OnlyTheTvWebsite()
-        setContentView(webView)
-
-        val cookies = CookieManager.getInstance()
-        cookies.setAcceptCookie(true)
-        // Made by the home screen's process, where the website and its sign-in live.
-        val token = intent.getStringExtra(EXTRA_SESSION)
-        if (token != null) {
-            cookies.setCookie(ADDRESS, "gh=$token; Path=/; HttpOnly; SameSite=Strict")
-            cookies.flush()
-        }
-
-        webView.requestFocus()
-        loadWhenServerIsUp(0)
+        // Compatibility entry point: never load the old TV web interface.
+        startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
     }
 
     /**
@@ -96,7 +82,7 @@ class SettingsActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        webView.destroy()
+        if (::webView.isInitialized) webView.destroy()
         if (isFinishing) {
             // This process only ever holds settings: end it, and the WebView's
             // memory goes with it. The home screen's process is not touched.

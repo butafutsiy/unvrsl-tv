@@ -234,7 +234,8 @@ class Overlays(
                 openDisplaySettings()
             },
             "Сценарии UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.SCENES) },
-            "Свои фото, альбомы и заставка" to ::openSettings)
+            "Добавить свои обои с телефона" to ::openPhoneInfo,
+            "Заставка телевизора" to { openSystem(android.provider.Settings.ACTION_DREAM_SETTINGS) })
     }
 
     private fun openClockSettings() {
@@ -265,7 +266,12 @@ class Overlays(
                     "line" to "Строка", "compact" to "Значок и температура", "minimal" to "Только температура"
                 )) { settings.weatherStyle = it }
             },
-            "Город и единицы температуры" to ::openSettings)
+            "Город · ${app.weather.place()?.name ?: "не выбран"}" to ::openWeatherCity,
+            "Погода · ${onOff(app.weather.enabled)}" to {
+                app.weather.enabled = !app.weather.enabled
+                onGlassSettingsChanged()
+                openClockSettings()
+            })
     }
 
     private fun openDockSettings(): Unit = settingsPage("Приложения и пульт", ::openUnvrslTools,
@@ -275,7 +281,14 @@ class Overlays(
             onDockChanged()
             openDockSettings()
         },
-        "Порядок дока, значки и цветные кнопки" to ::openSettings,
+        "Настройка плиток и цветных кнопок" to { onAppLibraryRequested() },
+        "Назначение кнопки Домой" to {
+            glassChoices("Кнопка Домой", ::openDockSettings, app.settings.homeButton,
+                listOf("catch" to "Открывать UNVRSL TV", "after" to "После системной оболочки")) {
+                app.settings.homeButton = it
+            }
+        },
+        "Выбрать домашнее приложение Android" to { openSystem(android.provider.Settings.ACTION_HOME_SETTINGS) },
         "Кнопка настроек телевизора" to { openUnvrslPage(UnvrslToolsActivity.REMOTE) })
 
     private fun openConnectionSettings(): Unit = settingsPage("Подключения и телефон", ::openUnvrslTools,
@@ -296,8 +309,14 @@ class Overlays(
     private fun openMaintenanceSettings(): Unit = settingsPage("Обслуживание", ::openUnvrslTools,
         "Резервная копия UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.BACKUP) },
         "Диагностика" to { openUnvrslPage(UnvrslToolsActivity.DIAGNOSTICS) },
-        "Обновления, язык и остальные настройки" to ::openSettings,
-        "Настройки и безопасный режим UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.SETTINGS) })
+        "Язык интерфейса" to {
+            glassChoices("Язык", ::openMaintenanceSettings, app.settings.language,
+                listOf("ru" to "Русский", "en" to "English", "by" to "Беларуская", "ua" to "Українська")) {
+                app.settings.language = it
+                I18n.load(activity, it)
+            }
+        },
+        "Обновления и безопасный режим" to { openUnvrslPage(UnvrslToolsActivity.SETTINGS) })
 
     private fun glassChoices(
         title: String, back: () -> Unit, current: String, choices: List<Pair<String, String>>,
@@ -485,7 +504,7 @@ class Overlays(
             orientation = LinearLayout.VERTICAL
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xE5202830.toInt(), 0xFA11151B.toInt()))
+                intArrayOf(0x55202830, 0xA019222B.toInt()))
             addView(scroll, LinearLayout.LayoutParams(-1, -1))
         }
         showControlPage(page)
@@ -537,9 +556,8 @@ class Overlays(
         val scroll = ScrollView(activity)
         scroll.addView(body)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        addAction(panel, if (key == "weather") "Настроить погоду" else if (key == "fx") "Настроить валюты" else "Редактировать с телефона") {
-            if (key == "weather") openSettings()
-            else openUnvrslPage(if (key == "fx") UnvrslToolsActivity.WIDGETS else UnvrslToolsActivity.PHONE)
+        addAction(panel, if (key == "weather") "Выбрать город" else if (key == "fx") "Настроить валюты" else "Редактировать заметку") {
+            when (key) { "weather" -> openWeatherCity(); "fx" -> editCurrencies(fromCenter); else -> editNotes(fromCenter) }
         }
         addAction(panel, "Назад") { if (fromCenter) openUnvrslControls() else close() }
         show(panel, Gravity.CENTER, true)
@@ -985,16 +1003,80 @@ class Overlays(
         panel.addView(row)
         // Done first: it has the focus, so a stray OK never signs phones out.
         addAction(panel, I18n.t("menu.done")) { close() }
-        addAction(panel, I18n.t("phone.open_here")) { openSettings() }
+        addAction(panel, "Настройки UNVRSL TV") { openUnvrslTools() }
         addAction(panel, I18n.t("phone.new_code")) { info.onNewCode() }
         show(panel, Gravity.CENTER)
         showingPhoneInfo = true
     }
 
-    /** The phone website on the TV itself, worked with the remote. */
-    fun openSettings() {
+    /** All TV navigation uses native UNVRSL screens. The web editor is phone-only. */
+    fun openSettings() = openUnvrslTools()
+
+    private fun openSystem(action: String) {
         close()
-        activity.startActivity(app.settingsIntent(activity))
+        runCatching { activity.startActivity(Intent(action)) }
+            .onFailure { android.widget.Toast.makeText(activity, "Недоступно на этом ТВ", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun editValue(title: String, current: String, multiline: Boolean = false, apply: (String) -> Unit) {
+        val input = android.widget.EditText(activity).apply {
+            setText(current)
+            setSingleLine(!multiline)
+            if (multiline) minLines = 3
+            filters = arrayOf(android.text.InputFilter.LengthFilter(if (multiline) 500 else 160))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        android.app.AlertDialog.Builder(activity).setTitle(title).setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ -> apply(input.text.toString().trim()) }.show()
+    }
+
+    private fun openWeatherCity() {
+        editValue("Город для погоды", app.weather.place()?.name.orEmpty().substringBefore(",")) { query ->
+            if (query.isBlank()) return@editValue
+            val panel = newPanel("Поиск города")
+            panel.addView(newText("Поиск: $query", 18f, 0xFFFFFFFF.toInt()))
+            addAction(panel, "Отмена") { openClockSettings() }
+            show(panel, Gravity.CENTER)
+            val ticket = generation
+            thumbLoader.execute {
+                val results = runCatching { app.weather.search(query) }.getOrDefault(emptyList())
+                handler.post {
+                    if (ticket != generation || activity.isFinishing || activity.isDestroyed) return@post
+                    val choices = results.take(10).map { place ->
+                        place.name to {
+                            app.weather.setPlace(place)
+                            app.weather.enabled = true
+                            onGlassSettingsChanged()
+                            openClockSettings()
+                        }
+                    }
+                    settingsPage(if (choices.isEmpty()) "Город не найден" else "Выбрать город", ::openClockSettings,
+                        *(choices + ("Повторить поиск" to ::openWeatherCity)).toTypedArray())
+                }
+            }
+        }
+    }
+
+    private fun editCurrencies(fromCenter: Boolean) {
+        val prefs = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
+        editValue("Валютные пары, через запятую", prefs.getString("fxPairs", "USD/RUB, EUR/RUB, CNY/RUB").orEmpty()) { raw ->
+            val pairs = raw.uppercase(java.util.Locale.ROOT).split(",").map { it.trim() }
+            if (pairs.isNotEmpty() && pairs.size <= 6 && pairs.all { it.matches(Regex("[A-Z]{3}/[A-Z]{3}")) }) {
+                prefs.edit().putString("fxPairs", pairs.joinToString(", ")).remove("fxData").remove("fxTime").remove("fxError").apply()
+                onGlassSettingsChanged()
+                openWidget("fx", fromCenter)
+            } else android.widget.Toast.makeText(activity, "Формат: USD/RUB, EUR/RUB", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun editNotes(fromCenter: Boolean) {
+        val prefs = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
+        editValue("Заметка", prefs.getString("note0", prefs.getString("note", "")).orEmpty(), true) { note ->
+            prefs.edit().putString("note0", note).putString("note", note).apply()
+            onGlassSettingsChanged()
+            openWidget("notes", fromCenter)
+        }
     }
 
     /** The code changed (a reset, or too many wrong guesses): show the new one. */
@@ -1069,7 +1151,7 @@ class Overlays(
     }
 
     private fun show(panel: LinearLayout, gravity: Int, matchWidth: Boolean = false) {
-        container.setBackgroundColor(0xA0000000.toInt())
+        container.setBackgroundColor(0x55000000)
         val width = if (matchWidth) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
         val params = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
         params.setMargins(dp(44), dp(32), dp(44), dp(32))

@@ -104,7 +104,7 @@ class AppCatalog(private val context: Context, private val icons: IconStore) {
             if (app != null) {
                 return start(app.settingsIntent(context))
             }
-            return start(SettingsActivity.intent(context, null))
+            return start(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SETTINGS))
         }
         val packageName = item.packageName
         if (packageName != null) {

@@ -213,7 +213,7 @@ class LocalName(private val context: Context) {
     }
 
     companion object {
-        const val HOST_NAME = "glasshome.local"
+        const val HOST_NAME = "unvrsl-tv.local"
         private const val TAG = "GlassHome"
         private const val MDNS_GROUP = "224.0.0.251"
         private const val MDNS_PORT = 5353

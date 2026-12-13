@@ -228,6 +228,7 @@ class MainActivity : Activity() {
         overlays.onUnvrslDimChanged = { updateUnvrslDim() }
         overlays.onGlassSettingsChanged = ::applyGlassSettings
         overlays.onAppLibraryRequested = { overlays.openAppLibrary(items, ::open) }
+        if (intent?.action == ACTION_SETTINGS) overlays.openUnvrslTools()
         if (theme == "glass") {
             for ((id, key) in listOf(R.id.weather to "weather", R.id.glass_fx to "fx", R.id.glass_notes to "notes")) {
                 findViewById<TextView>(id).apply {
@@ -309,12 +310,13 @@ class MainActivity : Activity() {
         rebuildDock()
         shownWeather = null
         refreshWeather()
+        fxAttempt = 0L
         val depthChanged = theme == "glass" && appliedDepth != app.settings.glassDepth
         if (depthChanged) {
             appliedDepth = app.settings.glassDepth
             (timeView as? DepthClockView)?.scene = null
         }
-        backdrop.reload(showNow = depthChanged || app.settings.glassDepth || app.settings.glassLayout == "oled")
+        backdrop.reload(showNow = depthChanged)
     }
 
     override fun onStart() {
@@ -428,6 +430,10 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         overlays.close()
+        if (intent.action == ACTION_SETTINGS) {
+            overlays.openUnvrslTools()
+            return
+        }
         focusedKey = null
         dockScroll.scrollTo(0, 0)
         focusDock()
@@ -1028,6 +1034,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val ACTION_SETTINGS = "com.unvrsl.tv.OPEN_NATIVE_SETTINGS"
         /** The update question waits for the home screen to settle after it comes in front. */
         private const val UPDATE_QUESTION_DELAY_MS = 1500L
 

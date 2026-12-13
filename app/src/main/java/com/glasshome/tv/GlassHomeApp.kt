@@ -121,11 +121,8 @@ class GlassHomeApp : Application() {
 
     /** Opens the settings on the TV, signed in with a session made here, where the website runs. */
     fun settingsIntent(context: Context): Intent {
-        if (!::server.isInitialized) {
-            // Not the home screen's process (or not started): settings ask for the code instead.
-            return SettingsActivity.intent(context, null)
-        }
-        return SettingsActivity.intent(context, server.signInGuard.newLocalSession())
+        return Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     private fun currentProcessName(): String {
