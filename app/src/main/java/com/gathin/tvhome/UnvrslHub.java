@@ -29,9 +29,19 @@ final class UnvrslHub {
     private final Runnable restore, launcherSettings, library, phone;
     private final HubData data;
     private final HubNetwork network;
-    private TextView vpnButton;
-    private String vpnLabel(){return network.selected().isEmpty()?"VPN · выбрать":network.read().vpnText()+"\n"+network.clientName();}
-    private void updateVpn(){if(page!=null&&vpnButton!=null)vpnButton.setText(vpnLabel());}
+    private TextView vpnButton, internetButton;
+    private String vpnLabel(HubNetwork.State s){
+        return "VPN\n"+(network.selected().isEmpty()?"Выбрать клиент":!s.known?"Нет данных":s.vpn?"Включён":"Выключен");
+    }
+    private String internetLabel(HubNetwork.State s){
+        return (s.ethernet?"Ethernet":"Wi-Fi")+"\n"+(!s.known?"Нет данных":s.online?"В сети":s.wifi||s.ethernet?"Нет интернета":"Не подключено");
+    }
+    private void updateVpn(){
+        if(page==null)return;
+        HubNetwork.State s=network.read();
+        if(vpnButton!=null){vpnButton.setText(vpnLabel(s));vpnButton.setActivated(s.known&&s.vpn);}
+        if(internetButton!=null){internetButton.setText(internetLabel(s));internetButton.setActivated(s.known&&s.online);}
+    }
     private View previousFocus;
     private final java.util.Set<String> pending=new java.util.HashSet<>();
     private final java.util.Map<String,TextView> visibleDetails=new java.util.HashMap<>();
@@ -79,7 +89,8 @@ final class UnvrslHub {
     private StateListDrawable card(View target){
         StateListDrawable d=new StateListDrawable();
         d.addState(new int[]{android.R.attr.state_focused},bg(0xff53535c,0xfff5f5fa,dp(22),dp(2)));
-        d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(18)));return d;
+        d.addState(new int[]{android.R.attr.state_activated},bg(0xc7354e68,0x8093c5ff,dp(22),dp(1)));
+        d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(22)));return d;
     }
     private TextView text(String s,int size,int color){
         TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
@@ -93,9 +104,37 @@ final class UnvrslHub {
         t.setPadding(dp(6),dp(14),0,dp(5));body.addView(t);
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
-    private TextView button(LinearLayout row,String label,Runnable action){
-        TextView t=text(label,17,Color.WHITE);t.setGravity(Gravity.CENTER);t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));t.setPadding(dp(9),dp(8),dp(9),dp(8));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(t,p);t.setTag("action:"+label);t.setOnClickListener(v->action.run());return t;
+    private void icon(TextView t,int res){
+        if(res==0)return;
+        android.graphics.drawable.Drawable drawable=activity.getDrawable(res);
+        if(drawable==null)return;
+        drawable=drawable.mutate();drawable.setBounds(0,0,dp(23),dp(23));
+        t.setCompoundDrawablesRelative(drawable,null,null,null);t.setCompoundDrawablePadding(dp(9));
+    }
+    private TextView button(LinearLayout row,String id,String label,int glyph,boolean quick,Runnable action){
+        TextView t=text(label,quick?15:16,Color.WHITE);
+        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));
+        t.setPadding(dp(14),dp(8),dp(12),dp(8));icon(t,glyph);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(quick?70:54),1);
+        p.setMargins(dp(5),dp(5),dp(5),dp(5));row.addView(t,p);
+        t.setTag("action:"+id);t.setOnClickListener(v->action.run());return t;
+    }
+    private void more(){
+        String[] items={"Продолжить просмотр","Недавние приложения","Новости RSS","Полученные обои и APK","Виджеты","Профиль: "+PROFILES[data.profile()],"Все приложения"};
+        new AlertDialog.Builder(activity).setTitle("Дополнительно").setItems(items,(d,i)->{
+            switch(i){
+                case 0:WatchContinue.show(activity,()->close(false));break;
+                case 1:RecentHistory.show(activity,()->close(false));break;
+                case 2:NewsFeed.open(activity);break;
+                case 3:PhoneTransfer.show(activity);break;
+                case 4:WidgetSettings.open(activity,this::render);break;
+                case 5:chooseProfile(activity,this::render);break;
+                case 6:close(false);library.run();break;
+            }
+        }).setNegativeButton("Назад",null).show();
     }
     void open(boolean animate){
         if(page!=null)return;
@@ -126,7 +165,7 @@ final class UnvrslHub {
         }else finishClose();
     }
     private void finishClose(){
-        if(page==null)return;page.animate().cancel();root.removeView(page);page=null;moving=false;top.clear();visibleDetails.clear();consumeUp=false;
+        if(page==null)return;page.animate().cancel();root.removeView(page);page=null;moving=false;top.clear();visibleDetails.clear();vpnButton=null;internetButton=null;consumeUp=false;
         for(Layer l:layers)l.restore();layers.clear();
         View previous=previousFocus;previousFocus=null;
         if(previous==null||!previous.isAttachedToWindow()||!previous.isShown()||!previous.requestFocus())restore.run();
@@ -152,10 +191,24 @@ final class UnvrslHub {
         Object prior=activity.getCurrentFocus()==null?null:activity.getCurrentFocus().getTag();
         page.removeAllViews();top.clear();visibleDetails.clear();final int profile=data.profile();final int ticket=++generation;
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(40),dp(28),dp(40),dp(20));
+        LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(30),dp(18),dp(30),dp(14));
         scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));page.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-        body.addView(text("UNVRSL TV   /   "+PROFILES[profile],13,0xffc4c4cc));
-        TextView heading=text("Центр управления",32,Color.WHITE);heading.setPadding(0,dp(8),0,dp(14));body.addView(heading);
+        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading=text("Центр управления",28,Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        TextView profileLabel=text(PROFILES[profile]+"  ·  ↑ Домой",13,0xffc4c4cc);
+        header.addView(profileLabel,new LinearLayout.LayoutParams(-2,-2));
+        body.addView(header);
+        LinearLayout quick=row();
+        HubNetwork.State state=network.read();
+        vpnButton=button(quick,"vpn",vpnLabel(state),R.drawable.hub_shield,true,()->network.toggle(()->close(false),()->updateVpn()));
+        vpnButton.setOnLongClickListener(v->{network.open(()->close(false),()->updateVpn());return true;});
+        internetButton=button(quick,"internet",internetLabel(state),R.drawable.hub_wifi,true,()->system(Settings.ACTION_WIFI_SETTINGS));
+        internetButton.setOnLongClickListener(v->{NetworkHealth.open(activity);return true;});
+        button(quick,"bluetooth","Bluetooth\nНастройки",R.drawable.hub_bluetooth,true,()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
+        button(quick,"phone","Телефон\nПульт и редактор",R.drawable.hub_phone,true,phone);
+        body.addView(quick);for(int i=0;i<quick.getChildCount();i++)top.add(quick.getChildAt(i));
+        updateVpn();
         LinearLayout widgets=row();boolean any=false;
         for(int i=0;i<KEYS.length;i++){
             final String key=KEYS[i];String zone=data.zone(profile,key,new SceneSettings(activity).layout());
@@ -168,13 +221,15 @@ final class UnvrslHub {
                 surface.addState(new int[]{},bg("solid".equals(style)?0xff29292e:0x0018181b,0,dp(18),dp(1)));
                 tile.setBackground(surface);
             }
-            tile.addView(text(NAMES[i],15,0xffc4c4cc));
+            TextView title=text(NAMES[i],14,0xffc4c4cc);
+            icon(title,key.equals("weather")?R.drawable.hub_weather:key.equals("notes")?R.drawable.hub_note:R.drawable.hub_rates);
+            tile.addView(title);
             String saved=data.get(profile,key);
             String value=key.equals("notes")?(saved.isEmpty()?"Добавить заметку":saved):
                 key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Обновление…":saved):
                 RateOptions.display(data,profile,false);
-            TextView detail=text(value,key.equals("weather")?25:key.equals("fx")?15:18,Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(142),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));widgets.addView(tile,p);top.add(tile);
+            TextView detail=text(value,key.equals("weather")?22:key.equals("fx")?15:17,Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(158),key.equals("fx")?1.35f:1f);p.setMargins(dp(5),dp(5),dp(5),dp(5));widgets.addView(tile,p);
             tile.setTag("widget:"+key);visibleDetails.put(key,detail);
             tile.setOnClickListener(v->{
                 if(key.equals("notes")) edit(activity,"Заметка",data.get(profile,key),500,s->{data.put(profile,key,s);render();});
@@ -183,43 +238,17 @@ final class UnvrslHub {
             });
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
         }
-        if(any)body.addView(widgets);
-        section(body,"ПОДКЛЮЧЕНИЯ");
-        LinearLayout a=row();
-        HubNetwork.State state=network.read();
-        button(a,state.internet(),()->system(Settings.ACTION_WIFI_SETTINGS));
-        vpnButton=button(a,vpnLabel(),()->network.toggle(()->close(false),()->updateVpn()));
-        vpnButton.setTag("action:vpn");vpnButton.setOnLongClickListener(v->{network.open(()->close(false),()->updateVpn());return true;});
-        button(a,"Bluetooth",()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
-        body.addView(a);
-        if(top.isEmpty()){for(int i=0;i<a.getChildCount();i++)top.add(a.getChildAt(i));}
-        section(body,"УПРАВЛЕНИЕ");
-        LinearLayout b=row();
-        button(b,"Телефон и пульт",phone);
-        button(b,"Настройки ТВ",()->system(Settings.ACTION_SETTINGS));
-        button(b,"Настройки UNVRSL",()->{close(false);launcherSettings.run();});
-        body.addView(b);
-        LinearLayout c=row();
-        button(c,"Все приложения",()->{close(false);library.run();});
-        button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
-        button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
-        body.addView(c);
-        section(body,"МЕДИА");
-        LinearLayout d=row();
-        button(d,"Недавние приложения",()->RecentHistory.show(activity,()->close(false)));
-        button(d,"Автоматическое оформление",()->SceneSchedule.open(activity,()->{
-            if(activity instanceof MainActivity)((MainActivity)activity).refreshUnvrslScene();
-        }));
-        body.addView(d);
-        LinearLayout media=row();
-        button(media,"Продолжить просмотр",()->WatchContinue.show(activity,()->close(false)));
-        button(media,"Файлы с телефона",()->PhoneTransfer.show(activity));
-        body.addView(media);
-        LinearLayout news=row();
-        button(news,"Новости RSS",()->NewsFeed.open(activity));
-        body.addView(news);
+        if(any){section(body,"ВИДЖЕТЫ");body.addView(widgets);}
+        section(body,"НАСТРОЙКИ");
+        LinearLayout controls=row();
+        button(controls,"shell","UNVRSL TV",R.drawable.hub_settings,false,()->{close(false);launcherSettings.run();});
+        button(controls,"android","Настройки ТВ",R.drawable.hub_tv,false,()->system(Settings.ACTION_SETTINGS));
+        button(controls,"more","Дополнительно",R.drawable.hub_more,false,this::more);
+        body.addView(controls);
+        TextView hint=text("Удержание OK на VPN или Wi-Fi · расширенные настройки",12,0xffc4c4cc);
+        hint.setPadding(dp(6),dp(5),0,0);body.addView(hint);
         View previous=prior==null?null:page.findViewWithTag(prior);
-        if(previous==null||!previous.requestFocus())top.get(0).requestFocus();
+        if(previous==null||!previous.requestFocus())vpnButton.requestFocus();
     }
     private void refresh(int p,String key,int ticket,TextView detail){
         if("fx".equals(key)){refreshRates(p,false);refreshRates(p,true);return;}
