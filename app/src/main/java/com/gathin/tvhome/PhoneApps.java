@@ -27,8 +27,10 @@ final class PhoneApps {
         for(Map.Entry<String,String> e:sorted){if(result.labels.size()==150)break;result.labels.put(e.getKey(),e.getValue());}
         return result;
     }
-    String json()throws Exception{
-        JSONArray apps=new JSONArray();for(Map.Entry<String,String> e:labels.entrySet())apps.put(new JSONObject().put("package",e.getKey()).put("label",e.getValue()));
+    boolean contains(String pkg){return labels.containsKey(pkg);}
+    String json(Context c)throws Exception{
+        Set<String> selected=FavoriteApps.selected(c);
+        JSONArray apps=new JSONArray();for(Map.Entry<String,String> e:labels.entrySet())apps.put(new JSONObject().put("package",e.getKey()).put("label",e.getValue()).put("favorite",selected.contains(e.getKey())));
         return new JSONObject().put("apps",apps).toString();
     }
     Intent intent(Context c,String pkg){

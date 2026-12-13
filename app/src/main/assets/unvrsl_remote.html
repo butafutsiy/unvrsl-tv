@@ -5,7 +5,7 @@
 </style></head>
 <body><h1>UNVRSL TV</h1><p>Локальное управление · доверенная сеть</p><nav><button id="remoteTab">Пульт</button><button id="designTab">Дизайн</button><button id="appsTab">Приложения</button></nav><p id="connection">Проверка подключения…</p><p id="status">Подключение…</p>
 <section id="remote"><h2>Пульт</h2><div class="pad"><span></span><button data-key="up">▲</button><span></span><button data-key="left">◀</button><button data-key="ok">OK</button><button data-key="right">▶</button><span></span><button data-key="down">▼</button><span></span><button data-key="back">Назад</button><button data-key="home">Домой</button><button data-key="hub">Панель</button><button data-key="volume_down">− Громкость</button><button data-key="mute">Без звука</button><button data-key="volume_up">+ Громкость</button></div><fieldset><legend>VPN</legend><p id="vpnClient">Клиент не выбран</p><button class="primary" id="vpnToggle" disabled>VPN · статус</button><button class="primary" id="vpnRefresh">Обновить статус</button><p>Клиент выбирается один раз на телевизоре.</p></fieldset></section>
-<section id="apps" class="hidden"><h2>Приложения ТВ</h2><p>Скрытые приложения не показываются. Сохранённое подключение действует, пока Android держит UNVRSL TV в памяти.</p><input id="appSearch" type="text" placeholder="Найти приложение"><button class="primary" id="reloadApps">Обновить список</button><div id="appList" style="display:grid;gap:8px;margin-top:12px"></div><fieldset><legend>Порядок Dock</legend><p>Переместите приложения вверх или вниз. Первые позиции заполняют Dock.</p><button id="loadOrder">Загрузить порядок</button><div id="orderList"></div><button class="primary" id="saveOrder" disabled>Сохранить порядок</button></fieldset></section>
+<section id="apps" class="hidden"><h2>Все приложения</h2><p>Нажмите звезду, чтобы добавить приложение в избранное или убрать с главного экрана. Само приложение останется установленным.</p><input id="appSearch" type="text" placeholder="Найти приложение"><button class="primary" id="reloadApps">Обновить список</button><div id="appList" style="display:grid;gap:8px;margin-top:12px"></div><fieldset><legend>Порядок избранного</legend><p>Переместите приложения вверх или вниз. На главном экране отображается только этот список.</p><button id="loadOrder">Загрузить порядок</button><div id="orderList"></div><button class="primary" id="saveOrder" disabled>Сохранить порядок</button></fieldset></section>
 <section id="design" class="hidden"><h2>Оформление</h2><div class="preview" id="designPreview"><div class="clock" id="clock">13:50</div><div class="widgets left" id="left"></div><div class="widgets right" id="right"></div><div class="widgets bottom" id="bottom"></div><div class="dock" id="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p id="actualLayout">Черновик оформления</p><button id="tvPreview">Показать текущие обои ТВ</button><button id="actualScreen" style="margin-top:8px">Показать реальный экран ТВ</button><img id="screenImage" class="hidden" alt="Снимок текущего экрана оболочки" style="width:100%;margin-top:8px;border-radius:12px"><p id="screenNote" class="hidden">Снимок экрана в момент запроса. Для обновления нажмите кнопку ещё раз.</p>
 <div class="subnav" id="designNav"><button data-panel="screen">Экран</button><button data-panel="dockPanel">Dock</button><button data-panel="widgetsPanel">Виджеты</button><button data-panel="schedulePanel">Сценарии</button><button data-panel="systemPanel">Система</button><button data-panel="filesPanel">Файлы</button></div><div id="screen" class="designPanel">
 <label for="layout">Композиция</label><select id="layout"><option value="cinema">Cinema</option><option value="studio_left">Studio Left</option><option value="studio_right">Studio Right</option><option value="compact">Compact</option><option value="ambient">Ambient</option><option value="oled">OLED</option><option value="native">Классическая</option></select>
@@ -121,7 +121,10 @@ function renderApps(){
  tvApps.filter(a=>(a.label+" "+a.package).toLowerCase().includes(q)).forEach(a=>{
   const button=document.createElement("button");button.textContent=a.label;button.style.textAlign="left";
   button.onclick=()=>run(async()=>{if(!confirm("Открыть "+a.label+" на телевизоре?"))return;await request("/launch",a.package);status("Команда запуска принята")});
-  $("appList").append(button);
+  const row=document.createElement("div");row.style.display="grid";row.style.gridTemplateColumns="1fr 54px";row.style.gap="8px";
+  const star=document.createElement("button");star.textContent=a.favorite?"★":"☆";star.style.fontSize="23px";star.style.color=a.favorite?"#f7d58b":"#b9c5d2";star.setAttribute("aria-label",a.favorite?"Убрать из избранного":"Добавить в избранное");
+  star.onclick=()=>run(async()=>{tvApps=(await request("/favorite",{package:a.package,favorite:!a.favorite})).apps;renderApps();await loadOrder();status(a.favorite?"Убрано с главного экрана":"Добавлено в избранное")});
+  row.append(button,star);$("appList").append(row);
  });
 }
 async function loadApps(){tvApps=(await request("/apps",{})).apps;renderApps();status("Приложения загружены")}
@@ -142,10 +145,10 @@ $("appSearch").oninput=renderApps;
 let orderItems=[],dockCount=0;
 function renderOrder(){
  const list=$("orderList");list.replaceChildren();
- const shelf=document.createElement("div");shelf.className="dockMark";shelf.textContent="Dock · "+dockCount+" позиций";list.append(shelf);
+ const shelf=document.createElement("div");shelf.className="dockMark";shelf.textContent="Избранное · "+orderItems.length+" приложений";list.append(shelf);
  orderItems.forEach((item,i)=>{
   const row=document.createElement("div");row.className="orderRow";
-  const label=document.createElement("span");label.textContent=(i<dockCount?"Dock · ":"")+(i+1)+". "+item.label;
+  const label=document.createElement("span");label.textContent=(i+1)+". "+item.label;
   const up=document.createElement("button"),down=document.createElement("button");up.textContent="↑";down.textContent="↓";up.disabled=i===0;down.disabled=i===orderItems.length-1;
   row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData("text/plain",String(i));row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();const from=Number(e.dataTransfer.getData("text/plain"));if(Number.isInteger(from)&&from>=0&&from<orderItems.length){const moved=orderItems.splice(from,1)[0];orderItems.splice(i,0,moved);renderOrder()}};
   function move(to){[orderItems[i],orderItems[to]]=[orderItems[to],orderItems[i]];renderOrder()}

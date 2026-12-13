@@ -4,7 +4,7 @@ import java.util.Arrays;
 /** Shared pure request rules for the local remote, tested without Android runtime. */
 final class PhoneRequestRules {
     private PhoneRequestRules(){}
-    static boolean postPath(String path){return Arrays.asList("/key","/state","/settings","/profile","/upload-wallpaper","/upload-apk","/apps","/launch","/vpn-status","/vpn-toggle","/status","/preview","/restart","/order","/screen").contains(path);}
+    static boolean postPath(String path){return Arrays.asList("/key","/state","/settings","/profile","/upload-wallpaper","/upload-apk","/apps","/launch","/vpn-status","/vpn-toggle","/status","/preview","/restart","/order","/screen","/favorite").contains(path);}
     static boolean upload(String path){return "/upload-wallpaper".equals(path)||"/upload-apk".equals(path);}
     static boolean length(String path,int n){return n>0&&n<=("/upload-wallpaper".equals(path)?32*1024*1024:"/upload-apk".equals(path)?128*1024*1024:"/key".equals(path)?16:"/order".equals(path)?65536:"/launch".equals(path)?255:"/profile".equals(path)||"/state".equals(path)||"/apps".equals(path)||"/vpn-status".equals(path)||"/vpn-toggle".equals(path)||"/status".equals(path)||"/preview".equals(path)||"/restart".equals(path)||"/screen".equals(path)?128:8192);}
     static boolean origin(String host,String actual,String origin){return host!=null&&host.equals(actual)&&("http://"+host).equals(origin);}

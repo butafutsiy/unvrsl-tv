@@ -230,7 +230,7 @@ final class PhoneRemote {
             try{
                 if(s.apps==null||"/apps".equals(path))s.apps=PhoneApps.load(activity,excludedApps);
                 if(!s.valid()||active!=s){reply(peer,403,"text/plain","Session expired");return;}
-                if("/apps".equals(path)){reply(peer,200,"application/json; charset=utf-8",s.apps.json());return;}
+                if("/apps".equals(path)){reply(peer,200,"application/json; charset=utf-8",s.apps.json(activity));return;}
                 if(payload.length()>255){reply(peer,400,"text/plain","Invalid package");return;}
                 android.content.Intent intent=s.apps.intent(activity,payload);
                 if(intent==null){reply(peer,400,"text/plain","App unavailable");return;}
@@ -262,6 +262,14 @@ final class PhoneRemote {
             if("/vpn-toggle".equals(path)){
                 HubNetwork net=new HubNetwork(activity);String error=net.sendQuick();
                 return net.status().put("sent",error.isEmpty()).put("message",error).toString();
+            }
+            if("/favorite".equals(path)){
+                if(!(activity instanceof MainActivity)||s.apps==null)throw new IllegalStateException("Load apps first");
+                org.json.JSONObject o=new org.json.JSONObject(payload);
+                Object pkg=o.get("package"),value=o.get("favorite");
+                if(!(pkg instanceof String)||!(value instanceof Boolean)||!s.apps.contains((String)pkg))throw new IllegalArgumentException("App");
+                ((MainActivity)activity).phoneSetFavorite((String)pkg,(Boolean)value);
+                return s.apps.json(activity);
             }
             if("/order".equals(path)){
                 if(!(activity instanceof MainActivity))throw new IllegalStateException("TV not ready");

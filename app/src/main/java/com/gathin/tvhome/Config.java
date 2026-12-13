@@ -746,6 +746,9 @@ final class Config {
         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
 
+        // UNVRSL Home is a single favourite shelf, with the full catalogue always reachable.
+        singleRow=true;dockRow=true;rowsBelow=0;fillDock=true;homeSettings=false;
+        library=true;librarySelection=false;libraryOkOpens=true;showLibraryPill=true;tileMenu=true;
         return new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
                 packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
                 Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,

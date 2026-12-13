@@ -533,7 +533,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 root.post(()->{if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnDrawListener(this);});
             }
         });
-        java.util.Set<String> remoteExcluded=new java.util.HashSet<>(cfg.hiddenApps);remoteExcluded.addAll(cfg.libraryExcludedApps);
+        java.util.Set<String> remoteExcluded=new java.util.HashSet<>(cfg.libraryExcludedApps);
         phoneRemote = new PhoneRemote(this,this::remoteCommand,this::remoteAppearanceChanged,remoteExcluded,cfg);
         unvrslHub = new UnvrslHub(this, root, () -> focusTile(lastFocused),
                 () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST),
@@ -1647,6 +1647,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int pos=adapter.positionOf(key);items.put(new org.json.JSONObject().put("key",key).put("label",adapter.labelAt(pos)));
         }
         return new org.json.JSONObject().put("items",items).put("dockCount",Math.min(keys.size(),adapter.dockFilled()));
+    }
+    void phoneSetFavorite(String pkg,boolean add)throws Exception{
+        if(adapter==null||!tilesReady||reordering||openPopup!=null||cardPrompt!=null)throw new IllegalStateException("TV busy");
+        if(!LibraryApps.validPackage(pkg)||!LibraryApps.save(this,pkg,add))throw new java.io.IOException("Save favorite");
+        if(unvrslHub!=null&&unvrslHub.isOpen())unvrslHub.close(false);
+        reloadTiles();restoreFocus();
     }
     void phoneApplyOrder(org.json.JSONArray values)throws Exception{
         if(adapter==null||!tilesReady||reordering)throw new IllegalStateException("TV busy");
@@ -2882,6 +2888,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override public void onLibraryUp() {
         if (adapter.appCount() == 0) { firstTopButton().requestFocus(); return; }
+        if(singleRow){focusTile(adapter.appCount()-1);return;}
         int lastRow = ((adapter.appCount() - 1) / COLUMNS) * COLUMNS;
         focusTile(Math.min(lastRow + lastFocused % COLUMNS, adapter.appCount() - 1));
     }
@@ -4125,7 +4132,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
-        if (dockRow && position < adapter.movableCount()) {
+        if (dockRow && !singleRow && position < adapter.movableCount()) {
             boolean inDock = position < COLUMNS;
             addSettingsMenuRow(rows, popup, inDock ? R.string.tile_replace_in_dock : R.string.tile_add_to_dock,
                     () -> startDockEditFor(key, inDock));
