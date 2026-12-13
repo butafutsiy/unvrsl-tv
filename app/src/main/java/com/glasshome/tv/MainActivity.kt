@@ -187,9 +187,13 @@ class MainActivity : Activity() {
         refreshGlassWidgets()
 
         overlays = Overlays(this, findViewById(R.id.overlay), app)
-        overlays.onOpened = { dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+        overlays.onOpened = {
+            dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            findViewById<LinearLayout>(R.id.glass_info)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
         overlays.onClosed = {
             dock.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            findViewById<LinearLayout>(R.id.glass_info)?.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             focusDock()
         }
         overlays.onWallpaperChanged = { backdrop.reload(showNow = true) }
@@ -540,8 +544,9 @@ class MainActivity : Activity() {
         decorate(note, "notes")
         decorate(fx, "fx")
         fun home(key: String) = layout != "minimal" && app.settings.glassPlace(key) == "home"
-        val notes = (0..3).mapNotNull { localData.getString("note$it", "")?.trim()?.takeIf(String::isNotEmpty) }
-            .ifEmpty { listOfNotNull(localData.getString("note", "")?.trim()?.takeIf(String::isNotEmpty)) }
+        val notes = if ((0..3).any { localData.contains("note$it") })
+            (0..3).mapNotNull { localData.getString("note$it", "")?.trim()?.takeIf(String::isNotEmpty) }
+        else listOfNotNull(localData.getString("note", "")?.trim()?.takeIf(String::isNotEmpty))
         setTextIfChanged(note, notes.joinToString("\n").take(360).ifBlank { "Добавить заметку" })
         note.visibility = if (home("notes") && notes.isNotEmpty()) View.VISIBLE else View.GONE
         val fxRaw = localData.getString("fxData", "").orEmpty()
@@ -561,9 +566,9 @@ class MainActivity : Activity() {
         val vertical = layout == "center"
         val orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         if (composition.orientation != orientation) composition.orientation = orientation
-        if (vertical && composition.indexOfChild(clock) != 0) {
+        if ((vertical || layout == "right") && composition.indexOfChild(clock) != 0) {
             composition.removeView(clock); composition.addView(clock, 0)
-        } else if (!vertical && composition.indexOfChild(info) != 0) {
+        } else if (!vertical && layout != "right" && composition.indexOfChild(info) != 0) {
             composition.removeView(info); composition.addView(info, 0)
         }
         fun size(view: View, w: Int, h: Int, weight: Float) {
@@ -575,6 +580,20 @@ class MainActivity : Activity() {
         size(info, if (vertical) -1 else 0, if (vertical) -2 else -1, if (vertical) 0f else 1f)
         size(clock, if (vertical) -1 else 0, if (vertical) 0 else -1, if (vertical) 1f else 2f)
         info.gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+        val orientationInfo = if (vertical) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (info.orientation != orientationInfo) info.orientation = orientationInfo
+        for (view in listOf(weatherView, fx, note)) {
+            val p = view.layoutParams as LinearLayout.LayoutParams
+            val wantedWidth = if (vertical) 0 else -1
+            val wantedWeight = if (vertical) 1f else 0f
+            val top = if (vertical || view == weatherView) 0 else dp(18)
+            if (p.width != wantedWidth || p.weight != wantedWeight || p.topMargin != top) {
+                p.width = wantedWidth; p.weight = wantedWeight; p.topMargin = top
+                view.layoutParams = p
+            }
+            view.maxLines = if (vertical) 2 else if (view == weatherView) 2 else 4
+        }
+        if (vertical) weatherCaption.visibility = View.GONE
         val fxWanted = app.settings.glassPlace("fx") == "center" || home("fx")
         if (HomeScreenState.inFront && fxWanted && !fxBusy && !fxLoader.isShutdown &&
             System.currentTimeMillis() - localData.getLong("fxTime", 0) >= 6 * 60 * 60_000L &&

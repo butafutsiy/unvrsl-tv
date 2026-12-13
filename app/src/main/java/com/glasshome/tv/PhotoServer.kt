@@ -500,7 +500,7 @@ class PhotoServer(
         if (theme != null && HomeSettings.THEMES.contains(theme)) {
             settings.theme = theme
         }
-        parameters["glassLayout"]?.firstOrNull()?.takeIf { it in listOf("split", "center", "minimal") }?.let { settings.glassLayout = it }
+        parameters["glassLayout"]?.firstOrNull()?.takeIf { it in listOf("split", "right", "center", "minimal") }?.let { settings.glassLayout = it }
         parameters["glassSize"]?.firstOrNull()?.toIntOrNull()?.takeIf { it in 100..280 }?.let { settings.glassSize = it }
         parameters["glassTone"]?.firstOrNull()?.takeIf { it in listOf("auto", "white", "dark") }?.let { settings.glassTone = it }
         for ((key, widget) in listOf("glassWeather" to "weather", "glassFx" to "fx", "glassNotes" to "notes")) {

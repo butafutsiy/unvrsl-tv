@@ -57,7 +57,7 @@ class HomeSettings(context: Context) {
 
     // Independent presentation settings; existing themes and user data remain intact.
     var glassLayout: String
-        get() = valid(prefs.getString("glass_layout", "split"), listOf("split", "center", "minimal"), "split")
+        get() = valid(prefs.getString("glass_layout", "split"), listOf("split", "right", "center", "minimal"), "split")
         set(value) = prefs.edit().putString("glass_layout", value).apply()
 
     fun glassPlace(widget: String): String {

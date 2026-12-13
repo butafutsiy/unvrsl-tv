@@ -90,7 +90,7 @@ class Overlays(
         val actions = mutableListOf<Pair<String, () -> Unit>>(
             "Композиция" to {
                 glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
-                    listOf("split" to "Колонка слева, часы справа", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
+                    listOf("split" to "Колонка слева, часы справа", "right" to "Колонка справа, часы слева", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
             },
             "Цвет часов" to {
                 glassChoices("Цвет часов", ::openCompositionSettings, settings.glassTone,
@@ -313,7 +313,7 @@ class Overlays(
         }
         val widgetSettings = app.settings
         if (widgetSettings.glassPlace("weather") == "center") {
-            val cached = app.weather.cached()
+            val cached = if (app.weather.enabled) app.weather.cached() else null
             addAction(panel, if (cached == null) "Погода · нет данных" else "Погода · ${cached.temperature}° · ${cached.description}") { openWidget("weather", true) }
         }
         if (widgetSettings.glassPlace("fx") == "center") {
