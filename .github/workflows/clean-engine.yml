@@ -32,7 +32,9 @@ jobs:
         with:
           cache-read-only: false
       - name: Validate built-in depth wallpapers
-        run: python3 scripts/check-depth-wallpapers.py
+        run: |
+          python3 scripts/check-depth-wallpapers.py
+          python3 scripts/check-depth-v2.py
       - name: Unit tests and optimized APK
         id: build_apk
         shell: bash
