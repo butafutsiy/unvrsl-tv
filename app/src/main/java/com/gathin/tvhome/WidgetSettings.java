@@ -17,11 +17,12 @@ final class WidgetSettings {
     private static void editWidget(Activity a,HubData data,int p,int i,Runnable changed){
         String key=ScenePolicy.KEYS[i],name=ScenePolicy.NAMES[i];
         Runnable next=()->{changed.run();editWidget(a,data,p,i,changed);};
-        String[] rows={"Расположение","Фон","Размер","weather".equals(key)?"Выбрать город":"notes".equals(key)?"Редактировать текст":"Выбрать валюты и загрузку"};
+        String[] rows={"Расположение","Фон","Размер","weather".equals(key)?"Выбрать город":"notes".equals(key)?"Заметки и списки":"Выбрать валюты и загрузку"};
         new AlertDialog.Builder(a).setTitle(name).setItems(rows,(d,j)->{
             if(j==0)choose(a,"Расположение",ScenePolicy.PLACE_NAMES,ScenePolicy.PLACES,data.place(p,key),value->{data.put(p,key+"_place",value);data.enabled(p,key,!"off".equals(value));next.run();});
             else if(j==1)choose(a,"Фон",ScenePolicy.STYLE_NAMES,ScenePolicy.STYLES,data.style(p,key),value->{data.put(p,key+"_style",value);next.run();});
             else if(j==2)choose(a,"Размер виджета",new String[]{"S · компактный","M · стандартный","L · крупный"},HubData.SIZES,data.size(p,key),value->{data.put(p,key+"_size",value);next.run();});
+            else if("notes".equals(key))TodoLists.open(a,data,p,next);
             else if("fx".equals(key)){RateOptions.open(a,data,p,()->{changed.run();editWidget(a,data,p,i,changed);});}
             else{
                 boolean notes="notes".equals(key);

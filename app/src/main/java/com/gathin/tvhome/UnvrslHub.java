@@ -236,14 +236,14 @@ final class UnvrslHub {
             icon(title,key.equals("weather")?R.drawable.hub_weather:key.equals("notes")?R.drawable.hub_note:R.drawable.hub_rates);
             tile.addView(title);
             String saved=data.get(profile,key);
-            String value=key.equals("notes")?(saved.isEmpty()?"Добавить заметку":saved):
+            String value=key.equals("notes")?TodoLists.summary(data,profile):
                 key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Обновление…":saved):
                 RateOptions.display(data,profile,false);
             TextView detail=text(value,Math.round((key.equals("weather")?22:key.equals("fx")?15:17)*data.sizeFactor(profile,key)),Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(158),(key.equals("fx")?1.35f:1f)*data.sizeFactor(profile,key));p.setMargins(dp(5),dp(5),dp(5),dp(5));widgets.addView(tile,p);
             tile.setTag("widget:"+key);visibleDetails.put(key,detail);
             tile.setOnClickListener(v->{
-                if(key.equals("notes")) edit(activity,"Заметка",data.get(profile,key),500,s->{data.put(profile,key,s);render();});
+                if(key.equals("notes")) TodoLists.open(activity,data,profile,this::render);
                 else if(key.equals("weather")) showForecast(profile);
                 else RateOptions.open(activity,data,profile,()->{attempted.remove(profile+":fx_fiat");attempted.remove(profile+":fx_crypto");render();});
             });

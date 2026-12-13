@@ -41,7 +41,7 @@ final class MigrationBackup {
             if(DepthMaskPolicy.parse(mask)!=null)masks.put(f.getName(),mask);
         }
         HubData hub=new HubData(c);JSONArray profiles=new JSONArray();
-        for(int i=0;i<3;i++)profiles.put(new JSONObject().put("notes",hub.get(i,"notes")).put("city",hub.get(i,"city")).put("fx",!hub.get(i,"fx_optin").isEmpty()));
+        for(int i=0;i<3;i++)profiles.put(new JSONObject().put("notes",hub.get(i,"notes")).put("todo",TodoLists.load(hub,i)).put("city",hub.get(i,"city")).put("fx",!hub.get(i,"fx_optin").isEmpty()));
         JSONObject meta=new JSONObject().put("schema",1).put("appearance",new JSONObject(UnvrslBackup.export(c)))
             .put("profiles",profiles).put("defaults",packages(FavoriteApps.defaults(c))).put("added",packages(LibraryApps.load(c))).put("removed",packages(LibraryApps.loadRemoved(c)))
             .put("performance",PerformanceMode.mode(c)).put("images",names).put("masks",masks);
@@ -93,7 +93,7 @@ final class MigrationBackup {
             if(!declared.equals(images.keySet()))throw new IOException("Missing image");
             JSONObject masks=meta.getJSONObject("masks");for(Iterator<String> it=masks.keys();it.hasNext();){String key=it.next();if(!declared.contains(key)||DepthMaskPolicy.parse(text(masks,key,30))==null)throw new IOException("Mask");}
             JSONArray profiles=meta.getJSONArray("profiles");if(profiles.length()!=3)throw new IOException("Profiles");
-            for(int i=0;i<3;i++){JSONObject p=profiles.getJSONObject(i);text(p,"notes",500);text(p,"city",100);if(!(p.get("fx") instanceof Boolean))throw new IOException("FX");}
+            for(int i=0;i<3;i++){JSONObject p=profiles.getJSONObject(i);text(p,"notes",500);if(p.has("todo"))TodoLists.validate(p.getJSONArray("todo"));text(p,"city",100);if(!(p.get("fx") instanceof Boolean))throw new IOException("FX");}
             String performance=text(meta,"performance",12);if(!Arrays.asList("normal","auto","light").contains(performance))throw new IOException("Performance");
             String choice=text(meta,"wallpaper",512);
             JSONArray keys=meta.getJSONArray("order");if(keys.length()>256)throw new IOException("Order");
@@ -116,7 +116,7 @@ final class MigrationBackup {
             if(!LibraryApps.replaceChoices(c,added,removed)||!FavoriteApps.restoreDefaults(c,defaults))throw new IOException("Favorites save");
             if(!Order.save(Order.file(c),new Order(Order.dockKey(Config.load(c).dockApps),order)))throw new IOException("Order save");
             HubData hub=new HubData(c);
-            for(int i=0;i<3;i++){JSONObject p=profiles.getJSONObject(i);hub.put(i,"notes",p.getString("notes"));hub.city(i,p.getString("city"));hub.put(i,"fx_optin",p.getBoolean("fx")?"1":"");}
+            for(int i=0;i<3;i++){JSONObject p=profiles.getJSONObject(i);hub.put(i,"notes",p.getString("notes"));if(p.has("todo"))TodoLists.save(hub,i,p.getJSONArray("todo"));hub.city(i,p.getString("city"));hub.put(i,"fx_optin",p.getBoolean("fx")?"1":"");}
             SharedPreferences.Editor maskEditor=c.getSharedPreferences("unvrsl_depth_masks",Context.MODE_PRIVATE).edit();
             for(Iterator<String> it=masks.keys();it.hasNext();){String name=it.next();maskEditor.putString(DepthMaskEditor.key(imported.get(name)),masks.getString(name));}
             if(!maskEditor.commit())throw new IOException("Mask save");

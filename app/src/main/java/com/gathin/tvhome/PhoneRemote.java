@@ -287,6 +287,17 @@ final class PhoneRemote {
                 HubNetwork net=new HubNetwork(activity);String error=net.sendQuick();
                 return net.status().put("sent",error.isEmpty()).put("message",error).toString();
             }
+            if("/todo".equals(path)){
+                HubData data=new HubData(activity);int profile=data.profile();
+                org.json.JSONObject o=new org.json.JSONObject(payload);
+                if(o.has("lists")){
+                    Object p=o.get("profile"),rev=o.get("revision");
+                    if(!(p instanceof Integer)||(Integer)p!=profile||!(rev instanceof String)||!TodoLists.revision(TodoLists.load(data,profile)).equals(rev))
+                        return TodoLists.state(data,profile).put("conflict",true).toString();
+                    TodoLists.save(data,profile,o.getJSONArray("lists"));appearanceChanged.run();
+                }
+                return TodoLists.state(data,profile).toString();
+            }
             if("/news".equals(path)){
                 org.json.JSONObject o=new org.json.JSONObject(payload);
                 if(o.has("source"))NewsFeed.select(activity,o.getString("source"));

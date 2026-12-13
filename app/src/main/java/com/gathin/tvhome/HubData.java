@@ -40,6 +40,7 @@ final class HubData {
     String zone(int p,String k,String layout){return ScenePolicy.place(layout,place(p,k),enabled(p,k));}
     String summary(int p,String k){
         if("fx".equals(k))return RateOptions.display(this,p,false);
+        if("notes".equals(k))return TodoLists.summary(this,p);
         String saved=get(p,k);
         if("weather".equals(k)&&get(p,"city").isEmpty())return "Выберите город";
         if(saved.isEmpty())return "notes".equals(k)?"Нет заметок":"Нет данных";
