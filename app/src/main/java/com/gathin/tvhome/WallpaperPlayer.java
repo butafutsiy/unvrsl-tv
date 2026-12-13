@@ -116,6 +116,7 @@ final class WallpaperPlayer {
         while (first != null) {
             Bitmap bitmap = decode(first);
             if (bitmap != null) {
+                root.setTag(R.id.unvrsl_wallpaper_identity,DepthMaskEditor.key(first));
                 show(bitmap);
                 // The picture covers the whole screen: the root's plain colour under it is overdraw.
                 root.setBackground(null);
@@ -151,6 +152,7 @@ final class WallpaperPlayer {
         current = null;
         root.setTag(R.id.unvrsl_frost_texture,null);
         root.setTag(R.id.unvrsl_depth_line,null);
+        root.setTag(R.id.unvrsl_wallpaper_identity,null);
         AdaptiveGlass.invalidateTree(root);
         displayed = "";
         root.setBackgroundColor(backgroundColor);
@@ -200,6 +202,7 @@ final class WallpaperPlayer {
                     update();
                     return;
                 }
+                root.setTag(R.id.unvrsl_wallpaper_identity,DepthMaskEditor.key(next));
                 show(bitmap);
                 displayed = next.getName();
                 showCaption(true);

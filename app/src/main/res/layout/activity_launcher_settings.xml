@@ -29,6 +29,8 @@
 
         <TextView style="@style/UnvrslSectionTitle" android:text="ОФОРМЛЕНИЕ" />
 
+        <TextView android:id="@+id/unvrslCatalogChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Коллекция оформления" />
         <TextView
             android:id="@+id/unvrslSceneChoice"
             style="@style/SettingsRow"

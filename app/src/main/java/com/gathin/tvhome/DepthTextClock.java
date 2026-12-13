@@ -14,8 +14,11 @@ final class DepthTextClock extends TextClock {
     DepthTextClock(Context c,View root,SceneSettings settings){super(c);this.root=root;this.settings=settings;}
     @Override protected void onDraw(Canvas canvas){
         Object tag=root.getTag(R.id.unvrsl_depth_line);
-        if(!settings.depth()||!"cinema".equals(settings.layout())||!(tag instanceof float[])||getHeight()==0||root.getWidth()==0){super.onDraw(canvas);return;}
-        float[] line=(float[])tag;
+        if(!settings.depth()||!"cinema".equals(settings.layout())||getHeight()==0||root.getWidth()==0){super.onDraw(canvas);return;}
+        Object identity=root.getTag(R.id.unvrsl_wallpaper_identity);
+        float[] manual=identity instanceof String?DepthMaskEditor.line(getContext(),(String)identity):null;
+        float[] line=manual!=null?manual:tag instanceof float[]?(float[])tag:null;
+        if(line==null||line.length<2){super.onDraw(canvas);return;}
         root.getLocationOnScreen(a);getLocationOnScreen(b);
         float offsetX=a[0]-b[0],offsetY=a[1]-b[1];
         float step=root.getWidth()/(float)(line.length-1);

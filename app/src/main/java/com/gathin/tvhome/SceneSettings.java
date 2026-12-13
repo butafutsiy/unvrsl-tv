@@ -23,7 +23,7 @@ final class SceneSettings {
     String position(){String v=p.getString("scene_position","auto");return java.util.Arrays.asList("auto","left","center","right").contains(v)?v:"auto";}
     static void open(Activity a,Runnable changed){
         SceneSettings s=new SceneSettings(a);
-        String[] rows={"Композиция · "+NAMES[index(s.baseLayout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position(),"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление"};
+        String[] rows={"Композиция · "+NAMES[index(s.baseLayout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position(),"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление","Коллекция оформления","Вид иконок","Ручная линия глубины","Сброс ручных линий"};
         new AlertDialog.Builder(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
             if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.baseLayout(),changed);
             else if(i==1)s.choose(a,"Шрифт часов",FONT_NAMES,FONTS,"scene_font",s.font(),changed);
@@ -31,6 +31,10 @@ final class SceneSettings {
             else if(i==3)s.number(a,"Интенсивность стекла","scene_glass",new int[]{0,25,50,65,80,100},s.glass(),changed);
             else if(i==5)WidgetSettings.open(a,changed);
             else if(i==7)SceneSchedule.open(a,changed);
+            else if(i==8)LookCatalog.open(a,changed);
+            else if(i==9)LookCatalog.tiles(a,changed);
+            else if(i==10)DepthMaskEditor.open(a,changed);
+            else if(i==11)DepthMaskEditor.clear(a,changed);
             else if(i==6){s.p.edit().putBoolean("scene_depth",!s.depth()).apply();changed.run();open(a,changed);}
             else s.choose(a,"Положение часов",new String[]{"Автоматически","Слева","По центру","Справа"},new String[]{"auto","left","center","right"},"scene_position",s.position(),changed);
         }).setNegativeButton("Готово",null).show();

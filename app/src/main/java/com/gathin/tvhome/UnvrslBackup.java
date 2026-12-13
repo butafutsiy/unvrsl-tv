@@ -25,6 +25,7 @@ final class UnvrslBackup {
         appearance.put("scene_schedule",new SceneSchedule(c).mode())
             .put("scene_night",new SceneSchedule(c).nightLayout())
             .put("scene_day_at",s.getInt("scene_day_at",420)).put("scene_night_at",s.getInt("scene_night_at",1320));
+        appearance.put("scene_tile_style",s.getString("scene_tile_style","theme"));
         HubData data=new HubData(c);
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
@@ -64,6 +65,11 @@ final class UnvrslBackup {
         for(String key:new String[]{"scene_day_at","scene_night_at"})if(a.has(key)){
             Object value=a.get(key);if(!(value instanceof Integer)||(Integer)value<0||(Integer)value>=1440)throw new java.io.IOException(key);
             s.putInt(key,(Integer)value);
+        }
+        if(a.has("scene_tile_style")){
+            Object value=a.get("scene_tile_style");
+            if(!(value instanceof String)||!Arrays.asList("theme","banner","uniform").contains(value))throw new java.io.IOException("scene_tile_style");
+            s.putString("scene_tile_style",(String)value);
         }
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);
