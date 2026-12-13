@@ -29,6 +29,7 @@ class TvHubTest {
     }
 
     @Test fun remoteRoutesAndBounds() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         val a=controller.get()
         val app=a.application as GlassHomeApp
@@ -46,7 +47,8 @@ class TvHubTest {
         home.tint(GlassColors.sample(photo),GlassMap.create(photo,PhotoFraming(false,.5f)))
         a.findViewById<TextView>(R.id.brand).text="UNVRSL TV"
         a.findViewById<TextView>(R.id.time).text="13:21"
-        a.findViewById<TextView>(R.id.date).text="четверг, 5 ноября     1°  Мокрый снег"
+        a.findViewById<TextView>(R.id.date).text="четверг, 5 ноября"
+        a.findViewById<TextView>(R.id.weather).apply { text="1°  Мокрый снег";visibility=View.VISIBLE }
         a.findViewById<TextView>(R.id.salutation).text="Добрый день"
         val dock=a.findViewById<LinearLayout>(R.id.dock)
         val tiles=DockTiles(a,"glass") { a.findViewById<TextView>(R.id.dock_label).text=it.label }
@@ -70,6 +72,8 @@ class TvHubTest {
         }
         try {
             dock.getChildAt(6).requestFocus()
+            a.findViewById<TextView>(R.id.dock_label).visibility=View.INVISIBLE
+            home.settle()
             draw("home")
             assertEquals(View.GONE,a.findViewById<View>(R.id.home_shelf).visibility)
             menu.openGear()
@@ -78,6 +82,7 @@ class TvHubTest {
             assertEquals(2,popup.childCount)
             assertTrue(popup.bottom<=a.findViewById<View>(R.id.glass_dock_frame).top)
             popup.getChildAt(0).performClick()
+            org.robolectric.Shadows.shadowOf(a.mainLooper).idle()
             draw("settings")
             val split=overlay.getChildAt(0) as LinearLayout
             assertEquals(2,split.childCount)

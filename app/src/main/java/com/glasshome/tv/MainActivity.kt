@@ -369,8 +369,11 @@ class MainActivity : Activity() {
         if (!overlays.isOpen && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_MENU -> { overlays.openUnvrslControls(); return true }
-                KeyEvent.KEYCODE_DPAD_UP -> if (dock.hasFocus() && extras?.focus() == true) return true
-                KeyEvent.KEYCODE_DPAD_DOWN -> if (extras?.atBottom() == true) { focusDock(); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> if (dock.hasFocus() && extras?.focus() == true || extras?.atBottom() == true && extras?.focusTop() == true) return true
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (extras?.topFocused() == true) { extras?.focus(); return true }
+                    if (extras?.atBottom() == true) { focusDock(); return true }
+                }
             }
         }
         val color = buttonColor(event.keyCode)

@@ -24,9 +24,9 @@ android {
     buildTypes {
         debug {
             if (project.hasProperty('tvPreview')) {
-                applicationIdSuffix '.glasspreview'
+                applicationIdSuffix '.preview09'
                 versionNameSuffix '-preview'
-                manifestPlaceholders = [launcherLabel: 'UNVRSL TV Preview']
+                manifestPlaceholders = [launcherLabel: 'UNVRSL TV 0.9 Preview']
             }
         }
     }

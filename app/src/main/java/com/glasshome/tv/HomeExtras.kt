@@ -30,8 +30,9 @@ internal class HomeExtras(
     private var searchId = 0
     private var map: GlassMap? = null
     private var colors = GlassColors.neutral
-    private val climate: TextView = chip("Погода\nВыбрать город",host.findViewById(R.id.weather)) { forecast() }
+    private val climate: TextView = chip("Погода\nВыбрать город") { forecast() }
     private val row = LinearLayout(host)
+    private val quick = LinearLayout(host)
     private val vpn: TextView = chip("VPN") { menu.openUnvrslPage(Tools.VPN_TOGGLE) }
     private val controls: TextView = chip("Пульт") { menu.openUnvrslControls() }
     private val tv: TextView = chip("ТВ") { menu.openUnvrslPage(Tools.TV_SETTINGS) }
@@ -62,7 +63,6 @@ internal class HomeExtras(
 
     fun attach() {
         val root = host.findViewById<FrameLayout>(R.id.root)
-        (climate.parent as? android.view.ViewGroup)?.removeView(climate)
         row.id = R.id.home_shelf
         row.clipChildren = false
         row.gravity = Gravity.CENTER
@@ -87,6 +87,28 @@ internal class HomeExtras(
             FrameLayout.LayoutParams(dp(width),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = dp(141)
             })
+        quick.clipChildren=false
+        fun tool(icon:Int, label:String, click:()->Unit) {
+            val button=ImageView(host)
+            button.setImageResource(icon)
+            button.contentDescription=label
+            button.isFocusable=true
+            button.setPadding(dp(9),dp(9),dp(9),dp(9))
+            button.background=pane(button,17,93)
+            button.setOnClickListener { click() }
+            button.setOnFocusChangeListener { _,focused ->
+                button.background=if(focused) host.getDrawable(R.drawable.home_selected) else pane(button,17,93)
+                button.setColorFilter(if(focused) Color.BLACK else Color.WHITE)
+            }
+            quick.addView(button,LinearLayout.LayoutParams(dp(34),dp(34)).apply {marginStart=dp(6)})
+        }
+        tool(R.drawable.hub_cloud,"Погода") { forecast() }
+        tool(R.drawable.hub_switches,"Панель управления") { menu.openUnvrslControls() }
+        root.addView(quick,root.indexOfChild(host.findViewById(R.id.overlay)),
+            FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END).apply {
+                topMargin=dp(21)
+                marginEnd=dp(28)
+            })
         setVpn(null)
         worker.execute {
             val initial = runCatching { VpnWatch.isOn(host) }.getOrNull()
@@ -95,11 +117,14 @@ internal class HomeExtras(
     }
 
     fun block(value: Boolean) {
+        quick.descendantFocusability = if(value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
         row.descendantFocusability = if (value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
     }
-    fun hasFocus() = row.hasFocus()
+    fun hasFocus() = row.hasFocus() || quick.hasFocus()
+    fun topFocused() = quick.hasFocus()
+    fun focusTop() = quick.getChildAt(1).requestFocus()
     fun settle() {
-        if (hasFocus()) return
+        if (row.hasFocus()) return
         row.visibility = if (prefs.getBoolean("cleanHome",true)) View.GONE else View.VISIBLE
     }
 
@@ -121,7 +146,7 @@ internal class HomeExtras(
                 kotlin.math.abs(x - point[0] - it.width/2)
             }?.requestFocus() == true
     }
-    fun atBottom() = hasFocus()
+    fun atBottom() = row.hasFocus()
     private fun cardSurface(v:View): android.graphics.drawable.GradientDrawable = colors.surface(density,17,prefs.getBoolean("softDock",false),
         band = when(v) { climate,rates -> 0; notes -> 1; else -> 2 })
 
@@ -129,6 +154,7 @@ internal class HomeExtras(
 
     fun tint(next:GlassColors, image:GlassMap? = map) {
         map=image
+        for (i in 0 until quick.childCount) quick.getChildAt(i).background?.invalidateSelf()
         val overlay=host.findViewById<FrameLayout>(R.id.overlay)
         overlay.background?.invalidateSelf()
         for (i in 0 until overlay.childCount) overlay.getChildAt(i).background?.invalidateSelf()
@@ -163,9 +189,13 @@ internal class HomeExtras(
             else DateText.format(cal,settings.dateFormat)
         val temp = if (now!=null && weather.enabled && weather.place()!=null && prefs.getBoolean("homeClimate",true))
             "     ${now.temperature}°  ${now.description}" else ""
-        date.text = dateText + temp
+        date.text = dateText
+        val summary=host.findViewById<TextView>(R.id.weather)
+        summary.text=temp.trim()
+        summary.visibility=if(temp.isBlank()) View.GONE else View.VISIBLE
         val light = map?.brightTop() == true
         val ink = if (light) 0xff1a283c.toInt() else android.graphics.Color.WHITE
+        summary.setTextColor(ink)
         date.setTextColor(ink)
         top.setTextColor(ink)
         val scale = prefs.getInt("clockScale",100).coerceIn(65,125)
@@ -251,6 +281,7 @@ internal class HomeExtras(
 
     fun showWeather(now:WeatherNow?) {
         val city = weather.place()?.name?.substringBefore(',')
+        quick.getChildAt(0).visibility = if (prefs.getBoolean("homeClimate",true)) View.VISIBLE else View.GONE
         climate.visibility = if (prefs.getBoolean("homeClimate",true)) View.VISIBLE else View.GONE
         header(now)
         climate.text = when {

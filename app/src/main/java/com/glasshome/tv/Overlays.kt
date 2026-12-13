@@ -220,7 +220,7 @@ class Overlays(
         thumbLoader.execute {
             val bitmap=app.wallpapers.loadThumb(scene)
             handler.post {
-                if(token==generation && view.isAttachedToWindow) view.setImageBitmap(bitmap)
+                if(token==generation && view.parent != null) view.setImageBitmap(bitmap)
             }
         }
     }

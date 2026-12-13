@@ -145,7 +145,8 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
         val pane=box()
         pane.background=home.pane(pane,26,113)
         pane.setPadding(dp(13),dp(10),dp(13),dp(15))
-        val tile=((height-107)/8).coerceIn(39,61)
+        val tile=((minOf(height-36,632)-114)/7).coerceIn(39,72)
+        pane.clipChildren=true
         val stack=box()
         val scroll=ScrollView(a)
         scroll.isVerticalScrollBarEnabled=false
@@ -238,7 +239,8 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
         val px=dp(if(width>=850) 38 else 22)
         content.setPadding(px,dp(26),px,dp(20))
         val side=box()
-        val right=box()
+        val right=box().apply { clipChildren=true }
+        side.clipChildren=true
         content.addView(side,LinearLayout.LayoutParams(dp(minOf(303,width/3)),-1).apply {marginEnd=dp(27)})
         content.addView(right,LinearLayout.LayoutParams(0,-1,1f))
         val head=text("Настройки главного экрана",if(width<860) 16 else 20,true)
@@ -250,7 +252,7 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
         side.addView(nav,LinearLayout.LayoutParams(-1,0,1f).apply {topMargin=dp(10)})
         val title=text("",21,true)
         right.line(title,32,0)
-        val scroller=ScrollView(a)
+        val scroller=ScrollView(a).apply { clipChildren=true;clipToPadding=true }
         scroller.isVerticalScrollBarEnabled=false
         val rows=box()
         rows.setPadding(dp(6),0,dp(6),dp(10))
@@ -356,7 +358,14 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                 entry("Одно фото","Выберите постоянный фон") { menu.openWallpaperPicker() }
                 group("Сцены")
                 app.wallpapers.all().take(3).forEachIndexed { i,scene ->
-                    val tile=card(scene.caption.ifBlank { "Сцена ${i+1}" }) {
+                    val name=when(scene.caption.substringBefore(',')) {
+                        "Moraine Lake at sunrise" -> "Рассвет на озере Морейн"
+                        "Spruce forest at Holma" -> "Еловый лес"
+                        "The Twelve Apostles" -> "Скалы у океана"
+                        "" -> if(scene.key.contains("unvrsl")) "Дюны" else "Сцена ${i+1}"
+                        else -> scene.caption.substringBefore(',')
+                    }
+                    val tile=card(name) {
                         app.wallpapers.pinnedKey=scene.key
                         app.wallpapers.mode=WallpaperStore.MODE_PINNED
                         menu.close()
