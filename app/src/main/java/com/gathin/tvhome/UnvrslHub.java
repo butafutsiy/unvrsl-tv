@@ -116,8 +116,16 @@ final class UnvrslHub {
         TextView heading=text("Центр управления",32,Color.WHITE);heading.setPadding(0,dp(8),0,dp(14));body.addView(heading);
         LinearLayout widgets=row();boolean any=false;
         for(int i=0;i<KEYS.length;i++){
-            final String key=KEYS[i];if(!data.enabled(profile,key))continue;any=true;
+            final String key=KEYS[i];String zone=data.zone(profile,key,new SceneSettings(activity).layout());
+            if(!"hub".equals(zone)){if(ScenePolicy.home(zone)&&!"notes".equals(key))refresh(profile,key,ticket,null);continue;}any=true;
             LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setFocusable(true);tile.setClickable(true);tile.setBackground(card());tile.setPadding(dp(17),dp(13),dp(17),dp(12));
+            String style=data.style(profile,key);
+            if(!"glass".equals(style)){
+                StateListDrawable surface=new StateListDrawable();
+                surface.addState(new int[]{android.R.attr.state_focused},bg(0xff485665,0xffedf2fa,dp(18),dp(2)));
+                surface.addState(new int[]{},bg("solid".equals(style)?0xff26313b:0x00182029,0,dp(18),dp(1)));
+                tile.setBackground(surface);
+            }
             tile.addView(text(NAMES[i],15,0xffc7d2df));
             String saved=data.get(profile,key);
             String value=key.equals("notes")?(saved.isEmpty()?"Добавить заметку":saved):
@@ -148,7 +156,7 @@ final class UnvrslHub {
         body.addView(b);
         LinearLayout c=row();
         button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
-        button(c,"Виджеты",()->configure(activity,()->render()));
+        button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
         body.addView(c);
         top.get(0).requestFocus();
     }
@@ -166,7 +174,7 @@ final class UnvrslHub {
                 if(key.equals("weather")&&!city.equals(data.get(p,"city"))||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
                 if(value!=null)data.cache(p,key,value);
                 if(weather!=null){data.put(p,"hours",weather.hours);data.put(p,"days",weather.days);}
-                if(page==null||ticket!=generation||data.profile()!=p)return;
+                if(detail==null||page==null||ticket!=generation||data.profile()!=p)return;
                 String old=data.get(p,key);
                 detail.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
             });
@@ -189,13 +197,7 @@ final class UnvrslHub {
         HubData data=new HubData(a);
         new AlertDialog.Builder(a).setTitle("Профиль нижнего экрана").setSingleChoiceItems(PROFILES,data.profile(),(d,i)->{data.profile(i);d.dismiss();changed.run();}).setNegativeButton("Назад",null).show();
     }
-    static void configure(Activity a,Runnable changed){
-        HubData data=new HubData(a);int p=data.profile();boolean[] on=new boolean[KEYS.length];
-        for(int i=0;i<on.length;i++)on[i]=data.enabled(p,KEYS[i]);
-        new AlertDialog.Builder(a).setTitle("Виджеты · "+PROFILES[p]).setMultiChoiceItems(NAMES,on,(d,i,v)->on[i]=v)
-            .setPositiveButton("Сохранить",(d,n)->{for(int i=0;i<on.length;i++)data.enabled(p,KEYS[i],on[i]);changed.run();})
-            .setNeutralButton("Профиль",(d,n)->chooseProfile(a,changed)).setNegativeButton("Отмена",null).show();
-    }
+    static void configure(Activity a,Runnable changed){WidgetSettings.open(a,changed);}
     private static void edit(Activity a,String label,String value,int max,java.util.function.Consumer<String> save){
         EditText input=new EditText(a);input.setText(value);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});input.setSingleLine(max<=100);if(max>100)input.setMinLines(3);
         new AlertDialog.Builder(a).setTitle(label).setView(input).setPositiveButton("Сохранить",(d,n)->save.accept(input.getText().toString().trim())).setNegativeButton("Отмена",null).show();

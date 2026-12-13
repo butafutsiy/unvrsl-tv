@@ -32,6 +32,17 @@ final class HubData {
     void enabled(int p, String k, boolean v) { prefs.edit().putBoolean(key(p,k+"_enabled"),v).apply(); }
     String get(int p, String k) { Object v=prefs.getAll().get(key(p,k));return v instanceof String?(String)v:""; }
     void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
+    String place(int p,String k){return ScenePolicy.valid(get(p,k+"_place"),ScenePolicy.PLACES,"hub");}
+    String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"bare");}
+    String zone(int p,String k,String layout){return ScenePolicy.place(layout,place(p,k),enabled(p,k));}
+    String summary(int p,String k){
+        String saved=get(p,k);
+        if("fx".equals(k)&&get(p,"fx_optin").isEmpty())return "Включите курсы в настройках";
+        if("weather".equals(k)&&get(p,"city").isEmpty())return "Выберите город";
+        if(saved.isEmpty())return "notes".equals(k)?"Нет заметок":"Нет данных";
+        if(!"notes".equals(k)&&!fresh(p,k,"weather".equals(k)?1800000L:21600000L))return saved+"\nКэш";
+        return saved;
+    }
     boolean fresh(int p, String k, long age) { long t=prefs.getLong(key(p,k+"_at"),0); long now=System.currentTimeMillis(); return t>0 && now>=t && now-t<age; }
     void cache(int p, String k, String value) { prefs.edit().putString(key(p,k),value).putLong(key(p,k+"_at"),System.currentTimeMillis()).apply(); }
     void city(int p, String value) { prefs.edit().putString(key(p,"city"),value).remove(key(p,"weather")).remove(key(p,"weather_at")).remove(key(p,"hours")).remove(key(p,"days")).apply(); }

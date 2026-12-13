@@ -20,12 +20,13 @@ final class SceneSettings {
     String position(){String v=p.getString("scene_position","auto");return java.util.Arrays.asList("auto","left","center","right").contains(v)?v:"auto";}
     static void open(Activity a,Runnable changed){
         SceneSettings s=new SceneSettings(a);
-        String[] rows={"Композиция · "+NAMES[index(s.layout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position()};
+        String[] rows={"Композиция · "+NAMES[index(s.layout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position(),"Виджеты · расположение и стиль"};
         new AlertDialog.Builder(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
             if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.layout(),changed);
             else if(i==1)s.choose(a,"Шрифт часов",FONT_NAMES,FONTS,"scene_font",s.font(),changed);
             else if(i==2)s.number(a,"Размер часов","scene_size",new int[]{70,85,100,115,130,150},s.size(),changed);
             else if(i==3)s.number(a,"Интенсивность стекла","scene_glass",new int[]{0,25,50,65,80,100},s.glass(),changed);
+            else if(i==5)WidgetSettings.open(a,changed);
             else s.choose(a,"Положение часов",new String[]{"Автоматически","Слева","По центру","Справа"},new String[]{"auto","left","center","right"},"scene_position",s.position(),changed);
         }).setNegativeButton("Готово",null).show();
     }

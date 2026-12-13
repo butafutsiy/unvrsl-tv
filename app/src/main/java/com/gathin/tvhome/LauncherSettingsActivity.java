@@ -180,7 +180,7 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.unvrslSceneChoice).setOnClickListener(v ->
                 SceneSettings.open(this,()->changed()));
         findViewById(R.id.unvrslHubChoice).setOnClickListener(v ->
-                UnvrslHub.configure(this, () -> {}));
+                UnvrslHub.configure(this, () -> changed()));
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->
                 open(new Intent(this, HomeSettingsActivity.class)));
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->

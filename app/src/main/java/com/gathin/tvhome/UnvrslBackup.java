@@ -20,9 +20,12 @@ final class UnvrslBackup {
         for(String k:BOOLS)if(s.contains(k))appearance.put(k,s.getBoolean(k,false));
         for(String k:INTS)if(s.contains(k))appearance.put(k,s.getInt(k,0));
         if(s.contains(Config.CLOCK_FORMAT_KEY))appearance.put(Config.CLOCK_FORMAT_KEY,s.getString(Config.CLOCK_FORMAT_KEY,"system"));
+        SceneSettings scene=new SceneSettings(c);
+        appearance.put("scene_layout",scene.layout()).put("scene_font",scene.font()).put("scene_size",scene.size()).put("scene_glass",scene.glass()).put("scene_position",scene.position());
+        HubData data=new HubData(c);
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
-            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,new HubData(c).enabled(p,k));}
+            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,data.enabled(p,k));panel.put(key+"_place",data.place(p,k));panel.put(key+"_style",data.style(p,k));}
             String key="p"+p+"_forecast";panel.put(key,"days".equals(h.getString(key,"hours"))?"days":"hours");
         }
         root.put("appearance",appearance).put("panel",panel);return root.toString(2);
@@ -42,10 +45,23 @@ final class UnvrslBackup {
         for(String k:BOOLS)if(a.has(k)){Object v=a.get(k);if(!(v instanceof Boolean))throw new java.io.IOException(k);s.putBoolean(k,(Boolean)v);}
         for(String k:INTS)if(a.has(k)){Object v=a.get(k);if(!(v instanceof Integer)||!validInt(k,(Integer)v))throw new java.io.IOException(k);s.putInt(k,(Integer)v);}
         if(a.has(Config.CLOCK_FORMAT_KEY)){String v=a.getString(Config.CLOCK_FORMAT_KEY);if(!Arrays.asList("system","12","24").contains(v))throw new java.io.IOException("clock");s.putString(Config.CLOCK_FORMAT_KEY,v);}
+        for(String key:new String[]{"scene_layout","scene_font","scene_position"})if(a.has(key)){
+            Object v=a.get(key);String[] allowed="scene_layout".equals(key)?SceneSettings.IDS:"scene_font".equals(key)?SceneSettings.FONTS:new String[]{"auto","left","center","right"};
+            if(!(v instanceof String)||!Arrays.asList(allowed).contains(v))throw new java.io.IOException(key);s.putString(key,(String)v);
+        }
+        for(String key:new String[]{"scene_size","scene_glass"})if(a.has(key)){
+            Object v=a.get(key);if(!(v instanceof Integer))throw new java.io.IOException(key);int n=(Integer)v;
+            if("scene_size".equals(key)?n<70||n>150:n<0||n>100)throw new java.io.IOException(key);s.putInt(key,n);
+        }
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);
         for(int i=0;i<3;i++){
-            for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key+"_enabled",(Boolean)v);}
+            for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key+"_enabled",(Boolean)v);
+                for(String suffix:new String[]{"_place","_style"})if(p.has(key+suffix)){
+                    Object value=p.get(key+suffix);String[] allowed="_place".equals(suffix)?ScenePolicy.PLACES:ScenePolicy.STYLES;
+                    if(!(value instanceof String)||!Arrays.asList(allowed).contains(value))throw new java.io.IOException(key+suffix);
+                    h.putString(key+suffix,(String)value);
+                }}
             String key="p"+i+"_forecast",v=p.getString(key);if(!Arrays.asList("hours","days").contains(v))throw new java.io.IOException(key);h.putString(key,v);
         }
         // Validate every supported field before saving anything; unrelated preferences are preserved.
