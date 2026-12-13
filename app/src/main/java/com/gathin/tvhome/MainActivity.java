@@ -1816,6 +1816,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         File f=wallpaperPlayer==null?null:wallpaperPlayer.currentFile();
         return BuiltinWallpapers.label(this,f);
     }
+    void liveWallpaperSelect(File file,Runnable complete){
+        if(liveEditor==null||wallpaperPlayer==null||!BuiltinWallpapers.contains(this,file)){complete.run();return;}
+        phoneSetWallpaper(file,()->liveEditor!=null,ok->{
+            if(ok)remoteAppearanceChanged();else Toast.makeText(this,"Не удалось сменить обои",Toast.LENGTH_SHORT).show();
+            complete.run();
+        });
+    }
     void liveWallpaperStep(int delta,Runnable complete){
         if(liveEditor==null||wallpaperPlayer==null){complete.run();return;}
         java.util.List<File> images=liveWallpapers();File current=wallpaperPlayer.currentFile();
