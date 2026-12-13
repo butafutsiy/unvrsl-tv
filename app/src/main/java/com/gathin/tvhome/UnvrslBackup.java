@@ -9,7 +9,7 @@ import java.util.Arrays;
 
 /** Explicit allowlist, no secrets, location, notes, remote keys or cached data. */
 final class UnvrslBackup {
-    private static final String[] BOOLS={"animations","advanced_effects"};
+    private static final String[] BOOLS={"animations","advanced_effects","scene_depth"};
     private static final String[] INTS={"columns",Config.ROWS_BELOW_DOCK_KEY,Config.DOCK_OPACITY_KEY};
     private static final String[] WIDGETS={"weather","notes","fx"};
     private static SharedPreferences settings(Context c){return c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);}

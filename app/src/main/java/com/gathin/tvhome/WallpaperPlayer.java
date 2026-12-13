@@ -49,6 +49,7 @@ final class WallpaperPlayer {
     /** The picture on screen, released once the next one has been drawn. */
     private Bitmap current;
     private final Map<Bitmap,Bitmap> frost=Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private final Map<Bitmap,float[]> depth=Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private boolean active;
     private boolean closed;
     private boolean loading;
@@ -149,6 +150,7 @@ final class WallpaperPlayer {
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
         current = null;
         root.setTag(R.id.unvrsl_frost_texture,null);
+        root.setTag(R.id.unvrsl_depth_line,null);
         AdaptiveGlass.invalidateTree(root);
         displayed = "";
         root.setBackgroundColor(backgroundColor);
@@ -189,7 +191,7 @@ final class WallpaperPlayer {
             root.post(() -> {
                 loading = false;
                 if (closed || !active) {
-                    if (bitmap != null) {frost.remove(bitmap);bitmap.recycle();}
+                    if (bitmap != null) {frost.remove(bitmap);depth.remove(bitmap);bitmap.recycle();}
                     return;
                 }
                 if (bitmap == null) {
@@ -295,6 +297,7 @@ final class WallpaperPlayer {
         root.setBackground(null);
         image.setImageBitmap(bitmap);
         root.setTag(R.id.unvrsl_frost_texture,frost.remove(bitmap));
+        root.setTag(R.id.unvrsl_depth_line,depth.remove(bitmap));
         AdaptiveGlass.invalidateTree(root);
         // Old hardware bitmap may still be referenced by an in-flight render; let GC release it.
     }
@@ -329,9 +332,12 @@ final class WallpaperPlayer {
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
             Bitmap texture=null;
             try{texture=AdaptiveGlass.prepare(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
+            float[] horizon=null;
+            try{horizon=WallpaperDepth.estimate(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
             Bitmap result=gpu==null?decoded:gpu;
             if(texture!=null)frost.put(result,texture);
+            if(horizon!=null)depth.put(result,horizon);
             if(gpu!=null&&gpu!=decoded)decoded.recycle();
             return result;
         } catch (Exception | OutOfMemoryError failure) {

@@ -42,7 +42,7 @@ final class SceneClock {
         mainRow=new LinearLayout(a);mainRow.setGravity(Gravity.CENTER_VERTICAL);mainRow.setOrientation(LinearLayout.HORIZONTAL);
         bottom=new LinearLayout(a);bottom.setGravity(Gravity.CENTER);bottom.setOrientation(LinearLayout.HORIZONTAL);
         clockBox=new LinearLayout(a);clockBox.setOrientation(LinearLayout.VERTICAL);clockBox.setGravity(Gravity.CENTER);
-        clock=new TextClock(a);clock.setFormat12Hour("h:mm a");clock.setFormat24Hour("HH:mm");
+        clock=new DepthTextClock(a,root,settings);clock.setFormat12Hour("h:mm a");clock.setFormat24Hour("HH:mm");
         if("12".equals(format))clock.setFormat24Hour("h:mm a");
         if("24".equals(format))clock.setFormat12Hour("HH:mm");
         clock.setTypeface(Typeface.create(settings.font(),Typeface.NORMAL));clock.setTextColor(Color.WHITE);

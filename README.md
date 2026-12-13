@@ -36,3 +36,6 @@ A 64×36 center-cropped, box-blurred texture is prepared once per decoded wallpa
 
 ### Layout baseline agreed for UNVRSL TV
 Default Cinema; large central clock, full-width wallpaper, compact horizontal glass dock. Weather, notes and exchange rates default to the completely hidden lower page. Down from the dock enters it, Up/Back returns. Main network/input pills and redundant focused-app title are off by default; the native settings shortcut stays available. Studio Left/Right and Compact can place each widget independently on the home screen with bare/glass/solid styles. This is a layout specification and source-level adjustment, not a physical-TV rendering verification. Depth masks and phone pairing remain unimplemented.
+
+## Alpha 7
+Optional conservative landscape skyline clock occlusion (Cinema only), prepared from a small thumbnail once per wallpaper, disabled for ambiguous photos and excessive coverage. No general AI segmentation. Tests cover flat and clear horizon images.

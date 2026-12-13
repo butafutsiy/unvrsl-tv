@@ -56,10 +56,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk output/UNVRSL-TV-2.0.0-alpha6.apk
+          cp app/build/outputs/apk/release/app-release.apk output/UNVRSL-TV-2.0.0-alpha7.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose output/*.apk
           du -h output/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha6
+          name: UNVRSL-TV-2-alpha7
           path: output/*.apk
