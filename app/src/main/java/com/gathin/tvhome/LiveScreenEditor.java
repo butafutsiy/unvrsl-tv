@@ -18,6 +18,8 @@ final class LiveScreenEditor {
     private final MainActivity activity;
     private final FrameLayout home,parent,overlay;
     private final LinearLayout controls;
+    private TextView previewLabel;
+    private String selectedWidget="weather";
     private final SharedPreferences prefs;
     private final Runnable changed,closed;
     private final int oldDescendants;
@@ -27,7 +29,7 @@ final class LiveScreenEditor {
     private boolean ended,lowerPreview;
     private String category="clock";
     LiveScreenEditor(MainActivity a,FrameLayout root,String section,Runnable changed,Runnable closed){
-        if(java.util.Arrays.asList("clock","widgets","dock","glass","wallpaper").contains(section))category=section;
+        if(java.util.Arrays.asList("clock","widgets","dock","glass","wallpaper","presets").contains(section))category=section;
         activity=a;home=root;parent=(FrameLayout)root.getParent();this.changed=changed;this.closed=closed;
         prefs=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
         oldDescendants=root.getDescendantFocusability();oldX=root.getTranslationX();oldY=root.getTranslationY();
@@ -37,11 +39,14 @@ final class LiveScreenEditor {
         overlay=new FrameLayout(a);
         overlay.setFocusable(false);
         controls=new LinearLayout(a);controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(14),dp(18),dp(14),dp(12));controls.setBackgroundResource(R.drawable.unvrsl_settings_background);
-        tabs=new LinearLayout(a);
-        FrameLayout.LayoutParams rail=new FrameLayout.LayoutParams(1,-2,Gravity.START|Gravity.BOTTOM);
-        rail.setMargins(dp(12),0,0,dp(18));overlay.addView(tabs,rail);
-        overlay.addView(controls,new FrameLayout.LayoutParams(dp(330),-1,Gravity.END));
+        controls.setPadding(dp(18),dp(8),dp(18),dp(10));controls.setBackgroundResource(R.drawable.editor_tray);
+        tabs=new LinearLayout(a);tabs.setGravity(Gravity.CENTER_VERTICAL);
+        previewLabel=text("Предпросмотр · изменения сразу на экране",12);
+        previewLabel.setTextColor(0xffb7b7bf);previewLabel.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams caption=new FrameLayout.LayoutParams(-1,dp(22),Gravity.TOP);
+        caption.topMargin=dp(3);overlay.addView(previewLabel,caption);
+        FrameLayout.LayoutParams tray=new FrameLayout.LayoutParams(-1,dp(200),Gravity.BOTTOM);
+        tray.setMargins(dp(12),0,dp(12),dp(8));overlay.addView(controls,tray);
         parent.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
         parent.addOnLayoutChangeListener(resize);
         fit();render();
@@ -102,17 +107,15 @@ final class LiveScreenEditor {
     private void fit(){
         if(ended||home.getWidth()<=0||home.getHeight()<=0)return;
         int w=parent.getWidth(),h=parent.getHeight();
-        int panel=Math.min(w/2,Math.max(dp(306),Math.round(w*.39f)));
+        int tray=Math.min(Math.round(h*.46f),Math.max(dp(164),Math.round(h*.39f)));
         ViewGroup.LayoutParams lp=controls.getLayoutParams();
-        if(lp.width!=panel){lp.width=panel;controls.setLayoutParams(lp);}
-        int left=w-panel;
-        FrameLayout.LayoutParams tabParams=(FrameLayout.LayoutParams)tabs.getLayoutParams();
-        if(tabParams.width!=left-dp(24)){tabParams.width=left-dp(24);tabs.setLayoutParams(tabParams);}
-        float scale=Math.min((left-dp(28))/(float)home.getWidth(),(h-dp(92))/(float)home.getHeight());
-        scale=Math.max(.1f,Math.min(.9f,scale));
+        if(lp.height!=tray){lp.height=tray;controls.setLayoutParams(lp);}
+        int top=dp(28), available=Math.max(1,h-tray-top-dp(18));
+        float scale=Math.min(Math.max(1,w-dp(40))/(float)home.getWidth(),available/(float)home.getHeight());
+        scale=Math.max(.08f,Math.min(.95f,scale));
         home.setPivotX(0);home.setPivotY(0);home.setScaleX(scale);home.setScaleY(scale);
-        home.setTranslationX((left-home.getWidth()*scale)/2);
-        home.setTranslationY((h-dp(60)-home.getHeight()*scale)/2);
+        home.setTranslationX((w-home.getWidth()*scale)/2);
+        home.setTranslationY(top+(available-home.getHeight()*scale)/2);
     }
     private TextView text(String value,int sp){
         TextView t=new TextView(activity);t.setText(value);t.setTextSize(sp);t.setTextColor(Color.WHITE);
@@ -127,23 +130,24 @@ final class LiveScreenEditor {
     }
     private void add(LinearLayout row,View v){
         boolean tab=row==tabs;
-        LinearLayout.LayoutParams p=tab?new LinearLayout.LayoutParams(0,dp(46),1):new LinearLayout.LayoutParams(-1,dp(49));
-        p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(v,p);
+        boolean horizontal=row.getOrientation()==LinearLayout.HORIZONTAL;
+        LinearLayout.LayoutParams p=horizontal?new LinearLayout.LayoutParams(0,dp(tab?37:42),1):new LinearLayout.LayoutParams(-1,dp(42));
+        p.setMargins(dp(3),dp(2),dp(3),dp(2));row.addView(v,p);
         if(!tab&&v.isFocusable()){
             int k=entries.size();entries.add(v);
             v.setOnFocusChangeListener((view,focused)->{if(focused)index=k;});
         }
     }
     private LinearLayout row(LinearLayout into){
-        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);
         into.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;
     }
     private String cycle(String[] choices,String current,int delta){int i=SceneSettings.index(current,choices);return choices[(i+choices.length+delta)%choices.length];}
     private interface Step {void move(int delta);}
     private void option(LinearLayout row,String title,java.util.function.Supplier<String> value,Step step){
         LinearLayout cell=new LinearLayout(activity);cell.setGravity(Gravity.CENTER_VERTICAL);
-        cell.setPadding(dp(13),0,dp(9),0);cell.setBackgroundResource(R.drawable.rail_item);cell.setFocusable(true);
-        TextView label=text(title,15),current=text("",14);
+        cell.setPadding(dp(10),0,dp(8),0);cell.setBackgroundResource(R.drawable.rail_item);cell.setFocusable(true);cell.setClickable(true);
+        TextView label=text(title,13),current=text("",12);
         label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);current.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         for(TextView t:new TextView[]{label,current}){
             t.setDuplicateParentStateEnabled(true);t.setTextColor(activity.getColorStateList(R.color.deck_ink));
@@ -171,13 +175,13 @@ final class LiveScreenEditor {
     private void render(){
         controls.removeAllViews();tabs.removeAllViews();entries.clear();
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);controls.addView(header);
-        String[] ids={"clock","widgets","dock","glass","wallpaper"},titles={"Часы","Виджеты","Dock","Стекло","Обои"};
-        TextView title=text(titles[SceneSettings.index(category,ids)],22);title.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-        header.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
+        String[] ids={"clock","widgets","dock","glass","wallpaper","presets"},titles={"Часы","Виджеты","Dock","Стекло","Обои","Сцены"};
+        TextView title=text("Настройка экрана",19);title.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        header.addView(title,new LinearLayout.LayoutParams(0,dp(32),1));
         undo=button("Отменить",this::revert);undo.setContentDescription("Отменить последнее изменение оформления");
-        header.addView(undo,new LinearLayout.LayoutParams(dp(80),dp(40)));updateUndo();
+        header.addView(undo,new LinearLayout.LayoutParams(dp(86),dp(32)));updateUndo();
         TextView done=button("Готово",this::close);
-        LinearLayout.LayoutParams finish=new LinearLayout.LayoutParams(dp(82),dp(40));finish.leftMargin=dp(6);header.addView(done,finish);
+        LinearLayout.LayoutParams finish=new LinearLayout.LayoutParams(dp(82),dp(32));finish.leftMargin=dp(6);header.addView(done,finish);
         for(int i=0;i<ids.length;i++){
             String id=ids[i];
             TextView t=button(titles[i],()->{
@@ -189,8 +193,8 @@ final class LiveScreenEditor {
             });
             t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
         }
-        TextView help=text("‹  ›  Изменить     Назад · разделы",12);help.setTextColor(0xffbfcbde);
-        controls.addView(help,new LinearLayout.LayoutParams(-1,dp(34)));
+        controls.addView(tabs,new LinearLayout.LayoutParams(-1,dp(43)));
+        previewLabel.setText(lowerPreview?"Предпросмотр · Центр управления":"Предпросмотр · Главный экран");
         scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);scroll.addView(body);
         controls.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -206,28 +210,34 @@ final class LiveScreenEditor {
             string(r2,"Формат",Config.CLOCK_FORMAT_KEY,new String[]{"system","12","24"},new String[]{"Системный","12 часов","24 часа"},()->prefs.getString(Config.CLOCK_FORMAT_KEY,"system"));
         }else if("widgets".equals(category)){
             HubData d=new HubData(activity);int p=d.profile();
-            LinearLayout previewRow=row(body);
-            TextView previewButton=button(lowerPreview?"Показать главный экран":"Показать нижний экран",()->{
-                lowerPreview=!lowerPreview;activity.previewControlCenter(lowerPreview);render();
-            });add(previewRow,previewButton);
-            add(previewRow,button("Все под часами",()->{
-                commit(()->d.placeAllUnderClock(p));
-                if(lowerPreview){lowerPreview=false;activity.previewControlCenter(false);}
-                render();
-            }));
-            String[] profiles={"Основной","Семейный","Личный"};
-            add(previewRow,button("Профиль · "+profiles[p],()->{commit(()->d.profile((p+1)%3));render();}));
+            LinearLayout chooser=row(body);
             for(int i=0;i<ScenePolicy.KEYS.length;i++){
-                final String k=ScenePolicy.KEYS[i];LinearLayout r=row(body);
-                TextView group=text(ScenePolicy.NAMES[i],16);group.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);group.setPadding(dp(9),dp(10),0,dp(3));r.addView(group,new LinearLayout.LayoutParams(-1,-2));
-                option(r,"Расположение",()->ScenePolicy.PLACE_NAMES[SceneSettings.index(d.enabled(p,k)?d.place(p,k):"off",ScenePolicy.PLACES)],n->{
-                    String v=cycle(ScenePolicy.PLACES,d.enabled(p,k)?d.place(p,k):"off",n);d.put(p,k+"_place",v);d.enabled(p,k,!"off".equals(v));
-                    boolean showLower="hub".equals(d.zone(p,k,scene.layout()));
-                    if(showLower!=lowerPreview){lowerPreview=showLower;activity.previewControlCenter(showLower);previewButton.setText(showLower?"Показать главный экран":"Показать нижний экран");}
-                });
-                option(r,"Фон",()->ScenePolicy.STYLE_NAMES[SceneSettings.index(d.style(p,k),ScenePolicy.STYLES)],n->d.put(p,k+"_style",cycle(ScenePolicy.STYLES,d.style(p,k),n)));
-                option(r,"Размер",()->new String[]{"Компактный","Средний","Крупный"}[SceneSettings.index(d.size(p,k),HubData.SIZES)],n->d.put(p,k+"_size",cycle(HubData.SIZES,d.size(p,k),n)));
+                final String k=ScenePolicy.KEYS[i];
+                TextView choice=button(ScenePolicy.NAMES[i],()->{selectedWidget=k;index=0;render();});
+                choice.setSelected(k.equals(selectedWidget));add(chooser,choice);
             }
+            final String k=selectedWidget;
+            LinearLayout placement=row(body);
+            String[] places={"left","bottom","right","hub","off","auto"};
+            String[] labels={"Слева","Под часами","Справа","Центр управления","Скрыть","Авто"};
+            for(int i=0;i<places.length;i++){
+                final String place=places[i];TextView choice=button(labels[i],()->{
+                    commit(()->{d.put(p,k+"_place",place);d.enabled(p,k,!"off".equals(place));});
+                    boolean showLower="hub".equals(d.zone(p,k,scene.layout()));
+                    if(showLower!=lowerPreview){lowerPreview=showLower;activity.previewControlCenter(showLower);}
+                    render();
+                });
+                choice.setSelected(place.equals(d.enabled(p,k)?d.place(p,k):"off"));add(placement,choice);
+            }
+            LinearLayout appearance=row(body);
+            option(appearance,"Фон",()->ScenePolicy.STYLE_NAMES[SceneSettings.index(d.style(p,k),ScenePolicy.STYLES)],n->d.put(p,k+"_style",cycle(ScenePolicy.STYLES,d.style(p,k),n)));
+            option(appearance,"Размер",()->new String[]{"S","M","L"}[SceneSettings.index(d.size(p,k),HubData.SIZES)],n->d.put(p,k+"_size",cycle(HubData.SIZES,d.size(p,k),n)));
+            String[] profiles={"Основной","Семейный","Личный"};
+            add(appearance,button("Профиль · "+profiles[p],()->{commit(()->d.profile((p+1)%3));render();}));
+            LinearLayout extras=row(body);
+            add(extras,button(lowerPreview?"Главный экран":"Центр управления",()->{lowerPreview=!lowerPreview;activity.previewControlCenter(lowerPreview);render();}));
+            add(extras,button("Все под часами",()->{commit(()->d.placeAllUnderClock(p));if(lowerPreview){lowerPreview=false;activity.previewControlCenter(false);}render();}));
+            if("spotify".equals(k))add(extras,button("Доступ к медиа",()->SpotifyWidget.openAccess(activity)));
         }else if("wallpaper".equals(category)){
             LinearLayout r=row(body);TextView value=text(activity.liveWallpaperName(),15);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
             add(r,button("‹ Предыдущие",()->activity.liveWallpaperStep(-1,()->value.setText(activity.liveWallpaperName()))));
@@ -242,11 +252,25 @@ final class LiveScreenEditor {
             option(r2,"Отступ",()->dock.inset()+" dp",n->prefs.edit().putInt(DockOptions.INSET,Math.min(32,Math.max(0,dock.inset()+n*8))).apply());
             string(r2,"Подписи",DockOptions.NAMES,DockOptions.NAME_MODES,new String[]{"При выборе","Всегда","Скрыть"},dock::names);
             string(r2,"Карточки","scene_tile_style",new String[]{"theme","banner","uniform"},new String[]{"По теме","Баннеры","Иконки"},()->prefs.getString("scene_tile_style","theme"));
+        }else if("presets".equals(category)){
+            LinearLayout r=row(body);
+            add(r,button("Clean",()->preset("cinema","sans-serif-light",100,60,"soft",false)));
+            add(r,button("Panorama",()->preset("horizon","sans-serif-condensed",100,75,"rounded",true)));
+            add(r,button("Minimal",()->preset("compact","sans-serif-light",85,40,"capsule",false)));
+            LinearLayout r2=row(body);
+            add(r2,button("OLED Night",()->preset("oled","sans-serif-light",80,0,"soft",false)));
+            add(r2,button("Studio Left",()->preset("studio_left","sans-serif",100,65,"rounded",false)));
+            add(r2,button("Studio Right",()->preset("studio_right","sans-serif",100,65,"rounded",false)));
+            TextView note=text("Пресеты меняют оформление, но сохраняют обои, приложения и данные виджетов.",12);note.setTextColor(0xffb7b7bf);body.addView(note);
         }else{
             LinearLayout r=row(body);number(r,"Стекло","scene_glass",new int[]{0,10,20,30,40,50,60,65,70,80,90,100},scene::glass);
             TextView note=text("Изменения интенсивности видны на Dock и стеклянных виджетах.",13);note.setTextColor(0xffc4c4cc);body.addView(note);
         }
         if(!entries.isEmpty())entries.get(Math.min(index,entries.size()-1)).requestFocus();else done.requestFocus();
+    }
+    private void preset(String layout,String font,int size,int glass,String shape,boolean depth){
+        commit(()->prefs.edit().putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size).putInt("scene_glass",glass).putString("scene_position","auto").putString(DockOptions.SHAPE,shape).putString(DockOptions.SURFACE,"glass").putBoolean("scene_depth",depth).apply());
+        render();
     }
     void close(){
         if(ended)return;ended=true;if(lowerPreview)activity.previewControlCenter(false);parent.removeOnLayoutChangeListener(resize);parent.removeView(overlay);
