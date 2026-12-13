@@ -1707,6 +1707,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if(!unvrslHub.isOpen()&&!reordering&&openPopup==null&&cardPrompt==null)unvrslHub.open(animations&&!reducedMotion);
             return;
         }
+        onUserInteraction();
         if(("left".equals(key)||"right".equals(key))&&!reordering&&openPopup==null&&cardPrompt==null){
             boolean right="right".equals(key);
             if(unvrslHub.isOpen()){
@@ -1723,6 +1724,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     if(next>=count&&forward&&adapter.isLibraryAt(count)){focusLibrary();return;}
                     if(next>=0&&next<count&&(singleRow||next/COLUMNS==pos/COLUMNS)){
                         int target=adapter.focusablePosition(next);
+                        if(singleRow&&forward&&target==pos){
+                            while(++next<count&&adapter.focusablePosition(next)==pos){}
+                            if(next<count)target=adapter.focusablePosition(next);
+                            else if(adapter.isLibraryAt(count)){focusLibrary();return;}
+                        }
                         if(target!=pos&&(singleRow||target/COLUMNS==pos/COLUMNS))focusTile(target);
                     }
                     return;

@@ -80,8 +80,21 @@ $("photoUpload").onchange=()=>{
  photoUrl=URL.createObjectURL(file);$("photoPreview").src=photoUrl;$("photoPreview").classList.remove("hidden");
  $("designPreview").style.backgroundImage="url("+photoUrl+")";$("designPreview").style.backgroundSize="cover";$("designPreview").style.backgroundPosition="center";
 };
+async function compatiblePhoto(file){
+ if(!file.type.startsWith("image/")&&!/\.(heic|heif|jpg|jpeg|png|webp)$/i.test(file.name))return file;
+ if(/image\/(jpeg|png|webp)/i.test(file.type))return file;
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();await new Promise((ok,fail)=>{image.onload=ok;image.onerror=fail;image.src=url});
+  const factor=Math.min(1,3840/image.naturalWidth,2160/image.naturalHeight);
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.naturalWidth*factor));canvas.height=Math.max(1,Math.round(image.naturalHeight*factor));
+  const ctx=canvas.getContext("2d");if(!ctx)return file;ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  return await new Promise(ok=>canvas.toBlob(blob=>ok(blob||file),"image/jpeg",.92));
+ }catch(e){return file}finally{URL.revokeObjectURL(url)}
+}
 async function upload(id,path,max){
- const file=$(id).files[0];if(!file)throw Error("Выберите файл");if(file.size<1||file.size>max)throw Error("Файл слишком большой");
+ let file=$(id).files[0];if(!file)throw Error("Выберите файл");if(file.size<1||file.size>max)throw Error("Файл слишком большой");
+ if(path==="/upload-wallpaper"){status("Подготовка фото…");file=await compatiblePhoto(file);}
  if(!/^[a-f0-9]{32}$/.test(token))throw Error("Неверная ссылка");
  const progress=$("transferProgress");progress.value=0;progress.classList.remove("hidden");status("Передача…");
  try{
@@ -122,7 +135,7 @@ $("vpnToggle").onclick=()=>run(async()=>{
  status("Статус обновлён");
 });
 $("remoteTab").onclick=()=>{tab("remote");run(vpnStatus)};
-$("designTab").onclick=()=>{tab("design");if(!loaded)run(load)};
+$("designTab").onclick=()=>{tab("design");run(async()=>{await load();try{await actualScreen()}catch(e){status("Настройки загружены. Снимок ТВ недоступен.")}})};
 $("appsTab").onclick=()=>{tab("apps");run(async()=>{await loadApps();await loadOrder()})};
 $("reloadApps").onclick=()=>run(loadApps);
 $("appSearch").oninput=renderApps;
@@ -144,7 +157,20 @@ $("loadOrder").onclick=()=>run(loadOrder);
 $("saveOrder").onclick=()=>run(async()=>{const result=await request("/order",{keys:orderItems.map(x=>x.key)});orderItems=result.items;dockCount=result.dockCount;renderOrder();status("Порядок сохранён")});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)run(async()=>connection(await request("/status",{})))});
 setInterval(()=>{if(!document.hidden&&!busy)run(async()=>connection(await request("/status",{})))},12000);
-document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>run(async()=>{await request("/key",b.dataset.key);status("Команда выполнена")}));
+const pendingKeys=[];let sendingKeys=false;
+async function drainKeys(){
+ if(sendingKeys)return;sendingKeys=true;
+ try{
+  while(pendingKeys.length){
+   if(busy){await new Promise(r=>setTimeout(r,60));continue}
+   busy=true;
+   try{await request("/key",pendingKeys.shift());status("Команда отправлена")}
+   catch(e){pendingKeys.length=0;status(e.message||"Нет связи")}
+   finally{busy=false}
+  }
+ }finally{sendingKeys=false}
+}
+document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{if(pendingKeys.length<8){pendingKeys.push(b.dataset.key);drainKeys()}});
 $("profile").onchange=()=>run(async()=>{fill(await request("/profile",{profile:Number($("profile").value)}));status("Профиль выбран")});
 $("design").addEventListener("input",draw);$("save").onclick=()=>run(async()=>{if(!loaded)return;const s={widgets:{}};["layout","font","position","notes","city","dockShape","dockSurface","clockFormat","tileStyle","performance","schedule","nightLayout"].forEach(k=>s[k]=$(k).value);["size","glass","profile","dockScale","columns"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value});s.dayAt=minuteValue("dayAt");s.nightAt=minuteValue("nightAt");if(s.schedule==="fixed"&&s.dayAt===s.nightAt)throw Error("Начало дня и ночи должно отличаться");s.fxCodes=Array.from(document.querySelectorAll("[data-rate]:checked")).map(b=>b.value).join(",");if(!s.fxCodes)throw Error("Выберите хотя бы одну валюту");const updated=await request("/settings",s);fill(updated);status(updated.restartRequired?"Сохранено · часть настроек требует перезапуска":"Оформление применено");if(!updated.restartRequired){await new Promise(r=>setTimeout(r,250));try{await actualScreen()}catch(e){status("Оформление применено. Снимок пока недоступен.")}}});run(async()=>{await load();await vpnStatus()});
 </script></body></html>

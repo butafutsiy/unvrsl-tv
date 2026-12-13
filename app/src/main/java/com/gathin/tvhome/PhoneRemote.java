@@ -193,7 +193,9 @@ final class PhoneRemote {
                         ViewScreenshot.capture(activity,shot);
                     }catch(RuntimeException|OutOfMemoryError e){shot.completeExceptionally(e);}
                 });
-                android.graphics.Bitmap picture=shot.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                android.graphics.Bitmap picture;
+                try{picture=shot.get(5,java.util.concurrent.TimeUnit.SECONDS);}
+                catch(Exception e){if(!shot.cancel(false)){android.graphics.Bitmap late=shot.getNow(null);if(late!=null)late.recycle();}throw e;}
                 try(java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
                     if(active!=s||!s.valid()||!foreground)throw new IOException("Session expired");
                     if(!picture.compress(android.graphics.Bitmap.CompressFormat.JPEG,75,out)||out.size()>512*1024)throw new IOException("Screen");

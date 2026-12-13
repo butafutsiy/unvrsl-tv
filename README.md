@@ -93,3 +93,5 @@ Organized phone design tabs (screen, dock, widgets, schedule, system, files). Ad
 
 ## Alpha 25 — mobile feedback fixes
 Horizontal phone navigation explicitly focuses the next native app tile; app order reload restores focus. Phone wallpaper upload explicitly applies the decoded photo to the active wallpaper renderer, with no activity recreation; a failed live apply retains the photo in the local library. Authenticated on-demand launcher-window PixelCopy snapshot shows actual placement; no system-wide capture, no background streaming. State reports effective scheduled scene and widget positions in addition to saved settings. Phone app list loads current order automatically and offers drag or arrow reordering. Device-specific image formats, iOS browser and real TV integration still need testing.
+
+Alpha 25 follow-up: horizontal navigation skips empty slots in the single-row dock, phone key taps queue (bounded), and browser-decodable non-JPEG/PNG/WebP photos are converted before upload. HEIC still depends on browser or Android decoder support. Actual snapshot refreshes on opening Design; the separate draft may differ before applying settings.
