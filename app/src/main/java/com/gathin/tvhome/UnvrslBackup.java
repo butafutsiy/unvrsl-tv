@@ -11,7 +11,7 @@ import java.util.Arrays;
 final class UnvrslBackup {
     private static final String[] BOOLS={"animations","advanced_effects","scene_depth"};
     private static final String[] INTS={"columns",Config.ROWS_BELOW_DOCK_KEY,Config.DOCK_OPACITY_KEY};
-    private static final String[] WIDGETS={"weather","notes","fx"};
+    private static final String[] WIDGETS=ScenePolicy.KEYS;
     private static SharedPreferences settings(Context c){return c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);}
     private static SharedPreferences hub(Context c){return c.getSharedPreferences("unvrsl_hub",Context.MODE_PRIVATE);}
     static String export(Context c)throws Exception{
@@ -93,7 +93,7 @@ final class UnvrslBackup {
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);
         for(int i=0;i<3;i++){
-            for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key+"_enabled",(Boolean)v);
+            for(String k:WIDGETS){String key="p"+i+"_"+k;if("spotify".equals(k)&&!p.has(key))continue;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key+"_enabled",(Boolean)v);
                 for(String suffix:new String[]{"_place","_style","_size"})if(p.has(key+suffix)){
                     Object value=p.get(key+suffix);String[] allowed="_place".equals(suffix)?ScenePolicy.PLACES:"_size".equals(suffix)?HubData.SIZES:ScenePolicy.STYLES;
                     if(!(value instanceof String)||!Arrays.asList(allowed).contains(value))throw new java.io.IOException(key+suffix);
