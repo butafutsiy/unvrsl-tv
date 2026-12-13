@@ -213,7 +213,7 @@ class AppCatalog(private val context: Context, private val icons: IconStore) {
         val seenPackages = HashSet<String>()
         for (resolveInfo in activities) {
             val packageName = resolveInfo.activityInfo.packageName
-            if (packageName == context.packageName || EXCLUDED.contains(packageName)) {
+            if (packageName == context.packageName || packageName == "com.unvrsl.tv" || packageName == "com.unvrsl.tv.glasspreview" || EXCLUDED.contains(packageName)) {
                 continue
             }
             if (!seenPackages.add(packageName)) {

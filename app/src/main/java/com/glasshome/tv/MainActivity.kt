@@ -30,8 +30,7 @@ import java.util.Calendar
 import com.unvrsl.tv.UnvrslToolsActivity
 
 /**
- * The home screen. Four themes share this logic and differ in layout and dock
- * style (res/layout/home_*.xml, DockTiles): clock, glass, postcard and type.
+ * Single launcher screen. Presentation is controlled by composition preferences.
  * OK opens a tile, holding OK opens its menu.
  */
 class MainActivity : Activity() {
@@ -46,16 +45,9 @@ class MainActivity : Activity() {
     private lateinit var dock: LinearLayout
     private lateinit var dockScroll: View
     private lateinit var tiles: DockTiles
-    private var theme = "clock"
+    private val theme = "glass"
     private var language = "en"
-    private var timeSizePx = 0f
-    private var weatherCorner: View? = null
-    private var weatherCornerTemperature: TextView? = null
-    private var weatherCornerText: TextView? = null
-    private var weatherCornerIcon: ImageView? = null
-    private var weatherForecast: LinearLayout? = null
     private var weatherWeek: View? = null
-    private var vpnWatch: VpnWatch? = null
     private var dockLabel: TextView? = null
     private lateinit var nightShade: View
     private lateinit var unvrslShade: View
@@ -112,9 +104,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = application as GlassHomeApp
-        theme = "glass"
         language = I18n.language
-        setContentView(layoutFor(theme))
+        setContentView(R.layout.home_glass)
         val brand: TextView? = findViewById(R.id.brand)
         brand?.text = I18n.t("tv.brand")
         val typeHint: TextView? = findViewById(R.id.type_hint)
@@ -138,21 +129,9 @@ class MainActivity : Activity() {
         nowPlayingArt.clipToOutline = true
         nowPlayingTitle = findViewById(R.id.now_playing_title)
         nowPlayingArtist = findViewById(R.id.now_playing_artist)
-        weatherCorner = findViewById(R.id.weather_corner)
-        weatherCornerTemperature = findViewById(R.id.weather_corner_temperature)
-        weatherCornerText = findViewById(R.id.weather_corner_text)
-        weatherCornerIcon = findViewById(R.id.weather_corner_icon)
-        weatherForecast = findViewById(R.id.weather_forecast)
         weatherWeek = findViewById(R.id.weather_week)
-        val vpnBadge: View = findViewById(R.id.vpn_badge)
-        vpnBadge.contentDescription = I18n.t("vpn.on")
-        if (theme == "glass") vpnBadge.visibility = View.GONE
-        vpnWatch = VpnWatch(this) { on ->
-            runOnUiThread { vpnBadge.visibility = if (on && theme != "glass") View.VISIBLE else View.GONE }
-        }
-        vpnWatch?.start()
+        findViewById<View>(R.id.vpn_badge).visibility = View.GONE
         dockLabel = findViewById(R.id.dock_label)
-        timeSizePx = timeView.textSize
         tiles = DockTiles(this, theme) { item ->
             focusedKey = item.key
             dockLabel?.text = item.label
@@ -190,13 +169,13 @@ class MainActivity : Activity() {
             }
             backdrop.onGlassTint = { tint ->
                 val dockFrame = findViewById<View>(R.id.glass_dock_frame)
-                fun channel(c: Int, mix: Int) = (c * 2 + mix) / 3
-                val top = Color.argb(150, channel(Color.red(tint), 180), channel(Color.green(tint), 180), channel(Color.blue(tint), 180))
-                val bottom = Color.argb(190, Color.red(tint) / 2, Color.green(tint) / 2, Color.blue(tint) / 2)
+                fun channel(c: Int) = (c + 65) / 3
+                val top = Color.argb(130, channel(Color.red(tint)), channel(Color.green(tint)), channel(Color.blue(tint)))
+                val bottom = Color.argb(170, Color.red(tint) / 4, Color.green(tint) / 4, Color.blue(tint) / 4)
                 dockFrame.background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
                     cornerRadius = dp(25).toFloat()
-                    setStroke(dp(1).coerceAtLeast(1), 0x66FFFFFF)
+                    setStroke(dp(1).coerceAtLeast(1), 0x30FFFFFF)
                 }
             }
         }
@@ -338,6 +317,7 @@ class MainActivity : Activity() {
         HomeScreenState.inFront = true
         // The clock may have been changed in the TV's settings, or Glass Home allowed to set it.
         SystemClockFormat.sync(this, app.settings)
+        updateUnvrslDim()
         renderClock()
         app.updater.onNews = { askAboutUpdate() }
         handler.postDelayed(updateQuestion, UPDATE_QUESTION_DELAY_MS)
@@ -403,7 +383,6 @@ class MainActivity : Activity() {
             app.server.signInGuard.onCodeChanged = null
         }
         weatherLoader.shutdown()
-        vpnWatch?.stop()
         dockLoader.shutdown()
         fxLoader.shutdown()
         super.onDestroy()
@@ -492,25 +471,18 @@ class MainActivity : Activity() {
 
     // ---------- theme and fonts ----------
 
-    private fun layoutFor(theme: String): Int {
-        return R.layout.home_glass
-    }
-
     private fun applyFonts() {
         val font = app.settings.clockFont
         timeView.typeface = Fonts.clock(this, font)
-        if (theme == "glass") {
-            timeView.setAutoSizeTextTypeUniformWithConfiguration(32,
-                (minOf(app.settings.glassSize, (resources.configuration.screenHeightDp * .34f).toInt()) * Fonts.clockScale(font)).toInt().coerceAtLeast(32), 2, TypedValue.COMPLEX_UNIT_SP)
-        } else timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, timeSizePx * Fonts.clockScale(font))
-        val caption = Fonts.caption(this, font)
-        dateView.typeface = TypefaceForInterface()
-        weatherView.typeface = caption
-        weatherCornerTemperature?.typeface = Fonts.clock(this, font)
-        weatherCornerText?.typeface = caption
-        if (theme == "postcard") {
-            placeView.typeface = caption
+        val height = resources.configuration.screenHeightDp
+        val maxSize = (minOf(app.settings.glassSize, (height * .34f).toInt()) * Fonts.clockScale(font)).toInt().coerceAtLeast(32)
+        timeView.setAutoSizeTextTypeUniformWithConfiguration(32, maxSize, 2, TypedValue.COMPLEX_UNIT_SP)
+        timeView.layoutParams = (timeView.layoutParams as LinearLayout.LayoutParams).apply {
+            this.height = dp((height * .39f).toInt().coerceAtLeast(90))
+            weight = 0f
         }
+        dateView.typeface = TypefaceForInterface()
+        weatherView.typeface = TypefaceForInterface()
     }
 
     private fun TypefaceForInterface() = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -557,7 +529,8 @@ class MainActivity : Activity() {
         val fx = findViewById<TextView>(R.id.glass_fx)
         val weatherCaption = findViewById<TextView>(R.id.glass_weather_caption)
         applyClockTone()
-        val layout = app.settings.glassLayout
+        val scene = currentScene()
+        val layout = if (scene in listOf(1, 3, 4)) "minimal" else app.settings.glassLayout
         fun decorate(view: TextView, key: String) {
             val style = app.settings.glassStyle(key)
             if (view.hasFocus() || view.tag == style) return
@@ -666,25 +639,37 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun currentScene(): Int {
+        val chosen = localData.getInt("scene", 0).coerceIn(0, 4)
+        if (!localData.getBoolean("autoScenes", false)) return chosen
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when {
+            hour >= 22 || hour < 6 -> 3
+            hour < 10 -> 2
+            hour >= 19 -> 1
+            hour >= 16 -> 4
+            else -> chosen
+        }
+    }
+
     private fun formatDate(now: Calendar, format: String): String {
         return DateText.format(now, format)
     }
 
     /** Evenings: a warm veil over the photos and a dimmer clock. */
     private fun applyNightMode(isNight: Boolean) {
-        val shadeAlpha = when {
-            !isNight -> 0f
-            theme == "glass" -> 0.10f
-            else -> NIGHT_SHADE_ALPHA
+        val shadeAlpha = when (currentScene()) {
+            1 -> .35f
+            3 -> .50f
+            else -> if (isNight) .10f else 0f
         }
-        val textAlpha = if (isNight && theme != "glass") NIGHT_TEXT_ALPHA else 1f
+        val textAlpha = 1f
         if (nightShade.alpha != shadeAlpha) {
             nightShade.animate().alpha(shadeAlpha).setDuration(2_000).start()
         }
         timeView.alpha = textAlpha
         dateView.alpha = textAlpha
         weatherView.alpha = textAlpha
-        weatherCorner?.alpha = textAlpha
         weatherWeek?.alpha = textAlpha
     }
 
@@ -745,7 +730,6 @@ class MainActivity : Activity() {
         if (!weather.enabled || weather.place() == null || (theme == "glass" && app.settings.glassPlace("weather") == "off")) {
             shownWeather = null
             weatherView.visibility = View.GONE
-            weatherCorner?.visibility = View.GONE
             weatherWeek?.visibility = View.GONE
             refreshGlassWidgets()
             showCaptionWithCredit()
@@ -792,105 +776,12 @@ class MainActivity : Activity() {
             " " + I18n.t("weather.spoken_credit")
         val iconResource = WeatherIcons.forCode(now.code, now.isDay)
 
-        if (theme == "glass") {
-            weatherView.text = "${now.temperature}°"
-            setLeadingIcon(weatherView, iconResource)
-            weatherView.contentDescription = spoken
-            findViewById<TextView>(R.id.glass_weather_caption).text = "$city · ${now.description}"
-            refreshGlassWidgets()
-            showCaptionWithCredit()
-            return
-        }
-        var style = app.settings.weatherStyle
-        val week = weatherWeek
-        if (style == "week" && week != null) {
-            showWeek(now, place.name, iconResource)
-            week.contentDescription = spoken
-            week.visibility = View.VISIBLE
-            weatherCorner?.visibility = View.GONE
-            weatherView.visibility = View.GONE
-            showCaptionWithCredit()
-            return
-        }
-        week?.visibility = View.GONE
-        if (style == "week") {
-            style = "line"
-        }
-
-        val corner = weatherCorner
-        val wantsCorner = style == "corner" || style == "forecast"
-        if (wantsCorner && corner == null) {
-            style = "line"
-        }
-
-        if (corner != null && (style == "corner" || style == "forecast")) {
-            weatherCornerIcon?.setImageResource(iconResource)
-            weatherCornerTemperature?.text = "${now.temperature}°"
-            weatherCornerText?.text = I18n.t("weather.corner", "description" to now.description, "city" to city)
-            if (style == "forecast") {
-                showForecast(now.days)
-            } else {
-                weatherForecast?.visibility = View.GONE
-            }
-            corner.contentDescription = spoken
-            corner.visibility = View.VISIBLE
-            weatherView.visibility = View.GONE
-            showCaptionWithCredit()
-            return
-        }
-
-        corner?.visibility = View.GONE
-        when (style) {
-            "compact" -> {
-                weatherView.text = "${now.temperature}°"
-                setLeadingIcon(weatherView, iconResource)
-            }
-            "minimal" -> {
-                weatherView.text = "${now.temperature}°"
-                setLeadingIcon(weatherView, null)
-            }
-            else -> {
-                weatherView.text = I18n.t("weather.line", "temperature" to now.temperature, "description" to now.description, "city" to city)
-                setLeadingIcon(weatherView, null)
-            }
-        }
+        weatherView.text = "${now.temperature}°"
+        setLeadingIcon(weatherView, if (app.settings.weatherStyle == "minimal") null else iconResource)
         weatherView.contentDescription = spoken
-        weatherView.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.glass_weather_caption).text = "$city · ${now.description}"
+        refreshGlassWidgets()
         showCaptionWithCredit()
-    }
-
-    /** The "week" style: today's summary, then seven columns on the frosted panel. */
-    private fun showWeek(now: WeatherNow, placeName: String, iconResource: Int) {
-        val icon: ImageView = findViewById(R.id.weather_week_icon)
-        icon.setImageResource(iconResource)
-        icon.setColorFilter(WeatherIcons.colorFor(now.code, now.isDay))
-        findViewById<TextView>(R.id.weather_week_temperature).text = "${now.temperature}°"
-        findViewById<TextView>(R.id.weather_week_summary).text = I18n.t(
-            "weather.summary",
-            "description" to now.description.replaceFirstChar { letter -> letter.uppercase() },
-            "high" to now.todayHigh,
-            "low" to now.todayLow,
-        )
-        findViewById<TextView>(R.id.weather_week_place).text = placeName.substringBefore(",")
-        findViewById<TextView>(R.id.weather_week_credit).text = I18n.t("weather.week_credit")
-
-        val weekdays = I18n.list("date.weekdays_short")
-        val days = ArrayList<WeekDay>()
-        for (day in now.days.take(WEEK_DAYS)) {
-            var rain = " "
-            if (day.rainChance > 0) {
-                rain = I18n.t("weather.rain_chance", "percent" to day.rainChance)
-            }
-            days.add(WeekDay(
-                weekday = weekdays.getOrElse(day.weekday) { "" },
-                iconResource = WeatherIcons.forCode(day.code, true),
-                iconColor = WeatherIcons.colorFor(day.code, true),
-                high = "${day.high}°",
-                low = "${day.low}°",
-                rain = rain,
-            ))
-        }
-        findViewById<WeekForecastView>(R.id.weather_week_days).setDays(days)
     }
 
     /** An icon before the text, as tall as the text and in its colour. */
@@ -907,44 +798,6 @@ class MainActivity : Activity() {
         view.compoundDrawablePadding = dp(6)
     }
 
-    /** Rows like "Sun  (icon)  21°  14°" for the next three days. */
-    private fun showForecast(days: List<DayForecast>) {
-        val list = weatherForecast ?: return
-        list.removeAllViews()
-        val weekdays = I18n.list("date.weekdays_short")
-        val captionFont = Fonts.caption(this, app.settings.clockFont)
-        for (day in days.take(FORECAST_DAYS)) {
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = android.view.Gravity.CENTER_VERTICAL
-
-            val name = forecastText(weekdays.getOrElse(day.weekday) { "" }, captionFont, 0xCCFFFFFF.toInt())
-            row.addView(name, LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
-
-            val icon = ImageView(this)
-            icon.setImageResource(WeatherIcons.forCode(day.code, true))
-            icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            val iconParams = LinearLayout.LayoutParams(dp(18), dp(18))
-            iconParams.marginEnd = dp(10)
-            row.addView(icon, iconParams)
-
-            row.addView(forecastText("${day.high}°", captionFont, 0xFFFFFFFF.toInt()), LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
-            row.addView(forecastText("${day.low}°", captionFont, 0x99FFFFFF.toInt()), LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT))
-            list.addView(row)
-        }
-        list.visibility = if (list.childCount > 0) View.VISIBLE else View.GONE
-    }
-
-    private fun forecastText(text: String, typeface: android.graphics.Typeface, color: Int): TextView {
-        val view = TextView(this)
-        view.text = text
-        view.typeface = typeface
-        view.setTextColor(color)
-        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
-        view.setShadowLayer(8f, 0f, 1f, 0x99000000.toInt())
-        return view
-    }
-
     private var caption = ""
 
     private fun showCaption(wallpaper: Wallpaper) {
@@ -956,7 +809,7 @@ class MainActivity : Activity() {
     /** The photo's place, plus the Open-Meteo credit (CC BY 4.0) while weather shows. */
     private fun showCaptionWithCredit() {
         // The week panel credits Open-Meteo itself.
-        val weatherShown = weatherView.visibility == View.VISIBLE || weatherCorner?.visibility == View.VISIBLE
+        val weatherShown = weatherView.visibility == View.VISIBLE
         if (!weatherShown) {
             placeView.text = caption
             return
@@ -1015,7 +868,7 @@ class MainActivity : Activity() {
         dock.removeAllViews()
         val wordFont = Fonts.clock(this, app.settings.clockFont)
         val dockSlots = ((resources.configuration.screenWidthDp - 136) / (DockTiles.GLASS_TILE_WIDTH + 10)).coerceIn(2, 7)
-        val dockItems = if (theme == "glass") items.filter { it.key != AppCatalog.SETTINGS_KEY }.take(dockSlots - 1) else items
+        val dockItems = items.filter { it.key != AppCatalog.SETTINGS_KEY }.take(dockSlots - 1)
         for (item in dockItems) {
             val tile = tiles.make(item, wordFont)
             tile.setOnClickListener { open(item) }
@@ -1025,18 +878,11 @@ class MainActivity : Activity() {
             }
             dock.addView(tile)
         }
-        val icon = getDrawable(R.drawable.unvrsl_settings)
-        val tools = DockItem("unvrsl:tools", "Настройки", null, null, icon, icon)
-        val shortcut = tiles.make(tools, wordFont)
-        shortcut.setOnClickListener { overlays.openUnvrslTools() }
-        if (theme != "glass") dock.addView(shortcut, minOf(1, dock.childCount))
-        if (theme == "glass") {
-            val grid = getDrawable(R.drawable.apps_grid)
-            val all = DockItem("unvrsl:all-apps", "Все приложения", null, null, grid, grid)
-            val library = tiles.make(all, wordFont)
-            library.setOnClickListener { overlays.openAppLibrary(items, ::open) }
-            dock.addView(library)
-        }
+        val grid = getDrawable(R.drawable.apps_grid)
+        val all = DockItem("unvrsl:all-apps", "Все приложения", null, null, grid, grid)
+        val library = tiles.make(all, wordFont)
+        library.setOnClickListener { overlays.openAppLibrary(items, ::open) }
+        dock.addView(library)
         focusDock()
     }
 
@@ -1118,10 +964,6 @@ class MainActivity : Activity() {
 
         private const val WEATHER_EVERY_MS = 30 * 60_000L
         private const val PHOTOS_SETTLE_MS = 3_000L
-        private const val FORECAST_DAYS = 3
-        private const val WEEK_DAYS = 7
-        private const val NIGHT_SHADE_ALPHA = 0.45f
-        private const val NIGHT_TEXT_ALPHA = 0.7f
         private const val MUSIC_TINT_ALPHA = 0.45f
 
     }

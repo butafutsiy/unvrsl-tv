@@ -196,11 +196,14 @@ class Overlays(
         "Wi-Fi" to { openUnvrslPage(UnvrslToolsActivity.WIFI) },
         "Bluetooth" to { openUnvrslPage(UnvrslToolsActivity.BLUETOOTH) },
         "Настроить оформление с телефона" to ::openPhoneInfo,
-        "Пульт и заметки с телефона" to { openUnvrslPage(UnvrslToolsActivity.PHONE) })
+        "Расширенная сессия · файлы и ввод текста" to { openUnvrslPage(UnvrslToolsActivity.PHONE) })
 
     private fun openDataSettings(): Unit = settingsPage("Виджеты, заметки и файлы", ::openUnvrslTools,
-        "Панель виджетов и заметок" to { openUnvrslPage(null) },
-        "Виджеты UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.WIDGETS) },
+        "Расположение виджетов" to ::openCompositionSettings,
+        "Погода" to { openWidget("weather") },
+        "Валюты" to { openWidget("fx") },
+        "Заметки" to { openWidget("notes") },
+        "Настроить данные и заметки" to ::openPhoneInfo,
         "Файлы и APK" to { openUnvrslPage(UnvrslToolsActivity.FILES) })
 
     private fun openMaintenanceSettings(): Unit = settingsPage("Обслуживание", ::openUnvrslTools,
@@ -234,7 +237,6 @@ class Overlays(
         val scroll = ScrollView(activity)
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(grid)
-        val maxHeight = activity.resources.configuration.screenHeightDp - 150
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         for ((rowIndex, entries) in items.chunked(columns).withIndex()) {
             val row = LinearLayout(activity)
@@ -298,6 +300,14 @@ class Overlays(
             Triple("Пульт", "Телефон", UnvrslToolsActivity.PHONE),
             Triple("Настройки ТВ", "Система", UnvrslToolsActivity.TV_SETTINGS),
         )
+        val glyphs = mapOf(
+            UnvrslToolsActivity.VPN_TOGGLE to R.drawable.cc_vpn,
+            UnvrslToolsActivity.WIFI to R.drawable.cc_wifi,
+            UnvrslToolsActivity.BLUETOOTH to R.drawable.cc_bluetooth,
+            UnvrslToolsActivity.SCENES to R.drawable.cc_scenes,
+            UnvrslToolsActivity.PHONE to R.drawable.cc_phone,
+            UnvrslToolsActivity.TV_SETTINGS to R.drawable.cc_settings
+        )
         for (group in shortcuts.chunked(3)) {
             val row = LinearLayout(activity)
             for ((label, subtitle, page) in group) {
@@ -307,6 +317,10 @@ class Overlays(
                 action.gravity = Gravity.CENTER_VERTICAL
                 action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
                 action.setBackgroundResource(R.drawable.control_tile)
+                val glyph = glyphs[page]?.let { activity.getDrawable(it)?.mutate() }
+                glyph?.setBounds(0, 0, dp(24), dp(24))
+                action.setCompoundDrawablesRelative(glyph, null, null, null)
+                action.compoundDrawablePadding = dp(12)
                 action.setPadding(dp(16), dp(8), dp(12), dp(8))
                 action.layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
                     setMargins(dp(4), dp(4), dp(4), dp(4))

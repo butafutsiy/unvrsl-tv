@@ -60,9 +60,9 @@
         <LinearLayout android:id="@+id/glass_clock" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2"
             android:orientation="vertical" android:gravity="center">
         <TextView android:id="@+id/date" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="17sp"
+            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="18sp"
             android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:gravity="center" android:maxLines="1" android:ellipsize="end"/>
-            <com.glasshome.tv.DepthClockView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <com.glasshome.tv.DepthClockView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="180dp"
                 android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFFFF"
                 android:textSize="150sp" android:shadowColor="#55000000" android:shadowRadius="10"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="24sp" android:autoSizeMaxTextSize="180sp" android:autoSizeStepGranularity="2sp"/>
@@ -112,7 +112,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginBottom="108dp"
+        android:layout_marginBottom="105dp"
         android:background="@drawable/glass_label"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
