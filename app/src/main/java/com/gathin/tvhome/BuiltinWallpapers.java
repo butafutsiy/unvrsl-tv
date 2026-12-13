@@ -17,13 +17,20 @@ final class BuiltinWallpapers {
     private static final String[] COLORS={"#173A56","#59301E","#F1F6F6","#12485B","#F1F0FF","#202E3C","#60351F","#E5F0FF","#235775","#F1F7FF"};
     private BuiltinWallpapers(){}
     static synchronized List<File> files(Context context){
-        ArrayList<File> result=extract(context,NEW_ASSETS,NEW_DIR,true);
+        ArrayList<File> result=modernFiles(context);
         result.addAll(extract(context,OLD_ASSETS,OLD_DIR,false));
         return result;
     }
     static synchronized List<File> gallery(Context context){
-        ArrayList<File> modern=extract(context,NEW_ASSETS,NEW_DIR,true);
+        ArrayList<File> modern=modernFiles(context);
         return modern.size()==IDS.length?modern:extract(context,OLD_ASSETS,OLD_DIR,false);
+    }
+    private static ArrayList<File> modernFiles(Context context){
+        if(DepthPackImport.installed(context)){
+            ArrayList<File> result=new ArrayList<>();File dir=new File(context.getFilesDir(),DepthPackImport.DIRECTORY);
+            for(String id:IDS)result.add(new File(dir,id+".webp"));return result;
+        }
+        return extract(context,NEW_ASSETS,NEW_DIR,true);
     }
     private static ArrayList<File> extract(Context context,String assetsPath,String dirName,boolean modern){
         ArrayList<File> result=new ArrayList<>();
@@ -54,7 +61,7 @@ final class BuiltinWallpapers {
         return -1;
     }
     private static boolean modern(Context c,File f){
-        return f!=null&&new File(c.getFilesDir(),NEW_DIR).equals(f.getParentFile())&&index(f.getName())>=0;
+        return f!=null&&(new File(c.getFilesDir(),NEW_DIR).equals(f.getParentFile())||new File(c.getFilesDir(),DepthPackImport.DIRECTORY).equals(f.getParentFile()))&&index(f.getName())>=0;
     }
     static boolean contains(Context c,File f){
         return modern(c,f)||(f!=null&&new File(c.getFilesDir(),OLD_DIR).equals(f.getParentFile()));
@@ -71,7 +78,7 @@ final class BuiltinWallpapers {
     static float[] line(Context c,File f){
         if(!contains(c,f))return null;
         String pack=modern(c,f)?NEW_ASSETS:OLD_ASSETS;
-        try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getAssets().open(pack+"/"+f.getName()+".line"),java.nio.charset.StandardCharsets.UTF_8))){
+        try(InputStream input=new File(c.getFilesDir(),DepthPackImport.DIRECTORY).equals(f.getParentFile())?new FileInputStream(new File(f.getParentFile(),f.getName()+".line")):c.getAssets().open(pack+"/"+f.getName()+".line");BufferedReader r=new BufferedReader(new InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8))){
             String value=r.readLine();
             if(value==null||value.length()>4096)return null;
             String[] items=value.split(",");
