@@ -441,6 +441,8 @@ class PhotoServer(
             .put("glassLayout", settings.glassLayout)
             .put("glassSize", settings.glassSize)
             .put("glassTone", settings.glassTone)
+            .put("glassDepth", if (settings.glassDepth) "1" else "0")
+            .put("glassOrder", settings.glassOrder)
             .put("glassWeather", settings.glassPlace("weather"))
             .put("glassFx", settings.glassPlace("fx"))
             .put("glassNotes", settings.glassPlace("notes"))
@@ -502,6 +504,8 @@ class PhotoServer(
         }
         parameters["glassLayout"]?.firstOrNull()?.takeIf { it in listOf("split", "right", "center", "minimal") }?.let { settings.glassLayout = it }
         parameters["glassSize"]?.firstOrNull()?.toIntOrNull()?.takeIf { it in 100..280 }?.let { settings.glassSize = it }
+        parameters["glassDepth"]?.firstOrNull()?.takeIf { it == "0" || it == "1" }?.let { settings.glassDepth = it == "1" }
+        parameters["glassOrder"]?.firstOrNull()?.let { settings.glassOrder = it }
         parameters["glassTone"]?.firstOrNull()?.takeIf { it in listOf("auto", "white", "dark") }?.let { settings.glassTone = it }
         for ((key, widget) in listOf("glassWeather" to "weather", "glassFx" to "fx", "glassNotes" to "notes")) {
             parameters[key]?.firstOrNull()?.let { settings.setGlassPlace(widget, it) }

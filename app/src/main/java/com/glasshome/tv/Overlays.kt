@@ -92,6 +92,16 @@ class Overlays(
                 glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
                     listOf("split" to "Колонка слева, часы справа", "right" to "Колонка справа, часы слева", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
             },
+            "Глубина обоев · ${onOff(settings.glassDepth)}" to {
+                settings.glassDepth = !settings.glassDepth
+                onGlassSettingsChanged()
+                openCompositionSettings()
+            },
+            "Порядок виджетов" to {
+                val names = mapOf("weather" to "Погода", "fx" to "Валюты", "notes" to "Заметки")
+                glassChoices("Порядок виджетов", ::openCompositionSettings, settings.glassOrder,
+                    HomeSettings.GLASS_ORDERS.map { order -> order to order.split(",").joinToString(" · ") { names[it].orEmpty() } }) { settings.glassOrder = it }
+            },
             "Цвет часов" to {
                 glassChoices("Цвет часов", ::openCompositionSettings, settings.glassTone,
                     listOf("auto" to "Автоматически", "white" to "Белый", "dark" to "Чёрный")) { settings.glassTone = it }

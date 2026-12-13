@@ -79,6 +79,21 @@ class Backdrop(
     private var ambientBitmap: Bitmap? = null
 
     var onClockTone: ((Float) -> Unit)? = null
+    var onGlassTint: ((Int) -> Unit)? = null
+    var depthEnabled: () -> Boolean = { false }
+    var onDepth: ((DepthScene?) -> Unit)? = null
+    private val depthCache = object : LinkedHashMap<String, FloatArray?>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray?>?) = size > 24
+    }
+
+    private fun glassTint(bitmap: Bitmap): Int {
+        var red = 0; var green = 0; var blue = 0
+        for (x in 1..7) {
+            val p = bitmap.getPixel(bitmap.width * x / 8, bitmap.height * 7 / 8)
+            red += android.graphics.Color.red(p); green += android.graphics.Color.green(p); blue += android.graphics.Color.blue(p)
+        }
+        return android.graphics.Color.rgb(red / 7, green / 7, blue / 7)
+    }
 
     // Sample a small grid once off the UI thread, before the hardware bitmap conversion.
     private fun brightness(bitmap: Bitmap): Float {
@@ -131,6 +146,7 @@ class Backdrop(
             return
         }
         if (showNow || front.photoBitmap == null) {
+            generation += 1
             handler.removeCallbacks(advance)
             showNext()
         }
@@ -141,6 +157,7 @@ class Backdrop(
         generation += 1
         handler.removeCallbacks(advance)
         cancelAnimations()
+        onDepth?.invoke(null)
         first.clear()
         second.clear()
         ambient?.setImageDrawable(null)
@@ -179,6 +196,15 @@ class Backdrop(
                 }
             }
             val tone = if (bitmap != null) runCatching { brightness(bitmap) }.getOrDefault(0f) else 0f
+            val tint = if (bitmap != null && onGlassTint != null) runCatching { glassTint(bitmap) }.getOrDefault(0xff30404d.toInt()) else 0xff30404d.toInt()
+            val depth = if (bitmap != null && framing != null && !framing.fitWhole && depthEnabled()) {
+                val horizon = if (depthCache.containsKey(wallpaper.key)) depthCache[wallpaper.key] else {
+                    val result = runCatching { LandscapeDepth.detect(bitmap) }.getOrNull()
+                    depthCache[wallpaper.key] = result
+                    result
+                }
+                horizon?.let { DepthScene(bitmap.width, bitmap.height, framing, it) }
+            } else null
             // Last: from here on the photo can be drawn but not read.
             val shown = if (bitmap != null) GpuBitmap.move(bitmap) else null
             handler.post {
@@ -194,8 +220,13 @@ class Backdrop(
                     handler.postDelayed(advance, SKIP_MS)
                     return@post
                 }
+                onDepth?.invoke(null)
                 crossfadeTo(shown, framing, blurred)
+                if (depth != null) handler.postDelayed({
+                    if (running && generation == requestGeneration && front.photoBitmap === shown && depthEnabled()) onDepth?.invoke(depth)
+                }, FADE_MS)
                 showAmbient(forAmbient)
+                onGlassTint?.invoke(tint)
                 onClockTone?.invoke(tone)
                 onShow(wallpaper)
                 handler.removeCallbacks(advance)

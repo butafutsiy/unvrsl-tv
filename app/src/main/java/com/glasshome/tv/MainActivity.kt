@@ -81,6 +81,7 @@ class MainActivity : Activity() {
     private val weatherTick = Runnable { refreshWeather() }
     private val fxLoader = Background.executor("unvrsl-home-fx")
     private var clockTone = 0f
+    private var appliedDepth = false
     private var consumeControlDown = false
     private var fxBusy = false
     private var fxAttempt = 0L
@@ -169,7 +170,7 @@ class MainActivity : Activity() {
             slideB,
             { app.settings.photoIntervalSeconds * 1000L },
             { app.settings.shufflePhotos },
-            { app.settings.photoMotion },
+            { app.settings.photoMotion && !(theme == "glass" && app.settings.glassDepth) },
         ) { wallpaper ->
             app.currentPhotoKey = wallpaper.key
             showCaption(wallpaper)
@@ -177,6 +178,22 @@ class MainActivity : Activity() {
         backdrop.onClockTone = { brightness ->
             clockTone = brightness
             applyClockTone()
+        }
+        if (theme == "glass") {
+            appliedDepth = app.settings.glassDepth
+            backdrop.depthEnabled = { app.settings.glassDepth }
+            backdrop.onDepth = { scene -> (timeView as? DepthClockView)?.scene = scene }
+            backdrop.onGlassTint = { tint ->
+                val dockFrame = findViewById<View>(R.id.glass_dock_frame)
+                fun channel(c: Int, mix: Int) = (c * 2 + mix) / 3
+                val top = Color.argb(150, channel(Color.red(tint), 180), channel(Color.green(tint), 180), channel(Color.blue(tint), 180))
+                val bottom = Color.argb(190, Color.red(tint) / 2, Color.green(tint) / 2, Color.blue(tint) / 2)
+                dockFrame.background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+                    cornerRadius = dp(25).toFloat()
+                    setStroke(dp(1).coerceAtLeast(1), 0x66FFFFFF)
+                }
+            }
         }
         val ambient: ImageView? = findViewById(R.id.ambient)
         if (ambient != null) {
@@ -282,7 +299,12 @@ class MainActivity : Activity() {
         rebuildDock()
         shownWeather = null
         refreshWeather()
-        backdrop.reload(showNow = false)
+        val depthChanged = theme == "glass" && appliedDepth != app.settings.glassDepth
+        if (depthChanged) {
+            appliedDepth = app.settings.glassDepth
+            (timeView as? DepthClockView)?.scene = null
+        }
+        backdrop.reload(showNow = depthChanged)
     }
 
     override fun onStart() {
@@ -579,6 +601,20 @@ class MainActivity : Activity() {
         }
         size(info, if (vertical) -1 else 0, if (vertical) -2 else -1, if (vertical) 0f else 1f)
         size(clock, if (vertical) -1 else 0, if (vertical) 0 else -1, if (vertical) 1f else 2f)
+        val ordered = app.settings.glassOrder.split(",").flatMap {
+            when (it) {
+                "weather" -> listOf(weatherView, weatherCaption)
+                "fx" -> listOf(fx)
+                else -> listOf(note)
+            }
+        }
+        if (ordered.indices.any { info.getChildAt(it) !== ordered[it] }) {
+            val focus = currentFocus
+            for ((index, view) in ordered.withIndex()) {
+                if (info.getChildAt(index) !== view) { info.removeView(view); info.addView(view, index) }
+            }
+            if (::overlays.isInitialized && !overlays.isOpen && focus != null && focus in ordered && focus.visibility == View.VISIBLE) focus.requestFocus()
+        }
         info.gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
         val orientationInfo = if (vertical) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         if (info.orientation != orientationInfo) info.orientation = orientationInfo

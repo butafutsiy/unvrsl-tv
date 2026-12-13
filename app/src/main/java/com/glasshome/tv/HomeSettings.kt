@@ -78,6 +78,14 @@ class HomeSettings(context: Context) {
             prefs.edit().putString("glass_style_$widget", value).apply()
     }
 
+    var glassDepth: Boolean
+        get() = prefs.getBoolean("glass_depth", true)
+        set(value) = prefs.edit().putBoolean("glass_depth", value).apply()
+
+    var glassOrder: String
+        get() = valid(prefs.getString("glass_order", "weather,fx,notes"), GLASS_ORDERS, "weather,fx,notes")
+        set(value) { if (value in GLASS_ORDERS) prefs.edit().putString("glass_order", value).apply() }
+
     var glassTone: String
         get() = valid(prefs.getString("glass_tone", "auto"), listOf("auto", "white", "dark"), "auto")
         set(value) = prefs.edit().putString("glass_tone", value).apply()
@@ -168,6 +176,7 @@ class HomeSettings(context: Context) {
     }
 
     companion object {
+        val GLASS_ORDERS = listOf("weather,fx,notes", "weather,notes,fx", "fx,weather,notes", "fx,notes,weather", "notes,weather,fx", "notes,fx,weather")
         val BUTTON_COLORS = listOf("red", "green", "yellow", "blue")
         val THEMES = listOf("clock", "glass", "postcard", "type")
         val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern")

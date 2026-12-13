@@ -62,7 +62,7 @@
         <TextView android:id="@+id/date" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="17sp"
             android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:gravity="center" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <com.glasshome.tv.DepthClockView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
                 android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFFFF"
                 android:textSize="170sp" android:shadowColor="#55000000" android:shadowRadius="10"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="24sp" android:autoSizeMaxTextSize="240sp" android:autoSizeStepGranularity="2sp"/>
