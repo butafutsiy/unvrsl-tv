@@ -29,6 +29,14 @@ final class PhoneRemote {
         boolean valid(){return !server.isClosed()&&SystemClock.elapsedRealtime()<expires;}
     }
     void pair(){
+        Session existing=active;
+        if(existing!=null&&existing.valid()){
+            new AlertDialog.Builder(activity).setTitle("Мобильный пульт подключён")
+                .setMessage("Сеанс активен. Можно завершить его или создать новую ссылку.")
+                .setPositiveButton("Новая ссылка",(d,n)->{stop();start();})
+                .setNeutralButton("Завершить сеанс",(d,n)->stop())
+                .setNegativeButton("Назад",null).show();return;
+        }
         stop();
         new AlertDialog.Builder(activity).setTitle("Пульт с телефона")
             .setMessage("Подключите телефон к той же доверенной сети Wi-Fi. Соединение локальное, HTTP без шифрования. Ссылка действует 30 минут или до ухода из оболочки. Не передавайте её другим.")

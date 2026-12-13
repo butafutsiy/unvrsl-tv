@@ -1142,6 +1142,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onResume() {
         super.onResume();
         if(sceneClock!=null)sceneClock.start();
+        if(unvrslHub!=null)unvrslHub.start();
         resumed = true;
         inFront = true;
         // A festival that started or ended while Home was in the background: rebuild with or without it.
@@ -1360,7 +1361,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onPause() {
         super.onPause();
         if(phoneRemote!=null)phoneRemote.stop();
-        if (unvrslHub != null) unvrslHub.close(false);
+        if (unvrslHub != null) {unvrslHub.stop();unvrslHub.close(false);}
         if(sceneClock!=null)sceneClock.stop();
         hubDownConsumed = false;
         resumed = false;

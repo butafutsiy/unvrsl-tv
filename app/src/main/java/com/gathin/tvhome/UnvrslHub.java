@@ -31,6 +31,24 @@ final class UnvrslHub {
     private final HubNetwork network;
     private View previousFocus;
     private final java.util.Set<String> pending=new java.util.HashSet<>();
+    private final java.util.Map<String,TextView> visibleDetails=new java.util.HashMap<>();
+    private final java.util.Map<String,Long> attempted=new java.util.HashMap<>();
+    private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean active;
+    private final Runnable periodic=new Runnable(){public void run(){
+        if(!active)return;
+        refreshVisible();timer.postDelayed(this,60_000L);
+    }};
+    void start(){if(active)return;active=true;timer.postDelayed(periodic,20_000L);}
+    void stop(){active=false;timer.removeCallbacks(periodic);}
+    private void refreshVisible(){
+        int p=data.profile();String layout=new SceneSettings(activity).layout();
+        for(String key:KEYS){
+            if("notes".equals(key))continue;
+            String zone=data.zone(p,key,layout);
+            if(ScenePolicy.home(zone)||page!=null&&"hub".equals(zone))refresh(p,key,generation,visibleDetails.get(key));
+        }
+    }
     private final List<Layer> layers=new ArrayList<>();
     private final List<View> top=new ArrayList<>();
     private FrameLayout page;
@@ -66,12 +84,12 @@ final class UnvrslHub {
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
     private TextView button(LinearLayout row,String label,Runnable action){
         TextView t=text(label,17,Color.WHITE);t.setGravity(Gravity.CENTER);t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));t.setPadding(dp(9),dp(8),dp(9),dp(8));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(t,p);t.setOnClickListener(v->action.run());return t;
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(t,p);t.setTag("action:"+label);t.setOnClickListener(v->action.run());return t;
     }
     void open(boolean animate){
         if(page!=null)return;
         previousFocus=activity.getCurrentFocus();
-        motion=animate;generation++;moving=false;
+        motion=animate;generation++;moving=animate;
         for(int i=0;i<root.getChildCount();i++){
             View v=root.getChildAt(i);int id=v.getId();
             if("unvrsl_fixed_wallpaper".equals(v.getTag())||id==R.id.sky||id==R.id.ambient||id==R.id.heroArt||id==R.id.heroScrim)continue;
@@ -84,7 +102,7 @@ final class UnvrslHub {
         render();
         float h=Math.max(1,root.getHeight());page.setTranslationY(animate?h:0);
         for(Layer l:layers){if(animate)l.view.animate().translationY(l.y-h).setDuration(220).start();else l.view.setTranslationY(l.y-h);}
-        if(animate)page.animate().translationY(0).setDuration(220).start();
+        if(animate){FrameLayout opened=page;page.animate().translationY(0).setDuration(220).withEndAction(()->{if(page==opened)moving=false;}).start();}
     }
     void close(boolean animate){
         if(page==null||moving&&animate)return;
@@ -97,7 +115,7 @@ final class UnvrslHub {
         }else finishClose();
     }
     private void finishClose(){
-        if(page==null)return;page.animate().cancel();root.removeView(page);page=null;moving=false;top.clear();consumeUp=false;
+        if(page==null)return;page.animate().cancel();root.removeView(page);page=null;moving=false;top.clear();visibleDetails.clear();consumeUp=false;
         for(Layer l:layers)l.restore();layers.clear();
         View previous=previousFocus;previousFocus=null;
         if(previous==null||!previous.isAttachedToWindow()||!previous.isShown()||!previous.requestFocus())restore.run();
@@ -120,7 +138,8 @@ final class UnvrslHub {
     }
     private void render(){
         if(page==null)return;
-        page.removeAllViews();top.clear();final int profile=data.profile();final int ticket=++generation;
+        Object prior=activity.getCurrentFocus()==null?null:activity.getCurrentFocus().getTag();
+        page.removeAllViews();top.clear();visibleDetails.clear();final int profile=data.profile();final int ticket=++generation;
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(40),dp(28),dp(40),dp(20));
         scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));page.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
@@ -145,11 +164,12 @@ final class UnvrslHub {
                 (data.get(profile,"fx_optin").isEmpty()?"Включить курсы":saved.isEmpty()?"Обновление…":saved);
             TextView detail=text(value,key.equals("weather")?25:18,Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(142),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));widgets.addView(tile,p);top.add(tile);
+            tile.setTag("widget:"+key);visibleDetails.put(key,detail);
             tile.setOnClickListener(v->{
                 if(key.equals("notes")) edit(activity,"Заметка",data.get(profile,key),500,s->{data.put(profile,key,s);render();});
                 else if(key.equals("weather")) showForecast(profile);
                 else new AlertDialog.Builder(activity).setTitle("Курсы валют ЦБ РФ").setMessage(saved.isEmpty()?"Включить загрузку USD, EUR и CNY?":saved)
-                    .setPositiveButton("Обновить",(d,n)->{data.put(profile,"fx_optin","1");data.clear(profile,"fx");render();})
+                    .setPositiveButton("Обновить",(d,n)->{data.put(profile,"fx_optin","1");data.clear(profile,"fx");attempted.remove(profile+":fx:");render();})
                     .setNeutralButton("Отключить",(d,n)->{data.put(profile,"fx_optin","");render();}).setNegativeButton("Назад",null).show();
             });
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
@@ -172,14 +192,20 @@ final class UnvrslHub {
         button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
         button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
         body.addView(c);
-        top.get(0).requestFocus();
+        View previous=prior==null?null:page.findViewWithTag(prior);
+        if(previous==null||!previous.requestFocus())top.get(0).requestFocus();
     }
     private void refresh(int p,String key,int ticket,TextView detail){
         String city=data.get(p,"city");
         if(key.equals("weather")&&city.isEmpty()||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
         if(data.fresh(p,key,key.equals("weather")?1800000L:21600000L))return;
         final String requestKey=p+":"+key+":"+("weather".equals(key)?city:"");
+        long now=android.os.SystemClock.elapsedRealtime();
+        Long last=attempted.get(requestKey);
+        if(last!=null&&now-last<60_000L)return;
         if(!pending.add(requestKey))return;
+        if(attempted.size()>48)attempted.clear();
+        attempted.put(requestKey,now);
         IO.execute(()->{
             String result=null;
             HubData.Forecast forecast=null;
@@ -191,10 +217,11 @@ final class UnvrslHub {
                 if(key.equals("weather")&&!city.equals(data.get(p,"city"))||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
                 if(value!=null)data.cache(p,key,value);
                 if(weather!=null){data.put(p,"hours",weather.hours);data.put(p,"days",weather.days);}
-                if(page!=null&&ticket!=generation&&data.profile()==p&&value!=null){render();return;}
-                if(detail==null||page==null||ticket!=generation||data.profile()!=p)return;
+                if(page==null||data.profile()!=p)return;
+                TextView current=visibleDetails.get(key);
+                if(current==null)return;
                 String old=data.get(p,key);
-                detail.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
+                current.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
             });
         });
     }

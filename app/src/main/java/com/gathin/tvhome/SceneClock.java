@@ -23,6 +23,7 @@ final class SceneClock {
     private final HubData data;
     private final SharedPreferences preferences;
     private final LinearLayout layer,clockBox,mainRow,bottom;
+    private final View oledBackground;
     private final TextClock clock,date;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->schedule();
@@ -37,6 +38,10 @@ final class SceneClock {
     SceneClock(Activity a,FrameLayout root,String format){
         activity=a;this.root=root;settings=new SceneSettings(a);data=new HubData(a);
         preferences=a.getSharedPreferences("unvrsl_hub",Context.MODE_PRIVATE);
+        oledBackground=new View(a);oledBackground.setBackgroundColor(Color.BLACK);
+        oledBackground.setTag("unvrsl_fixed_wallpaper");oledBackground.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        View scrim=root.findViewById(R.id.heroScrim);
+        root.addView(oledBackground,Math.max(0,root.indexOfChild(scrim)+1),new FrameLayout.LayoutParams(-1,-1));
         layer=new LinearLayout(a);layer.setOrientation(LinearLayout.VERTICAL);layer.setGravity(Gravity.CENTER_HORIZONTAL);
         layer.setFocusable(false);layer.setClickable(false);
         mainRow=new LinearLayout(a);mainRow.setGravity(Gravity.CENTER_VERTICAL);mainRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -82,6 +87,9 @@ final class SceneClock {
         mainRow.removeAllViews();bottom.removeAllViews();
         if(clockBox.getParent() instanceof LinearLayout)((LinearLayout)clockBox.getParent()).removeView(clockBox);
         int p=data.profile();String layout=settings.layout();
+        boolean oled="oled".equals(layout);
+        oledBackground.setVisibility(oled?View.VISIBLE:View.GONE);root.setTag(R.id.unvrsl_oled_mode,oled);
+        clock.setTextColor(oled?0xffb0b0b0:Color.WHITE);date.setTextColor(oled?0xff8a8a8a:0xffe6edf2);
         LinearLayout left=zone(),right=zone();
         for(String key:ScenePolicy.KEYS){
             String z=data.zone(p,key,layout);

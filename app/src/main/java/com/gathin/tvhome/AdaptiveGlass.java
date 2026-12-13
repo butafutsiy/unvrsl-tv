@@ -40,7 +40,7 @@ final class AdaptiveGlass {
         }
     }
     boolean draw(Canvas canvas,View target,View root,RectF rect,float radius,int strength){
-        if(root==null||root.getWidth()<=0||root.getHeight()<=0||strength<=0)return false;
+        if(root==null||Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))||root.getWidth()<=0||root.getHeight()<=0||strength<=0)return false;
         Object value=root.getTag(R.id.unvrsl_frost_texture);
         if(!(value instanceof Bitmap)||((Bitmap)value).isRecycled())return false;
         Bitmap bitmap=(Bitmap)value;
