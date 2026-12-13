@@ -21,18 +21,31 @@ final class PhoneRemote {
     private final PhoneSettings settings;
     private final java.util.Set<String> excludedApps;
     private volatile Session active;
-    PhoneRemote(Activity a,Consumer<String> command,Runnable appearanceChanged,java.util.Set<String> excludedApps){
-        activity=a;this.command=command;this.appearanceChanged=appearanceChanged;settings=new PhoneSettings(a);this.excludedApps=new java.util.HashSet<>(excludedApps);
+    private volatile boolean foreground=true;
+    void resume(){foreground=true;}
+    void pause(){
+        foreground=false;Session s=active;
+        if(s==null)return;
+        if(!s.keepPaired)stop();
+        else{Socket peer=s.peer;if(peer!=null)try{peer.close();}catch(IOException ignored){}}
+    }
+    private boolean ready(){return foreground&&activity.hasWindowFocus()&&!activity.isFinishing();}
+    private org.json.JSONObject connection(Session s)throws Exception{
+        return new org.json.JSONObject().put("homeReady",ready()).put("keepPaired",s.keepPaired)
+            .put("seconds",Math.max(0,(s.expires-SystemClock.elapsedRealtime())/1000));
+    }
+    PhoneRemote(Activity a,Consumer<String> command,Runnable appearanceChanged,java.util.Set<String> excludedApps,Config config){
+        activity=a;this.command=command;this.appearanceChanged=appearanceChanged;settings=new PhoneSettings(a,config);this.excludedApps=new java.util.HashSet<>(excludedApps);
     }
     private static final class Session {
-        final ServerSocket server; final String token; final long expires;
+        final ServerSocket server; final String token; final long expires;final boolean keepPaired;
         volatile Socket peer;
         PhoneApps apps;
         void close(){
             try{server.close();}catch(IOException ignored){}
             Socket p=peer;if(p!=null)try{p.close();}catch(IOException ignored){}
         }
-        Session(ServerSocket s,String t){server=s;token=t;expires=SystemClock.elapsedRealtime()+30*60_000L;}
+        Session(ServerSocket s,String t,boolean keep){server=s;token=t;keepPaired=keep;expires=SystemClock.elapsedRealtime()+30*60_000L;}
         boolean valid(){return !server.isClosed()&&SystemClock.elapsedRealtime()<expires;}
     }
     void pair(){
@@ -40,23 +53,23 @@ final class PhoneRemote {
         if(existing!=null&&existing.valid()){
             new AlertDialog.Builder(activity).setTitle("Мобильный пульт подключён")
                 .setMessage("Сеанс активен. Можно завершить его или создать новую ссылку.")
-                .setPositiveButton("Новая ссылка",(d,n)->{stop();start();})
+                .setPositiveButton("Новая ссылка",(d,n)->{stop();start(existing.keepPaired);})
                 .setNeutralButton("Завершить сеанс",(d,n)->stop())
                 .setNegativeButton("Назад",null).show();return;
         }
         stop();
         new AlertDialog.Builder(activity).setTitle("Пульт с телефона")
-            .setMessage("Подключите телефон к той же доверенной сети Wi-Fi. Соединение локальное, HTTP без шифрования. Ссылка действует 30 минут или до ухода из оболочки. Не передавайте её другим.")
-            .setPositiveButton("Начать",(d,n)->start()).setNegativeButton("Отмена",null).show();
+            .setMessage("Телефон и ТВ должны быть в доверенной локальной сети. HTTP без шифрования. Ссылка действует 30 минут. При сохранении сеанса связь сохраняется, пока Android не закроет UNVRSL TV; вне оболочки доступны только громкость, VPN и статус.")
+            .setPositiveButton("Подключить",(d,n)->start(true)).setNeutralButton("Только на главном",(d,n)->start(false)).setNegativeButton("Отмена",null).show();
     }
-    private void start(){
+    private void start(boolean keep){
         try{
             InetAddress local=localAddress();
             if(local==null)throw new IOException("No LAN address");
             ServerSocket socket=new ServerSocket();socket.setReuseAddress(true);socket.bind(new InetSocketAddress(local,0));socket.setSoTimeout(1000);
             byte[] secret=new byte[16];new SecureRandom().nextBytes(secret);
             StringBuilder token=new StringBuilder();for(byte b:secret)token.append(String.format(Locale.ROOT,"%02x",b&255));
-            Session session=new Session(socket,token.toString());active=session;
+            Session session=new Session(socket,token.toString(),keep);active=session;
             String address="http://"+local.getHostAddress()+":"+socket.getLocalPort()+"/#"+session.token;
             new Thread(()->serve(session),"unvrsl-phone-remote").start();
             android.widget.LinearLayout box=new android.widget.LinearLayout(activity);
@@ -147,15 +160,38 @@ final class PhoneRemote {
                 ||!java.security.MessageDigest.isEqual(s.token.getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))
                 ||!PhoneRequestRules.origin(expected,host,origin)){reply(peer,403,"text/plain","Forbidden");return;}
         if(PhoneRequestRules.upload(req[1])){
+            if(!foreground){reply(peer,409,"text/plain","Return to UNVRSL TV");return;}
             try{
                 peer.setSoTimeout(5000);
-                PhoneTransfer.receive(activity,in,length,"/upload-apk".equals(req[1]),()->active==s&&s.valid());
+                PhoneTransfer.receive(activity,in,length,"/upload-apk".equals(req[1]),()->active==s&&s.valid()&&foreground);
                 reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
             }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Invalid file or transfer failed");}
             return;
         }
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
         final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
+        if("/preview".equals(path)){
+            try{
+                if(!foreground||!(activity instanceof MainActivity))throw new IOException("TV not ready");
+                java.util.concurrent.FutureTask<File> file=new java.util.concurrent.FutureTask<>(()->((MainActivity)activity).phoneWallpaper());
+                activity.runOnUiThread(file);
+                File f=file.get(2,java.util.concurrent.TimeUnit.SECONDS);
+                String picture=PhonePreview.jpeg(f);
+                if(active!=s||!s.valid()||!foreground)throw new IOException("Session expired");
+                reply(peer,200,"application/json; charset=utf-8",new org.json.JSONObject().put("image",picture).toString());
+            }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Preview unavailable");}
+            return;
+        }
+        if("/restart".equals(path)){
+            try{
+                java.util.concurrent.FutureTask<Boolean> task=new java.util.concurrent.FutureTask<>(()->active==s&&s.valid()&&ready()&&settings.restartPending());
+                activity.runOnUiThread(task);
+                if(!task.get(2,java.util.concurrent.TimeUnit.SECONDS)){reply(peer,409,"text/plain","Restart unavailable");return;}
+                reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
+                activity.runOnUiThread(()->{if(active==s&&s.valid()&&ready())activity.recreate();});
+            }catch(Exception e){reply(peer,400,"text/plain","Restart failed");}
+            return;
+        }
         if("/apps".equals(path)||"/launch".equals(path)){
             try{
                 if(s.apps==null||"/apps".equals(path))s.apps=PhoneApps.load(activity,excludedApps);
@@ -178,20 +214,35 @@ final class PhoneRemote {
         }
         java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
             if(active!=s||!s.valid()||activity.isFinishing())throw new IllegalStateException("TV not ready");
-            if("/state".equals(path))return settings.state().toString();
+            if("/status".equals(path))return connection(s).toString();
+            if("/state".equals(path))return settings.state().put("connection",connection(s)).toString();
             if("/vpn-status".equals(path))return new HubNetwork(activity).status().toString();
-            if(!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
+            if("/key".equals(path)&&PhoneRequestRules.volume(payload)){
+                if(foreground&&!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
+                android.media.AudioManager audio=(android.media.AudioManager)activity.getSystemService(android.content.Context.AUDIO_SERVICE);
+                if(audio==null)throw new IllegalStateException("Audio unavailable");
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,"mute".equals(payload)?android.media.AudioManager.ADJUST_TOGGLE_MUTE:"volume_up".equals(payload)?android.media.AudioManager.ADJUST_RAISE:android.media.AudioManager.ADJUST_LOWER,android.media.AudioManager.FLAG_SHOW_UI);
+                return "{\"ok\":true}";
+            }
+            if(!"/vpn-toggle".equals(path)&&!ready()||"/vpn-toggle".equals(path)&&foreground&&!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
             if("/vpn-toggle".equals(path)){
                 HubNetwork net=new HubNetwork(activity);String error=net.sendQuick();
                 return net.status().put("sent",error.isEmpty()).put("message",error).toString();
             }
+            if("/order".equals(path)){
+                if(!(activity instanceof MainActivity))throw new IllegalStateException("TV not ready");
+                MainActivity home=(MainActivity)activity;
+                org.json.JSONObject o=new org.json.JSONObject(payload);
+                if(o.has("keys"))home.phoneApplyOrder(o.getJSONArray("keys"));
+                return home.phoneOrder().toString();
+            }
             if("/settings".equals(path)){
-                settings.apply(new org.json.JSONObject(payload));appearanceChanged.run();return settings.state().toString();
+                settings.apply(new org.json.JSONObject(payload));appearanceChanged.run();return settings.state().put("connection",connection(s)).toString();
             }
             if("/profile".equals(path)){
                 org.json.JSONObject o=new org.json.JSONObject(payload);Object p=o.get("profile");
                 if(!(p instanceof Integer))throw new IllegalArgumentException("profile");
-                settings.selectProfile((Integer)p);appearanceChanged.run();return settings.state().toString();
+                settings.selectProfile((Integer)p);appearanceChanged.run();return settings.state().put("connection",connection(s)).toString();
             }
             if(!PhoneRequestRules.key(payload))throw new IllegalArgumentException("key");
             command.accept(payload);return "{\"ok\":true}";

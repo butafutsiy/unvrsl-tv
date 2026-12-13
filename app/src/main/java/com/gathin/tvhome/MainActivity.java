@@ -534,7 +534,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         });
         java.util.Set<String> remoteExcluded=new java.util.HashSet<>(cfg.hiddenApps);remoteExcluded.addAll(cfg.libraryExcludedApps);
-        phoneRemote = new PhoneRemote(this,this::remoteCommand,this::remoteAppearanceChanged,remoteExcluded);
+        phoneRemote = new PhoneRemote(this,this::remoteCommand,this::remoteAppearanceChanged,remoteExcluded,cfg);
         unvrslHub = new UnvrslHub(this, root, () -> focusTile(lastFocused),
                 () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST),
                 this::onLibraryRequested,phoneRemote::pair);
@@ -1154,6 +1154,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if(phoneRemote!=null)phoneRemote.resume();
         if(sceneClock!=null){sceneClock.start();if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);}
         if(unvrslHub!=null)unvrslHub.start();
         resumed = true;
@@ -1373,7 +1374,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
-        if(phoneRemote!=null)phoneRemote.stop();
+        if(phoneRemote!=null)phoneRemote.pause();
         if (unvrslHub != null) {unvrslHub.stop();unvrslHub.close(false);}
         if(sceneClock!=null)sceneClock.stop();
         hubDownConsumed = false;
@@ -1625,6 +1626,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
+    java.io.File phoneWallpaper(){return wallpaperPlayer==null?null:wallpaperPlayer.currentFile();}
+    org.json.JSONObject phoneOrder()throws Exception{
+        org.json.JSONArray items=new org.json.JSONArray();
+        if(adapter==null||!tilesReady||reordering)throw new IllegalStateException("TV busy");
+        java.util.List<String> keys=adapter.movableKeys();
+        if(keys.size()>150)throw new IllegalStateException("Too many apps");
+        for(String key:keys){
+            int pos=adapter.positionOf(key);items.put(new org.json.JSONObject().put("key",key).put("label",adapter.labelAt(pos)));
+        }
+        return new org.json.JSONObject().put("items",items).put("dockCount",Math.min(keys.size(),adapter.dockFilled()));
+    }
+    void phoneApplyOrder(org.json.JSONArray values)throws Exception{
+        if(adapter==null||!tilesReady||reordering)throw new IllegalStateException("TV busy");
+        java.util.List<String> before=adapter.movableKeys(),next=new java.util.ArrayList<>();
+        if(before.size()>150||values.length()!=before.size())throw new IllegalArgumentException("App list changed");
+        java.util.Set<String> allowed=new java.util.HashSet<>(before);
+        for(int i=0;i<values.length();i++){
+            Object value=values.get(i);if(!(value instanceof String)||!allowed.remove((String)value))throw new IllegalArgumentException("App order");
+            next.add((String)value);
+        }
+        if(!allowed.isEmpty())throw new IllegalArgumentException("App order");
+        if(before.equals(next))return;
+        int docked=fillDockLeavesSlots?Math.min(next.size(),Math.min(COLUMNS,adapter.dockFilled())):-1;
+        Order order=new Order(Order.dockKey(dockApps),next,docked);
+        if(!Order.save(Order.file(this),order))throw new java.io.IOException("Save");
+        if(unvrslHub!=null&&unvrslHub.isOpen())unvrslHub.close(false);
+        adapter.setSavedOrder(Order.ranks(order,dockApps),Order.docked(order,dockApps));reloadTiles();
+    }
     void refreshUnvrslScene(){remoteAppearanceChanged();}
     private void remoteAppearanceChanged(){
         if(sceneClock!=null){
