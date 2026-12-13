@@ -219,13 +219,14 @@ final class LiveScreenEditor {
             add(previewRow,button("Профиль · "+profiles[p],()->{commit(()->d.profile((p+1)%3));render();}));
             for(int i=0;i<ScenePolicy.KEYS.length;i++){
                 final String k=ScenePolicy.KEYS[i];LinearLayout r=row(body);
-                option(r,ScenePolicy.NAMES[i],()->ScenePolicy.PLACE_NAMES[SceneSettings.index(d.enabled(p,k)?d.place(p,k):"off",ScenePolicy.PLACES)],n->{
+                TextView group=text(ScenePolicy.NAMES[i],16);group.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);group.setPadding(dp(9),dp(10),0,dp(3));r.addView(group,new LinearLayout.LayoutParams(-1,-2));
+                option(r,"Расположение",()->ScenePolicy.PLACE_NAMES[SceneSettings.index(d.enabled(p,k)?d.place(p,k):"off",ScenePolicy.PLACES)],n->{
                     String v=cycle(ScenePolicy.PLACES,d.enabled(p,k)?d.place(p,k):"off",n);d.put(p,k+"_place",v);d.enabled(p,k,!"off".equals(v));
                     boolean showLower="hub".equals(d.zone(p,k,scene.layout()));
                     if(showLower!=lowerPreview){lowerPreview=showLower;activity.previewControlCenter(showLower);previewButton.setText(showLower?"Показать главный экран":"Показать нижний экран");}
                 });
-                option(r,ScenePolicy.NAMES[i]+" · фон",()->ScenePolicy.STYLE_NAMES[SceneSettings.index(d.style(p,k),ScenePolicy.STYLES)],n->d.put(p,k+"_style",cycle(ScenePolicy.STYLES,d.style(p,k),n)));
-                option(r,ScenePolicy.NAMES[i]+" · размер",()->new String[]{"Компактный","Средний","Крупный"}[SceneSettings.index(d.size(p,k),HubData.SIZES)],n->d.put(p,k+"_size",cycle(HubData.SIZES,d.size(p,k),n)));
+                option(r,"Фон",()->ScenePolicy.STYLE_NAMES[SceneSettings.index(d.style(p,k),ScenePolicy.STYLES)],n->d.put(p,k+"_style",cycle(ScenePolicy.STYLES,d.style(p,k),n)));
+                option(r,"Размер",()->new String[]{"Компактный","Средний","Крупный"}[SceneSettings.index(d.size(p,k),HubData.SIZES)],n->d.put(p,k+"_size",cycle(HubData.SIZES,d.size(p,k),n)));
             }
         }else if("wallpaper".equals(category)){
             LinearLayout r=row(body);TextView value=text(activity.liveWallpaperName(),15);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
