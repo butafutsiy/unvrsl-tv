@@ -243,10 +243,10 @@ final class LiveScreenEditor {
             LinearLayout r=row(body);TextView value=text(activity.liveWallpaperName(),15);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
             add(r,button("‹ Предыдущие",()->activity.liveWallpaperStep(-1,()->value.setText(activity.liveWallpaperName()))));
             add(r,value);add(r,button("Следующие ›",()->activity.liveWallpaperStep(1,()->value.setText(activity.liveWallpaperName()))));
-            TextView note=text("UNVRSL Depth · встроенная коллекция",13);note.setTextColor(0xffc4c4cc);body.addView(note);
+            TextView note=text("UNVRSL Depth · коллекция обоев",13);note.setTextColor(0xffc4c4cc);body.addView(note);
             LinearLayout gallery=null;int item=0;
             java.io.File current=activity.phoneWallpaper();
-            for(java.io.File file:BuiltinWallpapers.files(activity)){
+            for(java.io.File file:BuiltinWallpapers.gallery(activity)){
                 if(item++%5==0)gallery=row(body);
                 LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(5),dp(4),dp(5),dp(4));tile.setFocusable(true);tile.setClickable(true);tile.setSelected(file.equals(current));tile.setBackgroundResource(R.drawable.rail_item);
                 android.widget.ImageView thumb=new android.widget.ImageView(activity);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
