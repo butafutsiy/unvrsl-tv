@@ -27,18 +27,21 @@ final class HubData {
         Object value=prefs.getAll().get(key(p,k+"_enabled"));
         if(value instanceof Boolean)return (Boolean)value;
         Object old=prefs.getAll().get(key(p,k));
-        return !(old instanceof Boolean)||((Boolean)old);
+        return old instanceof Boolean?((Boolean)old):!"spotify".equals(k);
     }
     void enabled(int p, String k, boolean v) { prefs.edit().putBoolean(key(p,k+"_enabled"),v).apply(); }
     String get(int p, String k) { Object v=prefs.getAll().get(key(p,k));return v instanceof String?(String)v:"fx_optin".equals(k)?"1":""; }
     void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
     void placeAllUnderClock(int p){
         SharedPreferences.Editor edit=prefs.edit();
-        for(String k:ScenePolicy.KEYS)edit.putString(key(p,k+"_place"),"bottom").putBoolean(key(p,k+"_enabled"),true);
+        for(String k:ScenePolicy.KEYS){
+            if("spotify".equals(k)&&!enabled(p,k))continue;
+            edit.putString(key(p,k+"_place"),"bottom").putBoolean(key(p,k+"_enabled"),true);
+        }
         edit.apply();
     }
     String place(int p,String k){return ScenePolicy.valid(get(p,k+"_place"),ScenePolicy.PLACES,"hub");}
-    String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"bare");}
+    String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"spotify".equals(k)?"glass":"bare");}
     static final String[] SIZES={"small","medium","large"};
     String size(int p,String k){return ScenePolicy.valid(get(p,k+"_size"),SIZES,"medium");}
     float sizeFactor(int p,String k){return "small".equals(size(p,k))?.85f:"large".equals(size(p,k))?1.18f:1f;}
