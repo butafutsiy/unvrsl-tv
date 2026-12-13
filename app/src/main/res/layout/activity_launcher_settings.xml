@@ -157,6 +157,12 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/unvrslBackupChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="18dp"
+            android:text="Экспорт и импорт оформления" />
+
+        <TextView
             android:id="@+id/defaultHomeChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="28dp"

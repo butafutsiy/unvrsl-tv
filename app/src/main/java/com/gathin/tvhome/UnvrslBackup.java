@@ -1,0 +1,54 @@
+package com.gathin.tvhome;
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+/** Explicit allowlist, no secrets, location, notes, remote keys or cached data. */
+final class UnvrslBackup {
+    private static final String[] BOOLS={"animations","advanced_effects"};
+    private static final String[] INTS={"columns",Config.ROWS_BELOW_DOCK_KEY,Config.DOCK_OPACITY_KEY};
+    private static final String[] WIDGETS={"weather","notes","fx"};
+    private static SharedPreferences settings(Context c){return c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);}
+    private static SharedPreferences hub(Context c){return c.getSharedPreferences("unvrsl_hub",Context.MODE_PRIVATE);}
+    static String export(Context c)throws Exception{
+        JSONObject root=new JSONObject().put("schema",1), appearance=new JSONObject(), panel=new JSONObject();
+        SharedPreferences s=settings(c),h=hub(c);
+        for(String k:BOOLS)if(s.contains(k))appearance.put(k,s.getBoolean(k,false));
+        for(String k:INTS)if(s.contains(k))appearance.put(k,s.getInt(k,0));
+        if(s.contains(Config.CLOCK_FORMAT_KEY))appearance.put(Config.CLOCK_FORMAT_KEY,s.getString(Config.CLOCK_FORMAT_KEY,"system"));
+        panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
+        for(int p=0;p<3;p++){
+            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,h.getBoolean(key,true));}
+            String key="p"+p+"_forecast";panel.put(key,"days".equals(h.getString(key,"hours"))?"days":"hours");
+        }
+        root.put("appearance",appearance).put("panel",panel);return root.toString(2);
+    }
+    static boolean validInt(String key,int v){
+        if("columns".equals(key))return v>=4&&v<=7;
+        if(Config.ROWS_BELOW_DOCK_KEY.equals(key))return v>=0&&v<=3;
+        return Config.DOCK_OPACITY_KEY.equals(key)&&(v==30||v==50||v==70||v==100);
+    }
+    static void restore(Context c,InputStream in)throws Exception{
+        ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
+        while((n=in.read(buffer))!=-1){if(b.size()+n>32768)throw new java.io.IOException("Large file");b.write(buffer,0,n);}
+        JSONObject root=new JSONObject(new String(b.toByteArray(),StandardCharsets.UTF_8));
+        if(root.getInt("schema")!=1)throw new java.io.IOException("Schema");
+        JSONObject a=root.getJSONObject("appearance"),p=root.getJSONObject("panel");
+        SharedPreferences.Editor s=settings(c).edit(),h=hub(c).edit();
+        for(String k:BOOLS)if(a.has(k)){Object v=a.get(k);if(!(v instanceof Boolean))throw new java.io.IOException(k);s.putBoolean(k,(Boolean)v);}
+        for(String k:INTS)if(a.has(k)){Object v=a.get(k);if(!(v instanceof Integer)||!validInt(k,(Integer)v))throw new java.io.IOException(k);s.putInt(k,(Integer)v);}
+        if(a.has(Config.CLOCK_FORMAT_KEY)){String v=a.getString(Config.CLOCK_FORMAT_KEY);if(!Arrays.asList("system","12","24").contains(v))throw new java.io.IOException("clock");s.putString(Config.CLOCK_FORMAT_KEY,v);}
+        Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
+        h.putInt("profile",(Integer)profile);
+        for(int i=0;i<3;i++){
+            for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key,(Boolean)v);}
+            String key="p"+i+"_forecast",v=p.getString(key);if(!Arrays.asList("hours","days").contains(v))throw new java.io.IOException(key);h.putString(key,v);
+        }
+        // Validate every supported field before saving anything; unrelated preferences are preserved.
+        if(!s.commit()||!h.commit())throw new java.io.IOException("Save");
+    }
+}

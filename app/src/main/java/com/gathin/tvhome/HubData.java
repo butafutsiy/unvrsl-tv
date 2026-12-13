@@ -29,7 +29,7 @@ final class HubData {
     void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
     boolean fresh(int p, String k, long age) { long t=prefs.getLong(key(p,k+"_at"),0); long now=System.currentTimeMillis(); return t>0 && now>=t && now-t<age; }
     void cache(int p, String k, String value) { prefs.edit().putString(key(p,k),value).putLong(key(p,k+"_at"),System.currentTimeMillis()).apply(); }
-    void city(int p, String value) { prefs.edit().putString(key(p,"city"),value).remove(key(p,"weather")).remove(key(p,"weather_at")).apply(); }
+    void city(int p, String value) { prefs.edit().putString(key(p,"city"),value).remove(key(p,"weather")).remove(key(p,"weather_at")).remove(key(p,"hours")).remove(key(p,"days")).apply(); }
     void clear(int p, String k) { prefs.edit().remove(key(p,k)).remove(key(p,k+"_at")).apply(); }
     private static HttpURLConnection connect(String address) throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
@@ -45,12 +45,40 @@ final class HubData {
             return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
         } finally { c.disconnect(); }
     }
-    static String weather(String city) throws Exception {
+    static final class Forecast {
+        final String current, hours, days;
+        Forecast(String current,String hours,String days){this.current=current;this.hours=hours;this.days=days;}
+    }
+    static Forecast weather(String city) throws Exception {
         JSONArray results=json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&format=json&name="+URLEncoder.encode(city,"UTF-8")).optJSONArray("results");
         if(results==null||results.length()==0) throw new java.io.IOException("Город не найден");
         JSONObject place=results.getJSONObject(0);
-        JSONObject now=json("https://api.open-meteo.com/v1/forecast?latitude="+place.getDouble("latitude")+"&longitude="+place.getDouble("longitude")+"&current=temperature_2m&timezone=auto").getJSONObject("current");
-        return Math.round(now.getDouble("temperature_2m"))+"°C  ·  "+place.getString("name");
+        JSONObject forecast=json("https://api.open-meteo.com/v1/forecast?latitude="+place.getDouble("latitude")+"&longitude="+place.getDouble("longitude")+"&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_hours=24&forecast_days=5&timezone=auto");
+        JSONObject now=forecast.getJSONObject("current");
+        String current=Math.round(now.getDouble("temperature_2m"))+"°C  ·  "+place.getString("name");
+        JSONObject hourly=forecast.optJSONObject("hourly"), daily=forecast.optJSONObject("daily");
+        StringBuilder hours=new StringBuilder(),days=new StringBuilder();
+        if(hourly!=null){
+            JSONArray times=hourly.getJSONArray("time"), temps=hourly.getJSONArray("temperature_2m");
+            for(int i=0;i<Math.min(18,Math.min(times.length(),temps.length()));i+=3){
+                if(temps.isNull(i))continue;
+                String time=times.getString(i);
+                hours.append(time.substring(time.indexOf('T')+1)).append("   ").append(Math.round(temps.getDouble(i))).append("°C\n");
+            }
+        }
+        if(daily!=null){
+            JSONArray times=daily.getJSONArray("time"), lows=daily.getJSONArray("temperature_2m_min"), highs=daily.getJSONArray("temperature_2m_max");
+            for(int i=0;i<Math.min(5,Math.min(times.length(),Math.min(lows.length(),highs.length())));i++){
+                if(lows.isNull(i)||highs.isNull(i))continue;
+                days.append(times.getString(i).substring(5)).append("   ").append(Math.round(lows.getDouble(i))).append("° / ").append(Math.round(highs.getDouble(i))).append("°C\n");
+            }
+            JSONArray sun=daily.optJSONArray("sunrise"),set=daily.optJSONArray("sunset");
+            if(sun!=null&&set!=null&&sun.length()>0&&set.length()>0){
+                String rise=sun.getString(0),dusk=set.getString(0);
+                days.append("Восход ").append(rise.substring(rise.indexOf('T')+1)).append(" · закат ").append(dusk.substring(dusk.indexOf('T')+1));
+            }
+        }
+        return new Forecast(current,hours.toString().trim(),days.toString().trim());
     }
     static String fx() throws Exception {
         HttpURLConnection c=connect("https://www.cbr.ru/scripts/XML_daily.asp");

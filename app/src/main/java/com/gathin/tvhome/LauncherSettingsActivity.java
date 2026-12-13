@@ -168,6 +168,15 @@ public final class LauncherSettingsActivity extends Activity {
             changed();
             refresh();
         });
+        findViewById(R.id.unvrslBackupChoice).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Резервная копия оформления")
+                .setMessage("Сохраняются настройки панели, профили и параметры Dock. Заметки, города, кэши, ключи и данные пульта не экспортируются.")
+                .setItems(new String[]{"Экспорт JSON","Импорт JSON"},(d,i)-> {
+                    Intent pick=new Intent(i==0?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+                    if(i==0)pick.putExtra(Intent.EXTRA_TITLE,"UNVRSL-TV-settings.json");
+                    try{startActivityForResult(pick,i==0?810:811);}catch(ActivityNotFoundException e){Toast.makeText(this,"Файловый менеджер недоступен",Toast.LENGTH_SHORT).show();}
+                }).setNegativeButton("Назад",null).show());
         findViewById(R.id.unvrslHubChoice).setOnClickListener(v ->
                 UnvrslHub.configure(this, () -> {}));
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->
@@ -177,6 +186,24 @@ public final class LauncherSettingsActivity extends Activity {
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if((requestCode!=810&&requestCode!=811)||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        try{
+            if(requestCode==810)try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                if(out==null)throw new java.io.IOException();
+                out.write(UnvrslBackup.export(this).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }else{
+                try(java.io.InputStream in=getContentResolver().openInputStream(data.getData())){
+                    if(in==null)throw new java.io.IOException();
+                    UnvrslBackup.restore(this,in);
+                }
+                changed();recreate();
+            }
+            Toast.makeText(this,requestCode==810?"Копия сохранена":"Настройки восстановлены",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(this,"Не удалось обработать файл",Toast.LENGTH_LONG).show();}
     }
 
     private void reverseRow(TextView[] views) {

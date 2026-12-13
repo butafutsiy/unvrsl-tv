@@ -126,7 +126,7 @@ final class UnvrslHub {
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(142),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));widgets.addView(tile,p);top.add(tile);
             tile.setOnClickListener(v->{
                 if(key.equals("notes")) edit(activity,"Заметка",data.get(profile,key),500,s->{data.put(profile,key,s);render();});
-                else if(key.equals("weather")) edit(activity,"Город",data.get(profile,"city"),100,s->{data.city(profile,s);render();});
+                else if(key.equals("weather")) showForecast(profile);
                 else new AlertDialog.Builder(activity).setTitle("Курсы валют ЦБ РФ").setMessage(saved.isEmpty()?"Включить загрузку USD, EUR и CNY?":saved)
                     .setPositiveButton("Обновить",(d,n)->{data.put(profile,"fx_optin","1");data.clear(profile,"fx");render();})
                     .setNeutralButton("Отключить",(d,n)->{data.put(profile,"fx_optin","");render();}).setNegativeButton("Назад",null).show();
@@ -157,16 +157,31 @@ final class UnvrslHub {
         if(data.fresh(p,key,key.equals("weather")?1800000L:21600000L))return;
         IO.execute(()->{
             String result=null;
-            try{result=key.equals("weather")?HubData.weather(city):HubData.fx();}catch(Exception ignored){}
+            HubData.Forecast forecast=null;
+            try{if(key.equals("weather")){forecast=HubData.weather(city);result=forecast.current;}else result=HubData.fx();}catch(Exception ignored){}
             final String value=result;
+            final HubData.Forecast weather=forecast;
             activity.runOnUiThread(()->{
                 if(key.equals("weather")&&!city.equals(data.get(p,"city"))||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
                 if(value!=null)data.cache(p,key,value);
+                if(weather!=null){data.put(p,"hours",weather.hours);data.put(p,"days",weather.days);}
                 if(page==null||ticket!=generation||data.profile()!=p)return;
                 String old=data.get(p,key);
                 detail.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
             });
         });
+    }
+    private void showForecast(int p){
+        if(data.get(p,"city").isEmpty()){edit(activity,"Город","",100,s->{data.city(p,s);render();});return;}
+        boolean days="days".equals(data.get(p,"forecast"));
+        String details=data.get(p,days?"days":"hours");
+        String current=data.get(p,"weather");
+        String message=(current.isEmpty()?"Нет данных":current)+"\n\n"+(details.isEmpty()?"Прогноз появится после обновления":details);
+        if(!data.fresh(p,"weather",1800000L))message+="\n\nДанные могут быть устаревшими";
+        new AlertDialog.Builder(activity).setTitle(days?"Прогноз на 5 дней":"Ближайшие часы").setMessage(message)
+            .setPositiveButton(days?"По часам":"По дням",(d,n)->{data.put(p,"forecast",days?"hours":"days");showForecast(p);})
+            .setNeutralButton("Город",(d,n)->edit(activity,"Город",data.get(p,"city"),100,s->{data.city(p,s);render();}))
+            .setNegativeButton("Назад",null).show();
     }
     private void system(String action){close(false);try{activity.startActivity(new Intent(action));}catch(Exception e){Toast.makeText(activity,"Недоступно на этом ТВ",Toast.LENGTH_SHORT).show();}}
     static void chooseProfile(Activity a,Runnable changed){
