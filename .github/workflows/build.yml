@@ -27,3 +27,10 @@ jobs:
         with:
           name: UNVRSL-TV-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Save UI render tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UNVRSL-TV-screens
+          path: app/build/reports/tv/*.jpg
