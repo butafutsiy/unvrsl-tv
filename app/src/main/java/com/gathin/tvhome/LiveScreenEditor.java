@@ -20,6 +20,7 @@ final class LiveScreenEditor {
     private final LinearLayout controls;
     private TextView previewLabel;
     private String selectedWidget="weather";
+    private final java.util.Map<String,android.graphics.Bitmap> wallpaperThumbs=new java.util.HashMap<>();
     private final SharedPreferences prefs;
     private final Runnable changed,closed;
     private final int oldDescendants;
@@ -242,7 +243,21 @@ final class LiveScreenEditor {
             LinearLayout r=row(body);TextView value=text(activity.liveWallpaperName(),15);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
             add(r,button("‹ Предыдущие",()->activity.liveWallpaperStep(-1,()->value.setText(activity.liveWallpaperName()))));
             add(r,value);add(r,button("Следующие ›",()->activity.liveWallpaperStep(1,()->value.setText(activity.liveWallpaperName()))));
-            TextView note=text("Выбор среди добавленных обоев, включая вариант без фона. Импорт – в разделе «Обои и ожидание».",13);note.setTextColor(0xffc4c4cc);body.addView(note);
+            TextView note=text("UNVRSL Depth · встроенная коллекция",13);note.setTextColor(0xffc4c4cc);body.addView(note);
+            LinearLayout gallery=null;int item=0;
+            java.io.File current=activity.phoneWallpaper();
+            for(java.io.File file:BuiltinWallpapers.files(activity)){
+                if(item++%5==0)gallery=row(body);
+                LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(5),dp(4),dp(5),dp(4));tile.setFocusable(true);tile.setClickable(true);tile.setSelected(file.equals(current));tile.setBackgroundResource(R.drawable.rail_item);
+                android.widget.ImageView thumb=new android.widget.ImageView(activity);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                android.graphics.Bitmap image=wallpaperThumbs.get(file.getName());
+                if(image==null){android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inSampleSize=8;image=android.graphics.BitmapFactory.decodeFile(file.getPath(),options);if(image!=null)wallpaperThumbs.put(file.getName(),image);}
+                thumb.setImageBitmap(image);tile.addView(thumb,new LinearLayout.LayoutParams(-1,0,1));
+                TextView label=text(BuiltinWallpapers.label(activity,file).replace(" · Depth",""),11);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setDuplicateParentStateEnabled(true);label.setTextColor(activity.getColorStateList(R.color.deck_ink));tile.addView(label,new LinearLayout.LayoutParams(-1,dp(22)));
+                tile.setContentDescription(BuiltinWallpapers.label(activity,file));tile.setOnClickListener(v->activity.liveWallpaperSelect(file,()->{if(!ended)render();}));
+                add(gallery,tile);tile.getLayoutParams().height=dp(92);
+            }
+            TextView help=text("Выбор встроенных обоев включает глубину. Импорт своих – в разделе «Обои и ожидание».",12);help.setTextColor(0xffc4c4cc);body.addView(help);
         }else if("dock".equals(category)){
             DockOptions dock=new DockOptions(activity);LinearLayout r=row(body);
             number(r,"Размер","scene_dock_scale",new int[]{70,75,80,85,90,95,100},dock::scale);
@@ -276,6 +291,6 @@ final class LiveScreenEditor {
         if(ended)return;ended=true;if(lowerPreview)activity.previewControlCenter(false);parent.removeOnLayoutChangeListener(resize);parent.removeView(overlay);
         home.setScaleX(oldScaleX);home.setScaleY(oldScaleY);home.setPivotX(oldPivotX);home.setPivotY(oldPivotY);
         home.setTranslationX(oldX);home.setTranslationY(oldY);home.setDescendantFocusability(oldDescendants);
-        parent.setBackground(oldParentBackground);closed.run();
+        wallpaperThumbs.clear();parent.setBackground(oldParentBackground);closed.run();
     }
 }
