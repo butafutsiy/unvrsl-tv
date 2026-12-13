@@ -175,8 +175,10 @@ public final class LauncherSettingsActivity extends Activity {
             try{startActivityForResult(pick,815);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
         });
         findViewById(R.id.unvrslImportWallpaper).setOnClickListener(v->{
-            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-            try{startActivityForResult(pick,812);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
+            new AlertDialog.Builder(this).setTitle("Добавление обоев").setItems(new String[]{"Изображение","UNVRSL Depth 2.0 · ZIP"},(d,i)->{
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(i==0?"image/*":"application/zip");
+                try{startActivityForResult(pick,i==0?812:816);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
+            }).setNegativeButton("Отмена",null).show();
         });
         animationsChoice = findViewById(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
@@ -311,6 +313,17 @@ public final class LauncherSettingsActivity extends Activity {
                     if(success&&!export){changed();recreate();}
                 });
             },"unvrsl-migration").start();return;
+        }
+        if(requestCode==816){
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+            android.net.Uri uri=data.getData();
+            new Thread(()->{
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new java.io.IOException();
+                    DepthPackImport.install(this,in,()->!isFinishing()&&!isDestroyed());
+                    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){changed();refresh();Toast.makeText(this,"Коллекция Depth 2.0 добавлена",Toast.LENGTH_LONG).show();showWallpaperPicker();}});
+                }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Нужен оригинальный архив UNVRSL Depth 2.0",Toast.LENGTH_LONG).show();});}
+            },"unvrsl-depth-import").start();return;
         }
         if(requestCode==815){
             if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;

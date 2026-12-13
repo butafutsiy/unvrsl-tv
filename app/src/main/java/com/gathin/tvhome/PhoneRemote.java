@@ -163,6 +163,12 @@ final class PhoneRemote {
             if(!foreground){reply(peer,409,"text/plain","Return to UNVRSL TV");return;}
             try{
                 peer.setSoTimeout(5000);
+                if("/upload-depth".equals(req[1])){
+                    byte[] pack=new byte[length];int offset=0;long until=SystemClock.elapsedRealtime()+90_000L;
+                    while(offset<length){if(active!=s||!s.valid()||!foreground||SystemClock.elapsedRealtime()>until)throw new IOException("Session expired");int count=in.read(pack,offset,Math.min(32768,length-offset));if(count<0)throw new EOFException();offset+=count;}
+                    DepthPackImport.install(activity,new ByteArrayInputStream(pack),()->active==s&&s.valid()&&foreground);
+                    reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");return;
+                }
                 PhoneTransfer.receive(activity,in,length,"/upload-apk".equals(req[1]),()->active==s&&s.valid()&&foreground);
                 if("/upload-wallpaper".equals(req[1])&&activity instanceof MainActivity){
                     File photo=PhoneTransfer.takePhoneWallpaper(activity);

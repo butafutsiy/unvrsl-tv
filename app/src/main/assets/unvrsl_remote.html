@@ -144,7 +144,7 @@ section{padding:16px;border-radius:26px;box-shadow:var(--shadow)}
 <div id="systemPanel" class="designPanel hidden"><label for="performance">Производительность</label><select id="performance"><option value="normal">Стандартный</option><option value="auto">Автоматический</option><option value="light">Облегчённый</option></select><p>Размер Dock, количество карточек, вид иконок, формат часов и производительность требуют перезапуска оболочки.</p></div>
 <div id="filesPanel" class="designPanel hidden"><fieldset><legend>Файлы на телевизор</legend>
 <label for="photoUpload">Обои · до 32 МБ</label><input id="photoUpload" type="file" accept="image/*"><img id="photoPreview" class="hidden" alt="Предпросмотр выбранных обоев" style="width:100%;margin-top:12px;border-radius:12px;aspect-ratio:16/9;object-fit:cover"><button class="primary" id="sendPhoto">Установить обои на ТВ</button>
-<label for="apkUpload">APK · до 128 МБ</label><input id="apkUpload" type="file" accept=".apk,application/vnd.android.package-archive"><button class="primary" id="sendApk">Отправить APK</button>
+<label for="depthUpload">UNVRSL Depth 2.0 · ZIP до 8 МБ</label><input id="depthUpload" type="file" accept=".zip,application/zip"><button class="primary" id="sendDepth">Добавить коллекцию обоев</button><label for="apkUpload">APK · до 128 МБ</label><input id="apkUpload" type="file" accept=".apk,application/vnd.android.package-archive"><button class="primary" id="sendApk">Отправить APK</button>
 <progress id="transferProgress" class="hidden" max="100" value="0" style="width:100%;margin-top:12px"></progress><p>Обои применяются сразу, когда UNVRSL TV открыт. APK подтверждается отдельно на телевизоре.</p></fieldset></div>
 <div class="savebar"><div id="saveStatus" role="status"></div><p id="restartHint" class="hidden">Сохранено. Для применения части настроек нужен перезапуск, после него подключитесь по QR снова.</p><button class="primary" id="restart" style="display:none">Перезапустить оболочку</button><button class="primary" id="save">Применить на телевизоре</button></div>
 </section>
@@ -321,10 +321,11 @@ async function upload(id,path,max){
   if(path==="/upload-wallpaper"){
    status("Обои применены на телевизоре");
    try{await actualScreen()}catch(e){status("Обои применены. Снимок экрана пока недоступен.")}
-  }else status("APK получен. Подтвердите установку на ТВ.");
+  }else if(path==="/upload-depth")status("Коллекция установлена. Откройте Настройка экрана → Обои на ТВ.");else status("APK получен. Подтвердите установку на ТВ.");
  }finally{progress.classList.add("hidden")}
 }
 $("sendPhoto").onclick=()=>run(()=>upload("photoUpload","/upload-wallpaper",32*1024*1024));
+$("sendDepth").onclick=()=>run(()=>upload("depthUpload","/upload-depth",8*1024*1024));
 $("sendApk").onclick=()=>run(()=>upload("apkUpload","/upload-apk",128*1024*1024));
 let tvApps=[];
 function tab(name){window.scrollTo(0,0);["remote","design","apps"].forEach(k=>{$(k).classList.toggle("hidden",k!==name);const button=$(k+"Tab");button.classList.toggle("active",k===name);button.setAttribute("aria-pressed",String(k===name))})}
