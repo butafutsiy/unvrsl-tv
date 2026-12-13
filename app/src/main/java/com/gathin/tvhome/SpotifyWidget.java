@@ -38,8 +38,7 @@ public final class SpotifyWidget extends LinearLayout {
     private final TextView track, artist, open, previous, play, next;
     private final ImageView art;
     private final ProgressBar progress;
-    private final boolean controls;
-    private boolean started, denied;
+        private boolean started, denied;
     private MediaController controller;
     private MediaMetadata displayed;
     private final Runnable tick=new Runnable(){public void run(){updateProgress();}};
@@ -51,7 +50,7 @@ public final class SpotifyWidget extends LinearLayout {
     };
 
     SpotifyWidget(Activity a, boolean interactive, int height){
-        super(a);activity=a;controls=interactive;
+        super(a);activity=a;
         manager=(MediaSessionManager)a.getSystemService(Context.MEDIA_SESSION_SERVICE);
         access=new ComponentName(a,AccessService.class);
         setOrientation(VERTICAL);setGravity(Gravity.CENTER_VERTICAL);
@@ -92,7 +91,7 @@ public final class SpotifyWidget extends LinearLayout {
     }
     private TextView button(String title,String description,Runnable click){
         TextView t=text(title,13,Color.WHITE);t.setGravity(Gravity.CENTER);t.setContentDescription(description);
-        t.setBackgroundResource(R.drawable.editor_focus);t.setFocusable(true);t.setClickable(true);
+        t.setBackgroundResource(R.drawable.rail_item);t.setTextColor(activity.getColorStateList(R.color.deck_ink));t.setFocusable(true);t.setClickable(true);
         t.setOnClickListener(v->click.run());return t;
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(getWindowVisibility()==VISIBLE)start();}
@@ -173,7 +172,7 @@ public final class SpotifyWidget extends LinearLayout {
         }
         progress.setVisibility(VISIBLE);
         progress.setProgress((int)Math.max(0,Math.min(1000,position/duration*1000)));
-        if(controls&&started&&playing(s)&&getWindowVisibility()==VISIBLE)handler.postDelayed(tick,1000);
+        if(started&&playing(s)&&getWindowVisibility()==VISIBLE)handler.postDelayed(tick,1000);
     }
     private void command(int action){
         MediaController c=controller;PlaybackState s=state();if(c==null||s==null)return;
