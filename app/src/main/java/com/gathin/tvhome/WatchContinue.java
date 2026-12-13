@@ -76,8 +76,11 @@ final class WatchContinue {
         if(target==null)target=pm.getLeanbackLaunchIntentForPackage(row.pkg);
         if(target==null)target=pm.getLaunchIntentForPackage(row.pkg);
         if(target==null){Toast.makeText(a,"Приложение недоступно",Toast.LENGTH_SHORT).show();return;}
-        try{if(fallback)Toast.makeText(a,"Открываю приложение: точное продолжение недоступно",Toast.LENGTH_SHORT).show();
-            a.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));RecentHistory.record(a,row.pkg);leave.run();
-        }catch(Exception e){Toast.makeText(a,"Не удалось открыть приложение",Toast.LENGTH_SHORT).show();}
+        final Intent chosen=target;
+        SmartVpn.before(a,row.pkg,()->{
+            try{if(fallback)Toast.makeText(a,"Открываю приложение: точное продолжение недоступно",Toast.LENGTH_SHORT).show();
+                a.startActivity(chosen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));RecentHistory.record(a,row.pkg);leave.run();
+            }catch(Exception e){Toast.makeText(a,"Не удалось открыть приложение",Toast.LENGTH_SHORT).show();}
+        });
     }
 }

@@ -204,6 +204,9 @@ final class UnvrslHub {
         button(media,"Продолжить просмотр",()->WatchContinue.show(activity,()->close(false)));
         button(media,"Файлы с телефона",()->PhoneTransfer.show(activity));
         body.addView(media);
+        LinearLayout news=row();
+        button(news,"Новости RSS",()->NewsFeed.open(activity));
+        body.addView(news);
         View previous=prior==null?null:page.findViewWithTag(prior);
         if(previous==null||!previous.requestFocus())top.get(0).requestFocus();
     }

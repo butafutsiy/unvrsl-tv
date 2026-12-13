@@ -567,8 +567,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             Intent byAction = LaunchActions.intent(e.pkg, action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (ctx.getPackageManager().resolveActivity(byAction, 0) != null) i = byAction;
         }
+        final Intent target=i;
+        SmartVpn.before(ctx,e.pkg,()->{
         try {
-            ctx.startActivity(i);
+            ctx.startActivity(target);
             if (cinematic) LastOpened.record(ctx, e.pkg);
             RecentHistory.record(ctx,e.pkg);
             if (advancedEffects && !reducedMotion && ctx instanceof Activity) {
@@ -576,7 +578,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             }
         } catch (Exception ex) {
             Toast.makeText(ctx, ctx.getString(R.string.cant_open, e.label), Toast.LENGTH_SHORT).show();
-        }
+        }});
     }
 
     @Override

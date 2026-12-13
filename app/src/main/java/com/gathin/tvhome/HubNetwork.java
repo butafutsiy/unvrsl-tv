@@ -57,6 +57,13 @@ final class HubNetwork {
     org.json.JSONObject status()throws Exception{
         State s=read();return new org.json.JSONObject().put("active",s.vpn).put("known",s.known).put("text",s.vpnText()).put("client",clientName()).put("quick",quickCommand()!=null);
     }
+    boolean requestUp(){
+        State state=read();
+        if(!state.known)return false;
+        if(state.vpn)return true; // do not toggle off an existing VPN; caller verifies the default route
+        Intent i=QuickVpn.command(activity,selected(),true,prefs.getString("vpn_tunnel",""));
+        return i!=null&&QuickVpn.send(activity,i);
+    }
     String sendQuick(){
         Intent i=quickCommand();if(i==null)return "Быстрая команда недоступна: выберите и настройте клиент на ТВ";
         return QuickVpn.send(activity,i)?"":"Команда не отправлена или повтор слишком быстрый";
@@ -94,13 +101,14 @@ final class HubNetwork {
         String label="Не выбран";
         if(client!=null)try{label=activity.getPackageManager().getApplicationLabel(activity.getPackageManager().getApplicationInfo(pkg,0)).toString();}catch(Exception ignored){}
         final Intent selected=client;
-        String[] actions=QuickVpn.WG.equals(pkg)?new String[]{"Выбрать клиент","Имя туннеля / разрешение WireGuard","Открыть клиент","Настройки VPN Android"}:
-            new String[]{"Выбрать клиент","Открыть клиент","Настройки VPN Android"};
+        String[] actions=QuickVpn.WG.equals(pkg)?new String[]{"Выбрать клиент","Имя туннеля / разрешение WireGuard","Открыть клиент","Настройки VPN Android","Smart VPN · приложения"}:
+            new String[]{"Выбрать клиент","Открыть клиент","Настройки VPN Android","Smart VPN · приложения"};
         new AlertDialog.Builder(activity).setTitle("VPN и сеть · "+label)
             .setItems(actions,(d,k)->{
                 if(k==0)choose(changed);
                 else if(QuickVpn.WG.equals(pkg)&&k==1)wireguard(changed);
-                else if(k==actions.length-2)go(selected==null?new Intent(Settings.ACTION_VPN_SETTINGS):selected,leave);
+                else if(k==actions.length-1)SmartVpn.open(activity);
+                else if(k==actions.length-3)go(selected==null?new Intent(Settings.ACTION_VPN_SETTINGS):selected,leave);
                 else go(new Intent(Settings.ACTION_VPN_SETTINGS),leave);
             }).setNeutralButton("Статус",(d,k)->new AlertDialog.Builder(activity).setTitle(state.vpnText()).setMessage(state.internet()+"\n"+(quickCommand()!=null?"Быстрое переключение доступно":"Быстрое переключение недоступно")+"\nПервое подключение и разрешение выполняются в VPN-клиенте.").setPositiveButton("OK",null).show())
             .setPositiveButton("Диагностика",(d,k)->NetworkHealth.open(activity))

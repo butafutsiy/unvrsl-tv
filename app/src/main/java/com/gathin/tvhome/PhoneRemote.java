@@ -248,8 +248,10 @@ final class PhoneRemote {
                 reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
                 activity.runOnUiThread(()->{
                     if(active!=s||!s.valid()||!activity.hasWindowFocus()||activity.isFinishing())return;
-                    try{activity.startActivity(intent);RecentHistory.record(activity,payload);}
-                    catch(Exception e){Toast.makeText(activity,"Приложение недоступно",Toast.LENGTH_SHORT).show();}
+                    SmartVpn.before(activity,payload,()->active==s&&s.valid()&&foreground,()->{
+                        try{activity.startActivity(intent);RecentHistory.record(activity,payload);}
+                        catch(Exception e){Toast.makeText(activity,"Приложение недоступно",Toast.LENGTH_SHORT).show();}
+                    });
                 });
             }catch(Exception e){reply(peer,400,"text/plain","Application request failed");}
             return;
@@ -283,6 +285,11 @@ final class PhoneRemote {
             if("/vpn-toggle".equals(path)){
                 HubNetwork net=new HubNetwork(activity);String error=net.sendQuick();
                 return net.status().put("sent",error.isEmpty()).put("message",error).toString();
+            }
+            if("/news".equals(path)){
+                org.json.JSONObject o=new org.json.JSONObject(payload);
+                if(o.has("source"))NewsFeed.select(activity,o.getString("source"));
+                return NewsFeed.state(activity).toString();
             }
             if("/favorite".equals(path)){
                 if(!(activity instanceof MainActivity)||s.apps==null)throw new IllegalStateException("Load apps first");

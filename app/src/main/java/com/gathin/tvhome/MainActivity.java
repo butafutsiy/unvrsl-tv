@@ -1699,7 +1699,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if(action.startsWith("app:")){
             String pkg=action.substring(4);Intent intent=getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
             if(intent==null)intent=getPackageManager().getLaunchIntentForPackage(pkg);
-            if(intent!=null){try{startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));RecentHistory.record(this,pkg);}catch(Exception e){Toast.makeText(this,"Приложение недоступно",Toast.LENGTH_SHORT).show();}}else Toast.makeText(this,"Приложение недоступно",Toast.LENGTH_SHORT).show();
+            if(intent!=null){final Intent target=intent;SmartVpn.before(this,pkg,()->{try{startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));RecentHistory.record(this,pkg);}catch(Exception e){Toast.makeText(this,"Приложение недоступно",Toast.LENGTH_SHORT).show();}});}else Toast.makeText(this,"Приложение недоступно",Toast.LENGTH_SHORT).show();
         }
     }
 

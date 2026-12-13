@@ -46,8 +46,11 @@ final class RecentHistory {
         else b.setItems(labels.toArray(new String[0]),(d,n)->{
             String pkg=packages.get(n);Intent i=pm.getLeanbackLaunchIntentForPackage(pkg);if(i==null)i=pm.getLaunchIntentForPackage(pkg);
             if(i==null)return;
-            try{a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));record(a,pkg);leave.run();}
-            catch(Exception e){Toast.makeText(a,"Приложение недоступно",Toast.LENGTH_SHORT).show();}
+            final Intent target=i;
+            SmartVpn.before(a,pkg,()->{
+                try{a.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));record(a,pkg);leave.run();}
+                catch(Exception e){Toast.makeText(a,"Приложение недоступно",Toast.LENGTH_SHORT).show();}
+            });
         });
         b.setNeutralButton("Очистить",(d,n)->{prefs(a).edit().remove("apps").apply();show(a,leave);})
             .setPositiveButton("Отключить",(d,n)->prefs(a).edit().clear().apply()).setNegativeButton("Назад",null).show();
