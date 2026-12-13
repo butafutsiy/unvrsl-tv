@@ -621,7 +621,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         hero.setVisibility(View.GONE);
         focusedAppName=new TextView(this);
         focusedAppName.setTextColor(0xfff7f7fa);focusedAppName.setTextSize(17);
-        focusedAppName.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        focusedAppName.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         focusedAppName.setGravity(Gravity.CENTER);focusedAppName.setSingleLine(true);
         focusedAppName.setEllipsize(android.text.TextUtils.TruncateAt.END);
         focusedAppName.setShadowLayer(4*density,0,density,0xbb000000);
