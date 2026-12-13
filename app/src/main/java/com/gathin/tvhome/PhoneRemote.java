@@ -177,8 +177,14 @@ final class PhoneRemote {
             return;
         }
         java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
-            if(active!=s||!s.valid()||activity.isFinishing()||!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
+            if(active!=s||!s.valid()||activity.isFinishing())throw new IllegalStateException("TV not ready");
             if("/state".equals(path))return settings.state().toString();
+            if("/vpn-status".equals(path))return new HubNetwork(activity).status().toString();
+            if(!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
+            if("/vpn-toggle".equals(path)){
+                HubNetwork net=new HubNetwork(activity);String error=net.sendQuick();
+                return net.status().put("sent",error.isEmpty()).put("message",error).toString();
+            }
             if("/settings".equals(path)){
                 settings.apply(new org.json.JSONObject(payload));appearanceChanged.run();return settings.state().toString();
             }

@@ -1639,7 +1639,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void runShortcut(String action){
         if("hub".equals(action)){if(unvrslHub.isOpen())unvrslHub.close(true);else unvrslHub.open(animations&&!reducedMotion);return;}
-        if("vpn".equals(action)){new HubNetwork(this).open(()->{if(unvrslHub.isOpen())unvrslHub.close(false);},()->{});return;}
+        if("vpn".equals(action)){new HubNetwork(this).toggle(()->{if(unvrslHub.isOpen())unvrslHub.close(false);},()->{if(unvrslHub.isOpen())unvrslHub.refreshAppearance();});return;}
         if(unvrslHub.isOpen())unvrslHub.close(false);
         if("library".equals(action)){onLibraryRequested();return;}
         if("settings".equals(action)){startActivityForResult(new Intent(this,LauncherSettingsActivity.class),LAUNCHER_SETTINGS_REQUEST);return;}
@@ -1653,6 +1653,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void remoteCommand(String key){
         if(!resumed||!hasWindowFocus()||isFinishing())return;
+        if("volume_up".equals(key)||"volume_down".equals(key)||"mute".equals(key)){
+            android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio!=null)try{audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,"mute".equals(key)?android.media.AudioManager.ADJUST_TOGGLE_MUTE:"volume_up".equals(key)?android.media.AudioManager.ADJUST_RAISE:android.media.AudioManager.ADJUST_LOWER,android.media.AudioManager.FLAG_SHOW_UI);}catch(Exception ignored){}
+            return;
+        }
         if("home".equals(key)){
             if(unvrslHub.isOpen())unvrslHub.close(false);
             if(openPopup!=null)openPopup.dismiss();

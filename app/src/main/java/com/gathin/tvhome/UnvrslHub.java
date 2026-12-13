@@ -29,6 +29,9 @@ final class UnvrslHub {
     private final Runnable restore, launcherSettings, library, phone;
     private final HubData data;
     private final HubNetwork network;
+    private TextView vpnButton;
+    private String vpnLabel(){return network.selected().isEmpty()?"VPN · выбрать":network.read().vpnText()+"\n"+network.clientName();}
+    private void updateVpn(){if(page!=null&&vpnButton!=null)vpnButton.setText(vpnLabel());}
     private View previousFocus;
     private final java.util.Set<String> pending=new java.util.HashSet<>();
     private final java.util.Map<String,TextView> visibleDetails=new java.util.HashMap<>();
@@ -37,7 +40,7 @@ final class UnvrslHub {
     private boolean active;
     private final Runnable periodic=new Runnable(){public void run(){
         if(!active)return;
-        refreshVisible();timer.postDelayed(this,60_000L);
+        refreshVisible();updateVpn();timer.postDelayed(this,60_000L);
     }};
     void start(){if(active)return;active=true;timer.postDelayed(periodic,20_000L);}
     void stop(){active=false;timer.removeCallbacks(periodic);}
@@ -176,7 +179,8 @@ final class UnvrslHub {
         LinearLayout a=row();
         HubNetwork.State state=network.read();
         button(a,state.internet(),()->system(Settings.ACTION_WIFI_SETTINGS));
-        button(a,state.vpnText(),()->network.open(()->close(false),()->render()));
+        vpnButton=button(a,vpnLabel(),()->network.toggle(()->close(false),()->updateVpn()));
+        vpnButton.setTag("action:vpn");vpnButton.setOnLongClickListener(v->{network.open(()->close(false),()->updateVpn());return true;});
         button(a,"Bluetooth",()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
         body.addView(a);
         if(top.isEmpty()){for(int i=0;i<a.getChildCount();i++)top.add(a.getChildAt(i));}
