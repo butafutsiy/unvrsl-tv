@@ -731,6 +731,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 singleRow, cfg.dockBandAll);
             unvrslDock.setGlassStrength(new SceneSettings(this).glass());
             unvrslDock.setOptions(new DockOptions(this));
+            unvrslDock.setLowPower(PerformanceMode.low(this));
             grid.addItemDecoration(unvrslDock);
         }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
@@ -2075,6 +2076,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onTileFocused(int position, View card) {
+        if(grid!=null)grid.invalidate();
         lastFocused = position;
         lastFocusedKey = adapter.keyAt(position);
         // Focus restored before the first layout (cold start): the tile has no size yet, and the glass
@@ -2754,6 +2756,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public void onLibraryFocused() {
+        if(grid!=null)grid.invalidate();
         libraryFocusPending = false;
         hideGlass();
         hideHero();

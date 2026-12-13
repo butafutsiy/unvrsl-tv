@@ -78,11 +78,19 @@ final class UnvrslHub {
     }
     private StateListDrawable card(View target){
         StateListDrawable d=new StateListDrawable();
-        d.addState(new int[]{android.R.attr.state_focused},bg(0xff485665,0xffedf2fa,dp(18),dp(2)));
+        d.addState(new int[]{android.R.attr.state_focused},bg(0xff53535c,0xfff5f5fa,dp(22),dp(2)));
         d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(18)));return d;
     }
     private TextView text(String s,int size,int color){
         TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
+    }
+    private GradientDrawable pageBackground(int strength){
+        int top=Math.max(138,Math.min(220,138+strength/2)),bottom=Math.max(185,Math.min(242,185+strength/2));
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x222226,(bottom<<24)|0x111113});
+    }
+    private void section(LinearLayout body,String title){
+        TextView t=text(title,13,0xffc4c4cc);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        t.setPadding(dp(6),dp(14),0,dp(5));body.addView(t);
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
     private TextView button(LinearLayout row,String label,Runnable action){
@@ -100,7 +108,7 @@ final class UnvrslHub {
         }
         page=new FrameLayout(activity);
         int strength=new SceneSettings(activity).glass();
-        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(strength*100/100<<24)|0x304255,(strength*170/100<<24)|0x182029}));
+        page.setBackground(pageBackground(strength));
         root.addView(page,new FrameLayout.LayoutParams(-1,-1));
         render();
         float h=Math.max(1,root.getHeight());page.setTranslationY(animate?h:0);
@@ -136,7 +144,7 @@ final class UnvrslHub {
     void refreshAppearance(){
         if(page==null||moving)return;
         int strength=new SceneSettings(activity).glass();
-        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(strength<<24)|0x304255,(strength*170/100<<24)|0x182029}));
+        page.setBackground(pageBackground(strength));
         render();
     }
     private void render(){
@@ -146,7 +154,7 @@ final class UnvrslHub {
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(40),dp(28),dp(40),dp(20));
         scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));page.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-        body.addView(text("UNVRSL TV   /   "+PROFILES[profile],13,0xffbbc9d5));
+        body.addView(text("UNVRSL TV   /   "+PROFILES[profile],13,0xffc4c4cc));
         TextView heading=text("Центр управления",32,Color.WHITE);heading.setPadding(0,dp(8),0,dp(14));body.addView(heading);
         LinearLayout widgets=row();boolean any=false;
         for(int i=0;i<KEYS.length;i++){
@@ -156,11 +164,11 @@ final class UnvrslHub {
             String style=data.style(profile,key);
             if(!"glass".equals(style)){
                 StateListDrawable surface=new StateListDrawable();
-                surface.addState(new int[]{android.R.attr.state_focused},bg(0xff485665,0xffedf2fa,dp(18),dp(2)));
-                surface.addState(new int[]{},bg("solid".equals(style)?0xff26313b:0x00182029,0,dp(18),dp(1)));
+                surface.addState(new int[]{android.R.attr.state_focused},bg(0xff53535c,0xfff5f5fa,dp(22),dp(2)));
+                surface.addState(new int[]{},bg("solid".equals(style)?0xff29292e:0x0018181b,0,dp(18),dp(1)));
                 tile.setBackground(surface);
             }
-            tile.addView(text(NAMES[i],15,0xffc7d2df));
+            tile.addView(text(NAMES[i],15,0xffc4c4cc));
             String saved=data.get(profile,key);
             String value=key.equals("notes")?(saved.isEmpty()?"Добавить заметку":saved):
                 key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Обновление…":saved):
@@ -176,6 +184,7 @@ final class UnvrslHub {
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
         }
         if(any)body.addView(widgets);
+        section(body,"ПОДКЛЮЧЕНИЯ");
         LinearLayout a=row();
         HubNetwork.State state=network.read();
         button(a,state.internet(),()->system(Settings.ACTION_WIFI_SETTINGS));
@@ -184,8 +193,9 @@ final class UnvrslHub {
         button(a,"Bluetooth",()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
         body.addView(a);
         if(top.isEmpty()){for(int i=0;i<a.getChildCount();i++)top.add(a.getChildAt(i));}
+        section(body,"УПРАВЛЕНИЕ");
         LinearLayout b=row();
-        button(b,"Пульт",phone);
+        button(b,"Телефон и пульт",phone);
         button(b,"Настройки ТВ",()->system(Settings.ACTION_SETTINGS));
         button(b,"Настройки UNVRSL",()->{close(false);launcherSettings.run();});
         body.addView(b);
@@ -194,6 +204,7 @@ final class UnvrslHub {
         button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
         button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
         body.addView(c);
+        section(body,"МЕДИА");
         LinearLayout d=row();
         button(d,"Недавние приложения",()->RecentHistory.show(activity,()->close(false)));
         button(d,"Автоматическое оформление",()->SceneSchedule.open(activity,()->{

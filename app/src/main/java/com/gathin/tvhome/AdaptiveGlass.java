@@ -15,6 +15,8 @@ final class AdaptiveGlass {
     private Bitmap last;
     private BitmapShader shader;
     private int brightness=96;
+    private int localTint=0x18181b;
+    private int localSample=-1;
     private static final java.util.Map<Bitmap,Integer> brightnessCache=java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static int brightness(Bitmap b){
         Integer cached=brightnessCache.get(b);if(cached!=null)return cached;
@@ -26,7 +28,7 @@ final class AdaptiveGlass {
     }
     int contrastTint(int strength){
         int alpha=(Math.max(28,Math.min(135,brightness/2+22))*Math.max(0,Math.min(100,strength)))/100;
-        return (alpha<<24)|0x111a24;
+        return (alpha<<24)|localTint;
     }
     static Bitmap prepare(Bitmap source){
         int w=64,h=36;
@@ -58,8 +60,19 @@ final class AdaptiveGlass {
         Object value=root.getTag(R.id.unvrsl_frost_texture);
         if(!(value instanceof Bitmap)||((Bitmap)value).isRecycled())return false;
         Bitmap bitmap=(Bitmap)value;
-        if(last!=bitmap){last=bitmap;brightness=brightness(bitmap);shader=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
+        if(last!=bitmap){last=bitmap;brightness=brightness(bitmap);localSample=-1;shader=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
         root.getLocationOnScreen(rootPosition);target.getLocationOnScreen(targetPosition);
+        int x=Math.max(0,Math.min(bitmap.getWidth()-1,Math.round((targetPosition[0]-rootPosition[0]+rect.centerX())*bitmap.getWidth()/root.getWidth())));
+        int y=Math.max(0,Math.min(bitmap.getHeight()-1,Math.round((targetPosition[1]-rootPosition[1]+rect.centerY())*bitmap.getHeight()/root.getHeight())));
+        // Quantize the sample so slow focus motion does not introduce color flicker.
+        x=Math.min(bitmap.getWidth()-1,(x/4)*4+2);y=Math.min(bitmap.getHeight()-1,(y/4)*4+2);
+        int sample=y*bitmap.getWidth()+x;
+        if(localSample!=sample){
+            localSample=sample;int color=bitmap.getPixel(x,y);
+            int r=(color>>16)&255,g=(color>>8)&255,b=color&255;
+            brightness=(brightness(bitmap)+(77*r+150*g+29*b)/256)/2;
+            localTint=((16+r/10)<<16)|((16+g/10)<<8)|(18+b/10);
+        }
         matrix.setScale(root.getWidth()/(float)bitmap.getWidth(),root.getHeight()/(float)bitmap.getHeight());
         matrix.postTranslate(rootPosition[0]-targetPosition[0],rootPosition[1]-targetPosition[1]);
         shader.setLocalMatrix(matrix);texturePaint.setShader(shader);texturePaint.setAlpha(Math.min(235,Math.max(0,strength*235/100)));
@@ -85,12 +98,12 @@ final class AdaptiveGlass {
             rect.set(getBounds());
             boolean frosted=glass.draw(canvas,target,root,rect,radius,strength*alpha/255);
             paint.setStyle(Paint.Style.FILL);paint.setShader(null);
-            paint.setColor(frosted?glass.contrastTint(strength*alpha/255):(Math.max(30,strength)*alpha/255<<24)|0x19232d);
+            paint.setColor(frosted?glass.contrastTint(strength*alpha/255):(Math.max(30,strength)*alpha/255<<24)|0x202024);
             canvas.drawRoundRect(rect,radius,radius,paint);
             if(rect.height()>0&&strength>0&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))){
                 if(highlightTop!=rect.top||highlightBottom!=rect.bottom){
                     highlightTop=rect.top;highlightBottom=rect.bottom;
-                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x28ffffff,0x0affffff,0x00ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);
+                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x40ffffff,0x0affffff,0x14ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);
                 }
                 paint.setColor(Color.WHITE);paint.setAlpha(alpha*strength/100);paint.setShader(highlight);
                 canvas.drawRoundRect(rect,radius,radius,paint);paint.setShader(null);

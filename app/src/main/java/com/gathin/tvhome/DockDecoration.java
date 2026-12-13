@@ -5,6 +5,8 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.RadialGradient;
+import android.graphics.Matrix;
 import android.graphics.Shader;
 import android.view.View;
 
@@ -23,6 +25,15 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private int glassStrength=65;
     private String shape="soft",surface="glass";
     private final Paint shading=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheen=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint focusLight=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix lightMatrix=new Matrix();
+    private final RadialGradient focusShader=new RadialGradient(0,0,1,new int[]{0x50ffffff,0x14ffffff,0x00ffffff},new float[]{0f,.45f,1f},Shader.TileMode.CLAMP);
+    private float focusX=Float.NaN;
+    private LinearGradient sheenShader;
+    private float sheenTop=Float.NaN,sheenBottom=Float.NaN;
+    private boolean lowPower;
+    void setLowPower(boolean value){lowPower=value;}
     void setOptions(DockOptions options){shape=options.shape();surface=options.surface();}
     void setGlassStrength(int strength){glassStrength=Math.max(0,Math.min(100,strength));}
 
@@ -55,7 +66,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
                    boolean evenPadding, boolean bandVisible, boolean singleRow, boolean bandAll) {
         this.dockSize = dockSize;
         this.singleRow = singleRow;
-        this.bandAll = singleRow && bandAll;
+        this.bandAll = singleRow; // entire visible favorites shelf
         this.density = density;
         this.namesRoom = names ? 22 * density : 0;
         this.lightGlass = lightGlass;
@@ -96,18 +107,21 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         if (!bandVisible||"floating".equals(surface)) return;
         boolean any = false;
         int cardWidth = 0;
+        focusX=Float.NaN;
         for (int i = 0; i < parent.getChildCount(); i++) {
             View child = parent.getChildAt(i);
             int pos = parent.getChildAdapterPosition(child);
             if (pos < 0 || (!bandAll && pos >= dockSize)) continue;
             RecyclerView.ViewHolder vh = parent.getChildViewHolder(child);
             View card = vh instanceof AppAdapter.Holder ? ((AppAdapter.Holder) vh).card : child.findViewById(R.id.card);
-            if (card == null) continue;
+            if (card == null) card=child.findViewById(R.id.btnLibrary);
+            if (card == null||card.getWidth()<=0||card.getHeight()<=0) continue;
             float l = child.getLeft() + card.getLeft();
             float t = child.getTop() + card.getTop() + child.getTranslationY();
             float r = l + card.getWidth();
             float b = t + card.getHeight();
-            cardWidth = card.getWidth();
+            if(card.hasFocus()||child.hasFocus())focusX=(l+r)/2;
+            if(vh instanceof AppAdapter.Holder||cardWidth==0)cardWidth=card.getWidth();
             if (!any) {
                 rect.set(l, t, r, b);
                 any = true;
@@ -148,7 +162,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         if(rect.width()<=0||rect.height()<=0)return;
         radius=DockOptions.radius(shape,radius,rect.height(),density);
         if("solid".equals(surface)){
-            shading.setColor(0xe624303c);c.drawRoundRect(rect,radius,radius,shading);
+            shading.setColor(0xe629292e);c.drawRoundRect(rect,radius,radius,shading);
             c.drawRoundRect(rect,radius,radius,edge);return;
         }
         if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
@@ -158,13 +172,28 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             shaderTop = rect.top;
             shaderBottom = rect.bottom;
         }
-        if(lightGlass){
-            View home=parent.getRootView().findViewById(R.id.root);
-            if(frost.draw(c,parent,home,rect,radius,glassStrength)){
-                shading.setColor(frost.contrastTint(glassStrength));c.drawRoundRect(rect,radius,radius,shading);
+        View home=parent.getRootView().findViewById(R.id.root);
+        boolean oled=home!=null&&Boolean.TRUE.equals(home.getTag(R.id.unvrsl_oled_mode));
+        boolean frosted=!lowPower&&!oled&&frost.draw(c,parent,home,rect,radius,glassStrength);
+        if(frosted){
+            shading.setColor(frost.contrastTint(glassStrength));c.drawRoundRect(rect,radius,radius,shading);
+        }else{
+            shading.setColor(oled?0xe5101012:0xb8212125);c.drawRoundRect(rect,radius,radius,shading);
+        }
+        if(!lowPower&&!oled&&glassStrength>0){
+            if(sheenShader==null||sheenTop!=rect.top||sheenBottom!=rect.bottom){
+                sheenTop=rect.top;sheenBottom=rect.bottom;
+                sheenShader=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x55ffffff,0x10ffffff,0x04ffffff,0x25ffffff},new float[]{0f,.17f,.78f,1f},Shader.TileMode.CLAMP);
+            }
+            sheen.setShader(sheenShader);sheen.setAlpha(glassStrength*255/100);c.drawRoundRect(rect,radius,radius,sheen);
+            if(!Float.isNaN(focusX)){
+                lightMatrix.setScale(Math.max(rect.height(),cardWidth*1.35f),rect.height()*.82f);
+                lightMatrix.postTranslate(Math.max(rect.left,Math.min(rect.right,focusX)),rect.top);
+                focusShader.setLocalMatrix(lightMatrix);focusLight.setShader(focusShader);focusLight.setAlpha(glassStrength*255/100);
+                c.drawRoundRect(rect,radius,radius,focusLight);
             }
         }
-        c.drawRoundRect(rect, radius, radius, band);
+        edge.setColor(oled?0x22ffffff:0x55ffffff);
         c.drawRoundRect(rect, radius, radius, edge);
     }
 }

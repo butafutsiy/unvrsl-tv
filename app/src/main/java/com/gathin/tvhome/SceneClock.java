@@ -78,9 +78,9 @@ final class SceneClock {
         t.setMaxLines(bottomRow?3:4);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(13),dp(8),dp(13),dp(8));t.setShadowLayer(3,0,1,0x77000000);
         String style=data.style(p,key);
-        if("glass".equals(style))t.setBackground(new AdaptiveGlass.Surface(t,root,settings.glass(),dp(15)));
+        if("glass".equals(style))t.setBackground(new AdaptiveGlass.Surface(t,root,settings.glass(),dp(18)));
         else if("solid".equals(style)){
-            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(15));bg.setColor(0xff26313b);
+            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(18));bg.setColor(0xff29292e);
             bg.setStroke(dp(1),0x38ffffff);t.setBackground(bg);
         }
         return t;
