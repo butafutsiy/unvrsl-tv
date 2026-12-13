@@ -145,17 +145,18 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginBottom="134dp"
-        android:background="@drawable/glass_label"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:shadowColor="#80000000"
-        android:shadowRadius="10"
+        android:layout_marginBottom="146dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-light"
+        android:includeFontPadding="false"
+        android:importantForAccessibility="no"
+        android:maxLines="1"
+        android:shadowColor="#B3000000"
+        android:shadowDy="2"
+        android:shadowRadius="5"
         android:textColor="@android:color/white"
-        android:textSize="14dp"
-        android:textStyle="bold" />
+        android:textSize="28dp"
+        android:visibility="invisible" />
 
     <TextView
         android:id="@+id/place"

@@ -140,11 +140,22 @@ class MainActivity : Activity() {
         }
         vpnWatch?.start()
         dockLabel = findViewById(R.id.dock_label)
+        dockLabel?.let { label ->
+            label.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignGlassLabel() }
+            val rail = findViewById<View>(R.id.glass_dock_frame)
+            rail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignGlassLabel() }
+            dock.viewTreeObserver.addOnGlobalFocusChangeListener { _, focused ->
+                if (focused?.parent != dock) label.visibility = View.INVISIBLE
+            }
+        }
         timeSizePx = timeView.textSize
         tiles = DockTiles(this, theme) { item ->
             focusedKey = item.key
-            dockLabel?.text = item.label
-            dockLabel?.post { alignGlassLabel() }
+            dockLabel?.apply {
+                text = item.label
+                visibility = View.VISIBLE
+                post { alignGlassLabel() }
+            }
         }
         nowPlaying = NowPlaying(this) { track -> runOnUiThread { showTrack(track) } }
         tvInputManager = getSystemService(Context.TV_INPUT_SERVICE) as TvInputManager?
@@ -172,7 +183,10 @@ class MainActivity : Activity() {
         applyFonts()
 
         overlays = Overlays(this, findViewById(R.id.overlay), app)
-        overlays.onOpened = { dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+        overlays.onOpened = {
+            dockLabel?.visibility = View.INVISIBLE
+            dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
         overlays.onClosed = {
             dock.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             focusDock()
@@ -802,6 +816,14 @@ class MainActivity : Activity() {
             }
         }
         target.requestFocus()
+        if (target.hasFocus()) {
+            focusedKey = target.tag as? String
+            dockLabel?.apply {
+                text = target.contentDescription
+                visibility = View.VISIBLE
+                post { alignGlassLabel() }
+            }
+        }
     }
 
     private fun updateUnvrslDim() {
@@ -819,9 +841,16 @@ class MainActivity : Activity() {
         val tileLocation = IntArray(2)
         root.getLocationInWindow(rootLocation)
         tile.getLocationInWindow(tileLocation)
-        val centered = tileLocation[0] - rootLocation[0] + (tile.width - label.width) / 2f
-        val right = maxOf(rail.left, rail.right - label.width)
-        label.translationX = centered.coerceIn(rail.left.toFloat(), right.toFloat()) - label.left
+        if (root.width == 0 || label.width == 0) return
+        val density = resources.displayMetrics.density
+        val inset = (24 * density).toInt().coerceAtMost(root.width / 4)
+        val available = root.width - 2 * inset
+        if (label.maxWidth != available) label.maxWidth = available
+        val right = maxOf(inset, root.width - inset - label.width)
+        val start = tileLocation[0] - rootLocation[0]
+        label.translationX = start.coerceIn(inset, right).toFloat() - label.left
+        // Keep the title above the rail even if its height changes.
+        label.translationY = rail.top - 14 * density - label.height - label.top
     }
 
     private fun open(item: DockItem) {

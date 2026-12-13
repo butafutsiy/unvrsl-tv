@@ -76,6 +76,17 @@ class ThemeLayoutsTest {
     }
 
     @Test
+    fun glassFocusTitleIsLargeAndUnboxed() {
+        val root = inflate(R.layout.home_glass)
+        val label = root.findViewById<android.widget.TextView>(R.id.dock_label)
+        assertNotNull(label)
+        assertEquals(View.INVISIBLE, label.visibility)
+        assertEquals(null, label.background)
+        assertEquals(28f * label.resources.displayMetrics.density, label.textSize, 0.1f)
+        assertEquals(1, label.maxLines)
+    }
+
+    @Test
     fun slidesZoomWhileDrawing() {
         for ((theme, layout) in layouts) {
             val root = inflate(layout)
