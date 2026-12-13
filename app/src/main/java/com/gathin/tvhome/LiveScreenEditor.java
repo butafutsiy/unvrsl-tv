@@ -101,13 +101,13 @@ final class LiveScreenEditor {
         render();if(history.available())undo.requestFocus();
     }
     boolean back(){
-        if(!tabs.hasFocus()){currentTab.requestFocus();return true;}
+        if(!tabs.hasFocus()){if(currentTab!=null)currentTab.requestFocus();return true;}
         return false;
     }
     private void fit(){
         if(ended||home.getWidth()<=0||home.getHeight()<=0)return;
         int w=parent.getWidth(),h=parent.getHeight();
-        int tray=Math.min(Math.round(h*.46f),Math.max(dp(164),Math.round(h*.39f)));
+        int tray=Math.min(Math.round(h*.53f),Math.max(dp(205),Math.round(h*.45f)));
         ViewGroup.LayoutParams lp=controls.getLayoutParams();
         if(lp.height!=tray){lp.height=tray;controls.setLayoutParams(lp);}
         int top=dp(28), available=Math.max(1,h-tray-top-dp(18));
@@ -213,7 +213,7 @@ final class LiveScreenEditor {
             LinearLayout chooser=row(body);
             for(int i=0;i<ScenePolicy.KEYS.length;i++){
                 final String k=ScenePolicy.KEYS[i];
-                TextView choice=button(ScenePolicy.NAMES[i],()->{selectedWidget=k;index=0;render();});
+                TextView choice=button(ScenePolicy.NAMES[i],()->{selectedWidget=k;index=SceneSettings.index(k,ScenePolicy.KEYS);render();});
                 choice.setSelected(k.equals(selectedWidget));add(chooser,choice);
             }
             final String k=selectedWidget;
