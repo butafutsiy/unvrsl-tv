@@ -5,7 +5,7 @@ plugins {
 android {
     namespace 'com.glasshome.tv'
     compileSdk 34
-    defaultConfig { applicationId 'com.unvrsl.tv'; minSdk 26; targetSdk 34; versionCode 8; versionName '0.7.0' }
+    defaultConfig { applicationId 'com.unvrsl.tv'; minSdk 26; targetSdk 34; versionCode 9; versionName '0.7.1' }
     defaultConfig.manifestPlaceholders = [launcherLabel: 'UNVRSL TV']
     if (System.getenv('UNVRSL_KEYSTORE')) {
         signingConfigs {
