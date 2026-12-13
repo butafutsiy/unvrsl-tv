@@ -125,6 +125,10 @@ public final class LauncherSettingsActivity extends Activity {
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
+        findViewById(R.id.unvrslImportWallpaper).setOnClickListener(v->{
+            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+            try{startActivityForResult(pick,812);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
+        });
         animationsChoice = findViewById(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
             animations = !animations;
@@ -192,6 +196,10 @@ public final class LauncherSettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==812){
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importWallpaper(data.getData());
+            return;
+        }
         if((requestCode!=810&&requestCode!=811)||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         try{
             if(requestCode==810)try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
@@ -208,6 +216,39 @@ public final class LauncherSettingsActivity extends Activity {
         }catch(Exception e){Toast.makeText(this,"Не удалось обработать файл",Toast.LENGTH_LONG).show();}
     }
 
+    private void importWallpaper(android.net.Uri uri){
+        Toast.makeText(this,"Добавление обоев",Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            File temp=null;
+            try{
+                File dir=new File(getFilesDir(),"unvrsl-wallpapers");if(!dir.exists()&&!dir.mkdirs())throw new java.io.IOException();
+                temp=File.createTempFile("photo-",".tmp",dir);
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){
+                    if(in==null)throw new java.io.IOException();byte[] b=new byte[32768];int n;long size=0;
+                    while((n=in.read(b))!=-1){size+=n;if(size>32L*1024*1024)throw new java.io.IOException("Large photo");out.write(b,0,n);}
+                }
+                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeFile(temp.getPath(),options);
+                if(options.outWidth<=0||options.outHeight<=0)throw new java.io.IOException("Not image");
+                options.inSampleSize=1;while(options.outWidth/options.inSampleSize>3840||options.outHeight/options.inSampleSize>2160)options.inSampleSize*=2;
+                options.inJustDecodeBounds=false;
+                android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(temp.getPath(),options);
+                if(bitmap==null)throw new java.io.IOException("Decode");
+                File target=new File(dir,"unvrsl-"+System.currentTimeMillis()+".jpg"),staged=new File(target.getPath()+".part");
+                try{
+                    try(java.io.FileOutputStream out=new java.io.FileOutputStream(staged)){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,out))throw new java.io.IOException("Encode");}
+                    if(!staged.renameTo(target))throw new java.io.IOException("Save");
+                }finally{bitmap.recycle();staged.delete();}
+                final String name=target.getName();
+                runOnUiThread(()->{
+                    choices.edit().putString(Config.WALLPAPER_CHOICE_KEY,name).apply();
+                    changed();refresh();Toast.makeText(this,"Обои добавлены",Toast.LENGTH_SHORT).show();
+                });
+            }catch(Exception|OutOfMemoryError failure){runOnUiThread(()->Toast.makeText(this,"Не удалось загрузить изображение",Toast.LENGTH_LONG).show());}
+            finally{if(temp!=null)temp.delete();}
+        },"unvrsl-wallpaper-import").start();
+    }
+
     private void reverseRow(TextView[] views) {
         LinearLayout row = (LinearLayout) views[0].getParent();
         row.removeAllViews();
@@ -221,6 +262,7 @@ public final class LauncherSettingsActivity extends Activity {
         // A theme with a single wallpaper.jpg offers that picture too (Config maps the choice back to it).
         File single = dir == null ? null : new File(dir, Config.WALLPAPER_NAME);
         if (single != null && single.isFile()) images.add(0, single);
+        images.addAll(WallpaperRotation.images(new File(getFilesDir(),"unvrsl-wallpapers")));
         String[] labels = new String[images.size() + 1];
         for (int i = 0; i < images.size(); i++) labels[i] = images.get(i).getName();
         labels[images.size()] = getString(R.string.wallpaper_none);

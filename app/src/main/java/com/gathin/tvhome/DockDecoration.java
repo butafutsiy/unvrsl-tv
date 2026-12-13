@@ -19,6 +19,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
+    private final AdaptiveGlass frost = new AdaptiveGlass();
+    private int glassStrength=-1;
 
     /** Extra band below the tiles for their names (always_show_names), in px. */
     private final float namesRoom;
@@ -145,6 +147,11 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
                     Shader.TileMode.CLAMP));
             shaderTop = rect.top;
             shaderBottom = rect.bottom;
+        }
+        if(lightGlass){
+            if(glassStrength<0)glassStrength=new SceneSettings(parent.getContext()).glass();
+            View home=parent.getRootView().findViewById(R.id.root);
+            frost.draw(c,parent,home,rect,radius,glassStrength);
         }
         c.drawRoundRect(rect, radius, radius, band);
         c.drawRoundRect(rect, radius, radius, edge);

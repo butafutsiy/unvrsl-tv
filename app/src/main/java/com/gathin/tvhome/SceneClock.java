@@ -18,6 +18,7 @@ import android.widget.TextView;
 /** Bounded, non-focusable information layout. The upstream app grid is never reparented. */
 final class SceneClock {
     private final Activity activity;
+    private final FrameLayout root;
     private final SceneSettings settings;
     private final HubData data;
     private final SharedPreferences preferences;
@@ -34,7 +35,7 @@ final class SceneClock {
         int[] p=offsets[++step%offsets.length];clockBox.setTranslationX(p[0]);clockBox.setTranslationY(p[1]);handler.postDelayed(this,90000);
     }};
     SceneClock(Activity a,FrameLayout root,String format){
-        activity=a;settings=new SceneSettings(a);data=new HubData(a);
+        activity=a;this.root=root;settings=new SceneSettings(a);data=new HubData(a);
         preferences=a.getSharedPreferences("unvrsl_hub",Context.MODE_PRIVATE);
         layer=new LinearLayout(a);layer.setOrientation(LinearLayout.VERTICAL);layer.setGravity(Gravity.CENTER_HORIZONTAL);
         layer.setFocusable(false);layer.setClickable(false);
@@ -70,9 +71,9 @@ final class SceneClock {
         t.setMaxLines(bottomRow?3:4);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(13),dp(8),dp(13),dp(8));t.setShadowLayer(3,0,1,0x77000000);
         String style=data.style(p,key);
-        if(!"bare".equals(style)){
-            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(15));
-            bg.setColor("solid".equals(style)?0xff26313b:((Math.max(24,settings.glass()*180/100)<<24)|0x304050));
+        if("glass".equals(style))t.setBackground(new AdaptiveGlass.Surface(t,root,settings.glass(),dp(15)));
+        else if("solid".equals(style)){
+            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(15));bg.setColor(0xff26313b);
             bg.setStroke(dp(1),0x38ffffff);t.setBackground(bg);
         }
         return t;

@@ -48,6 +48,7 @@ final class WallpaperPlayer {
     private final int dimColor;
     /** The picture on screen, released once the next one has been drawn. */
     private Bitmap current;
+    private final Map<Bitmap,Bitmap> frost=Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private boolean active;
     private boolean closed;
     private boolean loading;
@@ -147,6 +148,8 @@ final class WallpaperPlayer {
         // The renderer may still have a queued frame that references this hardware bitmap. Drop our references and
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
         current = null;
+        root.setTag(R.id.unvrsl_frost_texture,null);
+        AdaptiveGlass.invalidateTree(root);
         displayed = "";
         root.setBackgroundColor(backgroundColor);
     }
@@ -186,7 +189,7 @@ final class WallpaperPlayer {
             root.post(() -> {
                 loading = false;
                 if (closed || !active) {
-                    if (bitmap != null) bitmap.recycle();
+                    if (bitmap != null) {frost.remove(bitmap);bitmap.recycle();}
                     return;
                 }
                 if (bitmap == null) {
@@ -291,7 +294,9 @@ final class WallpaperPlayer {
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
         image.setImageBitmap(bitmap);
-        if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
+        root.setTag(R.id.unvrsl_frost_texture,frost.remove(bitmap));
+        AdaptiveGlass.invalidateTree(root);
+        // Old hardware bitmap may still be referenced by an in-flight render; let GC release it.
     }
 
     private Bitmap decode(File file) {
@@ -322,10 +327,13 @@ final class WallpaperPlayer {
             if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
             // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
+            Bitmap texture=null;
+            try{texture=AdaptiveGlass.prepare(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
-            if (gpu == null) return decoded;
-            decoded.recycle();
-            return gpu;
+            Bitmap result=gpu==null?decoded:gpu;
+            if(texture!=null)frost.put(result,texture);
+            if(gpu!=null&&gpu!=decoded)decoded.recycle();
+            return result;
         } catch (Exception | OutOfMemoryError failure) {
             return null;
         }

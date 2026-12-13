@@ -52,17 +52,17 @@ final class UnvrslHub {
     private static GradientDrawable bg(int color,int stroke,int radius,int px){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);if(stroke!=0)d.setStroke(px,stroke);return d;
     }
-    private StateListDrawable card(){
+    private StateListDrawable card(View target){
         StateListDrawable d=new StateListDrawable();
         d.addState(new int[]{android.R.attr.state_focused},bg(0xff485665,0xffedf2fa,dp(18),dp(2)));
-        d.addState(new int[]{},bg((Math.max(45,new SceneSettings(activity).glass()*210/100)<<24)|0x2b343f,0x33ffffff,dp(18),dp(1)));return d;
+        d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(18)));return d;
     }
     private TextView text(String s,int size,int color){
         TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
     private TextView button(LinearLayout row,String label,Runnable action){
-        TextView t=text(label,17,Color.WHITE);t.setGravity(Gravity.CENTER);t.setFocusable(true);t.setClickable(true);t.setBackground(card());t.setPadding(dp(9),dp(8),dp(9),dp(8));
+        TextView t=text(label,17,Color.WHITE);t.setGravity(Gravity.CENTER);t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));t.setPadding(dp(9),dp(8),dp(9),dp(8));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(t,p);t.setOnClickListener(v->action.run());return t;
     }
     void open(boolean animate){
@@ -118,7 +118,7 @@ final class UnvrslHub {
         for(int i=0;i<KEYS.length;i++){
             final String key=KEYS[i];String zone=data.zone(profile,key,new SceneSettings(activity).layout());
             if(!"hub".equals(zone)){if(ScenePolicy.home(zone)&&!"notes".equals(key))refresh(profile,key,ticket,null);continue;}any=true;
-            LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setFocusable(true);tile.setClickable(true);tile.setBackground(card());tile.setPadding(dp(17),dp(13),dp(17),dp(12));
+            LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setFocusable(true);tile.setClickable(true);tile.setBackground(card(tile));tile.setPadding(dp(17),dp(13),dp(17),dp(12));
             String style=data.style(profile,key);
             if(!"glass".equals(style)){
                 StateListDrawable surface=new StateListDrawable();

@@ -125,6 +125,12 @@
             android:layout_marginTop="28dp" />
 
         <TextView
+            android:id="@+id/unvrslImportWallpaper"
+            style="@style/SettingsRow"
+            android:layout_marginTop="10dp"
+            android:text="Добавить свои обои" />
+
+        <TextView
             android:id="@+id/animationsChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="28dp" />
