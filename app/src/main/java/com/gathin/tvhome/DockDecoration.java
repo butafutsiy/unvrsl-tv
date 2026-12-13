@@ -107,10 +107,14 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
                 int inner=parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight();
                 int count=parent.getAdapter().getItemCount();
                 int visibleCount=parent.getAdapter() instanceof AppAdapter?Math.max(1,((AppAdapter)parent.getAdapter()).appCount()):count;
-                int spare=centerSpace(inner,Math.max(1,inner/dockSize),visibleCount);
+                int cell=Math.max(1,inner/Math.max(1,dockSize));
+                int remaining=(int)Math.max(0L,(long)inner-(long)cell*count);
+                // Reserve the hidden library cell before focus changes. Center the favorites when room permits.
+                int leading=Math.min(centerSpace(inner,cell,visibleCount),remaining);
+                int trailing=remaining-leading;
                 boolean rtl=parent.getResources().getBoolean(R.bool.rtl_app_grid);
-                if(pos==0){if(rtl)outRect.right=spare;else outRect.left=spare;}
-                if(pos==count-1){if(rtl)outRect.left=spare;else outRect.right=spare;}
+                if(pos==0){if(rtl)outRect.right=leading;else outRect.left=leading;}
+                if(pos==count-1){if(rtl)outRect.left=trailing;else outRect.right=trailing;}
             }
         }
     }
@@ -125,6 +129,10 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             View child = parent.getChildAt(i);
             int pos = parent.getChildAdapterPosition(child);
             if (pos < 0 || (!bandAll && pos >= dockSize)) continue;
+            if(singleRow&&parent.getAdapter() instanceof AppAdapter){
+                AppAdapter adapter=(AppAdapter)parent.getAdapter();
+                if(adapter.appCount()>0&&adapter.isLibraryAt(pos))continue;
+            }
             RecyclerView.ViewHolder vh = parent.getChildViewHolder(child);
             View card = vh instanceof AppAdapter.Holder ? ((AppAdapter.Holder) vh).card : child.findViewById(R.id.card);
             if (card == null) card=child.findViewById(R.id.btnLibrary);
