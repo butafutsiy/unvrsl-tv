@@ -453,4 +453,29 @@ class PhotoServerTest {
 
         assertEquals(NanoHTTPD.Response.Status.UNAUTHORIZED, server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/sleep", form = mapOf("minutes" to "30"))).status)
     }
+
+    @Test fun remoteNeedsSessionAndOnlyDispatchesKnownKeys() {
+        val path="/api/remote"
+        val calls=mutableListOf<String>()
+        server.onHomeKey={ calls.add(it) }
+        val cookie=sessionCookie(signIn(server.code))
+        fun post(values:Map<String,String>,header:Boolean=true)=server.serve(
+            FakeSession(NanoHTTPD.Method.POST,path,cookie=cookie,form=values,websiteHeader=header))
+        assertEquals(NanoHTTPD.Response.Status.UNAUTHORIZED,server.serve(FakeSession(NanoHTTPD.Method.GET,path)).status)
+        assertEquals(NanoHTTPD.Response.Status.FORBIDDEN,post(mapOf("key" to "ok"),false).status)
+        assertEquals(NanoHTTPD.Response.Status.BAD_REQUEST,post(mapOf("key" to "unknown")).status)
+        assertTrue(calls.isEmpty())
+        assertEquals(NanoHTTPD.Response.Status.OK,post(mapOf("key" to "left")).status)
+        assertEquals(listOf("left"),calls)
+        val saved=post(mapOf("slot1" to "sound","note" to "Movie","cleanHome" to "1"))
+        assertEquals(NanoHTTPD.Response.Status.OK,saved.status)
+        assertEquals(listOf("left","refresh"),calls)
+        assertEquals(NanoHTTPD.Response.Status.BAD_REQUEST,post(mapOf("slot1" to "unknown","note" to "lost")).status)
+        val data=org.json.JSONObject(body(server.serve(FakeSession(NanoHTTPD.Method.GET,path,cookie=cookie))))
+        assertEquals("Movie",data.getString("note"))
+        assertEquals("sound",data.getString("slot1"))
+        assertTrue(data.getBoolean("cleanHome"))
+        server.onHomeKey=null
+        assertEquals(NanoHTTPD.Response.Status.BAD_REQUEST,post(mapOf("key" to "ok")).status)
+    }
 }

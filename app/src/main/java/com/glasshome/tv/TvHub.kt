@@ -236,11 +236,11 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
     )
 
     internal fun fontGallery() {
-        val content=box()
+        val content=box().apply { clipChildren=true }
         content.setPadding(dp(36),dp(22),dp(36),dp(20))
         content.line(text("Шрифт часов",23,true),36,0)
         val grid=box()
-        val scroll=ScrollView(a)
+        val scroll=ScrollView(a).apply { isVerticalScrollBarEnabled=false;clipChildren=true }
         scroll.addView(grid)
         content.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val selected=app.settings.clockFont
@@ -253,7 +253,9 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                 val sample=text("10:08",if(width>=840) 47 else 36)
                 sample.typeface=Fonts.clock(a,id)
                 sample.letterSpacing=-.035f
+                sample.gravity=Gravity.CENTER
                 val title=text(if(id==selected) "✓  $label" else label,13,true)
+                title.gravity=Gravity.CENTER
                 item.addView(sample)
                 item.addView(title)
                 item.isFocusable=true
@@ -276,7 +278,7 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                 if(id==selected) target=item
                 line.cell(item)
             }
-            grid.line(line,((height-110)/4).coerceIn(88,130),7)
+            grid.line(line,((height-144)/4).coerceIn(88,130),7)
         }
         content.line(text("OK  Применить       Назад  К настройкам",13),26,6)
         menu.presentHub(content,FrameLayout.LayoutParams(-1,-1),true) { settings(11) }

@@ -54,7 +54,25 @@ internal class HomeExtras(
     }
     private fun updateButtons() {
         for ((key,button) in listOf("slot1" to controls,"slot2" to tv)) {
-            button.text=actions[slot(key)]
+            val id=slot(key)
+            button.text=actions[id]
+            val icon=when(id) {
+                "phone" -> R.drawable.hub_remote
+                "settings","tv" -> R.drawable.hub_gear
+                "controls" -> R.drawable.hub_switches
+                "apps" -> R.drawable.hub_grid
+                "weather" -> R.drawable.hub_cloud
+                "vpn" -> R.drawable.hub_shield
+                "sound" -> R.drawable.hub_sound
+                else -> R.drawable.hub_bolt
+            }
+            if(host.resources.configuration.screenWidthDp>=800) {
+                val glyph=host.getDrawable(icon)?.mutate()
+                glyph?.setBounds(0,0,dp(18),dp(18))
+                button.setCompoundDrawables(null,glyph,null,null)
+                button.compoundDrawablePadding=dp(3)
+                button.setTextSize(TypedValue.COMPLEX_UNIT_DIP,12f)
+            }
             button.contentDescription=button.text.toString()+". Удерживайте OK, чтобы изменить"
         }
     }
@@ -92,6 +110,7 @@ internal class HomeExtras(
         setOnFocusChangeListener { v, focused ->
             if (focused) setBackgroundResource(R.drawable.home_selected) else background = cardSurface(this)
             setTextColor(if (focused) Color.BLACK else Color.WHITE)
+            compoundDrawableTintList=android.content.res.ColorStateList.valueOf(currentTextColor)
             val scale = if (focused) 1.035f else 1f
             v.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
             host.findViewById<View>(R.id.dock_label)?.visibility = if (focused) View.INVISIBLE else View.VISIBLE
@@ -150,7 +169,7 @@ internal class HomeExtras(
         setVpn(null)
         worker.execute {
             val initial = runCatching { VpnWatch.isOn(host) }.getOrNull()
-            main.post { if (!host.isDestroyed && vpn.text == "VPN ?") setVpn(initial) }
+            main.post { if (!host.isDestroyed && vpn.text == "VPN") setVpn(initial) }
         }
     }
 
@@ -187,8 +206,7 @@ internal class HomeExtras(
             }?.requestFocus() == true
     }
     fun atBottom() = row.hasFocus()
-    private fun cardSurface(v:View): android.graphics.drawable.GradientDrawable = colors.surface(density,17,prefs.getBoolean("softDock",false),
-        band = when(v) { climate,rates -> 0; notes -> 1; else -> 2 })
+    private fun cardSurface(v:View) = pane(v,17,if(prefs.getBoolean("softDock",false)) 75 else 119)
 
     fun pane(view:View,radius:Int,shade:Int,rim:Boolean=true) = FrostPane(view,{map},radius,shade,rim)
 
@@ -275,7 +293,7 @@ internal class HomeExtras(
 
     fun sheet() = colors.surface(density,26,panel=true)
     fun setVpn(on: Boolean?) {
-        vpn.text = when(on) { true -> "VPN ●"; false -> "VPN ○"; null -> "VPN ?" }
+        vpn.text = when(on) { true -> "VPN\nВкл."; false -> "VPN\nВыкл."; null -> "VPN" }
         vpn.contentDescription = when(on) { true -> "VPN включён"; false -> "VPN выключен"; null -> "VPN неизвестен" } +
             ". Удерживайте OK для настройки"
     }
@@ -332,7 +350,7 @@ internal class HomeExtras(
         climate.visibility = if (prefs.getBoolean("homeClimate",true)) View.VISIBLE else View.GONE
         header(now)
         climate.text = when {
-            city == null -> "Погода\nГород +"
+            city == null -> "Погода\nВыбрать город"
             !weather.enabled -> "Погода\nВключить"
             now == null -> "$city\nНет данных"
             (host.application as? GlassHomeApp)?.settings?.weatherStyle == "minimal" -> "$city\n${now.temperature}°"
