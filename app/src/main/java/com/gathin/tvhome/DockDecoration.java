@@ -21,6 +21,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final RectF rect = new RectF();
     private final AdaptiveGlass frost = new AdaptiveGlass();
     private int glassStrength=65;
+    private String shape="soft",surface="glass";
+    private final Paint shading=new Paint(Paint.ANTI_ALIAS_FLAG);
+    void setOptions(DockOptions options){shape=options.shape();surface=options.surface();}
     void setGlassStrength(int strength){glassStrength=Math.max(0,Math.min(100,strength));}
 
     /** Extra band below the tiles for their names (always_show_names), in px. */
@@ -90,7 +93,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     @Override
     public void onDraw(@NonNull Canvas c, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-        if (!bandVisible) return;
+        if (!bandVisible||"floating".equals(surface)) return;
         boolean any = false;
         int cardWidth = 0;
         for (int i = 0; i < parent.getChildCount(); i++) {
@@ -127,7 +130,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             int inner = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
             // A single row's tiles can run off the screen, so only its top limits the padding; its ends are clamped below.
             float room = (singleRow ? rect.top : Math.min(rect.top, Math.min(rect.left, parent.getWidth() - rect.right))) - density;
-            float even = evenPaddingPx(inner, dockSize, cardWidth, room);
+            float even = Math.min(20*density,evenPaddingPx(inner, dockSize, cardWidth, room));
             rect.inset(-even, -even);
             radius = radiusPx(radius, even);
         } else {
@@ -142,6 +145,12 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             rect.right = Math.min(rect.right, parent.getWidth() - density);
         }
         rect.bottom += namesRoom;
+        if(rect.width()<=0||rect.height()<=0)return;
+        radius=DockOptions.radius(shape,radius,rect.height(),density);
+        if("solid".equals(surface)){
+            shading.setColor(0xe624303c);c.drawRoundRect(rect,radius,radius,shading);
+            c.drawRoundRect(rect,radius,radius,edge);return;
+        }
         if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
             // The pills' glass (pill_bg: white, 18% fading to 8%), a little fainter over this much larger area.
             band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, 0x24FFFFFF, 0x0DFFFFFF,
@@ -151,7 +160,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         }
         if(lightGlass){
             View home=parent.getRootView().findViewById(R.id.root);
-            frost.draw(c,parent,home,rect,radius,glassStrength);
+            if(frost.draw(c,parent,home,rect,radius,glassStrength)){
+                shading.setColor(frost.contrastTint(glassStrength));c.drawRoundRect(rect,radius,radius,shading);
+            }
         }
         c.drawRoundRect(rect, radius, radius, band);
         c.drawRoundRect(rect, radius, radius, edge);

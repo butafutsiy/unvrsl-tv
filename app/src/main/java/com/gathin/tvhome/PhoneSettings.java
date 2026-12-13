@@ -19,6 +19,8 @@ final class PhoneSettings {
         JSONObject result=new JSONObject().put("layout",s.baseLayout()).put("font",s.font()).put("size",s.size())
             .put("glass",s.glass()).put("position",s.position()).put("depth",s.depth()).put("profile",p)
             .put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
+        DockOptions dock=new DockOptions(context);
+        result.put("dockShape",dock.shape()).put("dockSurface",dock.surface());
         JSONObject widgets=new JSONObject();
         for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)));
         return result.put("widgets",widgets);
@@ -41,12 +43,14 @@ final class PhoneSettings {
         int size=number(o,"size",70,150),glass=number(o,"glass",0,100),p=number(o,"profile",0,2);
         if(p!=new HubData(context).profile())throw new IllegalArgumentException("Profile changed; reload settings");
         String position=choice(o,"position",new String[]{"auto","left","center","right"});
+        String dockShape=choice(o,"dockShape",DockOptions.SHAPES),dockSurface=choice(o,"dockSurface",DockOptions.SURFACES);
         boolean depth=flag(o,"depth"),fx=flag(o,"fx");
         String notes=text(o,"notes",500),city=text(o,"city",100);
         JSONObject widgets=o.getJSONObject("widgets");
         SharedPreferences.Editor a=appearance.edit(),h=panel.edit();
         a.putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size)
             .putInt("scene_glass",glass).putString("scene_position",position).putBoolean("scene_depth",depth);
+        a.putString(DockOptions.SHAPE,dockShape).putString(DockOptions.SURFACE,dockSurface);
         HubData data=new HubData(context);
         h.putInt("profile",p).putString(data.key(p,"notes"),notes).putString(data.key(p,"city"),city)
             .putString(data.key(p,"fx_optin"),fx?"1":"");

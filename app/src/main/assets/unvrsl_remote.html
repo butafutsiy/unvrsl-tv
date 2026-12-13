@@ -12,6 +12,8 @@
 <label for="glass">Интенсивность стекла · <span id="glassValue"></span>%</label><input id="glass" type="range" min="0" max="100" step="5">
 <label for="position">Положение часов</label><select id="position"><option value="auto">По композиции</option><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select>
 <label><input id="depth" type="checkbox"> Эффект глубины</label>
+<label for="dockShape">Форма Dock</label><select id="dockShape"><option value="soft">Мягкая</option><option value="rounded">Скруглённая</option><option value="capsule">Капсула</option></select>
+<label for="dockSurface">Подложка Dock</label><select id="dockSurface"><option value="glass">Стекло</option><option value="solid">Плотная</option><option value="floating">Без подложки</option></select>
 <label for="profile">Профиль виджетов</label><select id="profile"><option value="0">Основной</option><option value="1">Семейный</option><option value="2">Личный</option></select>
 <div id="widgetSettings"></div><label for="city">Город для погоды</label><input id="city" type="text" maxlength="100"><label for="notes">Заметка</label><textarea id="notes" maxlength="500"></textarea><label><input id="fx" type="checkbox"> Загружать курсы ЦБ РФ</label><button class="primary" id="save">Применить на телевизоре</button>
 <fieldset><legend>Файлы на телевизор</legend>
@@ -28,10 +30,10 @@ async function request(path,data){if(!/^[a-f0-9]{32}$/.test(token))throw Error("
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){status(e.message||"Нет связи")}finally{busy=false}}
 function draw(){const layout=$("layout").value;let pos=$("position").value;if(pos==="auto")pos=["studio_left","ambient"].includes(layout)?"right":layout==="studio_right"?"left":"center";
  const c=$("clock");c.style.textAlign=pos;c.style.left=pos==="left"?"8%":pos==="right"?"38%":"0";c.style.right=pos==="right"?"8%":pos==="left"?"38%":"0";c.style.fontSize=Math.round(Number($("size").value)*.37)+"px";c.style.fontFamily=$("font").value==="serif"?"serif":$("font").value==="monospace"?"monospace":"system-ui";
- $("sizeValue").textContent=$("size").value;$("glassValue").textContent=$("glass").value;$("dock").style.background="rgba(220,233,245,"+(Number($("glass").value)/240)+")";["left","right","bottom"].forEach(z=>$(z).replaceChildren());
+ $("sizeValue").textContent=$("size").value;$("glassValue").textContent=$("glass").value;$("dock").style.background=$("dockSurface").value==="floating"?"transparent":$("dockSurface").value==="solid"?"#26313b":"rgba(220,233,245,"+(Number($("glass").value)/240)+")";$("dock").style.borderRadius=$("dockShape").value==="capsule"?"999px":$("dockShape").value==="rounded"?"20px":"12px";["left","right","bottom"].forEach(z=>$(z).replaceChildren());
  Object.entries(names).forEach(([k,n])=>{let p=$(k+"Place").value;if(p==="auto")p=layout==="studio_left"?"left":layout==="studio_right"?"right":layout==="compact"?"bottom":"hub";if(!["left","right","bottom"].includes(p))return;const x=document.createElement("span");x.textContent=n;const s=$(k+"Style").value;if(s!=="bare"){x.style.background=s==="solid"?"#203141":"#dce7f133";x.style.padding="3px 6px";x.style.borderRadius="5px"}$(p).append(x)});
 }
-function fill(s){["layout","font","position","size","glass","profile","notes","city"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style});loaded=true;draw()}
+function fill(s){["layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style});loaded=true;draw()}
 async function load(){fill(await request("/state",{}));status("Подключено")}
 let photoUrl="";
 $("photoUpload").onchange=()=>{
@@ -64,5 +66,5 @@ $("designTab").onclick=()=>{$("remote").classList.add("hidden");$("design").clas
 $("refresh").onclick=()=>run(load);
 document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>run(async()=>{await request("/key",b.dataset.key);status("Команда выполнена")}));
 $("profile").onchange=()=>run(async()=>{fill(await request("/profile",{profile:Number($("profile").value)}));status("Профиль выбран")});
-$("design").addEventListener("input",draw);$("save").onclick=()=>run(async()=>{if(!loaded)return;const s={widgets:{}};["layout","font","position","notes","city"].forEach(k=>s[k]=$(k).value);["size","glass","profile"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value});fill(await request("/settings",s));status("Оформление применено")});run(load);
+$("design").addEventListener("input",draw);$("save").onclick=()=>run(async()=>{if(!loaded)return;const s={widgets:{}};["layout","font","position","notes","city","dockShape","dockSurface"].forEach(k=>s[k]=$(k).value);["size","glass","profile"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value});fill(await request("/settings",s));status("Оформление применено")});run(load);
 </script></body></html>

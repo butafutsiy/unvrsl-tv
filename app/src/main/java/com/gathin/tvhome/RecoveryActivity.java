@@ -13,7 +13,7 @@ import android.widget.Toast;
 public final class RecoveryActivity extends Activity {
     private static final String[] KEYS={
         "scene_layout","scene_font","scene_size","scene_glass","scene_position","scene_depth",
-        "scene_schedule","scene_night","scene_day_at","scene_night_at","scene_tile_style","columns","animations","advanced_effects",
+        "scene_schedule","scene_night","scene_day_at","scene_night_at","scene_tile_style",DockOptions.SCALE,DockOptions.SHAPE,DockOptions.SURFACE,"columns","animations","advanced_effects",
         Config.ROWS_BELOW_DOCK_KEY,Config.WALLPAPER_CHOICE_KEY,Config.DOCK_OPACITY_KEY,Config.CLOCK_FORMAT_KEY
     };
     @Override protected void onCreate(Bundle state){super.onCreate(state);showMenu();}

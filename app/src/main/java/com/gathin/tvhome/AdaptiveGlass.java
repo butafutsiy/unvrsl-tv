@@ -14,6 +14,20 @@ final class AdaptiveGlass {
     private final int[] rootPosition=new int[2],targetPosition=new int[2];
     private Bitmap last;
     private BitmapShader shader;
+    private int brightness=96;
+    private static final java.util.Map<Bitmap,Integer> brightnessCache=java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static int brightness(Bitmap b){
+        Integer cached=brightnessCache.get(b);if(cached!=null)return cached;
+        int sum=0,count=0;
+        for(int y=2;y<b.getHeight();y+=5)for(int x=2;x<b.getWidth();x+=5){
+            int c=b.getPixel(x,y);sum+=(77*((c>>16)&255)+150*((c>>8)&255)+29*(c&255))>>8;count++;
+        }
+        int value=count==0?96:sum/count;brightnessCache.put(b,value);return value;
+    }
+    int contrastTint(int strength){
+        int alpha=(Math.max(28,Math.min(135,brightness/2+22))*Math.max(0,Math.min(100,strength)))/100;
+        return (alpha<<24)|0x111a24;
+    }
     static Bitmap prepare(Bitmap source){
         int w=64,h=36;
         Bitmap tiny=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
@@ -44,7 +58,7 @@ final class AdaptiveGlass {
         Object value=root.getTag(R.id.unvrsl_frost_texture);
         if(!(value instanceof Bitmap)||((Bitmap)value).isRecycled())return false;
         Bitmap bitmap=(Bitmap)value;
-        if(last!=bitmap){last=bitmap;shader=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
+        if(last!=bitmap){last=bitmap;brightness=brightness(bitmap);shader=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
         root.getLocationOnScreen(rootPosition);target.getLocationOnScreen(targetPosition);
         matrix.setScale(root.getWidth()/(float)bitmap.getWidth(),root.getHeight()/(float)bitmap.getHeight());
         matrix.postTranslate(rootPosition[0]-targetPosition[0],rootPosition[1]-targetPosition[1]);
@@ -64,12 +78,23 @@ final class AdaptiveGlass {
         private final RectF rect=new RectF();
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha=255;
+        private LinearGradient highlight;
+        private float highlightTop=Float.NaN,highlightBottom=Float.NaN;
         Surface(View target,View root,int strength,float radius){this.target=target;this.root=root;this.strength=strength;this.radius=radius;}
         @Override public void draw(@NonNull Canvas canvas){
             rect.set(getBounds());
-            glass.draw(canvas,target,root,rect,radius,strength*alpha/255);
-            paint.setStyle(Paint.Style.FILL);paint.setColor((Math.max(30,strength*100/100)*alpha/255<<24)|0x19232d);
+            boolean frosted=glass.draw(canvas,target,root,rect,radius,strength*alpha/255);
+            paint.setStyle(Paint.Style.FILL);paint.setShader(null);
+            paint.setColor(frosted?glass.contrastTint(strength*alpha/255):(Math.max(30,strength)*alpha/255<<24)|0x19232d);
             canvas.drawRoundRect(rect,radius,radius,paint);
+            if(rect.height()>0&&strength>0&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))){
+                if(highlightTop!=rect.top||highlightBottom!=rect.bottom){
+                    highlightTop=rect.top;highlightBottom=rect.bottom;
+                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x28ffffff,0x0affffff,0x00ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);
+                }
+                paint.setColor(Color.WHITE);paint.setAlpha(alpha*strength/100);paint.setShader(highlight);
+                canvas.drawRoundRect(rect,radius,radius,paint);paint.setShader(null);
+            }
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,target.getResources().getDisplayMetrics().density));paint.setColor(0x35ffffff);
             canvas.drawRoundRect(rect,radius,radius,paint);
         }

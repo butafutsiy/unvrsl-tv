@@ -716,6 +716,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             unvrslDock=new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
                 singleRow, cfg.dockBandAll);
             unvrslDock.setGlassStrength(new SceneSettings(this).glass());
+            unvrslDock.setOptions(new DockOptions(this));
             grid.addItemDecoration(unvrslDock);
         }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
@@ -734,11 +735,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
         // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
         int rowsBelowDock = cfg.rowsBelowDock;
+        final int unvrslTileScale=new DockOptions(this).scale();
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int h = b - t;
             // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
             int inner = (r - l) - grid.getPaddingLeft() - grid.getPaddingRight();
-            int tileW = AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density);
+            int tileW = DockOptions.scaled(AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density),unvrslTileScale);
             int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
             int dockRow = itemH + (int) (AppAdapter.DOCK_EXTRA_DP * density);   // item height plus DockDecoration offsets
             int gridRows = itemH * rowsBelowDock;
@@ -1619,7 +1621,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             sceneClock.refreshAppearance();
             if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);
         }
-        if(unvrslDock!=null)unvrslDock.setGlassStrength(new SceneSettings(this).glass());
+        if(unvrslDock!=null){unvrslDock.setGlassStrength(new SceneSettings(this).glass());unvrslDock.setOptions(new DockOptions(this));}
         if(grid!=null)grid.invalidate();
         if(unvrslHub!=null)unvrslHub.refreshAppearance();
         root.invalidate();

@@ -18,6 +18,7 @@ final class LookCatalog {
             .setItems(NAMES,(dialog,i)->new AlertDialog.Builder(a).setTitle(NAMES[i])
                 .setMessage("Композиция: "+SceneSettings.NAMES[SceneSettings.index(LAYOUT[i],SceneSettings.IDS)]+"\nШрифт: "+SceneSettings.FONT_NAMES[SceneSettings.index(FONT[i],SceneSettings.FONTS)]+"\nСтекло: "+GLASS[i]+"%\nИконки: "+("uniform".equals(TILE[i])?"Единый стиль":"Баннеры приложений")+"\nОбои, виджеты и порядок приложений сохраняются. Автоматический сценарий отключится.")
                 .setPositiveButton("Применить",(dd,n)->{apply(a,i);changed.run();}).setNegativeButton("Назад",null).show())
+            .setNeutralButton("Мои оформления",(d,n)->PersonalLooks.open(a,changed))
             .setNegativeButton("Закрыть",null).show();
     }
     static void apply(Context c,int i){

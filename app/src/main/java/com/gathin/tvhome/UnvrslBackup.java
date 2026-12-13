@@ -26,6 +26,8 @@ final class UnvrslBackup {
             .put("scene_night",new SceneSchedule(c).nightLayout())
             .put("scene_day_at",s.getInt("scene_day_at",420)).put("scene_night_at",s.getInt("scene_night_at",1320));
         appearance.put("scene_tile_style",s.getString("scene_tile_style","theme"));
+        DockOptions dock=new DockOptions(c);
+        appearance.put(DockOptions.SCALE,dock.scale()).put(DockOptions.SHAPE,dock.shape()).put(DockOptions.SURFACE,dock.surface());
         HubData data=new HubData(c);
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
@@ -70,6 +72,15 @@ final class UnvrslBackup {
             Object value=a.get("scene_tile_style");
             if(!(value instanceof String)||!Arrays.asList("theme","banner","uniform").contains(value))throw new java.io.IOException("scene_tile_style");
             s.putString("scene_tile_style",(String)value);
+        }
+        if(a.has(DockOptions.SCALE)){
+            Object value=a.get(DockOptions.SCALE);if(!(value instanceof Integer)||DockOptions.clamp((Integer)value)!=(Integer)value)throw new java.io.IOException(DockOptions.SCALE);
+            s.putInt(DockOptions.SCALE,(Integer)value);
+        }
+        for(String key:new String[]{DockOptions.SHAPE,DockOptions.SURFACE})if(a.has(key)){
+            Object value=a.get(key);String[] allowed=DockOptions.SHAPE.equals(key)?DockOptions.SHAPES:DockOptions.SURFACES;
+            if(!(value instanceof String)||!Arrays.asList(allowed).contains(value))throw new java.io.IOException(key);
+            s.putString(key,(String)value);
         }
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);
