@@ -61,7 +61,7 @@ class HomeSettings(context: Context) {
         set(value) = prefs.edit().putString("glass_layout", value).apply()
 
     fun glassPlace(widget: String): String {
-        val fallback = if (widget == "fx") "center" else "home"
+        val fallback = "center"
         return valid(prefs.getString("glass_place_$widget", fallback), GLASS_PLACES, fallback)
     }
 

@@ -89,7 +89,7 @@ class Overlays(
 
     private fun openCompositionSettings() {
         val settings = app.settings
-        val destinations = listOf("home" to "Автоматически по композиции", "left" to "Слева", "right" to "Справа", "bottom" to "Под часами", "center" to "Центр управления", "off" to "Скрыть")
+        val destinations = listOf("home" to "Автоматически по композиции", "left" to "Слева", "right" to "Справа", "bottom" to "Под часами", "center" to "Скрытая нижняя панель", "off" to "Скрыть везде")
         val actions = mutableListOf<Pair<String, () -> Unit>>(
             "Композиция" to {
                 glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
@@ -310,7 +310,48 @@ class Overlays(
     }
 
     fun openUnvrslControls() {
-        val panel = newPanel("Центр управления")
+        val panel = newPanel("Нижняя панель")
+        val settings = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
+        val widgetSettings = app.settings
+        val widgetKeys = widgetSettings.glassOrder.split(",").filter { widgetSettings.glassPlace(it) == "center" }
+        if (widgetKeys.isNotEmpty()) {
+            val widgetRow = LinearLayout(activity)
+            widgetRow.orientation = LinearLayout.HORIZONTAL
+            for (key in widgetKeys) {
+                val cached = if (key == "weather" && app.weather.enabled) app.weather.cached(true) else null
+                val name = when (key) { "weather" -> "Погода"; "fx" -> "Курсы валют"; else -> "Заметки" }
+                val value = when (key) {
+                    "weather" -> cached?.let { "${it.temperature}° · ${it.description}\n" + app.weather.place()?.name.orEmpty().substringBefore(",") +
+                        if (!app.weather.isFresh()) " · кэш" else "" } ?: "Нет данных · настроить"
+                    "fx" -> settings.getString("fxData", "").orEmpty().lineSequence().take(3).joinToString("\n").ifBlank { "Нет данных" } +
+                        if (settings.getString("fxError", "").orEmpty().isNotBlank()) "\nКэш" else ""
+                    else -> (0..3).mapNotNull { settings.getString("note$it", "")?.takeIf(String::isNotBlank) }
+                        .ifEmpty { listOfNotNull(settings.getString("note", "")?.takeIf(String::isNotBlank)) }
+                        .joinToString("\n").ifBlank { "Добавить заметку" }
+                }
+                val card = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isFocusable = true
+                    isClickable = true
+                    setBackgroundResource(R.drawable.control_tile)
+                    setPadding(dp(13), dp(10), dp(13), dp(10))
+                    contentDescription = "$name. $value"
+                    setOnClickListener { openWidget(key, true) }
+                }
+                val label = newText(name, 13f, 0xBFFFFFFF.toInt())
+                val body = newText(value, if (key == "weather") 21f else 17f, 0xFFFFFFFF.toInt())
+                body.maxLines = 3
+                body.ellipsize = android.text.TextUtils.TruncateAt.END
+                body.setPadding(0, dp(5), 0, 0)
+                card.addView(label, LinearLayout.LayoutParams(-1, -2))
+                card.addView(body, LinearLayout.LayoutParams(-1, -2))
+                widgetRow.addView(card, LinearLayout.LayoutParams(0, dp(106), 1f).apply {
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                })
+                controlTop.add(card)
+            }
+            panel.addView(widgetRow)
+        }
         val vpnOn = VpnWatch.isOn(activity)
         val shortcuts = listOf(
             Triple("VPN", if (vpnOn) "Подключён" else "Выключен", UnvrslToolsActivity.VPN_TOGGLE),
@@ -334,7 +375,7 @@ class Overlays(
                 val action = addAction(row, "$label\n$subtitle") {
                     if (page == UnvrslToolsActivity.PHONE) openPhoneInfo() else openUnvrslPage(page)
                 }
-                if (index == 0) controlTop.add(action)
+                if (index == 0 && widgetKeys.isEmpty()) controlTop.add(action)
                 action.gravity = Gravity.CENTER_VERTICAL
                 action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
                 action.setBackgroundResource(R.drawable.control_tile)
@@ -360,23 +401,9 @@ class Overlays(
             audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { value ->
             runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0) }
         }
-        val settings = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
         addSlider(dimPanel, "Затемнение фона", 204, settings.getInt("dim", 0)) { value ->
             settings.edit().putInt("dim", value).apply()
             onUnvrslDimChanged()
-        }
-        val widgetSettings = app.settings
-        if (widgetSettings.glassPlace("weather") == "center") {
-            val cached = if (app.weather.enabled) app.weather.cached(true) else null
-            addAction(panel, if (cached == null) "Погода · нет данных" else "Погода · ${cached.temperature}° · ${cached.description}") { openWidget("weather", true) }
-        }
-        if (widgetSettings.glassPlace("fx") == "center") {
-            val value = settings.getString("fxData", "").orEmpty().lineSequence().take(2).joinToString("  |  ")
-            addAction(panel, "Валюты · " + value.ifBlank { "нет данных" }) { openWidget("fx", true) }
-        }
-        if (widgetSettings.glassPlace("notes") == "center") {
-            val value = settings.getString("note0", settings.getString("note", "")).orEmpty().take(100)
-            addAction(panel, "Заметки · " + value.ifBlank { "Добавить" }) { openWidget("notes", true) }
         }
         addAction(panel, "Настройки UNVRSL TV") { openUnvrslTools() }
         val scroll = ScrollView(activity)
@@ -386,7 +413,8 @@ class Overlays(
         scroll.addView(panel)
         wrapper.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         val room = (activity.resources.configuration.screenHeightDp - 72).coerceAtLeast(160)
-        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 320)))
+        val desired = if (widgetKeys.isEmpty()) 320 else 420
+        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, desired)))
         wrapper.layoutParams = LinearLayout.LayoutParams(-1, -2)
         show(wrapper, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, true)
         wrapper.layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {

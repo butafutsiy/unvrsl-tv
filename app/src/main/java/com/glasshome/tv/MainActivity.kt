@@ -448,8 +448,7 @@ class MainActivity : Activity() {
             }
             if (!overlays.isOpen && currentFocus?.parent == dock && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 consumeControlDown = true
-                if (app.settings.bottomStrip) findViewById<LinearLayout>(R.id.glass_quick_strip).getChildAt(0)?.requestFocus()
-                else overlays.openUnvrslControls()
+                overlays.openUnvrslControls()
                 return true
             }
         }
@@ -651,7 +650,7 @@ class MainActivity : Activity() {
                 view.layoutParams = p
             }
             findViewById<View>(R.id.glass_quick_strip).visibility = if (app.settings.bottomStrip) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.glass_handle).visibility = if (app.settings.bottomStrip) View.GONE else View.VISIBLE
+            findViewById<View>(R.id.glass_handle).visibility = View.GONE
         }
         // Depth clipping assumes a centered glyph; keep manually aligned and OLED clocks legible.
         if (anchor != "center" || oled || ambient) (timeView as? DepthClockView)?.scene = null

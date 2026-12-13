@@ -70,7 +70,7 @@ class HomeSettingsTest {
         val settings = HomeSettings(context)
         assertEquals("split", settings.glassLayout)
         assertEquals("bare", settings.glassStyle("weather"))
-        assertEquals("home", settings.glassPlace("notes"))
+        assertEquals("center", settings.glassPlace("notes"))
         assertEquals("center", settings.glassPlace("fx"))
         settings.glassLayout = "right"
         settings.glassSize = 180
