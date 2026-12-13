@@ -252,7 +252,8 @@ final class SceneClock {
         layer.setVisibility(custom||l+r>0?View.VISIBLE:View.GONE);
         depthChanged();
     }
-    private final Runnable alignDepth=()->{if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);};
+    private final Runnable alignDepth=this::alignDepthNow;
+    private void alignDepthNow(){if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);}
     void depthChanged(){clock.removeCallbacks(alignDepth);clock.post(alignDepth);}
     void refreshAppearance(){
         String format=activity.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).getString(Config.CLOCK_FORMAT_KEY,"system");
