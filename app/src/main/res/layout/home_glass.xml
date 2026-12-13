@@ -1,181 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Theme "Glass": clock top right, a frosted dock bar of large icons. Sizes for a 960x540 dp screen. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#101522" android:clipChildren="false">
 
-    <include
-        layout="@layout/part_photos"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+    <include layout="@layout/part_photos" />
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/home_light" />
+    <View android:id="@+id/music_tint" android:layout_width="match_parent" android:layout_height="match_parent" android:alpha="0" />
+    <View android:id="@+id/night_shade" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#0D1424" android:alpha="0" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha=".62"
-        android:background="@drawable/shade_top" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha=".62"
-        android:background="@drawable/shade_bottom" />
-
-    <View
-        android:id="@+id/music_tint"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0"
-        android:background="@android:color/black" />
-
-    <View
-        android:id="@+id/night_shade"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0"
-        android:background="#FF0B1522" />
-
-    <TextView
-        android:id="@+id/brand"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|top"
-        android:layout_marginStart="42dp"
-        android:layout_marginTop="34dp"
-        android:shadowColor="#66000000"
-        android:shadowRadius="10"
-        android:textColor="@android:color/white"
-        android:letterSpacing=".14"
-        android:textSize="14dp"
-        android:textStyle="bold" />
-
-    <include
-        layout="@layout/part_now_playing"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|top"
-        android:layout_marginStart="42dp"
-        android:layout_marginTop="76dp" />
-
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="41dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:shadowColor="#66000000"
-            android:shadowRadius="16"
-            android:textColor="@android:color/white"
-            android:textSize="64dp" />
-
-        <TextView
-            android:id="@+id/date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:shadowColor="#66000000"
-            android:shadowRadius="10"
-            android:textColor="#E6FFFFFF"
-            android:textSize="16dp" />
-
-        <TextView
-            android:id="@+id/weather"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:shadowColor="#66000000"
-            android:shadowRadius="10"
-            android:textColor="#CCFFFFFF"
-            android:textSize="14dp"
+    <TextView android:id="@+id/brand" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="40dp" android:layout_marginTop="32dp" android:textSize="14dp"
+        android:textColor="#FFFFFF" android:letterSpacing=".14" android:textStyle="bold"
+        android:shadowColor="#88000000" android:shadowRadius="10" />
+    <include layout="@layout/part_now_playing" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="40dp" android:layout_marginTop="70dp" />
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal" android:layout_marginTop="40dp"
+        android:orientation="vertical" android:gravity="center_horizontal">
+        <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:textSize="64dp" android:textColor="#FFFFFF"
+            android:shadowColor="#68000000" android:shadowRadius="14" android:letterSpacing="-.035" />
+        <TextView android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="16dp" android:textColor="#F4FFFFFF" android:shadowColor="#88000000" android:shadowRadius="9" />
+        <TextView android:id="@+id/weather" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:visibility="gone" />
-
-        <!-- Weather style "week", under the clock as on the original Glass Home. -->
-        <include
-            layout="@layout/part_weather_week"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" />
     </LinearLayout>
-
-    <FrameLayout
-        android:id="@+id/glass_dock_frame"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginStart="40dp"
-        android:layout_marginEnd="40dp"
-        android:layout_marginBottom="42dp"
-        android:background="@drawable/glass_panel"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:padding="10dp">
-
-        <FrameLayout
-            android:id="@+id/dock_scroll"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp">
-
-            <LinearLayout
-                android:id="@+id/dock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp" />
-        </FrameLayout>
-    </FrameLayout>
-
-    <TextView
-        android:id="@+id/dock_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|bottom"
-        android:layout_marginBottom="134dp"
-        android:background="@drawable/glass_label"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:shadowColor="#80000000"
-        android:shadowRadius="10"
-        android:textColor="@android:color/white"
-        android:textSize="14dp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/place"
-        android:layout_width="300dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end|bottom"
-        android:layout_marginEnd="42dp"
-        android:layout_marginBottom="16dp"
-        android:gravity="end"
-        android:shadowColor="#66000000"
-        android:shadowRadius="8"
-        android:textColor="#B3FFFFFF"
-        android:textSize="10dp" />
-
     <include layout="@layout/part_vpn" />
 
-
-    <FrameLayout
-        android:id="@+id/overlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
+    <FrameLayout android:id="@+id/glass_dock_frame" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="44dp"
+        android:background="@drawable/glass_panel" android:padding="10dp" android:elevation="6dp"
+        android:clipChildren="false" android:clipToPadding="false">
+        <FrameLayout android:id="@+id/dock_scroll" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:clipChildren="false" android:clipToPadding="false">
+            <LinearLayout android:id="@+id/dock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical" android:padding="4dp"
+                android:clipChildren="false" android:clipToPadding="false"/>
+        </FrameLayout>
+    </FrameLayout>
+    <TextView android:id="@+id/dock_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start" android:layout_marginBottom="12dp" android:background="@drawable/glass_label"
+        android:maxWidth="220dp" android:maxLines="1" android:ellipsize="end" android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13dp" />
+    <TextView android:id="@+id/place" android:layout_width="160dp" android:layout_height="wrap_content"
+        android:layout_gravity="end|bottom" android:layout_marginEnd="22dp" android:layout_marginBottom="12dp"
+        android:gravity="end" android:textColor="#CCFFFFFF" android:textSize="9dp" />
+    <FrameLayout android:id="@+id/overlay" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:elevation="18dp" android:visibility="gone" />
 </FrameLayout>

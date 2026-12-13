@@ -49,6 +49,7 @@ class Weather(context: Context) {
         return WeatherPlace(name, latitude, longitude)
     }
 
+    @Synchronized
     fun setPlace(place: WeatherPlace) {
         prefs.edit()
             .putString("name", place.name)
@@ -117,7 +118,10 @@ class Weather(context: Context) {
                 todayHigh = daily.getJSONArray("temperature_2m_max").getDouble(0).roundToInt()
                 todayLow = daily.getJSONArray("temperature_2m_min").getDouble(0).roundToInt()
             }
-            prefs.edit()
+            synchronized(this) {
+                val currentPlace = this.place() ?: return null
+                if (currentPlace.latitude != place.latitude || currentPlace.longitude != place.longitude) return null
+                prefs.edit()
                 .putInt("cached_today_high", todayHigh)
                 .putInt("cached_today_low", todayLow)
                 .putLong("cached_at", System.currentTimeMillis())
@@ -126,6 +130,7 @@ class Weather(context: Context) {
                 .putBoolean("cached_is_day", isDay)
                 .putString("cached_days", daysJson)
                 .apply()
+            }
             WeatherNow(temperature, code, isDay, todayHigh, todayLow, parseDays(daysJson))
         } catch (error: Exception) {
             Log.w(TAG, "Unexpected weather reply", error)

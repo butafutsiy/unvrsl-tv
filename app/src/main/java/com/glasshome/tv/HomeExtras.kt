@@ -14,7 +14,7 @@ import android.widget.*
 import com.unvrsl.tv.UnvrslToolsActivity as Tools
 import com.unvrsl.tv.WidgetData
 
-/** A single remote-friendly column. No live blur, bitmap copies or background polling while hidden. */
+/** Bottom shelf for the remote. No live blur, bitmap copies or background polling while hidden. */
 internal class HomeExtras(
     private val host: Activity,
     private val menu: Overlays,
@@ -28,7 +28,8 @@ internal class HomeExtras(
     private var running = false
     private var loading = false
     private var searchId = 0
-    private val column = LinearLayout(host)
+    private var colors = GlassColors.neutral
+    private val climate = chip("Погода\nВыбрать город") { forecast() }
     private val row = LinearLayout(host)
     private val vpn = chip("VPN") { menu.openUnvrslPage(Tools.VPN_TOGGLE) }
     private val controls = chip("Пульт") { menu.openUnvrslControls() }
@@ -36,12 +37,13 @@ internal class HomeExtras(
     private val notes = chip("") { editNote() }
     private val rates = chip("") { showRates() }
     private val refresh = Runnable { updateRates() }
-    private val width = (host.resources.configuration.screenWidthDp * .26f).toInt().coerceIn(192, 254)
+    private val width = (host.resources.configuration.screenWidthDp - 80).coerceIn(300,660)
+    private val density = host.resources.displayMetrics.density
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density + .5f).toInt()
 
     private fun chip(label: String, click: () -> Unit) = TextView(host).apply {
         text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (host.resources.configuration.screenWidthDp < 665) 11f else 13f)
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         setPadding(dp(8),dp(7),dp(8),dp(7))
@@ -49,7 +51,7 @@ internal class HomeExtras(
         setBackgroundResource(R.drawable.glass_label)
         setOnClickListener { click() }
         setOnFocusChangeListener { v, focused ->
-            setBackgroundResource(if (focused) R.drawable.home_selected else R.drawable.glass_label)
+            if (focused) setBackgroundResource(R.drawable.home_selected) else background = cardSurface(this)
             setTextColor(if (focused) Color.BLACK else Color.WHITE)
             val scale = if (focused) 1.035f else 1f
             v.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
@@ -59,40 +61,66 @@ internal class HomeExtras(
 
     fun attach() {
         val root = host.findViewById<FrameLayout>(R.id.root)
-        column.orientation = LinearLayout.VERTICAL
-        column.clipChildren = false
         row.clipChildren = false
-        column.addView(row)
-        for ((i, button) in listOf(vpn, controls, tv).withIndex()) {
-            row.addView(button, LinearLayout.LayoutParams(0,dp(36),listOf(1.55f,1.15f,.8f)[i]).apply {
-                if (i > 0) marginStart = dp(5)
+        row.gravity = Gravity.CENTER
+        val cards = listOf(climate,rates,notes,vpn,controls,tv)
+        val weights = listOf(1.7f,2.1f,2.1f,1.05f,1f,.75f)
+        for ((i,card) in cards.withIndex()) {
+            card.ellipsize = TextUtils.TruncateAt.END
+            card.maxLines = 2
+            card.includeFontPadding = false
+            row.addView(card, LinearLayout.LayoutParams(0,dp(54),weights[i]).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
             })
         }
+        climate.setOnLongClickListener { chooseCity(); true }
         controls.contentDescription = "Центр управления"
         tv.contentDescription = "Настройки телевизора"
         vpn.setOnLongClickListener { menu.openUnvrslPage(Tools.VPN); true }
-        for (card in listOf(notes, rates)) {
-            card.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            card.setPadding(dp(14),dp(10),dp(14),dp(10))
-            card.ellipsize = TextUtils.TruncateAt.END
-            card.maxLines = if (card === notes) 3 else 4
-            column.addView(card, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
-        }
         notes.setOnLongClickListener { menu.openUnvrslPage(Tools.PHONE); true }
         rates.setOnLongClickListener { editPairs(); true }
-        root.addView(column, root.indexOfChild(host.findViewById(R.id.overlay)),
-            FrameLayout.LayoutParams(dp(width),-2,Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(28)
-                marginEnd = dp(36)
+        root.addView(row, root.indexOfChild(host.findViewById(R.id.overlay)),
+            FrameLayout.LayoutParams(dp(width),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(141)
             })
-        setVpn(runCatching { VpnWatch.isOn(host) }.getOrNull())
+        setVpn(null)
+        worker.execute {
+            val initial = runCatching { VpnWatch.isOn(host) }.getOrNull()
+            main.post { if (!host.isDestroyed && vpn.text == "VPN ?") setVpn(initial) }
+        }
     }
 
     fun block(value: Boolean) {
-        column.descendantFocusability = if (value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
+        row.descendantFocusability = if (value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
     }
-    fun focus() = (if (vpn.visibility == View.VISIBLE) vpn else controls).requestFocus()
-    fun atBottom() = (listOf(rates,notes).firstOrNull { it.visibility == View.VISIBLE } ?: row).hasFocus()
+    fun hasFocus() = row.hasFocus()
+    fun focus(): Boolean {
+        val tile = host.currentFocus ?: return controls.requestFocus()
+        val point = IntArray(2)
+        tile.getLocationInWindow(point)
+        val x = point[0] + tile.width/2
+        return (0 until row.childCount).map { row.getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE }.minByOrNull {
+                it.getLocationInWindow(point)
+                kotlin.math.abs(x - point[0] - it.width/2)
+            }?.requestFocus() == true
+    }
+    fun atBottom() = hasFocus()
+    private fun cardSurface(v:View) = colors.surface(density,17,prefs.getBoolean("softDock",false),
+        band = when(v) { climate,rates -> 0; notes -> 1; else -> 2 })
+
+    fun tint(next:GlassColors) {
+        colors = next
+        val soft = prefs.getBoolean("softDock",false)
+        host.findViewById<View>(R.id.glass_dock_frame).background = colors.surface(density,26,soft)
+        host.findViewById<View>(R.id.dock_label).background = colors.surface(density,14,soft)
+        for (i in 0 until row.childCount) {
+            val card = row.getChildAt(i)
+            if (!card.isFocused) card.background = cardSurface(card)
+        }
+    }
+    fun sheet() = colors.surface(density,26,panel=true)
     fun setVpn(on: Boolean?) {
         vpn.text = when(on) { true -> "VPN ●"; false -> "VPN ○"; null -> "VPN ?" }
         vpn.contentDescription = when(on) { true -> "VPN включён"; false -> "VPN выключен"; null -> "VPN неизвестен" } +
@@ -101,10 +129,11 @@ internal class HomeExtras(
     fun resume() {
         running = true
         vpn.visibility = if (prefs.getBoolean("vpnVisible",true)) View.VISIBLE else View.GONE
-        host.findViewById<View>(R.id.glass_dock_frame).alpha = if (prefs.getBoolean("softDock",false)) .85f else 1f
+        tint(colors)
+        showWeather(weather.cached())
         val note = noteText()
         notes.visibility = if (prefs.getBoolean("notesVisible",true)) View.VISIBLE else View.GONE
-        notes.text = "ЗАМЕТКИ\n" + note.ifBlank { "+  Добавить заметку" }
+        notes.text = "Заметка\n" + note.replace('\n',' ').ifBlank { "+ Добавить" }
         updateRates()
     }
     fun pause() {
@@ -138,6 +167,28 @@ internal class HomeExtras(
             .setNegativeButton("Отмена",null)
             .setPositiveButton("ОК") { _,_ -> save(field.text.toString().trim()) }.show()
         field.requestFocus()
+    }
+
+    fun showWeather(now:WeatherNow?) {
+        val city = weather.place()?.name?.substringBefore(',')
+        climate.visibility = if (prefs.getBoolean("homeClimate",true)) View.VISIBLE else View.GONE
+        climate.text = when {
+            city == null -> "Погода\nГород +"
+            !weather.enabled -> "Погода\nВключить"
+            now == null -> "$city\nНет данных"
+            else -> "$city\n${now.temperature}°  ${now.description}"
+        }
+    }
+
+    private fun forecast() {
+        val place = weather.place()
+        if (place == null) { chooseCity(); return }
+        if (!weather.enabled) { weather.enabled=true; redrawWeather(); return }
+        val now = weather.cached()
+        val days = I18n.list("date.weekdays_short")
+        val facts = now?.days?.map { "${days.getOrNull(it.weekday).orEmpty()}   ${it.low}°  /  ${it.high}°   ·   ${it.rainChance}%" }.orEmpty()
+        menu.info(place.name.substringBefore(','), facts.ifEmpty { listOf("Нет свежих данных") }.joinToString("\n") + "\nOpen-Meteo",
+            "Изменить город",::chooseCity)
     }
 
     fun chooseCity() {
@@ -180,9 +231,7 @@ internal class HomeExtras(
         }
     }
     private fun showRates() {
-        AlertDialog.Builder(host).setTitle("Курсы валют · Frankfurter")
-            .setMessage(WidgetData.cached(prefs,"fx")).setPositiveButton("Готово",null)
-            .setNeutralButton("Изменить пары") { _,_ -> editPairs() }.show()
+        menu.info("Курсы валют",WidgetData.cached(prefs,"fx") + "\nFrankfurter", "Изменить пары",::editPairs)
     }
 
     private fun updateRates() {
@@ -195,9 +244,11 @@ internal class HomeExtras(
         val now = System.currentTimeMillis()
         val age = now - prefs.getLong("fxTime",0)
         val fresh = age in 0L until WidgetData.FX_TTL && data.isNotBlank()
-        val summary = data.lines().take(3).joinToString("\n") { it.substringBefore("  ·  20") }
+        val summary = data.lines().take(2).joinToString("\n") {
+            it.substringBefore("  ·  20").replace("/RUB  ","  ₽ ")
+        }
         val suffix = if (!fresh && data.isNotEmpty()) " · кэш" else ""
-        rates.text = "КУРСЫ" + suffix + "\n" + summary.ifBlank { WidgetData.cached(prefs,"fx") }
+        rates.text = if (data.isBlank()) "Курсы валют\n" + WidgetData.cached(prefs,"fx") else if (fresh) summary else "Курсы$suffix\n" + summary.substringBefore("\n")
         val elapsed = now - prefs.getLong("fxAttempt",0)
         if (fresh || elapsed in 0L until 300000L || loading) {
             main.postDelayed(refresh, if (fresh) WidgetData.FX_TTL - age else 60000L)

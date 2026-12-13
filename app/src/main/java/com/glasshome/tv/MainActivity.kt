@@ -180,6 +180,7 @@ class MainActivity : Activity() {
             val home = HomeExtras(this, overlays, app.weather) { refreshWeather() }
             extras = home
             home.attach()
+            backdrop.onGlassColors = home::tint
             overlays.home = home
             overlays.onWeatherChanged = { refreshWeather() }
         }
@@ -318,6 +319,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         unregisterReceiver(packageReceiver)
         backdrop.shutdown()
+        app.server.onPhotoModeChanged = null
+        handler.removeCallbacks(photosChanged)
         app.server.onPhotosChanged = null
         app.server.onIconsChanged = null
         app.server.onWeatherChanged = null
@@ -524,6 +527,7 @@ class MainActivity : Activity() {
         }
         handler.removeCallbacks(weatherTick)
         val weather = app.weather
+        extras?.showWeather(weather.cached())
         if (!weather.enabled || weather.place() == null) {
             shownWeather = null
             weatherView.visibility = View.GONE
@@ -550,7 +554,7 @@ class MainActivity : Activity() {
         weatherLoader.execute {
             val fresh = weather.fetch()
             runOnUiThread {
-                if (fresh != null && weather.enabled) {
+                if (!isDestroyed && fresh != null && weather.enabled && fresh == weather.cached()) {
                     showWeather(fresh)
                 }
             }
@@ -566,6 +570,11 @@ class MainActivity : Activity() {
      */
     private fun showWeather(now: WeatherNow) {
         val place = app.weather.place() ?: return
+        extras?.let {
+            it.showWeather(now)
+            showCaptionWithCredit()
+            return
+        }
         val shown = ShownWeather(now, app.settings.weatherStyle, place.name, I18n.language)
         if (shown == shownWeather) {
             return
@@ -578,6 +587,7 @@ class MainActivity : Activity() {
         val iconResource = WeatherIcons.forCode(now.code, now.isDay)
 
         var style = app.settings.weatherStyle
+
         val week = weatherWeek
         if (style == "week" && week != null) {
             showWeek(now, place.name, iconResource)
@@ -732,7 +742,7 @@ class MainActivity : Activity() {
     /** The photo's place, plus the Open-Meteo credit (CC BY 4.0) while weather shows. */
     private fun showCaptionWithCredit() {
         // The week panel credits Open-Meteo itself.
-        val weatherShown = weatherView.visibility == View.VISIBLE || weatherCorner?.visibility == View.VISIBLE
+        val weatherShown = (extras != null && app.weather.enabled && app.weather.cachedAt() > 0) || weatherView.visibility == View.VISIBLE || weatherCorner?.visibility == View.VISIBLE
         if (!weatherShown) {
             placeView.text = caption
             return
@@ -748,7 +758,7 @@ class MainActivity : Activity() {
 
     private fun rebuildDock() {
         dockGeneration += 1
-        showDock(app.catalog.dockItems())
+        refreshDockQuietly(force = true)
     }
 
     /**
@@ -756,7 +766,7 @@ class MainActivity : Activity() {
      * app or an HDMI device came, went, was renamed or switched on or off.
      * Changes made through Glass Home itself rebuild straight away instead.
      */
-    private fun refreshDockQuietly() {
+    private fun refreshDockQuietly(force:Boolean = false) {
         if (dock.childCount == 0) {
             // A new screen (the TV may close the home screen in the background):
             // show the dock from last time at once, then check it like below.
@@ -773,7 +783,7 @@ class MainActivity : Activity() {
         dockLoader.execute {
             val fresh = app.catalog.dockItems()
             runOnUiThread {
-                if (generation == dockGeneration && !isDestroyed && !DockItems.sameTiles(fresh, items)) {
+                if (generation == dockGeneration && !isDestroyed && (force || !DockItems.sameTiles(fresh, items))) {
                     showDock(fresh)
                 }
                 if (!reportedFullyDrawn && !isDestroyed) {
@@ -786,6 +796,7 @@ class MainActivity : Activity() {
     }
 
     private fun showDock(fresh: List<DockItem>) {
+        val retainQuickFocus = dock.childCount > 0 && extras?.hasFocus() == true
         items = fresh
         app.lastDock = fresh
         dock.removeAllViews()
@@ -814,7 +825,7 @@ class MainActivity : Activity() {
             library.setOnClickListener { overlays.openAppLibrary(items, ::open) }
             dock.addView(library)
         }
-        if (currentFocus == null || dock.hasFocus() || extras == null) focusDock()
+        if (!retainQuickFocus) focusDock()
     }
 
     private fun focusDock() {

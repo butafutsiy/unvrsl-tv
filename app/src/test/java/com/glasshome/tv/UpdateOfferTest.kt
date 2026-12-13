@@ -75,7 +75,7 @@ class UpdateOfferTest {
     fun opensWithTheVersionAndFocusOnLater() {
         open()
         assertTrue(overlays.isOpen)
-        button("Glass Home 0.4.0 is ready")
+        button("UNVRSL TV 0.4.0 is ready")
         // It comes up by itself: an OK meant for the dock must not install.
         assertTrue(button("Later").isFocused)
         assertFalse(button("Install").isFocused)

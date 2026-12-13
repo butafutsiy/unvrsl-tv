@@ -81,6 +81,7 @@ class Overlays(
             }
         }
         settingsPage("Главный экран", ::openUnvrslTools,
+            toggle("Погода на панели","homeClimate"),
             toggle("Кнопка VPN","vpnVisible"),
             toggle("Заметка","notesVisible"),
             "Изменить заметку" to { close(); surface.editNote() },
@@ -286,6 +287,21 @@ class Overlays(
         label.setPadding(dp(6), dp(6), dp(6), 0)
         tile.addView(label, LinearLayout.LayoutParams(-1, -2))
         return tile
+    }
+
+    fun info(title:String, body:String, action:String, edit:()->Unit) {
+        val panel = newPanel(title)
+        panel.minimumWidth = dp(344)
+        val message = newText(body,15f,0xFFFFFFFF.toInt())
+        message.setPadding(dp(12),dp(6),dp(12),dp(14))
+        message.setLineSpacing(dp(4).toFloat(),1f)
+        val scroll = ScrollView(activity)
+        scroll.addView(message)
+        panel.addView(scroll,LinearLayout.LayoutParams(-1,dp(minOf(body.lines().size*24+24,
+            (activity.resources.configuration.screenHeightDp-220).coerceAtLeast(88)))))
+        addAction(panel,"Готово") { close() }
+        addAction(panel,action) { close(); edit() }
+        show(panel,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
     }
 
     fun openUnvrslControls() {
@@ -786,7 +802,7 @@ class Overlays(
         close()
         val panel = LinearLayout(activity)
         panel.orientation = LinearLayout.VERTICAL
-        panel.setBackgroundResource(R.drawable.panel)
+        panel.background = home?.sheet() ?: activity.getDrawable(R.drawable.panel)
         panel.elevation = dp(12).toFloat()
         panel.setPadding(dp(20), dp(16), dp(20), dp(16))
         val heading = newText(title, 22f, 0xFFFFFFFF.toInt())
@@ -823,7 +839,8 @@ class Overlays(
     private fun show(panel: LinearLayout, gravity: Int, matchWidth: Boolean = false) {
         container.setBackgroundColor(0x66000000)
         val width = if (matchWidth) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
-        val params = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
+        val alignment = if (home != null && !matchWidth) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else gravity
+        val params = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, alignment)
         params.setMargins(dp(44), dp(32), dp(44), dp(32))
         container.addView(panel, params)
         container.visibility = View.VISIBLE
