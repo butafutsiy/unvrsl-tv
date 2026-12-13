@@ -91,6 +91,30 @@ class PhotoServerTest {
         return server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/login", remote = remote, form = mapOf("code" to code)))
     }
 
+    @Test
+    fun remoteNeedsSessionCsrfAndForeground() {
+        val command = mapOf("command" to "down")
+        var accepted = ""
+        server.onRemoteCommand = { accepted = it }
+        HomeScreenState.inFront = true
+        try {
+            assertEquals(NanoHTTPD.Response.Status.UNAUTHORIZED,
+                server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/remote", form = command)).status)
+            val cookie = sessionCookie(signIn(server.code))
+            assertEquals(NanoHTTPD.Response.Status.FORBIDDEN,
+                server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/remote", cookie = cookie, form = command, websiteHeader = false)).status)
+            assertEquals(NanoHTTPD.Response.Status.BAD_REQUEST,
+                server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/remote", cookie = cookie, form = mapOf("command" to "shell"))).status)
+            assertEquals("", accepted)
+            assertEquals(NanoHTTPD.Response.Status.OK,
+                server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/remote", cookie = cookie, form = command)).status)
+            assertEquals("down", accepted)
+            HomeScreenState.inFront = false
+            assertEquals(NanoHTTPD.Response.Status.BAD_REQUEST,
+                server.serve(FakeSession(NanoHTTPD.Method.POST, "/api/remote", cookie = cookie, form = command)).status)
+        } finally { HomeScreenState.inFront = false }
+    }
+
     private fun wrongCode(): String {
         if (server.code == "000000") {
             return "000001"

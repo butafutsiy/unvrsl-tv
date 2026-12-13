@@ -76,6 +76,17 @@ class HomeSettingsTest {
     }
 
     @Test
+    fun depthAndWidgetOrderAreIndependentAndValidated() {
+        val settings = HomeSettings(context)
+        settings.glassDepth = false
+        settings.glassOrder = "notes,fx,weather"
+        settings.glassOrder = "notes,notes,weather"
+        val restored = HomeSettings(context)
+        assertEquals(false, restored.glassDepth)
+        assertEquals("notes,fx,weather", restored.glassOrder)
+    }
+
+    @Test
     fun invalidGlassValuesCannotCorruptSavedSettings() {
         val settings = HomeSettings(context)
         settings.setGlassPlace("notes", "center")

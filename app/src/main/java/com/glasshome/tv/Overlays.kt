@@ -323,7 +323,7 @@ class Overlays(
         }
         val widgetSettings = app.settings
         if (widgetSettings.glassPlace("weather") == "center") {
-            val cached = if (app.weather.enabled) app.weather.cached() else null
+            val cached = if (app.weather.enabled) app.weather.cached(true) else null
             addAction(panel, if (cached == null) "Погода · нет данных" else "Погода · ${cached.temperature}° · ${cached.description}") { openWidget("weather", true) }
         }
         if (widgetSettings.glassPlace("fx") == "center") {
@@ -354,12 +354,12 @@ class Overlays(
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val content = when (key) {
             "weather" -> {
-                val now = app.weather.cached()
+                val now = app.weather.cached(true)
                 if (now == null) "Нет доступных данных" else buildString {
                     append(app.weather.place()?.name.orEmpty()).append("\n")
                     append(now.temperature).append("° · ").append(now.description).append("\n")
                     append("Сегодня: ").append(now.todayLow).append("° / ").append(now.todayHigh).append("°\n")
-                    if (!app.weather.isFresh()) append("Последние доступные данные\n")
+                    if (!app.weather.isFresh()) append("Кэш: ").append(android.text.format.DateFormat.format("dd.MM HH:mm", app.weather.cachedAt())).append("\n")
                     for (day in now.days) append(Weather.describe(day.code)).append("   ").append(day.low).append("° / ").append(day.high).append("°\n")
                     append("Источник: Open-Meteo")
                 }

@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private val fxLoader = Background.executor("unvrsl-home-fx")
     private var clockTone = 0f
     private var appliedDepth = false
+    private var arrangingWidgets = false
     private var consumeControlDown = false
     private var fxBusy = false
     private var fxAttempt = 0L
@@ -227,7 +228,7 @@ class MainActivity : Activity() {
                     setOnClickListener { overlays.openWidget(key) }
                     setOnFocusChangeListener { view, hasFocus ->
                         if (hasFocus) view.setBackgroundResource(R.drawable.glass_panel)
-                        else { view.tag = null; refreshGlassWidgets() }
+                        else { view.tag = null; if (!arrangingWidgets) refreshGlassWidgets() }
                     }
                 }
             }
@@ -575,12 +576,12 @@ class MainActivity : Activity() {
         setTextIfChanged(fx, if (fxRaw.isBlank()) "Курсы валют · нет данных" else
             fxRaw.lineSequence().take(3).joinToString("\n") + if (localData.getString("fxError", "").orEmpty().isNotEmpty()) "\nКэш" else "")
         fx.visibility = if (home("fx")) View.VISIBLE else View.GONE
-        val weatherShown = home("weather") && app.weather.enabled && app.weather.cached() != null
+        val weatherShown = home("weather") && app.weather.enabled && app.weather.cached(true) != null
         weatherView.visibility = if (weatherShown) View.VISIBLE else View.GONE
         weatherCaption.visibility = weatherView.visibility
         if (weatherShown) {
-            val reading = app.weather.cached()
-            if (reading != null) setTextIfChanged(weatherCaption, app.weather.place()?.name?.substringBefore(",").orEmpty() + " · " + reading.description + if (!app.weather.isFresh()) " · кэш" else "")
+            val reading = app.weather.cached(true)
+            if (reading != null) setTextIfChanged(weatherCaption, app.weather.place()?.name?.substringBefore(",").orEmpty() + " · " + reading.description + if (!app.weather.isFresh()) " · " + DateFormat.format("dd.MM HH:mm", app.weather.cachedAt()) else "")
         }
         weatherWeek?.visibility = View.GONE
         val any = note.visibility == View.VISIBLE || fx.visibility == View.VISIBLE || weatherShown
@@ -610,9 +611,12 @@ class MainActivity : Activity() {
         }
         if (ordered.indices.any { info.getChildAt(it) !== ordered[it] }) {
             val focus = currentFocus
-            for ((index, view) in ordered.withIndex()) {
-                if (info.getChildAt(index) !== view) { info.removeView(view); info.addView(view, index) }
-            }
+            arrangingWidgets = true
+            try {
+                for ((index, view) in ordered.withIndex()) {
+                    if (info.getChildAt(index) !== view) { info.removeView(view); info.addView(view, index) }
+                }
+            } finally { arrangingWidgets = false }
             if (::overlays.isInitialized && !overlays.isOpen && focus != null && focus in ordered && focus.visibility == View.VISIBLE) focus.requestFocus()
         }
         info.gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
@@ -738,7 +742,7 @@ class MainActivity : Activity() {
             showCaptionWithCredit()
             return
         }
-        val cached = weather.cached()
+        val cached = weather.cached(theme == "glass")
         if (cached != null) {
             showWeather(cached)
         }
@@ -1001,8 +1005,8 @@ class MainActivity : Activity() {
         app.lastDock = fresh
         dock.removeAllViews()
         val wordFont = Fonts.clock(this, app.settings.clockFont)
-        val dockSlots = ((resources.configuration.screenWidthDp - 112) / 66).coerceIn(3, 8)
-        val dockItems = if (theme == "glass") items.take(dockSlots - 1) else items
+        val dockSlots = ((resources.configuration.screenWidthDp - 112) / (DockTiles.GLASS_TILE_WIDTH + 10)).coerceIn(2, 8)
+        val dockItems = if (theme == "glass") items.filter { it.key != AppCatalog.SETTINGS_KEY }.take(dockSlots - 1) else items
         for (item in dockItems) {
             val tile = tiles.make(item, wordFont)
             tile.setOnClickListener { open(item) }

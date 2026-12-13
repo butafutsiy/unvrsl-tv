@@ -31,6 +31,7 @@ class DockItem(
      * when the app was last updated (an update can bring a new icon).
      */
     val iconVersion: String = "",
+    val banner: Drawable? = null,
 )
 
 /**
@@ -222,7 +223,10 @@ class AppCatalog(private val context: Context, private val icons: IconStore) {
             val original = packageManager.getApplicationIcon(resolveInfo.activityInfo.applicationInfo)
             val icon = icons.resolve(packageName, original, null)
             val iconVersion = (icons.chosenId(packageName) ?: "") + "|" + lastUpdate(packageName)
-            result.add(DockItem(packageName, label, packageName, null, icon, original, iconVersion = iconVersion))
+            val banner = if (icons.chosenId(packageName) == null)
+                runCatching { resolveInfo.activityInfo.loadBanner(packageManager) }.getOrNull()
+            else null
+            result.add(DockItem(packageName, label, packageName, null, icon, original, iconVersion = iconVersion, banner = banner))
         }
         return result
     }
