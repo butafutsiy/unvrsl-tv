@@ -33,7 +33,18 @@ public class UnvrslToolsActivity extends Activity {
     public static final String FILES = "files";
     public static final String SETTINGS = "settings";
     public static final String DIAGNOSTICS = "diagnostics";
-    private boolean routedLaunch;
+    public static final String DASHBOARD = "dashboard";
+    private boolean routedLaunch, dashboard, quick;
+    private boolean dialogSeen;
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!quick) return;
+        if (!focused) dialogSeen = true;
+        if (focused && dialogSeen) handler.postDelayed(() -> {
+            if (resumed && hasWindowFocus() && !vpnPending && !isFinishing()) finish();
+        }, 120);
+    }
 
     @Override protected void onPostResume() {
         super.onPostResume();
@@ -59,8 +70,9 @@ public class UnvrslToolsActivity extends Activity {
             }
             return;
         }
-        if (page == null) return;
+        if (page == null) { finish(); return; }
         switch (page) {
+            case DASHBOARD: break;
             case VPN: vpnMenu(); break;
             case VPN_TOGGLE: vpnClick(); break;
             case SCENES: sceneMenu(); break;
@@ -142,7 +154,7 @@ public class UnvrslToolsActivity extends Activity {
     private final java.util.concurrent.ExecutorService network=java.util.concurrent.Executors.newFixedThreadPool(2);
     private final Set<String> inFlight=new HashSet<>();
     private final Map<String,Long> lastAttempt=new HashMap<>();
-    private final Runnable widgetTick=new Runnable(){public void run(){updateScene();refreshWidgets();if(!safeMode){checkUpdate(false);refreshLive(false);}handler.postDelayed(this,60_000);}};
+    private final Runnable widgetTick=new Runnable(){public void run(){updateScene();if(dashboard)refreshWidgets();if(!safeMode){checkUpdate(false);refreshLive(false);}handler.postDelayed(this,60_000);}};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { public void run(){ updateClock(); handler.postDelayed(this, 1000L * (60 - Calendar.getInstance().get(Calendar.SECOND))); }};
     private final ArrayList<App> apps = new ArrayList<>();
@@ -152,10 +164,10 @@ public class UnvrslToolsActivity extends Activity {
     private int capturedGear=-1; private volatile int phoneGeneration;
     private boolean resumed;
     private boolean safeMode; private int activeScene; private AlertDialog remoteInputDialog,controlDialog; private EditText remoteInput; private long rssAttempt; private boolean rssBusy; private static final int PICK_APK=81,PICK_TREE=82;
-    private App smartPendingApp; private VpnControl vpn; private TextView vpnTile; private boolean vpnPending,vpnBefore; private String vpnPendingClient="",vpnSessionClient=""; private Set<android.net.Network> vpnSessionNetworks=Collections.emptySet(); private long vpnDeadline;
+    private App smartPendingApp; private VpnControl vpn; private TextView vpnTile; private boolean vpnPending,vpnBefore; private String vpnPendingClient=""; private static String vpnSessionClient=""; private static Set<android.net.Network> vpnSessionNetworks=Collections.emptySet(); private long vpnDeadline;
     private final Runnable vpnPoll=new Runnable(){public void run(){refreshVpn();if(vpnPending&&resumed)handler.postDelayed(this,450);}};
     private void refreshVpn(){if(vpn==null||!resumed)return;VpnControl.State state=vpn.state();String client=vpn.selected(prefs);if(!state.known||!state.networks.equals(vpnSessionNetworks)){vpnSessionClient="";vpnSessionNetworks=Collections.emptySet();}
-        if(vpnPending&&state.known&&VpnPolicy.reached(vpnBefore,state.active())){vpnPending=false;if(!vpnBefore&&state.active()){vpnSessionClient=vpnPendingClient;vpnSessionNetworks=new HashSet<>(state.networks);}else{vpnSessionClient="";vpnSessionNetworks=Collections.emptySet();}}
+        if(vpnPending&&state.known&&VpnPolicy.reached(vpnBefore,state.active())){vpnPending=false;if(quick && smartPendingApp==null && !routedLaunch)handler.post(this::finish);if(!vpnBefore&&state.active()){vpnSessionClient=vpnPendingClient;vpnSessionNetworks=new HashSet<>(state.networks);}else{vpnSessionClient="";vpnSessionNetworks=Collections.emptySet();}}
         if(vpnPending&&SystemClock.elapsedRealtime()>=vpnDeadline){vpnPending=false;smartPendingApp=null;toast("VPN не подтвердил изменение. Откройте клиент долгим OK.");}
         if(smartPendingApp!=null&&!vpnPending){App target=smartPendingApp;smartPendingApp=null;if(state.known&&state.active()&&client.equals(vpnSessionClient)&&state.networks.equals(vpnSessionNetworks)&&hasWindowFocus()){handler.post(()->{if(resumed&&hasWindowFocus()){VpnControl.State current=vpn.state();if(current.known&&current.active()&&vpn.selected(prefs).equals(vpnSessionClient)&&current.networks.equals(vpnSessionNetworks))launchDirect(target);}});}}
         if(vpnTile!=null){String title=vpnPending?"VPN · …":!state.known?"VPN · ?":state.active()?"VPN ● ВКЛ":"VPN ○ ВЫКЛ";vpnTile.setText(title);vpnTile.setTextColor(vpnPending||!state.known?0xffffbf80:state.active()?0xffa8f09b:Color.WHITE);vpnTile.setContentDescription(title+". "+(client.isEmpty()?"Выбрать клиент":VpnPolicy.label(client))+". Долгое OK: настройки VPN");}}
@@ -217,12 +229,21 @@ public class UnvrslToolsActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state); prefs=getSharedPreferences("unvrsl_tv",MODE_PRIVATE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        int failures=prefs.getInt("startupPending",0);safeMode=prefs.getBoolean("safeMode",false)||failures>=2;prefs.edit().putBoolean("safeMode",safeMode).putInt("startupPending",Math.min(3,failures+1)).commit();activeScene=sceneNow();
-        vpn=new VpnControl(this,handler,this::refreshVpn);restoreCatalog();render();ready=true;IntentFilter f=new IntentFilter();for(String action:new String[]{Intent.ACTION_PACKAGE_ADDED,Intent.ACTION_PACKAGE_REMOVED,Intent.ACTION_PACKAGE_CHANGED,Intent.ACTION_PACKAGE_REPLACED})f.addAction(action);f.addDataScheme("package");if(Build.VERSION.SDK_INT>=33)registerReceiver(packageChanges,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(packageChanges,f);registered=true;getWindow().addOnFrameMetricsAvailableListener(frameListener,handler);root.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){public void onDraw(){if(firstDrawMs==0){firstDrawMs=SystemClock.uptimeMillis()-launchStart;handler.postDelayed(()->{if(!isDestroyed())prefs.edit().putInt("startupPending",0).apply();},5000);}}});scanApps();
+        int failures=prefs.getInt("startupPending",0);safeMode=prefs.getBoolean("safeMode",false)||failures>=2;prefs.edit().putBoolean("safeMode",safeMode).putInt("startupPending",Math.min(3,failures+1)).apply();activeScene=sceneNow();
+        String route = getIntent().getStringExtra(PAGE);
+        dashboard = DASHBOARD.equals(route);
+        quick = VPN.equals(route) || VPN_TOGGLE.equals(route) || getIntent().hasExtra(PACKAGE)
+                || WIFI.equals(route) || BLUETOOTH.equals(route) || TV_SETTINGS.equals(route);
+        vpn=new VpnControl(this,handler,this::refreshVpn);
+        if (!quick) restoreCatalog();
+        render();
+        ready=true;
+        if (quick) { packageDirty=false; return; }
+        IntentFilter f=new IntentFilter();for(String action:new String[]{Intent.ACTION_PACKAGE_ADDED,Intent.ACTION_PACKAGE_REMOVED,Intent.ACTION_PACKAGE_CHANGED,Intent.ACTION_PACKAGE_REPLACED})f.addAction(action);f.addDataScheme("package");if(Build.VERSION.SDK_INT>=33)registerReceiver(packageChanges,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(packageChanges,f);registered=true;getWindow().addOnFrameMetricsAvailableListener(frameListener,handler);root.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){public void onDraw(){if(firstDrawMs==0){firstDrawMs=SystemClock.uptimeMillis()-launchStart;handler.postDelayed(()->{if(!isDestroyed())prefs.edit().putInt("startupPending",0).apply();},5000);}}});scanApps();
     }
-    @Override protected void onResume() { super.onResume(); resumed=true; vpn.start();handler.removeCallbacks(vpnPoll);vpnPoll.run(); handler.removeCallbacks(tick); tick.run(); handler.removeCallbacks(widgetTick);widgetTick.run(); if(ready && external){external=false;sortApps();refreshAppsArea();}if(packageDirty)scanApps(); }
+    @Override protected void onResume() { super.onResume(); resumed=true; vpn.start();handler.removeCallbacks(vpnPoll);vpnPoll.run(); handler.removeCallbacks(tick); tick.run(); handler.removeCallbacks(widgetTick);if(!quick)widgetTick.run(); if(ready && external){external=false;sortApps();refreshAppsArea();}if(packageDirty)scanApps(); }
     @Override protected void onPause() { resumed=false; smartPendingApp=null; prefs.edit().putInt("startupPending",0).apply(); vpn.stop();handler.removeCallbacks(vpnPoll); handler.removeCallbacks(widgetTick);handler.removeCallbacks(tick); stopPhone(); super.onPause(); }
-    @Override protected void onDestroy() { handler.removeCallbacks(tick);handler.removeCallbacks(widgetTick);handler.removeCallbacks(vpnPoll);vpn.stop();getWindow().removeOnFrameMetricsAvailableListener(frameListener);network.shutdownNow();disk.shutdownNow();catalogWorker.shutdownNow();if(registered)unregisterReceiver(packageChanges); stopPhone(); super.onDestroy(); }
+    @Override protected void onDestroy() { handler.removeCallbacks(tick);handler.removeCallbacks(widgetTick);handler.removeCallbacks(vpnPoll);vpn.stop();if(!quick)getWindow().removeOnFrameMetricsAvailableListener(frameListener);network.shutdownNow();disk.shutdownNow();catalogWorker.shutdownNow();if(registered)unregisterReceiver(packageChanges); stopPhone(); super.onDestroy(); }
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private Set<String> getSet(String key){return new HashSet<>(prefs.getStringSet(key,Collections.emptySet()));}
     private void toggle(String key,String value){Set<String> s=getSet(key); if(!s.add(value))s.remove(value);prefs.edit().putStringSet(key,s).apply();}
@@ -244,30 +265,48 @@ public class UnvrslToolsActivity extends Activity {
     private void saveOrder(String key,List<String> items){prefs.edit().putString(key,android.text.TextUtils.join("\n",items)).apply();}
     private void moveApp(App a,int shift){ArrayList<String> keys=new ArrayList<>();for(App b:apps)keys.add(b.key);int i=keys.indexOf(a.key),j=i+shift;if(i>=0&&j>=0&&j<keys.size()){Collections.swap(keys,i,j);saveOrder("appOrder",keys);prefs.edit().putInt("sortApps",0).apply();sortApps();refreshAppsArea();}else toast("Уже на краю списка");}
     private void render(){
-        wallpaperView=null;
-        if(root!=null){View focused=root.findFocus();if(focused!=null&&focused.getTag() instanceof String)selected=(String)focused.getTag();}
-        int theme=safeMode?0:activeScene==3||activeScene==1?3:activeScene==4?2:activeScene==2?1:Math.max(0,Math.min(5,prefs.getInt("theme",0))); accent=ACCENTS[Math.max(0,Math.min(4,prefs.getInt("accent",0)))];cardColor=0xff252b31;
-        root=new FrameLayout(this);root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,themeColors[theme]));
-        if(theme==4){
-            wallpaperView=new ImageView(this);wallpaperView.setScaleType(ImageView.ScaleType.CENTER_CROP);root.addView(wallpaperView,new FrameLayout.LayoutParams(-1,-1));if(photo!=null)wallpaperView.setImageBitmap(photo);else loadPhotoAsync();
+        accent=0xffd5ecff;
+        cardColor=0x6637475a;
+        root=new FrameLayout(this);
+        root.setBackgroundColor(0x43030a14);
+        ScrollView scroll=new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackgroundResource(com.glasshome.tv.R.drawable.panel);
+        FrameLayout.LayoutParams frame=new FrameLayout.LayoutParams(
+                Math.min(dp(dashboard?670:340),getResources().getDisplayMetrics().widthPixels-dp(64)),
+                -2, Gravity.CENTER);
+        frame.setMargins(0,dp(28),0,dp(28));
+        root.addView(scroll,frame);
+        content=vertical();
+        content.setPadding(dp(22),dp(18),dp(22),dp(18));
+        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        content.addView(text(dashboard?"Виджеты":"UNVRSL TV",20,Color.WHITE,true));
+        addSpace(content,12);
+        if(dashboard){
+            widgetArea=vertical();
+            content.addView(widgetArea);
+            LinearLayout parent=content;
+            content=widgetArea;
+            addWidgets();
+            content=parent;
+            content.addView(button("Настроить виджеты",this::layoutMenu));
+        } else {
+            vpnTile=button("VPN",this::vpnClick);
+            vpnTile.setOnLongClickListener(v->{vpnMenu();return true;});
+            content.addView(vpnTile);
+            if(!quick){
+                addSpace(content,6);
+                content.addView(button("Центр управления",this::controlCenter));
+                addSpace(content,6);
+                content.addView(button("Настройки ТВ",this::openTvSettings));
+            }
         }
-        if(theme==5&&!turbo())root.addView(new AmbientView(this,performance()==2?50:180),new FrameLayout.LayoutParams(-1,-1));
-        View shade=new View(this);shade.setBackgroundColor(Color.argb(prefs.getInt("dim",theme==4?105:0),0,0,0));root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-        content=vertical();content.setPadding(dp(36),dp(23),dp(36),dp(25));content.setClipChildren(false);content.setClipToPadding(false);scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
-        LinearLayout header=horizontal();TextView brand=text(safeMode?"UNVRSL · SAFE":activeScene==0?"UNVRSL  TV":"UNVRSL · "+SmartPolicy.SCENES[activeScene],19,accent,true);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        vpnTile=null;if(prefs.getBoolean("vpnVisible",true)){vpnTile=button("VPN · ?",this::vpnClick);vpnTile.setTag("vpnToggle");vpnTile.setOnLongClickListener(v->{vpnMenu();return true;});header.addView(vpnTile);addSpace(header,8);}TextView center=button("≡",this::controlCenter);center.setContentDescription("Центр управления");center.setTag("controlCenter");header.addView(center);addSpace(header,8);TextView settings=button("Оболочка",this::showSettings);settings.setTag("launcherSettings");settings.setId(View.generateViewId());header.addView(settings);addSpace(header,8);TextView system=button("⚙  ТВ",this::openTvSettings);system.setTag("tvSettings");header.addView(system);content.addView(header);
-        addSpace(content,17);
-        LinearLayout top=horizontal();top.setGravity(Gravity.TOP);LinearLayout time=vertical();clock=text("",57,Color.WHITE,true);date=text("",16,0xffd2d7dd,false);if(prefs.getBoolean("clockVisible",true)&&!widgetsOff()){time.addView(clock);time.addView(date);}updateClock();top.addView(time,new LinearLayout.LayoutParams(0,-2,1));
-        if(!prefs.contains("dash_order") && prefs.getBoolean("notesVisible",true) && !widgetsOff()){
-            LinearLayout notes=vertical();notes.setPadding(dp(17),dp(12),dp(17),dp(12));notes.setBackground(focusBg(cardColor));notes.setFocusable(true);notes.setTag("notes");notes.setClickable(true);notes.setOnClickListener(v->editNote());notes.setOnLongClickListener(v->{phoneNotes();return true;});
-            notes.addView(text("ЗАМЕТКИ  +",13,accent,true));addSpace(notes,5);String note=prefs.getString("note","");TextView body=text(note.isEmpty()?"Добавить заметку":note,16,Color.WHITE,false);body.setMaxLines(3);body.setEllipsize(android.text.TextUtils.TruncateAt.END);notes.addView(body);top.addView(notes,new LinearLayout.LayoutParams(dp(290),-2));
-        }
-        content.addView(top);addSpace(content,22);
-        boolean before=activeScene==2||prefs.getInt("mode",0)==2||prefs.getBoolean("widgetsFirst",false);widgetArea=vertical();appArea=vertical();if(before)content.addView(widgetArea);content.addView(appArea);if(!before)content.addView(widgetArea);LinearLayout main=content;content=appArea;populateApps();content=widgetArea;addWidgets();content=main;
-        addSpace(content,18);LinearLayout controls=horizontal();controls.addView(button("Управление приложениями",this::manageApps));addSpace(controls,10);controls.addView(button("Сменить главный экран",()->openSettings(Settings.ACTION_HOME_SETTINGS)));content.addView(controls);addSpace(content,10);LinearLayout quick=horizontal();quick.addView(button("Управление с телефона",this::phoneNotes));addSpace(quick,8);quick.addView(button("Системные настройки",this::quickSettings));content.addView(quick);
-        setContentView(root);if(resumed){refreshWidgets();refreshVpn();}
-        View restore=selected.isEmpty()?null:root.findViewWithTag(selected);if(restore!=null)restore.requestFocus();else if(!apps.isEmpty()){View first=firstFocusable(appArea);if(first!=null)first.requestFocus();else settings.requestFocus();}else settings.requestFocus();
+        addSpace(content,6);
+        TextView back=button("На главный экран",this::finish);
+        content.addView(back);
+        setContentView(root);
+        back.requestFocus();
+        if(resumed){if(dashboard)refreshWidgets();refreshVpn();}
     }
     private View firstFocusable(View v){if(v.isFocusable()&&v.isClickable()&&!(v instanceof ScrollView)&&!(v instanceof HorizontalScrollView))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View a=firstFocusable(g.getChildAt(i));if(a!=null)return a;}if(v.isFocusable()&&v.isClickable())return v;}return null;}
     private void populateApps(){Set<String> hidden=getSet("hidden"), favorite=getSet("favorites");ArrayList<App> visible=new ArrayList<>(),fav=new ArrayList<>(),loose=new ArrayList<>();Map<String,List<App>> folders=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);for(App a:apps)if(!hidden.contains(a.key)){visible.add(a);if(favorite.contains(a.key))fav.add(a);String f=folderOf(a);if(f.isEmpty())loose.add(a);else folders.computeIfAbsent(f,x->new ArrayList<>()).add(a);}if(!fav.isEmpty()){section("Избранное",fav);addSpace(content,17);}if(turbo()&&!fav.isEmpty()){content.addView(button("Все приложения",this::manageApps));return;}if(prefs.getBoolean("recentVisible",true)&&!turbo()){ArrayList<App> recent=new ArrayList<>();for(String key:order("recent"))for(App a:visible)if(a.key.equals(key)){recent.add(a);break;}if(!recent.isEmpty()){section("Недавние",recent);addSpace(content,17);}}if(!folders.isEmpty()){LinearLayout row=horizontal();HorizontalScrollView hs=new HorizontalScrollView(this);hs.addView(row);for(Map.Entry<String,List<App>> e:folders.entrySet()){TextView b=button("▣ "+e.getKey()+" · "+e.getValue().size(),()->openFolder(e.getKey(),e.getValue()));row.addView(b);addSpace(row,8);}content.addView(hs);addSpace(content,12);}section("Все приложения",loose);}

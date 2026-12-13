@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private var weatherCornerIcon: ImageView? = null
     private var weatherForecast: LinearLayout? = null
     private var weatherWeek: View? = null
+    private var extras: HomeExtras? = null
     private var vpnWatch: VpnWatch? = null
     private var dockLabel: TextView? = null
     private lateinit var nightShade: View
@@ -136,9 +137,12 @@ class MainActivity : Activity() {
         val vpnBadge: View = findViewById(R.id.vpn_badge)
         vpnBadge.contentDescription = I18n.t("vpn.on")
         vpnWatch = VpnWatch(this) { on ->
-            runOnUiThread { vpnBadge.visibility = if (on) View.VISIBLE else View.GONE }
+            runOnUiThread {
+                extras?.setVpn(on)
+                vpnBadge.visibility = if (on && theme != "glass") View.VISIBLE else View.GONE
+            }
         }
-        vpnWatch?.start()
+        runCatching { vpnWatch?.start() }
         dockLabel = findViewById(R.id.dock_label)
         timeSizePx = timeView.textSize
         tiles = DockTiles(this, theme) { item ->
@@ -172,8 +176,16 @@ class MainActivity : Activity() {
         applyFonts()
 
         overlays = Overlays(this, findViewById(R.id.overlay), app)
-        overlays.onOpened = { dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+        if (theme == "glass") {
+            val home = HomeExtras(this, overlays, app.weather) { refreshWeather() }
+            extras = home
+            home.attach()
+            overlays.home = home
+            overlays.onWeatherChanged = { refreshWeather() }
+        }
+        overlays.onOpened = { extras?.block(true); dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS }
         overlays.onClosed = {
+            extras?.block(false)
             dock.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             focusDock()
         }
@@ -248,6 +260,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        extras?.resume()
+        updateUnvrslDim()
         HomeScreenState.inFront = true
         // The clock may have been changed in the TV's settings, or Glass Home allowed to set it.
         SystemClockFormat.sync(this, app.settings)
@@ -261,6 +275,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        extras?.pause()
         HomeScreenState.inFront = false
         app.updater.onNews = null
         handler.removeCallbacks(updateQuestion)
@@ -312,6 +327,7 @@ class MainActivity : Activity() {
         if (app.server.signInGuard.onCodeChanged === codeChanged) {
             app.server.signInGuard.onCodeChanged = null
         }
+        extras?.destroy()
         weatherLoader.shutdown()
         vpnWatch?.stop()
         dockLoader.shutdown()
@@ -346,6 +362,13 @@ class MainActivity : Activity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             UnvrslToolsActivity.handleTvSettingsKey(this, event.keyCode)
         ) return true
+        if (!overlays.isOpen && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MENU -> { overlays.openUnvrslControls(); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> if (dock.hasFocus() && extras?.focus() == true) return true
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (extras?.atBottom() == true) { focusDock(); return true }
+            }
+        }
         val color = buttonColor(event.keyCode)
         if (color != null) {
             if (event.action == KeyEvent.ACTION_UP && !overlays.isOpen) {
@@ -357,8 +380,8 @@ class MainActivity : Activity() {
         if (!isBack) {
             return super.dispatchKeyEvent(event)
         }
-        if (event.action == KeyEvent.ACTION_UP && overlays.isOpen) {
-            overlays.back()
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (overlays.isOpen) overlays.back() else if (!dock.hasFocus()) focusDock()
         }
         return true
     }
@@ -510,7 +533,11 @@ class MainActivity : Activity() {
             return
         }
         val cached = weather.cached()
-        if (cached != null) {
+        if (cached == null) {
+            weatherView.visibility = View.GONE
+            weatherCorner?.visibility = View.GONE
+            weatherWeek?.visibility = View.GONE
+        } else {
             showWeather(cached)
         }
         // Back on the home screen (redrawUnchanged false) with a recent reading:
@@ -787,7 +814,7 @@ class MainActivity : Activity() {
             library.setOnClickListener { overlays.openAppLibrary(items, ::open) }
             dock.addView(library)
         }
-        focusDock()
+        if (currentFocus == null || dock.hasFocus() || extras == null) focusDock()
     }
 
     private fun focusDock() {

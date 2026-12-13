@@ -5,4 +5,10 @@
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowNoTitle">true</item>
     </style>
+    <style name="ToolsSheet" parent="Theme.GlassHome">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:colorAccent">#BDE5FF</item>
+    </style>
 </resources>

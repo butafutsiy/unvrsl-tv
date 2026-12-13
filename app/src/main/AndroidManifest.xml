@@ -134,7 +134,7 @@
             </intent-filter>
         </activity-alias>
 
-        <activity android:name="com.unvrsl.tv.UnvrslToolsActivity" android:exported="false"
+        <activity android:name="com.unvrsl.tv.UnvrslToolsActivity" android:theme="@style/ToolsSheet" android:exported="false"
             android:screenOrientation="landscape" />
 
         <provider android:name="com.unvrsl.tv.UpdateProvider"

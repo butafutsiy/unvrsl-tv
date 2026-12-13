@@ -40,6 +40,7 @@ object I18n {
         if (text.isEmpty()) {
             text = english.optString(lookupKey, key)
         }
+        text = brand(text)
         for (value in values) {
             text = text.replace("{" + value.first + "}", value.second.toString())
         }
@@ -62,7 +63,7 @@ object I18n {
         for (key in chosen.keys()) {
             result.put(key, chosen.get(key))
         }
-        return result.toString()
+        return brand(result.toString())
     }
 
     /** The name a language file gives itself (language.name, in that language), for the language list; the file name if it has none. */
@@ -74,6 +75,9 @@ object I18n {
         }
         return name
     }
+
+    private fun brand(value: String) = value.replace("Glass Home", "UNVRSL TV", ignoreCase = true)
+        .replace("MyGlass", "UNVRSL TV", ignoreCase = true)
 
     private fun has(key: String): Boolean {
         return chosen.has(key) || english.has(key)

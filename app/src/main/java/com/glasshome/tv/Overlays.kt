@@ -30,6 +30,8 @@ class Overlays(
     private val container: FrameLayout,
     private val app: GlassHomeApp,
 ) {
+    internal var home: HomeExtras? = null
+    var onWeatherChanged: () -> Unit = {}
     var onOpened: () -> Unit = {}
     var onClosed: () -> Unit = {}
     var onWallpaperChanged: () -> Unit = {}
@@ -54,12 +56,44 @@ class Overlays(
     fun openUnvrslTools() {
         settingsPage("Настройки UNVRSL TV", null,
             "Центр управления" to ::openUnvrslControls,
+            "Главный экран" to ::homeOptions,
             "Экран и обои" to ::openDisplaySettings,
             "Часы и погода" to ::openClockSettings,
             "Приложения и пульт" to ::openDockSettings,
             "Подключения и телефон" to ::openConnectionSettings,
             "Виджеты, заметки и файлы" to ::openDataSettings,
             "Обслуживание" to ::openMaintenanceSettings)
+    }
+
+    private fun homeOptions() {
+        val surface = home
+        if (surface == null) {
+            openDisplaySettings()
+            return
+        }
+        val prefs = activity.getSharedPreferences("unvrsl_tv",0)
+        fun toggle(label: String, key: String, fallback: Boolean = true): Pair<String, () -> Unit> {
+            val enabled = prefs.getBoolean(key,fallback)
+            return "$label · ${onOff(enabled)}" to {
+                prefs.edit().putBoolean(key,!enabled).apply()
+                surface.resume()
+                homeOptions()
+            }
+        }
+        settingsPage("Главный экран", ::openUnvrslTools,
+            toggle("Кнопка VPN","vpnVisible"),
+            toggle("Заметка","notesVisible"),
+            "Изменить заметку" to { close(); surface.editNote() },
+            toggle("Курсы валют","fxVisible"),
+            "Выбрать валютные пары" to { close(); surface.editPairs() },
+            "Погода · ${app.weather.place()?.name?.substringBefore(',') ?: "Выбрать город"}" to {
+                close(); surface.chooseCity()
+            },
+            "Показывать погоду · ${onOff(app.weather.enabled && app.weather.place()!=null)}" to {
+                if (app.weather.place()==null) { close(); surface.chooseCity() }
+                else { app.weather.enabled = !app.weather.enabled; onWeatherChanged(); homeOptions() }
+            },
+            toggle("Прозрачная панель","softDock",false))
     }
 
     fun back() {
@@ -144,7 +178,8 @@ class Overlays(
                     "line" to "Строка", "compact" to "Значок и температура", "minimal" to "Только температура"
                 )) { settings.weatherStyle = it }
             },
-            "Город и единицы температуры" to ::openSettings)
+            "Город" to { val surface = home; if (surface == null) openSettings() else { close(); surface.chooseCity() } },
+            "Дополнительные настройки" to ::openSettings)
     }
 
     private fun openDockSettings(): Unit = settingsPage("Приложения и пульт", ::openUnvrslTools,
@@ -165,7 +200,7 @@ class Overlays(
         "Пульт и заметки с телефона" to { openUnvrslPage(UnvrslToolsActivity.PHONE) })
 
     private fun openDataSettings(): Unit = settingsPage("Виджеты, заметки и файлы", ::openUnvrslTools,
-        "Панель виджетов и заметок" to { openUnvrslPage(null) },
+        "Панель виджетов и заметок" to { openUnvrslPage(UnvrslToolsActivity.DASHBOARD) },
         "Виджеты UNVRSL" to { openUnvrslPage(UnvrslToolsActivity.WIDGETS) },
         "Файлы и APK" to { openUnvrslPage(UnvrslToolsActivity.FILES) })
 
@@ -253,7 +288,7 @@ class Overlays(
         return tile
     }
 
-    private fun openUnvrslControls() {
+    fun openUnvrslControls() {
         val panel = newPanel("Центр управления")
         val shortcuts = listOf(
             "VPN" to UnvrslToolsActivity.VPN_TOGGLE,
@@ -305,10 +340,10 @@ class Overlays(
         panel.addView(slider, LinearLayout.LayoutParams(dp(380), dp(40)))
     }
 
-    private fun openUnvrslPage(page: String?) {
+    fun openUnvrslPage(page: String) {
         close()
         val intent = Intent(activity, UnvrslToolsActivity::class.java)
-        if (page != null) intent.putExtra(UnvrslToolsActivity.PAGE, page)
+        intent.putExtra(UnvrslToolsActivity.PAGE, page)
         activity.startActivity(intent)
     }
 
@@ -752,6 +787,7 @@ class Overlays(
         val panel = LinearLayout(activity)
         panel.orientation = LinearLayout.VERTICAL
         panel.setBackgroundResource(R.drawable.panel)
+        panel.elevation = dp(12).toFloat()
         panel.setPadding(dp(20), dp(16), dp(20), dp(16))
         val heading = newText(title, 22f, 0xFFFFFFFF.toInt())
         heading.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

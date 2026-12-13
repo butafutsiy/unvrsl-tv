@@ -176,7 +176,7 @@ class Weather(context: Context) {
 
     /** Places matching a name, e.g. "Porto" -> "Porto, Portugal". */
     fun search(query: String): List<WeatherPlace> {
-        val url = "https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=" +
+        val url = "https://geocoding-api.open-meteo.com/v1/search?count=6&language=${I18n.language}&format=json&name=" +
             URLEncoder.encode(query, "UTF-8")
         val body = get(url) ?: return emptyList()
         val result = ArrayList<WeatherPlace>()
