@@ -292,6 +292,20 @@
   @media (prefers-reduced-motion: reduce) {
     .switch span, .switch span::after, .toast { transition: none; }
   }
+
+#handset{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;max-width:520px;margin:12px auto 24px}
+#handset summary{cursor:pointer;font-size:17px;font-weight:600;padding:14px 0}
+#pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:12px;border-radius:26px;background:linear-gradient(145deg,#8cbdee33,#ad94ee18);border:1px solid #9994}
+#handset button,#handset select,#handset textarea,#handset input[type=text]{min-width:0;width:100%;border:1px solid #929cb44d;border-radius:15px;background:#8194ac24;color:inherit;padding:12px 6px;font:inherit;box-sizing:border-box}
+#handset button{min-height:50px;touch-action:manipulation;font-weight:600}
+#handset button:active{transform:scale(.94);background:#8aaedb66}
+#handset button[data-key=ok],#handset #applyHome{background:#1671e9;color:white}
+#handset label{display:block;padding:7px 0}
+#handset input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:10px}
+#handset option{color:#162031;background:white}
+#handset textarea{resize:vertical}
+#handset [data-key=home]{font-size:14px}
+#handset button[data-key=one],#handset button[data-key=two]{font-size:14px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -345,6 +359,18 @@
     <main id="app" hidden>
       <!-- ===== TV: what is used every day ===== -->
       <div class="tab-panel" id="panel-tv" data-tab="tv" role="tabpanel" aria-labelledby="tab-tv">
+      <section id="handset">
+        <details open><summary>Пульт UNVRSL TV</summary>
+        <div id="pad"><button type="button" data-key="back" aria-label="Назад">Назад</button><button type="button" data-key="up" aria-label="Вверх">↑</button><button type="button" data-key="menu" aria-label="Меню">Меню</button><button type="button" data-key="left" aria-label="Влево">←</button><button type="button" data-key="ok" aria-label="OK">OK</button><button type="button" data-key="right" aria-label="Вправо">→</button><button type="button" data-key="voldown" aria-label="Тише">−</button><button type="button" data-key="down" aria-label="Вниз">↓</button><button type="button" data-key="volup" aria-label="Громче">+</button><button type="button" data-key="one" aria-label="Кнопка 1">Кнопка 1</button><button type="button" data-key="home" aria-label="Домой">Домой</button><button type="button" data-key="two" aria-label="Кнопка 2">Кнопка 2</button></div>
+        <p class="hint">Работает в оболочке. Нажмите «Домой», чтобы закрыть QR-код на ТВ.</p></details>
+        <details id="homeEdit"><summary>Виджеты и свои кнопки</summary>
+        <label>Первая кнопка<select id="r-slot1"></select></label>
+        <label>Вторая кнопка<select id="r-slot2"></select></label>
+        <label>Заметка<textarea id="r-note" maxlength="2000" rows="3"></textarea></label>
+        <label>Валютные пары<input id="r-pairs" type="text" maxlength="100" placeholder="USD/RUB, EUR/RUB"></label>
+        <label><input id="r-homeClimate" type="checkbox">Погода</label><label><input id="r-fxVisible" type="checkbox">Курсы валют</label><label><input id="r-notesVisible" type="checkbox">Заметка</label><label><input id="r-vpnVisible" type="checkbox">VPN</label><label><input id="r-cleanHome" type="checkbox">Скрывать до нажатия ↑</label>
+        <button id="applyHome" disabled>Сохранить на ТВ</button></details>
+      </section>
       <section id="open-link">
         <h2 data-i18n="web.open.title"></h2>
         <p class="hint" data-i18n="web.open.lead"></p>
@@ -554,6 +580,17 @@
     { id: 'after', key: 'web.home.after' }
   ];
   var FONTS = [
+    {id:'thin',name:'Тонкий',family:'sans-serif',weight:100},
+    {id:'light',name:'Лёгкий',family:'sans-serif',weight:300},
+    {id:'normal',name:'Классика',family:'sans-serif',weight:400},
+    {id:'heavy',name:'Плотный',family:'sans-serif',weight:900},
+    {id:'narrow',name:'Узкий',family:'sans-serif',weight:400},
+    {id:'compact',name:'Узкий жирный',family:'sans-serif',weight:700},
+    {id:'slant',name:'Динамика',family:'sans-serif',weight:400},
+    {id:'book',name:'Книжный',family:'serif',weight:400},
+    {id:'boldbook',name:'Акцент',family:'serif',weight:700},
+    {id:'italicbook',name:'Курсив',family:'serif',weight:400},
+    {id:'terminal',name:'Терминал',family:'monospace',weight:400},
     { id: 'instrument', name: 'Instrument Serif', family: '"Instrument Serif", serif', weight: 400 },
     { id: 'dmserif', name: 'DM Serif Display', family: '"DM Serif Display", serif', weight: 400 },
     { id: 'bebas', name: 'Bebas Neue', family: '"Bebas Neue", sans-serif', weight: 400 },
@@ -718,7 +755,39 @@
     $('signin').hidden = false;
   }
 
+  var homeFlags=["homeClimate","fxVisible","notesVisible","vpnVisible","cleanHome"], remoteQueue=Promise.resolve(), homeSnapshot={};
+  function remoteRequest(data) {
+    return api('/api/remote',data ? form(data) : undefined,5000).then(json).then(function(x){
+      if(x.error) throw new Error(x.error);
+      return x;
+    });
+  }
+  function remoteError(e){toast(e.message==='Failed to fetch'||e.message==='timeout'?'Проверьте связь с ТВ':e.message);}
+  function fillHome(x) {
+    homeSnapshot=x;
+    ['slot1','slot2'].forEach(function(k,i){
+      var s=$('r-'+k); s.textContent='';
+      Object.keys(x.actions).forEach(function(id){s.add(new Option(x.actions[id],id));});
+      s.value=x[k];
+      document.querySelector('#pad [data-key="'+(i?'two':'one')+'"]').textContent=x.actions[x[k]];
+    });
+    ['note','pairs'].forEach(function(k){$('r-'+k).value=x[k];});
+    homeFlags.forEach(function(k){$('r-'+k).checked=x[k];});
+    $('applyHome').disabled=false;
+  }
+  $('pad').addEventListener('click',function(e){
+    var key=e.target.dataset.key;
+    if(key) remoteQueue=remoteQueue.then(function(){return remoteRequest({key:key});}).catch(remoteError);
+  });
+  $('applyHome').onclick=function(){
+    var data={};
+    ['note','pairs','slot1','slot2'].forEach(function(k){if($('r-'+k).value!==homeSnapshot[k])data[k]=$('r-'+k).value;});
+    homeFlags.forEach(function(k){if($('r-'+k).checked!==homeSnapshot[k])data[k]=$('r-'+k).checked?'1':'0';});
+    $('applyHome').disabled=true;
+    remoteRequest(data).then(function(x){fillHome(x);toast('Сохранено на ТВ');}).catch(function(e){$('applyHome').disabled=false;remoteError(e);});
+  };
   function showApp() {
+    remoteRequest().then(fillHome).catch(remoteError);
     $('signin').hidden = true;
     $('app').hidden = false;
     $('preview').hidden = false;

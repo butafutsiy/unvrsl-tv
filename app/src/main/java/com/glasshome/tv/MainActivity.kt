@@ -258,12 +258,46 @@ class MainActivity : Activity() {
         tvInputManager?.registerCallback(inputCallback, handler)
     }
 
+    private fun remoteKey(key:String) {
+        if(!HomeScreenState.inFront || isDestroyed || isFinishing) return
+        val shelf=extras ?: return
+        if(key=="refresh") { shelf.resume(); return }
+        if(!hasWindowFocus()) return
+        when(key) {
+            "home" -> { overlays.close(); focusDock(); return }
+            "menu" -> { overlays.openUnvrslControls(); return }
+            "one","two" -> {
+                overlays.close()
+                shelf.shortcut(if(key=="one") "slot1" else "slot2")
+                return
+            }
+            "volup","voldown","mute" -> {
+                val audio=getSystemService(android.media.AudioManager::class.java)
+                val dir=when(key) { "volup" -> 1; "voldown" -> -1; else -> android.media.AudioManager.ADJUST_TOGGLE_MUTE }
+                runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,dir,android.media.AudioManager.FLAG_SHOW_UI) }
+                return
+            }
+        }
+        val code=when(key) {
+            "up" -> KeyEvent.KEYCODE_DPAD_UP
+            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            "ok" -> KeyEvent.KEYCODE_DPAD_CENTER
+            "back" -> KeyEvent.KEYCODE_BACK
+            else -> return
+        }
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,code))
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP,code))
+    }
+
     override fun onResume() {
         super.onResume()
         hideSystemBars()
         extras?.resume()
         updateUnvrslDim()
         HomeScreenState.inFront = true
+        if(extras!=null) app.server.onHomeKey={ cmd -> handler.post { remoteKey(cmd) } }
         // The clock may have been changed in the TV's settings, or Glass Home allowed to set it.
         SystemClockFormat.sync(this, app.settings)
         renderClock()
@@ -276,6 +310,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        app.server.onHomeKey=null
         extras?.pause()
         HomeScreenState.inFront = false
         app.updater.onNews = null
@@ -405,6 +440,7 @@ class MainActivity : Activity() {
 
     private fun openButtonTarget(color: String) {
         val key = app.settings.buttonTarget(color)
+        if(key!=null && key.startsWith("hub:") && extras!=null) { extras?.perform(key.removePrefix("hub:"));return }
         if (key == null) {
             val colorName = I18n.t("tv.color.$color")
             Toast.makeText(this, I18n.t("tv.button_empty", "color" to colorName), Toast.LENGTH_LONG).show()

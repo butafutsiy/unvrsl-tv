@@ -27,3 +27,14 @@ jobs:
         with:
           name: UNVRSL-TV-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UNVRSL-TV-screens
+          path: app/build/reports/tv/*.jpg
+      - run: gradle --no-daemon -PtvPreview clean assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNVRSL-TV-preview
+          path: app/build/outputs/apk/debug/app-debug.apk

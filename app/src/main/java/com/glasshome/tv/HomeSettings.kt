@@ -139,7 +139,7 @@ class HomeSettings(context: Context) {
     companion object {
         val BUTTON_COLORS = listOf("red", "green", "yellow", "blue")
         val THEMES = listOf("clock", "glass", "postcard", "type")
-        val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern")
+        val FONTS = Fonts.labels.keys.toList()
         val WEATHER_STYLES = listOf("week", "line", "compact", "minimal", "corner", "forecast")
         val DATE_FORMATS = listOf("words", "long", "short", "dmy", "mdy", "iso")
         const val DEFAULT_CLOCK_FORMAT = "24"

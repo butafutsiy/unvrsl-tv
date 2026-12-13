@@ -21,6 +21,43 @@ internal class HomeExtras(
     private val weather: Weather,
     private val redrawWeather: () -> Unit
 ) {
+    companion object {
+        val actions = linkedMapOf("phone" to "Телефон","settings" to "Настройки","controls" to "Управление",
+            "apps" to "Приложения","weather" to "Погода","rates" to "Курсы","note" to "Заметка",
+            "vpn" to "VPN","sound" to "Звук","tv" to "Настройки ТВ")
+        val slots = linkedMapOf("slot1" to "phone","slot2" to "settings")
+    }
+    fun perform(id:String) {
+        when(id) {
+            "phone" -> menu.openPhoneInfo()
+            "settings" -> menu.openUnvrslTools()
+            "controls" -> menu.openUnvrslControls()
+            "apps" -> menu.onAppLibraryRequested()
+            "weather" -> forecast()
+            "rates" -> showRates()
+            "note" -> editNote()
+            "vpn" -> menu.openUnvrslPage(Tools.VPN_TOGGLE)
+            "sound" -> menu.openLevels()
+            "tv" -> menu.openUnvrslPage(Tools.TV_SETTINGS)
+        }
+    }
+    private fun slot(key:String) = prefs.getString(key,null)?.takeIf { it in actions } ?: slots.getValue(key)
+    fun shortcut(key:String) = perform(slot(key))
+    private fun configure(key:String) {
+        val ids=actions.keys.toList()
+        AlertDialog.Builder(host).setTitle("Действие кнопки")
+            .setSingleChoiceItems(actions.values.toTypedArray(),ids.indexOf(slot(key))) { d,i ->
+                prefs.edit().putString(key,ids[i]).apply()
+                d.dismiss()
+                updateButtons()
+            }.show()
+    }
+    private fun updateButtons() {
+        for ((key,button) in listOf("slot1" to controls,"slot2" to tv)) {
+            button.text=actions[slot(key)]
+            button.contentDescription=button.text.toString()+". Удерживайте OK, чтобы изменить"
+        }
+    }
     private val prefs = host.getSharedPreferences("unvrsl_tv", 0)
     private val main = Handler(Looper.getMainLooper())
     private val worker = Background.executor("unvrsl-rates")
@@ -34,12 +71,12 @@ internal class HomeExtras(
     private val row = LinearLayout(host)
     private val quick = LinearLayout(host)
     private val vpn: TextView = chip("VPN") { menu.openUnvrslPage(Tools.VPN_TOGGLE) }
-    private val controls: TextView = chip("Пульт") { menu.openUnvrslControls() }
-    private val tv: TextView = chip("ТВ") { menu.openUnvrslPage(Tools.TV_SETTINGS) }
+    private val controls: TextView = chip("Телефон") { perform(slot("slot1")) }
+    private val tv: TextView = chip("Настройки") { perform(slot("slot2")) }
     private val notes: TextView = chip("") { editNote() }
     private val rates: TextView = chip("") { showRates() }
     private val refresh = Runnable { updateRates() }
-    private val width = (host.resources.configuration.screenWidthDp - 80).coerceIn(300,660)
+    private val width = (host.resources.configuration.screenWidthDp - 80).coerceIn(300,798)
     private val density = host.resources.displayMetrics.density
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density + .5f).toInt()
 
@@ -67,7 +104,7 @@ internal class HomeExtras(
         row.clipChildren = false
         row.gravity = Gravity.CENTER
         val cards = listOf(climate,rates,notes,vpn,controls,tv)
-        val weights = listOf(1.7f,2.1f,2.1f,1.05f,1f,.75f)
+        val weights = listOf(1.65f,1.65f,1.85f,1.05f,1.35f,1.35f)
         for ((i,card) in cards.withIndex()) {
             card.ellipsize = TextUtils.TruncateAt.END
             card.maxLines = 2
@@ -78,10 +115,11 @@ internal class HomeExtras(
             })
         }
         climate.setOnLongClickListener { chooseCity(); true }
-        controls.contentDescription = "Центр управления"
-        tv.contentDescription = "Настройки телевизора"
+        controls.setOnLongClickListener { configure("slot1"); true }
+        tv.setOnLongClickListener { configure("slot2"); true }
+        updateButtons()
         vpn.setOnLongClickListener { menu.openUnvrslPage(Tools.VPN); true }
-        notes.setOnLongClickListener { menu.openUnvrslPage(Tools.PHONE); true }
+        notes.setOnLongClickListener { menu.openPhoneInfo(); true }
         rates.setOnLongClickListener { editPairs(); true }
         root.addView(row, root.indexOfChild(host.findViewById(R.id.overlay)),
             FrameLayout.LayoutParams(dp(width),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -125,7 +163,7 @@ internal class HomeExtras(
     fun focusTop() = quick.getChildAt(1).requestFocus()
     fun settle() {
         if (row.hasFocus()) return
-        row.visibility = if (prefs.getBoolean("cleanHome",true)) View.GONE else View.VISIBLE
+        row.visibility = if (prefs.getBoolean("cleanHome",false)) View.GONE else View.VISIBLE
     }
 
     fun focus(): Boolean {
@@ -173,6 +211,10 @@ internal class HomeExtras(
         val clock = host.findViewById<TextView>(R.id.time)
         val top = host.findViewById<TextView>(R.id.salutation)
         val date = host.findViewById<TextView>(R.id.date)
+        top.typeface=Fonts.ui(host,true)
+        date.typeface=Fonts.ui(host)
+        host.findViewById<TextView>(R.id.weather).typeface=Fonts.ui(host)
+        host.findViewById<TextView>(R.id.dock_label).typeface=Fonts.ui(host,true)
         val cal = java.util.Calendar.getInstance()
         val greeting = when(cal.get(java.util.Calendar.HOUR_OF_DAY)) {
             in 5..11 -> "Доброе утро"
@@ -200,8 +242,8 @@ internal class HomeExtras(
         top.setTextColor(ink)
         val scale = prefs.getInt("clockScale",100).coerceIn(65,125)
         val height = host.resources.configuration.screenHeightDp
-        val maxSize = if (prefs.getBoolean("cleanHome",true)) height*.34f else height*.247f
-        val size = minOf(132f*scale/100,maxSize)*density
+        val maxSize = if (prefs.getBoolean("cleanHome",false)) height*.34f else (height-240).coerceAtLeast(92)*.55f
+        val size = minOf(124f*scale/100 * Fonts.clockScale(settings?.clockFont ?: "modern"),maxSize)*density
         if (clock.textSize != size) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,size)
         clock.textScaleX = prefs.getInt("clockWidth",88)/100f
         clock.paint.isFakeBoldText = prefs.getBoolean("clockBold",false)
@@ -209,7 +251,7 @@ internal class HomeExtras(
         val base = ink and 0xffffff
         val glass = prefs.getBoolean("crystalTime",true)
         clock.paint.shader = if (!glass) null else android.graphics.LinearGradient(0f,0f,0f,size,
-            intArrayOf(base or 0xe0000000.toInt(),base or 0x7a000000,base or 0x45000000),
+            intArrayOf(base or 0xe0000000.toInt(),base or 0xb0000000.toInt(),base or 0x75000000),
             floatArrayOf(0f,.52f,1f),android.graphics.Shader.TileMode.CLAMP)
         clock.setTextColor(ink)
         clock.invalidate()
@@ -237,11 +279,14 @@ internal class HomeExtras(
     }
     fun resume() {
         running = true
+        updateButtons()
+        for(i in 0 until row.childCount) (row.getChildAt(i) as TextView).typeface=Fonts.ui(host,true)
         vpn.visibility = if (prefs.getBoolean("vpnVisible",true)) View.VISIBLE else View.GONE
         tint(colors)
         settle()
         showWeather(weather.cached())
         val note = noteText()
+        notes.contentDescription="Заметка. $note"
         notes.visibility = if (prefs.getBoolean("notesVisible",true)) View.VISIBLE else View.GONE
         notes.text = "Заметка\n" + note.replace('\n',' ').ifBlank { "+ Добавить" }
         updateRates()
@@ -259,8 +304,8 @@ internal class HomeExtras(
 
     private fun noteText() = prefs.getString("note0",null) ?: prefs.getString("note","").orEmpty()
     fun editNote() {
-        val key = if (prefs.contains("note0")) "note0" else "note"
-        input("Заметка на главном экране",noteText(),if (key=="note") 2000 else 500,true) { value ->
+        val key = "note0"
+        input("Заметка на главном экране",noteText(),2000,true) { value ->
             prefs.edit().putString(key,value).putBoolean("notesVisible",true).apply()
             resume()
         }

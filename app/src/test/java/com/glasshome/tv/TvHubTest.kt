@@ -37,7 +37,7 @@ class TvHubTest {
         val root=a.findViewById<FrameLayout>(R.id.root)
         val overlay=a.findViewById<FrameLayout>(R.id.overlay)
         val menu=Overlays(a,overlay,app)
-        a.getSharedPreferences("unvrsl_tv",0).edit().putBoolean("fxVisible",false).apply()
+        a.getSharedPreferences("unvrsl_tv",0).edit().putBoolean("fxVisible",true).putLong("fxTime",System.currentTimeMillis()).putString("fxData","USD  80,20\nEUR  93,65").putString("note0","Кино в 20:00").apply()
         val home=HomeExtras(a,menu,app.weather) {}
         menu.home=home
         home.attach()
@@ -75,7 +75,18 @@ class TvHubTest {
             a.findViewById<TextView>(R.id.dock_label).visibility=View.INVISIBLE
             home.settle()
             draw("home")
-            assertEquals(View.GONE,a.findViewById<View>(R.id.home_shelf).visibility)
+            val shelf=a.findViewById<LinearLayout>(R.id.home_shelf)
+            assertEquals(View.VISIBLE,shelf.visibility)
+            assertEquals("Телефон",(shelf.getChildAt(4) as TextView).text.toString())
+            assertTrue(shelf.bottom<=a.findViewById<View>(R.id.glass_dock_frame).top)
+            assertEquals(16,Fonts.labels.size)
+            a.getSharedPreferences("unvrsl_tv",0).edit().putBoolean("cleanHome",true).putString("slot1","sound").apply()
+            home.resume()
+            assertEquals(View.GONE,shelf.visibility)
+            assertEquals("Звук",(shelf.getChildAt(4) as TextView).text.toString())
+            TvHub(a,app,menu).fontGallery()
+            draw("fonts")
+            menu.close()
             menu.openGear()
             draw("gear")
             val popup=overlay.getChildAt(0) as LinearLayout

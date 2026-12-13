@@ -36,6 +36,7 @@ class PhotoServer(
     var onPhotosChanged: (() -> Unit)? = null
     var onIconsChanged: (() -> Unit)? = null
     var onWeatherChanged: (() -> Unit)? = null
+    @Volatile var onHomeKey: ((String)->Unit)? = null
     var onSettingsChanged: (() -> Unit)? = null
     var onAlbumChanged: (() -> Unit)? = null
     var onPhotoModeChanged: (() -> Unit)? = null
@@ -108,6 +109,9 @@ class PhotoServer(
             }
             if (!isSignedIn(session)) {
                 return json(Response.Status.UNAUTHORIZED, JSONObject().put("error", "sign-in"))
+            }
+            if(path=="/api/remote" && (method==Method.GET || method==Method.POST)) {
+                return remotePanel(session,method==Method.POST)
             }
             if (method == Method.GET && path == "/api/update") {
                 return updateStatus()
@@ -401,6 +405,54 @@ class PhotoServer(
             onIconsChanged?.invoke()
         }
         return json(Response.Status.OK, JSONObject().put("deleted", deleted))
+    }
+
+    private fun remotePanel(session:IHTTPSession, write:Boolean):Response {
+        val p=context.getSharedPreferences("unvrsl_tv",0)
+        fun error(reason:String)=json(Response.Status.BAD_REQUEST,JSONObject().put("error",reason))
+        if(p.getBoolean("safeMode",false)) return error("Безопасный режим")
+        val flags=listOf("cleanHome","notesVisible","vpnVisible","homeClimate","fxVisible")
+        if(write) {
+            session.parseBody(HashMap())
+            fun value(k:String)=session.parameters[k]?.firstOrNull()
+            val command=value("key")
+            if(command!=null) {
+                val keys=listOf("up","down","left","right","ok","back","home","menu","volup","voldown","mute","one","two")
+                if(command !in keys) return error("Кнопка недоступна")
+                val send=onHomeKey ?: return error("Откройте главный экран UNVRSL TV")
+                send(command)
+                return json(Response.Status.OK,JSONObject().put("ok",true))
+            }
+            val editor=p.edit()
+            for(key in HomeExtras.slots.keys) {
+                val id=value(key) ?: continue
+                if(id !in HomeExtras.actions) return error("Неизвестное действие")
+                editor.putString(key,id)
+            }
+            for(key in flags) {
+                val flag=value(key) ?: continue
+                if(flag!="1" && flag!="0") return error("Проверьте настройку")
+                editor.putBoolean(key,flag=="1")
+            }
+            value("note")?.let {
+                if(it.length>2000) return error("Слишком длинная заметка")
+                editor.putString("note0",it.trim())
+            }
+            value("pairs")?.let {
+                val pairs=runCatching { com.unvrsl.tv.WidgetData.normalizePairs(it) }.getOrNull()
+                    ?: return error("Пример валютных пар: USD/RUB, EUR/RUB")
+                if(pairs!=com.unvrsl.tv.WidgetData.pairs(p))
+                    editor.putString("fxPairs",pairs).remove("fxData").remove("fxTime").remove("fxAttempt").remove("fxError")
+            }
+            editor.apply()
+            onHomeKey?.invoke("refresh")
+        }
+        val state=JSONObject().put("actions",JSONObject(HomeExtras.actions))
+            .put("note",p.getString("note0",null) ?: p.getString("note",""))
+            .put("pairs",com.unvrsl.tv.WidgetData.pairs(p))
+        for((k,v) in HomeExtras.slots) state.put(k,p.getString(k,v))
+        for(k in flags) state.put(k,p.getBoolean(k,k!="cleanHome"))
+        return json(Response.Status.OK,state).apply { addHeader("Cache-Control","no-store") }
     }
 
     private fun homeSettings(): Response {

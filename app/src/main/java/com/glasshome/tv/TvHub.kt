@@ -35,7 +35,7 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
     private fun text(value:String,size:Int,bold:Boolean=false)=TextView(a).apply {
         text=value
         setTextSize(TypedValue.COMPLEX_UNIT_DIP,size.toFloat())
-        typeface=Typeface.create(if(bold) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+        typeface=Fonts.ui(a,bold)
         setTextColor(Color.WHITE)
         setSingleLine(true)
         ellipsize=TextUtils.TruncateAt.END
@@ -183,7 +183,7 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
             bar.cell(card("",symbol=icon,action=action).apply { contentDescription=label })
         }
         shortcut(R.drawable.hub_grid,"Все приложения",menu.onAppLibraryRequested)
-        shortcut(R.drawable.hub_remote,"Пульт с телефона") { page(Tools.PHONE) }
+        shortcut(R.drawable.hub_remote,"Пульт с телефона") { menu.openPhoneInfo() }
         shortcut(R.drawable.hub_gear,"Настройки") { settings() }
         shortcut(R.drawable.hub_search,"Поиск приложений") { search() }
         pane.line(bar,46,8)
@@ -227,14 +227,63 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
         "Профиль" to R.drawable.hub_person,
         "Панель управления" to R.drawable.hub_switches,
         "Кнопки пульта" to R.drawable.hub_remote,
-        "Быстрые настройки" to R.drawable.hub_bolt,
+        "Виджеты и кнопки" to R.drawable.hub_bolt,
         "Язык" to R.drawable.hub_info,
         "Дополнительно" to R.drawable.hub_shield,
         "Обновления" to R.drawable.hub_clock,
-        "О приложении" to R.drawable.hub_info
+        "О приложении" to R.drawable.hub_info,
+        "Шрифты и часы" to R.drawable.hub_clock
     )
 
-    fun settings() {
+    internal fun fontGallery() {
+        val content=box()
+        content.setPadding(dp(36),dp(22),dp(36),dp(20))
+        content.line(text("Шрифт часов",23,true),36,0)
+        val grid=box()
+        val scroll=ScrollView(a)
+        scroll.addView(grid)
+        content.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val selected=app.settings.clockFont
+        var target:View?=null
+        Fonts.labels.entries.chunked(if(width>=840) 4 else 3).forEach { group ->
+            val line=box(false)
+            group.forEach { (id,label) ->
+                val item=box()
+                item.gravity=Gravity.CENTER
+                val sample=text("10:08",if(width>=840) 47 else 36)
+                sample.typeface=Fonts.clock(a,id)
+                sample.letterSpacing=-.035f
+                val title=text(if(id==selected) "✓  $label" else label,13,true)
+                item.addView(sample)
+                item.addView(title)
+                item.isFocusable=true
+                item.contentDescription=label
+                fun paint(focus:Boolean) {
+                    val ink=if(focus) 0xff172236.toInt() else Color.WHITE
+                    sample.setTextColor(ink)
+                    title.setTextColor(ink)
+                    item.background=fill(if(focus) Color.WHITE else 0x30ffffff,17,
+                        if(id==selected) Color.WHITE else 0x42ffffff)
+                }
+                paint(false)
+                item.setOnFocusChangeListener { _,f -> paint(f) }
+                item.setOnClickListener {
+                    app.settings.clockFont=id
+                    a.findViewById<TextView>(R.id.time).typeface=Fonts.clock(a,id)
+                    home.header()
+                    menu.close()
+                }
+                if(id==selected) target=item
+                line.cell(item)
+            }
+            grid.line(line,((height-110)/4).coerceIn(88,130),7)
+        }
+        content.line(text("OK  Применить       Назад  К настройкам",13),26,6)
+        menu.presentHub(content,FrameLayout.LayoutParams(-1,-1),true) { settings(11) }
+        target?.requestFocus()
+    }
+
+    fun settings(initial:Int=0) {
         val content=box(false)
         val px=dp(if(width>=850) 38 else 22)
         content.setPadding(px,dp(26),px,dp(20))
@@ -301,13 +350,13 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                     true
                 }
             }
-            cats.line(item,((height-106)/11-3).coerceIn(29,40),3)
+            cats.line(item,((height-106)/sections.size-3).coerceIn(29,40),3)
         }
-        open(0)
+        open(initial)
         menu.presentHub(content,FrameLayout.LayoutParams(-1,-1),true) {
             if(right.hasFocus()) cats.getChildAt(active).requestFocus() else menu.close()
         }
-        cats.getChildAt(0).requestFocus()
+        cats.getChildAt(initial).requestFocus()
     }
 
     private fun populate(section:Int, rows:LinearLayout) {
@@ -345,6 +394,7 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
         }
         when(section) {
             0 -> {
+                entry("Шрифты и часы","16 начертаний и 4 стиля интерфейса") { this@TvHub.settings(11) }
                 group("Панель приложений")
                 scale("Размер панели приложений","dockScale",listOf(80,90,100,110,115))
                 group("Вид")
@@ -385,21 +435,25 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                     settings.photoIntervalSeconds=durations[it]
                     menu.onWallpaperChanged()
                 }
-                group("Часы")
+                entry("Темы и ночной режим") { menu.openLegacySection(0) }
+            }
+            11 -> {
+                group("Оформление")
+                entry("Шрифт часов",Fonts.labels[settings.clockFont].orEmpty()+"  ·  16 вариантов") { fontGallery() }
+                val styles=listOf("regular","compact","strong","book")
+                option("Интерфейс",listOf("Системный","Компактный","Контрастный","Книжный"),
+                    styles.indexOf(pref.getString("uiStyle","regular") ?: "regular")) {
+                    pref.edit().putString("uiStyle",styles[it]).apply()
+                    home.resume()
+                    rows.post { if(rows.isAttachedToWindow) this@TvHub.settings(11) }
+                }
                 toggle("Показывать часы","showTime")
                 toggle("Стеклянный стиль","crystalTime")
-                val fonts=listOf("modern","instrument","dmserif","bebas","spacemono")
-                option("Семейство шрифта",listOf("Современный","Instrument Serif","DM Serif","Bebas Neue","Space Mono"),
-                    fonts.indexOf(settings.clockFont)) {
-                    settings.clockFont=fonts[it]
-                    menu.onGlassSettingsChanged()
-                }
                 toggle("Жирный шрифт","clockBold",false)
-                scale("Ширина шрифта","clockWidth",listOf(76,88,100,110),88)
+                scale("Ширина цифр","clockWidth",listOf(76,88,100,110),88)
                 scale("Размер часов","clockScale",listOf(70,85,100,115,125))
                 toggle("Дата цифрами","numericDate",false)
                 entry("Формат времени и даты") { menu.openLegacySection(1) }
-                entry("Темы и ночной режим") { menu.openLegacySection(0) }
             }
             1 -> {
                 group("Местоположение")
@@ -424,12 +478,37 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                 entry("Громкость и затемнение") { menu.openLevels() }
             }
             5 -> {
+                entry("Пульт на телефоне","Сканируйте QR-код в домашней сети") { menu.openPhoneInfo() }
+                val colors=listOf("red","green","yellow","blue")
+                listOf("Красная","Зелёная","Жёлтая","Синяя").forEachIndexed { i,name ->
+                    val color=colors[i]
+                    val key=settings.buttonTarget(color)
+                    val names=HomeExtras.actions
+                    val choices=listOf("Не назначена")+names.values
+                    entry(name, names[key?.removePrefix("hub:") ?: ""] ?: if(key==null) choices.first() else "Приложение") {
+                        AlertDialog.Builder(a).setTitle(name).setItems(choices.toTypedArray()) { _,idx ->
+                            settings.setButtonTarget(color,if(idx==0) null else "hub:"+names.keys.elementAt(idx-1))
+                            this@TvHub.settings(5)
+                        }.show()
+                    }
+                }
                 entry("Цветные кнопки","Удерживайте OK на приложении, чтобы назначить кнопку",menu.onAppLibraryRequested)
                 entry("Кнопка настроек телевизора") { page(Tools.REMOTE) }
-                entry("Управление с телефона") { page(Tools.PHONE) }
+
             }
             6 -> {
-                toggle("Виджеты только по кнопке ↑","cleanHome")
+                toggle("Показывать только по ↑","cleanHome",false)
+                toggle("Погода","homeClimate")
+                entry("Изменить город") { menu.close();home.chooseCity() }
+                entry("Редактировать заметку") { menu.close();home.editNote() }
+                entry("Настроить VPN") { page(Tools.VPN) }
+                HomeExtras.slots.entries.forEachIndexed { i,(key,fallback) ->
+                    val names=HomeExtras.actions
+                    option("Кнопка ${i+1}",names.values.toList(),names.keys.toList().indexOf(pref.getString(key,fallback) ?: fallback)) {
+                        pref.edit().putString(key,names.keys.elementAt(it)).apply()
+                        home.resume()
+                    }
+                }
                 toggle("Больше прозрачности","softDock",false)
                 toggle("Кнопка VPN","vpnVisible")
                 toggle("Заметка","notesVisible")
