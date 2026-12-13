@@ -23,12 +23,12 @@ final class ForecastSheet extends FrameLayout {
     ForecastSheet(Activity a,View root,int p,HubData source,Runnable close,Runnable city,Runnable reload){
         super(a);host=a;dismiss=close;profile=p;data=source;cityName=source.get(p,"city");
         scale=getResources().getDisplayMetrics().density*Math.min(1f,getResources().getConfiguration().screenHeightDp/510f);
-        setBackgroundColor(0x38071320);setOnClickListener(v->close.run());
+        setBackgroundColor(0x28000000);setOnClickListener(v->close.run());
         LinearLayout glass=new LinearLayout(a);glass.setOrientation(LinearLayout.VERTICAL);
         glass.setClickable(true);
-        glass.setBackground(new AdaptiveGlass.Surface(glass,root,95,dp(28)));
+        glass.setBackground(new AdaptiveGlass.Surface(glass,root,72,dp(28)));
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xad304d65,0xee101c2a});
+        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x302a2a2e,0xb0101012});
         shade.setCornerRadius(dp(28));panel.setBackground(shade);
         panel.setPadding(dp(18),dp(12),dp(18),dp(10));glass.setPadding(0,0,0,0);
         glass.addView(panel,new LinearLayout.LayoutParams(-1,-2));
@@ -52,7 +52,7 @@ final class ForecastSheet extends FrameLayout {
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();retry.requestFocus();}
     private void line(String s,int size,int height){
-        body.addView(text(s,size,size<14?0xffcee2f5:Color.WHITE),new LinearLayout.LayoutParams(-1,dp(height)));
+        body.addView(text(s,size,size<14?0xffdadade:Color.WHITE),new LinearLayout.LayoutParams(-1,dp(height)));
     }
     private static String value(JSONObject j,String key,String suffix){
         return j.isNull(key)?"–":Math.round(j.optDouble(key))+suffix;
@@ -82,7 +82,7 @@ final class ForecastSheet extends FrameLayout {
                 LinearLayout col=new LinearLayout(host);col.setOrientation(LinearLayout.VERTICAL);
                 hours.addView(col,new LinearLayout.LayoutParams(0,-1,1));
                 String time=times.getString(i);
-                col.addView(text(time.substring(time.indexOf('T')+1),12,0xffd9e8ff),new LinearLayout.LayoutParams(-1,dp(20)));
+                col.addView(text(time.substring(time.indexOf('T')+1),12,0xffdedee2),new LinearLayout.LayoutParams(-1,dp(20)));
                 col.addView(text(icon(codes.optInt(i,-1)),18,Color.WHITE),new LinearLayout.LayoutParams(-1,dp(25)));
                 col.addView(text(temps.isNull(i)?"–":Math.round(temps.getDouble(i))+"°",15,Color.WHITE),new LinearLayout.LayoutParams(-1,dp(22)));
             }
@@ -103,7 +103,7 @@ final class ForecastSheet extends FrameLayout {
                 row.addView(name,new LinearLayout.LayoutParams(dp(69),-1));
                 row.addView(text(icon(sky==null?-1:sky.optInt(i,-1)),17,Color.WHITE),new LinearLayout.LayoutParams(dp(26),-1));
                 row.addView(text(rain==null||rain.isNull(i)?"":rain.optInt(i)+"%",12,0xff8adfff),new LinearLayout.LayoutParams(dp(43),-1));
-                row.addView(text(low+"°",14,0xffc7d7e8),new LinearLayout.LayoutParams(dp(49),-1));
+                row.addView(text(low+"°",14,0xffbcbcc3),new LinearLayout.LayoutParams(dp(49),-1));
                 float range=Math.max(1,Math.round(max)-Math.round(min));
                 float start=(low-Math.round(min))/range,end=(high-Math.round(min))/range;
                 View bar=new View(host){
