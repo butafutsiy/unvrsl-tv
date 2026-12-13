@@ -145,6 +145,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private RecyclerView grid;
     private FrameLayout root;
     private UnvrslHub unvrslHub;
+    private PhoneRemote phoneRemote;
     private SceneClock sceneClock;
     private boolean hubDownConsumed;
     private WallpaperPlayer wallpaperPlayer;
@@ -521,9 +522,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         coocaaSources = cfg.coocaaSources;
 
         root = findViewById(R.id.root);
+        phoneRemote = new PhoneRemote(this,this::remoteCommand);
         unvrslHub = new UnvrslHub(this, root, () -> focusTile(lastFocused),
                 () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST),
-                this::onLibraryRequested);
+                this::onLibraryRequested,phoneRemote::pair);
         root.setBackgroundColor(cfg.backgroundColor);
         // root fills the window with an opaque colour (Config keeps background_color opaque), so the window's own
         // black under it is a second full-screen fill on every frame for nothing. The starting window still uses
@@ -1352,6 +1354,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        if(phoneRemote!=null)phoneRemote.stop();
         if (unvrslHub != null) unvrslHub.close(false);
         if(sceneClock!=null)sceneClock.stop();
         hubDownConsumed = false;
@@ -1451,6 +1454,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if(phoneRemote!=null)phoneRemote.stop();
         ViewTreeObserver tree = getWindow().getDecorView().getViewTreeObserver();
         if (tree.isAlive()) tree.removeOnGlobalFocusChangeListener(glassFocusListener);
         RemoteKeys.release(this);
@@ -1595,6 +1599,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
+    private void remoteCommand(String key){
+        if(!resumed||!hasWindowFocus()||isFinishing())return;
+        if("home".equals(key)){
+            if(unvrslHub.isOpen())unvrslHub.close(false);
+            if(openPopup!=null)openPopup.dismiss();
+            focusTile(0);return;
+        }
+        if("hub".equals(key)){
+            if(!unvrslHub.isOpen()&&!reordering&&openPopup==null&&cardPrompt==null)unvrslHub.open(animations&&!reducedMotion);
+            return;
+        }
+        int code;
+        switch(key){
+            case "up":code=KeyEvent.KEYCODE_DPAD_UP;break;
+            case "down":code=KeyEvent.KEYCODE_DPAD_DOWN;break;
+            case "left":code=KeyEvent.KEYCODE_DPAD_LEFT;break;
+            case "right":code=KeyEvent.KEYCODE_DPAD_RIGHT;break;
+            case "ok":code=KeyEvent.KEYCODE_DPAD_CENTER;break;
+            case "back":code=KeyEvent.KEYCODE_BACK;break;
+            default:return;
+        }
+        dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
+        dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+    }
+
     private int focusedTilePosition() {
         View f = getCurrentFocus();
         if (f == null || f.getId() != R.id.card || !(f.getParent() instanceof View)) return -1;

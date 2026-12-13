@@ -39,3 +39,6 @@ Default Cinema; large central clock, full-width wallpaper, compact horizontal gl
 
 ## Alpha 7
 Optional conservative landscape skyline clock occlusion (Cinema only), prepared from a small thumbnail once per wallpaper, disabled for ambiguous photos and excessive coverage. No general AI segmentation. Tests cover flat and clear horizon images.
+
+## Alpha 8 — phone remote
+User-started local HTTP browser remote, private IPv4 Wi-Fi/Ethernet interface, random 128-bit session token in URL fragment, bounded request parser, exact Host/Origin checks and 30-minute expiry. Stops on leaving Home. Only launcher D-pad/OK/Back/Home/lower page commands, no accessibility injection or global volume/keyboard/APK installation. Use only a trusted LAN: HTTP is unencrypted. No automatic server at startup. Manual link pairing, not QR yet. Device integration test remains outstanding.

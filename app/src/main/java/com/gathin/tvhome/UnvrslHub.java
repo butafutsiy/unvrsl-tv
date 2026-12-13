@@ -26,7 +26,7 @@ import java.util.List;
 final class UnvrslHub {
     private final Activity activity;
     private final FrameLayout root;
-    private final Runnable restore, launcherSettings, library;
+    private final Runnable restore, launcherSettings, library, phone;
     private final HubData data;
     private final List<Layer> layers=new ArrayList<>();
     private final List<View> top=new ArrayList<>();
@@ -44,8 +44,8 @@ final class UnvrslHub {
         void block(){view.setFocusable(false);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);}
         void restore(){view.animate().cancel();view.setTranslationY(y);view.setFocusable(focusable);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(focus);}
     }
-    UnvrslHub(Activity a, FrameLayout r, Runnable restore, Runnable launcherSettings, Runnable library){
-        activity=a;root=r;this.restore=restore;this.launcherSettings=launcherSettings;this.library=library;data=new HubData(a);
+    UnvrslHub(Activity a, FrameLayout r, Runnable restore, Runnable launcherSettings, Runnable library,Runnable phone){
+        activity=a;root=r;this.restore=restore;this.launcherSettings=launcherSettings;this.library=library;this.phone=phone;data=new HubData(a);
     }
     boolean isOpen(){return page!=null;}
     private int dp(int v){return Math.round(v*activity.getResources().getDisplayMetrics().density);}
@@ -155,6 +155,7 @@ final class UnvrslHub {
         button(b,"Настройки UNVRSL",()->{close(false);launcherSettings.run();});
         body.addView(b);
         LinearLayout c=row();
+        button(c,"Пульт",phone);
         button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
         button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
         body.addView(c);
