@@ -149,7 +149,7 @@ section{padding:16px;border-radius:26px;box-shadow:var(--shadow)}
 <div class="savebar"><div id="saveStatus" role="status"></div><p id="restartHint" class="hidden">Сохранено. Для применения части настроек нужен перезапуск, после него подключитесь по QR снова.</p><button class="primary" id="restart" style="display:none">Перезапустить оболочку</button><button class="primary" id="save">Применить на телевизоре</button></div>
 </section>
 <script>
-const $=id=>document.getElementById(id),token=location.hash.slice(1),names={weather:"Погода",notes:"Заметки",fx:"Курсы валют"},places={auto:"По композиции",left:"Слева",right:"Справа",bottom:"Под часами",hub:"Нижний экран",off:"Скрыть"},styles={bare:"Без фона",glass:"Стекло",solid:"Плотный фон"};let busy=false,loaded=false;
+const $=id=>document.getElementById(id),token=location.hash.slice(1),names={weather:"Погода",notes:"Заметки",fx:"Курсы валют",spotify:"Spotify"},places={auto:"По композиции",left:"Слева",right:"Справа",bottom:"Под часами",hub:"Нижний экран",off:"Скрыть"},styles={bare:"Без фона",glass:"Стекло",solid:"Плотный фон"};let busy=false,loaded=false;
 function select(id,options){const s=document.createElement("select");s.id=id;Object.entries(options).forEach(([v,n])=>{const o=document.createElement("option");o.value=v;o.textContent=n;s.append(o)});return s}
 Object.entries(names).forEach(([k,n])=>{
  const f=document.createElement("fieldset"),l=document.createElement("legend"),badge=document.createElement("small");
@@ -251,7 +251,7 @@ function draw(){
      x.style.fontSize=Math.max(6,({small:13,medium:16,large:19}[$(k+"Size").value]||16)*scale)+"px";
      const label=document.createElement("b"),detail=document.createElement("em");
      label.textContent=names[k];
-     detail.textContent=k==="weather"?$("city").value||"Выберите город":k==="notes"?$("notes").value||"Списки":$("fx").checked?Array.from(document.querySelectorAll("[data-rate]:checked")).slice(0,3).map(e=>e.value).join(" · "):"Выключено";
+     detail.textContent=k==="weather"?$("city").value||"Выберите город":k==="notes"?$("notes").value||"Списки":k==="spotify"?"Сейчас играет":$("fx").checked?Array.from(document.querySelectorAll("[data-rate]:checked")).slice(0,3).map(e=>e.value).join(" · "):"Выключено";
      x.append(label,detail);box.append(x);
    }
  }
@@ -262,7 +262,7 @@ rateCodes.forEach(code=>{const label=document.createElement("label"),box=documen
 let activeProfile=0,savedDraft="",tvWidth=960,tvHeight=540,system12=false;
 function dirty(){return loaded&&savedDraft!==JSON.stringify(snapshotDraft())}
 let savedCity="",weatherBrief="",tvOffset=0;
-function fill(s){tvOffset=s.tvTime?Date.parse(s.tvTime)-Date.now():0;savedCity=s.city;weatherBrief=s.weatherBrief||"";$("greetingName").value=s.greetingName||"";tvWidth=s.widthDp||960;tvHeight=s.heightDp||540;system12=!!s.system12;activeProfile=s.profile;$("actualLayout").textContent="На ТВ: "+($("layout").querySelector('option[value="'+s.effectiveLayout+'"]')?.textContent||s.effectiveLayout)+" · часы: "+({left:"слева",right:"справа",center:"по центру"}[s.effectivePosition]||s.effectivePosition)+"";["layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface","dockScale","columns","clockFormat","tileStyle","performance","schedule","nightLayout","dockInset","dockNames"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style;$(k+"Size").value=s.widgets[k].size||"medium"});const selected=new Set(s.fxCodes.split(","));document.querySelectorAll("[data-rate]").forEach(b=>b.checked=selected.has(b.value));$("fxSummary").textContent=s.fxSummary;$("dayAt").value=minuteText(s.dayAt);$("nightAt").value=minuteText(s.nightAt);connection(s.connection);restartHint(s.restartRequired);loaded=true;draw();resetHistory();savedDraft=JSON.stringify(snapshotDraft());syncSave();$("saveStatus").textContent=""}
+function fill(s){tvOffset=s.tvTime?Date.parse(s.tvTime)-Date.now():0;savedCity=s.city;weatherBrief=s.weatherBrief||"";$("greetingName").value=s.greetingName||"";tvWidth=s.widthDp||960;tvHeight=s.heightDp||540;system12=!!s.system12;activeProfile=s.profile;$("actualLayout").textContent="На ТВ: "+($("layout").querySelector('option[value="'+s.effectiveLayout+'"]')?.textContent||s.effectiveLayout)+" · часы: "+({left:"слева",right:"справа",center:"по центру"}[s.effectivePosition]||s.effectivePosition)+"";["layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface","dockScale","columns","clockFormat","tileStyle","performance","schedule","nightLayout","dockInset","dockNames"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{const w=s.widgets[k]||{place:"off",style:"glass",size:"medium"};$(k+"Place").value=w.place;$(k+"Style").value=w.style;$(k+"Size").value=w.size||"medium"});const selected=new Set(s.fxCodes.split(","));document.querySelectorAll("[data-rate]").forEach(b=>b.checked=selected.has(b.value));$("fxSummary").textContent=s.fxSummary;$("dayAt").value=minuteText(s.dayAt);$("nightAt").value=minuteText(s.nightAt);connection(s.connection);restartHint(s.restartRequired);loaded=true;draw();resetHistory();savedDraft=JSON.stringify(snapshotDraft());syncSave();$("saveStatus").textContent=""}
 async function load(){fill(await request("/state",{}));status("Настройки загружены")}
 let photoUrl="",tvPhotoUrl="",screenUrl="";
 async function actualScreen(){
@@ -526,7 +526,7 @@ $("panorama").onclick=()=>{
 };
 $("allUnder").onclick=()=>{
  if(!loaded||busy)return;
- Object.keys(names).forEach(k=>$(k+"Place").value="bottom");
+ Object.keys(names).forEach(k=>{if(k!=="spotify"||$(k+"Place").value!=="off")$(k+"Place").value="bottom"});
  draw();remember();$("saveStatus").textContent=dirty()?"Есть несохранённые изменения":"";
  $("designPreview").scrollIntoView({block:"center"});
 };
