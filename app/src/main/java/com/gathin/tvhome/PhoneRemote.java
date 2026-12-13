@@ -278,6 +278,7 @@ final class PhoneRemote {
                 if(foreground&&!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
                 android.media.AudioManager audio=(android.media.AudioManager)activity.getSystemService(android.content.Context.AUDIO_SERVICE);
                 if(audio==null)throw new IllegalStateException("Audio unavailable");
+                if(foreground&&activity instanceof MainActivity&&((MainActivity)activity).remoteVolume(payload))return "{\"ok\":true}";
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,"mute".equals(payload)?android.media.AudioManager.ADJUST_TOGGLE_MUTE:"volume_up".equals(payload)?android.media.AudioManager.ADJUST_RAISE:android.media.AudioManager.ADJUST_LOWER,android.media.AudioManager.FLAG_SHOW_UI);
                 return "{\"ok\":true}";
             }

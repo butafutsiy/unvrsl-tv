@@ -80,7 +80,8 @@ final class OtaUpdate {
                 PackageInfo installed=a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNATURES);
                 ByteArrayOutputStream data=new ByteArrayOutputStream();copy("unvrsl-update.json",data,16384);
                 Release r=new Release(new JSONObject(data.toString("UTF-8")));
-                if(r.code<=installed.versionCode||!a.getPackageName().equals(r.pkg)||!cert(installed).equals(r.signer))return;
+                if(r.code<=installed.versionCode||!a.getPackageName().equals(r.pkg)||!cert(installed).equals(r.signer)){p.edit().remove("available_version").remove("available_code").apply();return;}
+                p.edit().putString("available_version",r.version).putInt("available_code",r.code).apply();
                 a.runOnUiThread(()->{
                     if(a.isFinishing()||a.isDestroyed()||!a.hasWindowFocus()||!p.getBoolean("auto",true)||p.getInt("notified",0)>=r.code)return;
                     p.edit().putInt("notified",r.code).apply();
@@ -88,6 +89,13 @@ final class OtaUpdate {
                 });
             }catch(Exception ignored){}
         });
+    }
+    @SuppressWarnings("deprecation") static String available(Activity a){
+        try{
+            PackageInfo installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0);
+            android.content.SharedPreferences p=prefs(a);
+            return p.getInt("available_code",0)>installed.versionCode?p.getString("available_version",""):"";
+        }catch(Exception e){return "";}
     }
     @SuppressWarnings("deprecation") static void open(Activity a){
         AlertDialog loading=new AlertDialog.Builder(a).setTitle("Обновление UNVRSL TV").setMessage("Проверка канала GitHub…").setNegativeButton("Закрыть",null).create();loading.show();

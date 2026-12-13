@@ -146,6 +146,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private DockDecoration unvrslDock;
     private FrameLayout root;
     private UnvrslHub unvrslHub;
+    private VolumeHud volumeHud;
+    boolean remoteVolume(String key){
+        if(!resumed||!hasWindowFocus()||volumeHud==null)return false;
+        return volumeHud.adjust("mute".equals(key)?android.media.AudioManager.ADJUST_TOGGLE_MUTE:"volume_up".equals(key)?android.media.AudioManager.ADJUST_RAISE:android.media.AudioManager.ADJUST_LOWER);
+    }
     private PhoneRemote phoneRemote;
     private SceneClock sceneClock;
     private boolean hubDownConsumed;
@@ -527,6 +532,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         coocaaSources = cfg.coocaaSources;
 
         root = findViewById(R.id.root);
+        volumeHud=new VolumeHud(this,root);
         root.setTag(R.id.unvrsl_low_power,PerformanceMode.low(this));
         root.getViewTreeObserver().addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener(){
             private boolean recorded;
@@ -1382,6 +1388,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        if(volumeHud!=null)volumeHud.close();
         if(phoneRemote!=null)phoneRemote.pause();
         if (unvrslHub != null) {unvrslHub.stop();unvrslHub.close(false);}
         if(sceneClock!=null)sceneClock.stop();
@@ -1550,6 +1557,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return true;
             }
         }
+        int volumeKey=event.getKeyCode();
+        if(resumed&&hasWindowFocus()&&volumeHud!=null&&openPopup==null&&cardPrompt==null&&(volumeKey==KeyEvent.KEYCODE_VOLUME_UP||volumeKey==KeyEvent.KEYCODE_VOLUME_DOWN||volumeKey==KeyEvent.KEYCODE_VOLUME_MUTE)){
+            if(event.getAction()==KeyEvent.ACTION_DOWN){
+                if(volumeHud.adjust(volumeKey==KeyEvent.KEYCODE_VOLUME_UP?android.media.AudioManager.ADJUST_RAISE:volumeKey==KeyEvent.KEYCODE_VOLUME_DOWN?android.media.AudioManager.ADJUST_LOWER:android.media.AudioManager.ADJUST_TOGGLE_MUTE)){onUserInteraction();return true;}
+            }
+        }
         if (unvrslHub != null) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_DOWN && hubDownConsumed) {
@@ -1709,6 +1722,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void remoteCommand(String key){
         if(!resumed||!hasWindowFocus()||isFinishing())return;
         if("volume_up".equals(key)||"volume_down".equals(key)||"mute".equals(key)){
+            if(remoteVolume(key))return;
             android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
             if(audio!=null)try{audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,"mute".equals(key)?android.media.AudioManager.ADJUST_TOGGLE_MUTE:"volume_up".equals(key)?android.media.AudioManager.ADJUST_RAISE:android.media.AudioManager.ADJUST_LOWER,android.media.AudioManager.FLAG_SHOW_UI);}catch(Exception ignored){}
             return;

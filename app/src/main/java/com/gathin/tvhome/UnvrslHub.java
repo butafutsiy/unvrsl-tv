@@ -123,7 +123,7 @@ final class UnvrslHub {
         t.setTag("action:"+id);t.setOnClickListener(v->action.run());return t;
     }
     private void more(){
-        String[] items={"Продолжить просмотр","Недавние приложения","Новости RSS","Полученные обои и APK","Виджеты","Профиль: "+PROFILES[data.profile()],"Все приложения"};
+        String[] items={"Продолжить просмотр","Недавние приложения","Новости RSS","Полученные обои и APK","Виджеты","Профиль: "+PROFILES[data.profile()],"Все приложения","Состояние и уведомления"};
         new AlertDialog.Builder(activity).setTitle("Дополнительно").setItems(items,(d,i)->{
             switch(i){
                 case 0:WatchContinue.show(activity,()->close(false));break;
@@ -133,8 +133,19 @@ final class UnvrslHub {
                 case 4:WidgetSettings.open(activity,this::render);break;
                 case 5:chooseProfile(activity,this::render);break;
                 case 6:close(false);library.run();break;
+                case 7:statusCenter();break;
             }
         }).setNegativeButton("Назад",null).show();
+    }
+    private void statusCenter(){
+        HubNetwork.State state=network.read();String update=OtaUpdate.available(activity);
+        String message=state.internet()+"\n"+state.vpnText()+"\n"+(update.isEmpty()?"Нет подтверждённых новых обновлений":"Доступно обновление "+update)
+            +"\n"+(StartupGuard.active(activity)?"Безопасный режим активен":"Обычный режим")
+            +"\n\nПоказываются только события UNVRSL TV, не уведомления других приложений.";
+        new AlertDialog.Builder(activity).setTitle("Состояние и уведомления").setMessage(message)
+            .setPositiveButton("Обновления",(d,n)->OtaUpdate.menu(activity))
+            .setNeutralButton("Диагностика сети",(d,n)->NetworkHealth.open(activity))
+            .setNegativeButton("Закрыть",null).show();
     }
     void open(boolean animate){
         if(page!=null)return;
