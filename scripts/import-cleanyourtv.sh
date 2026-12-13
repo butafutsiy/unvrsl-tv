@@ -8,7 +8,7 @@ git -C "$scratch" init -q
 git -C "$scratch" remote add origin https://github.com/Gathin23/cleanyourtv.git
 git -C "$scratch" fetch --depth=1 origin 1c3254d68d3f0e530de8d31e0076d179cd578ab9
 test "$(git -C "$scratch" rev-parse FETCH_HEAD)" = "1c3254d68d3f0e530de8d31e0076d179cd578ab9"
-git -C "$scratch" checkout --detach FETCH_HEAD -- launcher LICENSE
+git -C "$scratch" checkout FETCH_HEAD -- launcher LICENSE
 for item in app gradle gradlew gradlew.bat gradle.properties build.gradle settings.gradle FONT-LICENSE-OFL.txt ICONS-LICENSE-FLUENT-EMOJI.txt; do
   cp -a "$scratch/launcher/$item" .
 done
