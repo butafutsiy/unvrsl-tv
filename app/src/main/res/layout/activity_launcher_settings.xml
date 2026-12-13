@@ -18,14 +18,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="UNVRSL TV"
-            android:textColor="#FFB7C7D7"
+            android:textColor="@color/unvrsl_secondary"
             android:letterSpacing="0.14"
             android:textSize="13sp"
             android:fontFamily="sans-serif-medium" />
 
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:text="@string/launcher_settings"
-            android:textColor="#FFFFFFFF" android:textSize="34sp" android:fontFamily="sans-serif-light" />
+            android:textColor="#FFFFFFFF" android:textSize="36sp" android:fontFamily="sans-serif-medium" />
 
         <TextView style="@style/UnvrslSectionTitle" android:text="ОФОРМЛЕНИЕ" />
 
@@ -36,29 +36,30 @@
         <TextView
             android:id="@+id/unvrslSceneChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
             android:text="Главный экран · композиция и часы" />
 
         <TextView
             android:id="@+id/unvrslHubChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
             android:text="@string/unvrsl_hub_settings" />
 
-        <TextView style="@style/UnvrslSectionTitle" android:text="ПРИЛОЖЕНИЯ И DOCK" />
+        <TextView style="@style/UnvrslSectionTitle" android:text="ИЗБРАННОЕ И SMART DOCK" />
+        <TextView android:id="@+id/unvrslDockChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Внешний вид Smart Dock" />
 
         <TextView
             android:id="@+id/reorderChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="28dp"
+            android:layout_marginTop="12dp"
             android:text="@string/reorder"
             android:visibility="gone" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:text="@string/columns_label"
+            android:layout_marginTop="12dp"
+            android:text="Количество видимых карточек"
             android:textColor="#FFFFFFFF"
             android:textSize="20sp" />
 
@@ -77,8 +78,8 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="@string/rows_below_dock_label"
+            android:layout_marginTop="10dp"
+            android:text="@string/rows_below_dock_label" android:visibility="gone"
             android:textColor="#FFFFFFFF"
             android:textSize="20sp" />
 
@@ -86,7 +87,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:orientation="horizontal">
+            android:orientation="horizontal" android:visibility="gone">
 
             <TextView android:id="@+id/rows0" style="@style/SettingsColumnChoice" android:text="0" />
             <TextView android:id="@+id/rows1" style="@style/SettingsColumnChoice" android:text="1" />
@@ -97,7 +98,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
             android:text="@string/dock_opacity_label"
             android:textColor="#FFFFFFFF"
             android:textSize="20sp" />
@@ -117,8 +118,8 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="@string/dream_name"
+            android:layout_marginTop="10dp"
+            android:text="Формат часов"
             android:textColor="#FFFFFFFF"
             android:textSize="20sp" />
 
@@ -138,7 +139,7 @@
         <TextView
             android:id="@+id/wallpaperChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="28dp" />
+            android:layout_marginTop="12dp" />
 
         <TextView
             android:id="@+id/unvrslImportWallpaper"
@@ -156,7 +157,7 @@
         <TextView
             android:id="@+id/animationsChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="28dp" />
+            android:layout_marginTop="12dp" />
 
         <TextView
             android:id="@+id/advancedChoice"
@@ -168,19 +169,19 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/advanced_effects_warning"
-            android:textColor="#FFACB8C1"
+            android:textColor="@color/unvrsl_secondary"
             android:textSize="14sp" />
 
         <TextView
             android:id="@+id/openOnStartChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="28dp"
+            android:layout_marginTop="12dp"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/followThemeChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
             android:text="@string/follow_theme" />
 
         <TextView
@@ -188,7 +189,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="7dp"
             android:text="@string/follow_theme_hint"
-            android:textColor="#FFACB8C1"
+            android:textColor="@color/unvrsl_secondary"
             android:textSize="14sp" />
 
         <TextView style="@style/UnvrslSectionTitle" android:text="УПРАВЛЕНИЕ И СИСТЕМА" />
@@ -208,13 +209,13 @@
         <TextView
             android:id="@+id/unvrslBackupChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="18dp"
-            android:text="Экспорт и импорт оформления" />
+            android:layout_marginTop="10dp"
+            android:text="Резервное копирование и перенос" />
 
         <TextView
             android:id="@+id/defaultHomeChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="28dp"
+            android:layout_marginTop="12dp"
             android:text="@string/home_settings" />
 
         <TextView
@@ -222,13 +223,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="7dp"
             android:text="@string/home_settings_help"
-            android:textColor="#FFACB8C1"
+            android:textColor="@color/unvrsl_secondary"
             android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvSettingsChoice"
             style="@style/SettingsRow"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="10dp"
             android:text="@string/tv_settings" />
     </LinearLayout>
 </ScrollView>

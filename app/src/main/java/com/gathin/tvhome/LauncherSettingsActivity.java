@@ -175,6 +175,7 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.unvrslPerformanceChoice).setOnClickListener(v->PerformanceMode.open(this,()->changed()));
         findViewById(R.id.unvrslDiagnosticsChoice).setOnClickListener(v->PerformanceMode.diagnostics(this));
         findViewById(R.id.unvrslRatesChoice).setOnClickListener(v->{HubData data=new HubData(this);RateOptions.open(this,data,data.profile(),()->changed());});
+        findViewById(R.id.unvrslDockChoice).setOnClickListener(v->DockOptions.open(this,()->changed()));
         findViewById(R.id.unvrslCatalogChoice).setOnClickListener(v->LookCatalog.open(this,()->changed()));
         findViewById(R.id.unvrslUpdateChoice).setOnClickListener(v->OtaUpdate.menu(this));
         findViewById(R.id.unvrslKeyboardChoice).setOnClickListener(v->PhoneKeyboard.setup(this));
@@ -200,8 +201,7 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
-        if (config.launcherSettingsButton) reorderChoice.requestFocus();
-        else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+        findViewById(R.id.unvrslSceneChoice).requestFocus();
     }
 
     private void pickBackup(boolean export,boolean full){
