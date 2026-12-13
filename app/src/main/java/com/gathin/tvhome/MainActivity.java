@@ -1823,6 +1823,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             complete.run();
         });
     }
+    void depthCollectionChanged(){if(liveEditor!=null)liveEditor.collectionChanged();}
+    void liveWallpaperClear(Runnable complete){
+        if(liveEditor==null||wallpaperPlayer==null){complete.run();return;}
+        if(wallpaperPlayer.clearWallpaper()){
+            getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).edit().putString(Config.WALLPAPER_CHOICE_KEY,"none").apply();
+            remoteAppearanceChanged();
+        }else Toast.makeText(this,"Обои ещё загружаются",Toast.LENGTH_SHORT).show();
+        complete.run();
+    }
     void liveWallpaperStep(int delta,Runnable complete){
         if(liveEditor==null||wallpaperPlayer==null){complete.run();return;}
         java.util.List<File> images=liveWallpapers();File current=wallpaperPlayer.currentFile();

@@ -21,6 +21,7 @@ final class BuiltinWallpapers {
         result.addAll(extract(context,OLD_ASSETS,OLD_DIR,false));
         return result;
     }
+    static synchronized boolean modernAvailable(Context context){return modernFiles(context).size()==IDS.length;}
     static synchronized List<File> gallery(Context context){
         ArrayList<File> modern=modernFiles(context);
         return modern.size()==IDS.length?modern:extract(context,OLD_ASSETS,OLD_DIR,false);

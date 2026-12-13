@@ -27,7 +27,7 @@ final class LiveScreenEditor {
     private final float oldX,oldY,oldPivotX,oldPivotY,oldScaleX,oldScaleY;
     private final android.graphics.drawable.Drawable oldParentBackground;
     private final View.OnLayoutChangeListener resize=(v,l,t,r,b,ol,ot,or,ob)->fit();
-    private boolean ended,lowerPreview;
+    private boolean ended,lowerPreview,wallpaperBusy;
     private String category="clock";
     LiveScreenEditor(MainActivity a,FrameLayout root,String section,Runnable changed,Runnable closed){
         if(java.util.Arrays.asList("clock","widgets","dock","glass","wallpaper","presets").contains(section))category=section;
@@ -59,6 +59,7 @@ final class LiveScreenEditor {
     private TextView undo;
     private View currentTab;
     private int index;
+    private int scrollRestore;
     private final java.util.List<View> entries=new java.util.ArrayList<>();
 
     private java.util.Map<String,Object> snapshot(){
@@ -108,7 +109,7 @@ final class LiveScreenEditor {
     private void fit(){
         if(ended||home.getWidth()<=0||home.getHeight()<=0)return;
         int w=parent.getWidth(),h=parent.getHeight();
-        int tray=Math.min(Math.round(h*.53f),Math.max(dp(205),Math.round(h*.45f)));
+        int tray=Math.min(Math.round(h*.54f),Math.max(dp(210),Math.round(h*.46f)));
         ViewGroup.LayoutParams lp=controls.getLayoutParams();
         if(lp.height!=tray){lp.height=tray;controls.setLayoutParams(lp);}
         int top=dp(28), available=Math.max(1,h-tray-top-dp(18));
@@ -146,26 +147,22 @@ final class LiveScreenEditor {
     private String cycle(String[] choices,String current,int delta){int i=SceneSettings.index(current,choices);return choices[(i+choices.length+delta)%choices.length];}
     private interface Step {void move(int delta);}
     private void option(LinearLayout row,String title,java.util.function.Supplier<String> value,Step step){
-        LinearLayout cell=new LinearLayout(activity);cell.setGravity(Gravity.CENTER_VERTICAL);
-        cell.setPadding(dp(10),0,dp(8),0);cell.setBackgroundResource(R.drawable.rail_item);cell.setFocusable(true);cell.setClickable(true);
-        TextView label=text(title,13),current=text("",12);
-        label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);current.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        LinearLayout cell=new LinearLayout(activity);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER_VERTICAL);
+        cell.setPadding(dp(10),dp(5),dp(10),dp(5));cell.setBackgroundResource(R.drawable.rail_item);cell.setFocusable(true);cell.setClickable(true);
+        TextView label=text(title,11),current=text("",14);
+        label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);current.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         for(TextView t:new TextView[]{label,current}){
             t.setDuplicateParentStateEnabled(true);t.setTextColor(activity.getColorStateList(R.color.deck_ink));
-            t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
-        cell.addView(label,new LinearLayout.LayoutParams(0,-1,.42f));
-        cell.addView(current,new LinearLayout.LayoutParams(0,-1,.58f));
-        Runnable update=()->{current.setText("‹  "+value.get()+"  ›");cell.setContentDescription(title+", "+value.get());};
+        cell.addView(label,new LinearLayout.LayoutParams(-1,0,1));
+        cell.addView(current,new LinearLayout.LayoutParams(-1,0,1));
+        Runnable update=()->{current.setText(value.get()+"  ›");cell.setContentDescription(title+", "+value.get());};
         Step apply=delta->{commit(()->step.move(delta));update.run();};
         cell.setOnClickListener(v->apply.move(1));
-        cell.setOnKeyListener((v,key,e)->{
-            if(key!=android.view.KeyEvent.KEYCODE_DPAD_LEFT&&key!=android.view.KeyEvent.KEYCODE_DPAD_RIGHT)return false;
-            if(e.getAction()==android.view.KeyEvent.ACTION_DOWN&&e.getRepeatCount()%3==0)
-                apply.move(key==android.view.KeyEvent.KEYCODE_DPAD_LEFT?-1:1);
-            return true;
-        });
-        update.run();add(row,cell);
+        // DPAD arrows navigate the grid; OK changes the value, long OK changes it backwards.
+        cell.setOnLongClickListener(v->{apply.move(-1);return true;});
+        update.run();add(row,cell);cell.getLayoutParams().height=dp(55);
     }
     private void string(LinearLayout row,String title,String key,String[] values,String[] labels,java.util.function.Supplier<String> current){
         option(row,title,()->labels[SceneSettings.index(current.get(),values)],n->prefs.edit().putString(key,cycle(values,current.get(),n)).apply());
@@ -174,6 +171,8 @@ final class LiveScreenEditor {
         option(row,title,()->current.getAsInt()+"%",n->prefs.edit().putInt(key,EditHistory.step(values,current.getAsInt(),n)).apply());
     }
     private void render(){
+        if(ended)return;
+        int previousScroll=scrollRestore;scrollRestore=0;
         controls.removeAllViews();tabs.removeAllViews();entries.clear();
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);controls.addView(header);
         String[] ids={"clock","widgets","dock","glass","wallpaper","presets"},titles={"Часы","Виджеты","Dock","Стекло","Обои","Сцены"};
@@ -181,7 +180,7 @@ final class LiveScreenEditor {
         header.addView(title,new LinearLayout.LayoutParams(0,dp(32),1));
         undo=button("Отменить",this::revert);undo.setContentDescription("Отменить последнее изменение оформления");
         header.addView(undo,new LinearLayout.LayoutParams(dp(86),dp(32)));updateUndo();
-        TextView done=button("Готово",this::close);
+        TextView done=button("Готово",this::close);done.setBackgroundResource(R.drawable.editor_primary);done.setTextColor(activity.getColorStateList(R.color.editor_primary_ink));
         LinearLayout.LayoutParams finish=new LinearLayout.LayoutParams(dp(82),dp(32));finish.leftMargin=dp(6);header.addView(done,finish);
         for(int i=0;i<ids.length;i++){
             String id=ids[i];
@@ -192,11 +191,11 @@ final class LiveScreenEditor {
                 }
                 if(!entries.isEmpty())entries.get(Math.min(index,entries.size()-1)).requestFocus();
             });
-            t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
+            t.setSingleLine(true);t.setTextSize(13);t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
         }
         controls.addView(tabs,new LinearLayout.LayoutParams(-1,dp(43)));
-        previewLabel.setText(lowerPreview?"Предпросмотр · Центр управления":"Предпросмотр · Главный экран");
-        scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);
+        previewLabel.setText(lowerPreview?"Центр управления · изменения сразу":"Главный экран · изменения сразу");
+        scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(true);scroll.setFillViewport(false);
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);scroll.addView(body);
         controls.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         SceneSettings scene=new SceneSettings(activity);
@@ -241,23 +240,28 @@ final class LiveScreenEditor {
             if("spotify".equals(k))add(extras,button("Доступ к медиа",()->SpotifyWidget.openAccess(activity)));
         }else if("wallpaper".equals(category)){
             LinearLayout r=row(body);TextView value=text(activity.liveWallpaperName(),15);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            add(r,button("‹ Предыдущие",()->activity.liveWallpaperStep(-1,()->value.setText(activity.liveWallpaperName()))));
-            add(r,value);add(r,button("Следующие ›",()->activity.liveWallpaperStep(1,()->value.setText(activity.liveWallpaperName()))));
-            TextView note=text("UNVRSL Depth · коллекция обоев",13);note.setTextColor(0xffc4c4cc);body.addView(note);
+            add(r,button("‹ Назад",()->wallpaperAction(doneAction->activity.liveWallpaperStep(-1,doneAction))));
+            add(r,value);add(r,button("Дальше ›",()->wallpaperAction(doneAction->activity.liveWallpaperStep(1,doneAction))));
+            add(r,button("Без обоев",()->wallpaperAction(activity::liveWallpaperClear)));
+            TextView note=text(BuiltinWallpapers.modernAvailable(activity)?"UNVRSL Depth 2.0 · 10 обоев":"UNVRSL Depth · базовая коллекция",13);note.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);note.setTextColor(0xffc4c4cc);note.setPadding(dp(6),dp(4),dp(6),dp(4));body.addView(note);
+            if(!BuiltinWallpapers.modernAvailable(activity)){
+                TextView importHint=text("Коллекция 2.0: добавьте ZIP через мобильный пульт или настройки обоев.",12);importHint.setGravity(Gravity.START);importHint.setPadding(dp(6),dp(3),dp(6),dp(5));importHint.setTextColor(0xffc4c4cc);body.addView(importHint);
+            }
             LinearLayout gallery=null;int item=0;
             java.io.File current=activity.phoneWallpaper();
             for(java.io.File file:BuiltinWallpapers.gallery(activity)){
-                if(item++%5==0)gallery=row(body);
+                int columns=activity.getResources().getConfiguration().screenWidthDp>=900?5:3;
+                if(item++%columns==0)gallery=row(body);
                 LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(5),dp(4),dp(5),dp(4));tile.setFocusable(true);tile.setClickable(true);tile.setSelected(file.equals(current));tile.setBackgroundResource(R.drawable.rail_item);
                 android.widget.ImageView thumb=new android.widget.ImageView(activity);thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 android.graphics.Bitmap image=wallpaperThumbs.get(file.getName());
                 if(image==null){android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inSampleSize=8;image=android.graphics.BitmapFactory.decodeFile(file.getPath(),options);if(image!=null)wallpaperThumbs.put(file.getName(),image);}
-                thumb.setImageBitmap(image);tile.addView(thumb,new LinearLayout.LayoutParams(-1,0,1));
-                TextView label=text(BuiltinWallpapers.label(activity,file).replace(" · Depth",""),11);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setDuplicateParentStateEnabled(true);label.setTextColor(activity.getColorStateList(R.color.deck_ink));tile.addView(label,new LinearLayout.LayoutParams(-1,dp(22)));
-                tile.setContentDescription(BuiltinWallpapers.label(activity,file));tile.setOnClickListener(v->activity.liveWallpaperSelect(file,()->{if(!ended)render();}));
-                add(gallery,tile);tile.getLayoutParams().height=dp(92);
+                thumb.setImageBitmap(image);thumb.setBackgroundResource(R.drawable.editor_thumb);thumb.setClipToOutline(true);tile.addView(thumb,new LinearLayout.LayoutParams(-1,0,1));
+                TextView label=text(BuiltinWallpapers.label(activity,file).replace(" · Depth",""),11);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setDuplicateParentStateEnabled(true);label.setTextColor(activity.getColorStateList(R.color.deck_ink));tile.addView(label,new LinearLayout.LayoutParams(-1,dp(22)));
+                tile.setContentDescription(BuiltinWallpapers.label(activity,file)+(file.equals(current)?", выбрано":""));tile.setOnClickListener(v->wallpaperAction(doneAction->activity.liveWallpaperSelect(file,doneAction)));
+                add(gallery,tile);tile.getLayoutParams().height=dp(101);
             }
-            TextView help=text("Выбор встроенных обоев включает глубину. Импорт своих – в разделе «Обои и ожидание».",12);help.setTextColor(0xffc4c4cc);body.addView(help);
+            TextView help=text("OK – применить. Выбор обоев включает глубину; отмена оформления не меняет обои.",12);help.setGravity(Gravity.START);help.setTextColor(0xffc4c4cc);help.setPadding(dp(6),dp(4),dp(6),dp(4));body.addView(help);
         }else if("dock".equals(category)){
             DockOptions dock=new DockOptions(activity);LinearLayout r=row(body);
             number(r,"Размер","scene_dock_scale",new int[]{70,75,80,85,90,95,100},dock::scale);
@@ -282,7 +286,13 @@ final class LiveScreenEditor {
             TextView note=text("Изменения интенсивности видны на Dock и стеклянных виджетах.",13);note.setTextColor(0xffc4c4cc);body.addView(note);
         }
         if(!entries.isEmpty())entries.get(Math.min(index,entries.size()-1)).requestFocus();else done.requestFocus();
+        if(previousScroll>0)scroll.post(()->{if(!ended)scroll.scrollTo(0,previousScroll);});
     }
+    private void wallpaperAction(java.util.function.Consumer<Runnable> action){
+        if(wallpaperBusy||ended)return;wallpaperBusy=true;
+        action.accept(()->{wallpaperBusy=false;if(!ended){scrollRestore=scroll.getScrollY();render();}});
+    }
+    void collectionChanged(){if(!ended&&"wallpaper".equals(category)){wallpaperThumbs.clear();scrollRestore=scroll.getScrollY();render();}}
     private void preset(String layout,String font,int size,int glass,String shape,boolean depth){
         commit(()->prefs.edit().putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size).putInt("scene_glass",glass).putString("scene_position","auto").putString(DockOptions.SHAPE,shape).putString(DockOptions.SURFACE,"glass").putBoolean("scene_depth",depth).apply());
         render();
