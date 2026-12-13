@@ -447,7 +447,7 @@ class MainActivity : Activity() {
         val pattern = if (use24Hours) "HH:mm" else "h:mm"
         setTextIfChanged(timeView, DateFormat.format(pattern, now).toString())
 
-        setTextIfChanged(dateView, formatDate(now, app.settings.dateFormat).toString())
+        if (extras == null) setTextIfChanged(dateView, formatDate(now, app.settings.dateFormat)) else extras?.header()
 
         applyNightMode(app.settings.isNight(now))
     }
@@ -832,7 +832,8 @@ class MainActivity : Activity() {
         val icon = getDrawable(R.drawable.unvrsl_settings)
         val tools = DockItem("unvrsl:tools", "Настройки", null, null, icon, icon)
         val shortcut = tiles.make(tools, wordFont)
-        shortcut.setOnClickListener { overlays.openUnvrslTools() }
+        shortcut.setOnClickListener { overlays.openGear() }
+        shortcut.setOnLongClickListener { overlays.openUnvrslControls(); true }
         val settingsPosition = if (theme == "glass") dock.childCount else minOf(1, dock.childCount)
         dock.addView(shortcut, settingsPosition)
         if (theme == "glass") {

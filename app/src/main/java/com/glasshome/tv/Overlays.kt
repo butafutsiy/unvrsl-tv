@@ -53,7 +53,14 @@ class Overlays(
     val isOpen: Boolean
         get() = container.visibility == View.VISIBLE
 
+    private val hub by lazy { TvHub(activity,app,this) }
+
+    fun openGear() {
+        if (home == null) openUnvrslTools() else hub.gear()
+    }
+
     fun openUnvrslTools() {
+        if (home != null) { hub.settings(); return }
         settingsPage("Настройки UNVRSL TV", null,
             "Центр управления" to ::openUnvrslControls,
             "Главный экран" to ::homeOptions,
@@ -81,7 +88,7 @@ class Overlays(
             }
         }
         settingsPage("Главный экран", ::openUnvrslTools,
-            toggle("Виджеты только по кнопке ↑","cleanHome",false),
+            toggle("Виджеты только по кнопке ↑","cleanHome",true),
             toggle("Погода на панели","homeClimate"),
             toggle("Кнопка VPN","vpnVisible"),
             toggle("Заметка","notesVisible"),
@@ -182,6 +189,40 @@ class Overlays(
             },
             "Город" to { val surface = home; if (surface == null) openSettings() else { close(); surface.chooseCity() } },
             "Дополнительные настройки" to ::openSettings)
+    }
+
+    internal fun openLegacySection(index:Int) {
+        when(index) {
+            0 -> openDisplaySettings()
+            1 -> openClockSettings()
+            2 -> openDockSettings()
+            3 -> homeOptions()
+            4 -> openConnectionSettings()
+            5 -> openDataSettings()
+            else -> openMaintenanceSettings()
+        }
+    }
+
+    internal fun presentHub(panel:View, layout:FrameLayout.LayoutParams, blur:Boolean,
+                            back:(()->Unit)? = null) {
+        close()
+        container.background = if (blur) home?.pane(container,0,85,false)
+            else android.graphics.drawable.ColorDrawable(0x16000000)
+        container.addView(panel,layout)
+        container.visibility = View.VISIBLE
+        onOpened()
+        onBack=back
+        focusFirstAction(panel)
+    }
+
+    internal fun sceneThumb(view:ImageView, scene:Wallpaper) {
+        val token=generation
+        thumbLoader.execute {
+            val bitmap=app.wallpapers.loadThumb(scene)
+            handler.post {
+                if(token==generation && view.isAttachedToWindow) view.setImageBitmap(bitmap)
+            }
+        }
     }
 
     private fun openDockSettings(): Unit = settingsPage("Приложения и пульт", ::openUnvrslTools,
@@ -327,6 +368,11 @@ class Overlays(
     }
 
     fun openUnvrslControls() {
+        if (home != null) { hub.controls(); return }
+        openLevels()
+    }
+
+    internal fun openLevels() {
         val panel = newPanel("Центр управления")
         val shortcuts = listOf(
             "VPN" to UnvrslToolsActivity.VPN_TOGGLE,
@@ -399,6 +445,7 @@ class Overlays(
         restoreWeek = null
         container.removeAllViews()
         container.visibility = View.GONE
+        container.background = null
         for (thumb in thumbs) {
             thumb.recycle()
         }

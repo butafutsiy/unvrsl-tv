@@ -28,6 +28,7 @@ internal class HomeExtras(
     private var running = false
     private var loading = false
     private var searchId = 0
+    private var map: GlassMap? = null
     private var colors = GlassColors.neutral
     private val climate: TextView = chip("Погода\nВыбрать город",host.findViewById(R.id.weather)) { forecast() }
     private val row = LinearLayout(host)
@@ -99,7 +100,7 @@ internal class HomeExtras(
     fun hasFocus() = row.hasFocus()
     fun settle() {
         if (hasFocus()) return
-        row.visibility = if (prefs.getBoolean("cleanHome",false)) View.GONE else View.VISIBLE
+        row.visibility = if (prefs.getBoolean("cleanHome",true)) View.GONE else View.VISIBLE
     }
 
     fun focus(): Boolean {
@@ -124,16 +125,80 @@ internal class HomeExtras(
     private fun cardSurface(v:View): android.graphics.drawable.GradientDrawable = colors.surface(density,17,prefs.getBoolean("softDock",false),
         band = when(v) { climate,rates -> 0; notes -> 1; else -> 2 })
 
-    fun tint(next:GlassColors) {
+    fun pane(view:View,radius:Int,shade:Int,rim:Boolean=true) = FrostPane(view,{map},radius,shade,rim)
+
+    fun tint(next:GlassColors, image:GlassMap? = map) {
+        map=image
+        val overlay=host.findViewById<FrameLayout>(R.id.overlay)
+        overlay.background?.invalidateSelf()
+        for (i in 0 until overlay.childCount) overlay.getChildAt(i).background?.invalidateSelf()
+        header()
         colors = next
         val soft = prefs.getBoolean("softDock",false)
-        host.findViewById<View>(R.id.glass_dock_frame).background = colors.surface(density,26,soft)
+        sizeDock()
+        host.findViewById<View>(R.id.glass_dock_frame).apply { background = pane(this,27,if (soft) 42 else 80) }
         host.findViewById<View>(R.id.dock_label).background = colors.surface(density,14,soft)
         for (i in 0 until row.childCount) {
             val card = row.getChildAt(i)
             if (!card.isFocused) card.background = cardSurface(card)
         }
     }
+    fun header(now: WeatherNow? = weather.cached()) {
+        val clock = host.findViewById<TextView>(R.id.time)
+        val top = host.findViewById<TextView>(R.id.salutation)
+        val date = host.findViewById<TextView>(R.id.date)
+        val cal = java.util.Calendar.getInstance()
+        val greeting = when(cal.get(java.util.Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Доброе утро"
+            in 12..17 -> "Добрый день"
+            in 18..22 -> "Добрый вечер"
+            else -> "Доброй ночи"
+        }
+        val name = prefs.getString("displayName","").orEmpty()
+        top.text = if (name.isBlank()) greeting else "$greeting, $name"
+        top.visibility = if (prefs.getBoolean("greet",true)) View.VISIBLE else View.GONE
+        val settings = (host.application as? GlassHomeApp)?.settings
+        val dateText = if (settings == null || settings.dateFormat == "dmy" && !prefs.getBoolean("numericDate",false))
+            java.text.SimpleDateFormat("EEEE, d MMMM",java.util.Locale("ru","RU")).format(cal.time)
+            else DateText.format(cal,settings.dateFormat)
+        val temp = if (now!=null && weather.enabled && weather.place()!=null && prefs.getBoolean("homeClimate",true))
+            "     ${now.temperature}°  ${now.description}" else ""
+        date.text = dateText + temp
+        val light = map?.brightTop() == true
+        val ink = if (light) 0xff1a283c.toInt() else android.graphics.Color.WHITE
+        date.setTextColor(ink)
+        top.setTextColor(ink)
+        val scale = prefs.getInt("clockScale",100).coerceIn(65,125)
+        val height = host.resources.configuration.screenHeightDp
+        val maxSize = if (prefs.getBoolean("cleanHome",true)) height*.34f else height*.247f
+        val size = minOf(132f*scale/100,maxSize)*density
+        if (clock.textSize != size) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,size)
+        clock.textScaleX = prefs.getInt("clockWidth",88)/100f
+        clock.paint.isFakeBoldText = prefs.getBoolean("clockBold",false)
+        clock.visibility = if (prefs.getBoolean("showTime",true)) View.VISIBLE else View.GONE
+        val base = ink and 0xffffff
+        val glass = prefs.getBoolean("crystalTime",true)
+        clock.paint.shader = if (!glass) null else android.graphics.LinearGradient(0f,0f,0f,size,
+            intArrayOf(base or 0xe0000000.toInt(),base or 0x7a000000,base or 0x45000000),
+            floatArrayOf(0f,.52f,1f),android.graphics.Shader.TileMode.CLAMP)
+        clock.setTextColor(ink)
+        clock.invalidate()
+    }
+
+    fun editName() {
+        input("Имя в приветствии",prefs.getString("displayName","").orEmpty(),28,false) {
+            prefs.edit().putString("displayName",it).putBoolean("greet",true).apply()
+            header()
+        }
+    }
+
+    fun sizeDock() {
+        val factor = prefs.getInt("dockScale",100).coerceIn(75,115)/100f
+        val dock = host.findViewById<View>(R.id.glass_dock_frame)
+        dock.scaleX=factor
+        dock.scaleY=factor
+    }
+
     fun sheet() = colors.surface(density,26,panel=true)
     fun setVpn(on: Boolean?) {
         vpn.text = when(on) { true -> "VPN ●"; false -> "VPN ○"; null -> "VPN ?" }
@@ -187,6 +252,7 @@ internal class HomeExtras(
     fun showWeather(now:WeatherNow?) {
         val city = weather.place()?.name?.substringBefore(',')
         climate.visibility = if (prefs.getBoolean("homeClimate",true)) View.VISIBLE else View.GONE
+        header(now)
         climate.text = when {
             city == null -> "Погода\nГород +"
             !weather.enabled -> "Погода\nВключить"

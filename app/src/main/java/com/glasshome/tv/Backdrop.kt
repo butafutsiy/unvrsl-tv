@@ -138,7 +138,7 @@ class Backdrop(
         loader.shutdown()
     }
 
-    @Volatile internal var onGlassColors: ((GlassColors) -> Unit)? = null
+    @Volatile internal var onGlassColors: ((GlassColors, GlassMap?) -> Unit)? = null
 
     private fun showNext() {
         if (playlist.isEmpty()) {
@@ -166,6 +166,7 @@ class Backdrop(
                 }
             }
             val colors = if (onGlassColors != null && bitmap != null) GlassColors.sample(bitmap) else null
+            val map = if (colors != null && framing != null && bitmap != null) GlassMap.create(bitmap,framing) else null
             // Last: from here on the photo can be drawn but not read.
             val shown = if (bitmap != null) GpuBitmap.move(bitmap) else null
             handler.post {
@@ -183,7 +184,7 @@ class Backdrop(
                 }
                 crossfadeTo(shown, framing, blurred)
                 showAmbient(forAmbient)
-                if (colors != null) onGlassColors?.invoke(colors)
+                if (colors != null) onGlassColors?.invoke(colors,map)
                 onShow(wallpaper)
                 handler.removeCallbacks(advance)
                 if (playlist.size > 1) {

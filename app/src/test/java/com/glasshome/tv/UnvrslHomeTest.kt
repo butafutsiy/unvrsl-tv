@@ -29,7 +29,7 @@ class UnvrslHomeTest {
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         a.setContentView(R.layout.home_glass)
         val prefs = a.getSharedPreferences("unvrsl_tv",0)
-        prefs.edit().putString("note","Old").putString("note0","Phone")
+        prefs.edit().putBoolean("cleanHome",false).putString("note","Old").putString("note0","Phone")
             .putLong("fxTime",System.currentTimeMillis()).putString("fxData","USD/RUB  85.00").apply()
         val overlay = a.findViewById<FrameLayout>(R.id.overlay)
         val menu = Overlays(a,overlay,GlassHomeApp())

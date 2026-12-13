@@ -10,19 +10,21 @@
         android:background="#0D1424" android:alpha="0" />
 
     <TextView android:id="@+id/brand" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="40dp" android:layout_marginTop="32dp" android:textSize="14dp"
+        android:layout_marginStart="32dp" android:layout_marginTop="28dp" android:textSize="12dp"
         android:textColor="#FFFFFF" android:letterSpacing=".14" android:textStyle="bold"
         android:shadowColor="#88000000" android:shadowRadius="10" />
     <include layout="@layout/part_now_playing" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginStart="40dp" android:layout_marginTop="70dp" />
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal" android:layout_marginTop="40dp"
+        android:layout_gravity="top|center_horizontal" android:layout_marginTop="34dp"
         android:orientation="vertical" android:gravity="center_horizontal">
-        <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:includeFontPadding="false" android:textSize="64dp" android:textColor="#FFFFFF"
-            android:shadowColor="#68000000" android:shadowRadius="14" android:letterSpacing="-.035" />
+        <TextView android:id="@+id/salutation" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="14dp" android:textColor="#FFFFFFFF" android:shadowColor="#88000000" android:shadowRadius="8" />
         <TextView android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textSize="16dp" android:textColor="#F4FFFFFF" android:shadowColor="#88000000" android:shadowRadius="9" />
+            android:layout_marginTop="4dp" android:textSize="15dp" android:textColor="#F4FFFFFF" android:shadowColor="#88000000" android:shadowRadius="9" />
+        <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:textSize="133dp" android:textColor="#FFFFFF"
+            android:fontFamily="sans-serif-condensed" android:letterSpacing="-.045" />
         <TextView android:id="@+id/weather" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:visibility="gone" />
     </LinearLayout>
