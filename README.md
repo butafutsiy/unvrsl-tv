@@ -133,3 +133,6 @@ Control Center → Screen (or launcher settings → Screen) scales the actual Ho
 Seven TV settings categories with a persistent left navigation and one relevant right panel. Existing preference handlers retained. Screen, Dock, widgets and wallpapers open the same real Home preview at their respective tabs. Bidirectional value controls, live clock format, glass intensity, Dock dimensions/inset/title mode/tile style and existing wallpaper cycling including no wallpaper. Existing file import, themes, performance and system actions remain separate, not simulated in Home. Device validation remains required; no changes to VPN logic or signing.
 
 Widget preview can switch between actual Home and Control Center; moving a widget to the lower page opens that preview automatically. Profile selection remains visible and artwork refresh preserves existing module cards through the normal reload path.
+
+## Alpha 37 — large focused app headings
+The selected app now has a large, light-weight white heading above its tile, aligned with the tile's leading edge. Responsive 32–52sp sizing, gap above the enlarged card, soft shadow, viewport-safe positioning and long-title ellipsis. Heading follows focus and scrolling; hidden names mode still hides it. Existing wallpaper-dependent glow and VPN behavior are unchanged. Physical TV verification pending.

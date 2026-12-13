@@ -181,17 +181,33 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView heroName;
     private TextView focusedAppName;
     private void showFocusedAppName(View card,String title){
-        if(focusedAppName==null)return;
+        if(focusedAppName==null||card.getWidth()<=0||root.getWidth()<=0)return;
         if("hidden".equals(new DockOptions(this).names())){focusedAppName.setVisibility(View.GONE);return;}
         Rect bounds=new Rect(0,0,card.getWidth(),card.getHeight());
         root.offsetDescendantRectToMyCoords(card,bounds);
-        int width=Math.min(root.getWidth(),Math.round(230*density));
-        focusedAppName.getLayoutParams().width=width;
-        focusedAppName.setText(title);focusedAppName.requestLayout();
-        focusedAppName.setX(Math.max(0,Math.min(root.getWidth()-width,bounds.exactCenterX()-width/2f)));
-        focusedAppName.setY(Math.max(0,bounds.top-42*density));
+        float zoom=Math.max(1f,adapter.focusScale());
+        int margin=Math.round(24*density);
+        float textSp=Math.max(32f,Math.min(52f,card.getHeight()/getResources().getDisplayMetrics().scaledDensity*.5f));
+        focusedAppName.setTextSize(textSp);
+        focusedAppName.setText(title);
+        int height=Math.round(focusedAppName.getPaint().getFontMetrics(null)+8*density);
+        int width=Math.min(Math.max(1,root.getWidth()-2*margin),
+            Math.max(1,(int)Math.ceil(focusedAppName.getPaint().measureText(title))+Math.round(10*density)));
+        ViewGroup.LayoutParams lp=focusedAppName.getLayoutParams();
+        if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;focusedAppName.setLayoutParams(lp);}
+        float left=bounds.exactCenterX()-card.getWidth()*zoom/2f;
+        float top=bounds.exactCenterY()-card.getHeight()*zoom/2f;
+        focusedAppName.setX(Math.max(margin,Math.min(left,root.getWidth()-width-margin)));
+        focusedAppName.setY(Math.max(0,top-height-22*density));
         focusedAppName.setVisibility(View.VISIBLE);
         focusedAppName.bringToFront();
+    }
+    private void refitFocusedTitle(){
+        if(focusedAppName==null||grid==null||adapter==null||focusedAppName.getVisibility()!=View.VISIBLE)return;
+        View selected=getCurrentFocus();
+        if(selected==null||selected.getId()!=R.id.card){focusedAppName.setVisibility(View.GONE);return;}
+        int position=grid.getChildAdapterPosition((View)selected.getParent());
+        if(position>=0&&position<adapter.appCount())showFocusedAppName(selected,adapter.labelAt(position));
     }
     /** The top shelf: heroName, plus the cinematic shelf's "Last opened" line and dock position dots. */
     private View hero;
@@ -622,14 +638,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // A compact title over the actual focused tile replaces the old oversized cinematic name.
         hero.setVisibility(View.GONE);
         focusedAppName=new TextView(this);
-        focusedAppName.setTextColor(0xfff7f7fa);focusedAppName.setTextSize(17);
-        focusedAppName.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
-        focusedAppName.setGravity(Gravity.CENTER);focusedAppName.setSingleLine(true);
+        focusedAppName.setTextColor(0xfff7f7fa);focusedAppName.setTextSize(46);
+        focusedAppName.setTypeface(android.graphics.Typeface.create("sans-serif-light",android.graphics.Typeface.NORMAL));
+        focusedAppName.setLetterSpacing(-.025f);focusedAppName.setIncludeFontPadding(false);
+        focusedAppName.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);focusedAppName.setSingleLine(true);
         focusedAppName.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        focusedAppName.setShadowLayer(4*density,0,density,0xbb000000);
+        focusedAppName.setShadowLayer(6*density,0,2*density,0xbb000000);
         focusedAppName.setFocusable(false);focusedAppName.setClickable(false);
         focusedAppName.setVisibility(View.GONE);
-        root.addView(focusedAppName,new FrameLayout.LayoutParams(Math.round(230*density),Math.round(30*density)));
+        root.addView(focusedAppName,new FrameLayout.LayoutParams(Math.round(380*density),Math.round(60*density)));
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
         clockRefresh = new ClockRefresh(clockBlock);
@@ -866,6 +883,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                refitFocusedTitle();
                 if (!glassShown) return;
                 glassTargetY -= dy;
                 glassScrollShift -= dy;
@@ -2308,6 +2326,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
         View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
         if (card == null || card.getWidth() <= 0 || !card.isFocused()) return;
+        showFocusedAppName(card,adapter.labelAt(pos));
         float pad = 6f * density;
         float scale = adapter.focusScale();
         int w = (int) (card.getWidth() * scale + 2 * pad);
@@ -2908,6 +2927,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public void onLibraryFocused() {
+        if(focusedAppName!=null)focusedAppName.setVisibility(View.GONE);
         if(grid!=null)grid.invalidate();
         libraryFocusPending = false;
         hideGlass();
