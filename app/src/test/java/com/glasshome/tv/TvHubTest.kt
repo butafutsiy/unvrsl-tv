@@ -66,6 +66,19 @@ class TvHubTest {
             root.layout(0,0,960,540)
             val image=Bitmap.createBitmap(960,540,Bitmap.Config.ARGB_8888)
             root.draw(Canvas(image))
+            if(name=="fonts") {
+                val grid=((overlay.getChildAt(0) as LinearLayout).getChildAt(1) as ScrollView).getChildAt(0) as LinearLayout
+                val tile=(grid.getChildAt(0) as LinearLayout).getChildAt(0) as LinearLayout
+                val sample=tile.getChildAt(0)
+                val pos=IntArray(2)
+                sample.getLocationInWindow(pos)
+                var ink=0
+                for(y in pos[1] until pos[1]+sample.height) for(x in pos[0] until pos[0]+sample.width) {
+                    val pixel=image.getPixel(x,y)
+                    if(if(tile.isFocused) Color.red(pixel)<80 else Color.red(pixel)>235) ink++
+                }
+                assertTrue("Clock digits should render inside the selected card",ink>70)
+            }
             val folder=java.io.File("build/reports/tv")
             folder.mkdirs()
             java.io.File(folder,"$name.jpg").outputStream().use { image.compress(Bitmap.CompressFormat.JPEG,89,it) }

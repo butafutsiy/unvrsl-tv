@@ -253,11 +253,9 @@ internal class TvHub(private val a:Activity, private val app:GlassHomeApp, priva
                 val sample=text("10:08",if(width>=840) 47 else 36)
                 sample.typeface=Fonts.clock(a,id)
                 sample.letterSpacing=-.035f
-                sample.gravity=Gravity.CENTER
                 val title=text(if(id==selected) "✓  $label" else label,13,true)
-                title.gravity=Gravity.CENTER
-                item.addView(sample)
-                item.addView(title)
+                item.addView(sample,LinearLayout.LayoutParams(-2,-2))
+                item.addView(title,LinearLayout.LayoutParams(-2,-2))
                 item.isFocusable=true
                 item.contentDescription=label
                 fun paint(focus:Boolean) {
