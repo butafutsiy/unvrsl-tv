@@ -9,6 +9,11 @@
         <item name="android:colorControlHighlight">#40FFFFFF</item>
         <item name="android:alertDialogTheme">@style/Theme.Unvrsl.Dialog</item>
     </style>
+    <style name="Theme.Unvrsl.Tools" parent="Theme.GlassHome">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
     <style name="Theme.Unvrsl.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_surface</item>
         <item name="android:fontFamily">sans-serif</item>

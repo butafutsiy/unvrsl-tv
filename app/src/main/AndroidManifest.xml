@@ -135,7 +135,7 @@
         </activity-alias>
 
         <activity android:name="com.unvrsl.tv.UnvrslToolsActivity" android:exported="false"
-            android:screenOrientation="landscape" />
+            android:theme="@style/Theme.Unvrsl.Tools" android:screenOrientation="landscape" />
 
         <provider android:name="com.unvrsl.tv.UpdateProvider"
             android:authorities="${applicationId}.unvrsl-update"

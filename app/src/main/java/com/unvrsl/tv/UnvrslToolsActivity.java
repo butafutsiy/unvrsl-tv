@@ -250,7 +250,7 @@ public class UnvrslToolsActivity extends Activity {
         widgetBodies.clear();
         accent=Color.WHITE; cardColor=0xff303740;
         root=new FrameLayout(this);
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff20252d,0xff101216}));
+        root.setBackgroundColor(0x33000000);
         content=vertical();
         content.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.CENTER_VERTICAL);
         content.setPadding(dp(48),dp(32),dp(48),dp(32));

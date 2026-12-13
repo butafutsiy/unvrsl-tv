@@ -110,3 +110,6 @@ The lower section is a second full-screen page, not a drawer or overlay card. Do
 
 ### Shared menu design
 Native settings use a full-screen category grid and scrollable subpages, matching app library and lower control page. Shared typography, neutral surfaces, subtle outlines, high-contrast D-pad focus and dialog theme also apply to routed VPN, file, backup and utility dialogs. Phone settings and the legacy local remote page share neutral light/dark styling. System-owned Android settings and permission dialogs retain their platform appearance.
+
+### 1.0.1 native navigation repair
+TV settings never launch the legacy web editor: compatibility Activity routes to native settings, and weather city, currency pairs and notes have native dialogs. Phone editor moved to port 8091 and unvrsl-tv.local to avoid competing with old installs on 8090. The lower page preserves wallpaper, tools use a translucent window, the home has an offline fallback gradient, and first photo appears without fading from black. Previous app packages and enabled accessibility services must still be removed or disabled by the TV owner once the new home is confirmed working.

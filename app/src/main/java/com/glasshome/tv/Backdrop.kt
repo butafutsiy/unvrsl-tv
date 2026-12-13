@@ -251,6 +251,8 @@ class Backdrop(
         val back = if (front === first) second else first
         val oldFront = front
 
+        cancelAnimations()
+        val hadPhoto = oldFront.photoBitmap != null
         back.clear()
         back.photoBitmap = bitmap
         back.blurredBitmap = blurred
@@ -269,10 +271,9 @@ class Backdrop(
         back.frame.zoom = 1f
         back.frame.bringToFront()
 
-        cancelAnimations()
-
-        val fade = ObjectAnimator.ofFloat(back.frame, View.ALPHA, 0f, 1f)
-        fade.duration = FADE_MS
+        front = back
+        val fade = ObjectAnimator.ofFloat(back.frame, View.ALPHA, if (hadPhoto) 0f else 1f, 1f)
+        fade.duration = if (hadPhoto) FADE_MS else 0L
         fade.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 // Two quick crossfades can make the old slide the front again: keep its photo then.
@@ -329,7 +330,8 @@ class Backdrop(
     private fun blurredCopy(bitmap: Bitmap): Bitmap {
         val width = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 320 else 32
         val height = maxOf(1, bitmap.height * width / bitmap.width)
-        return Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        return if (scaled === bitmap) bitmap.copy(Bitmap.Config.ARGB_8888, false) else scaled
     }
 
     private fun cancelAnimations() {

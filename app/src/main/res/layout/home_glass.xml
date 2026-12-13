@@ -4,7 +4,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@drawable/home_fallback">
 
     <include
         layout="@layout/part_photos"
@@ -14,13 +14,13 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha=".62"
+        android:alpha=".30"
         android:background="@drawable/shade_top" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha=".62"
+        android:alpha=".30"
         android:background="@drawable/shade_bottom" />
 
     <View

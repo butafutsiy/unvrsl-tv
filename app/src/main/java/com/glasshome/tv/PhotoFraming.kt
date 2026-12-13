@@ -74,7 +74,7 @@ class PhotoFraming(val fitWhole: Boolean, private val focusY: Float) {
             }
             val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
             val small = if (scaled.config == Bitmap.Config.RGB_565) scaled else scaled.copy(Bitmap.Config.RGB_565, false)
-            if (small !== scaled) {
+            if (small !== scaled && scaled !== bitmap) {
                 scaled.recycle()
             }
 
@@ -84,7 +84,7 @@ class PhotoFraming(val fitWhole: Boolean, private val focusY: Float) {
             } catch (error: Exception) {
                 0
             }
-            small.recycle()
+            if (small !== bitmap) small.recycle()
             if (found == 0) {
                 return null
             }
