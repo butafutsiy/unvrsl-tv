@@ -4,8 +4,8 @@ import java.util.Arrays;
 
 /** Pure layout rules. A widget belongs to exactly one zone. */
 final class ScenePolicy {
-    static final String[] KEYS={"weather","notes","fx"};
-    static final String[] NAMES={"Погода","Заметки","Курсы валют"};
+    static final String[] KEYS={"weather","notes","fx","spotify"};
+    static final String[] NAMES={"Погода","Заметки","Курсы валют","Spotify"};
     static final String[] PLACES={"auto","left","right","bottom","hub","off"};
     static final String[] PLACE_NAMES={"По композиции","Слева","Справа","Под часами","Нижний экран","Скрыть"};
     static final String[] STYLES={"bare","glass","solid"};
