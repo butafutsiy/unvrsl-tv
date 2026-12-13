@@ -180,8 +180,10 @@ class MainActivity : Activity() {
             backdrop.onDepth = { scene -> (timeView as? DepthClockView)?.scene = scene }
             backdrop.onGlassTexture = { sample, framing ->
                 val frame = findViewById<View>(R.id.glass_dock_frame)
-                frame.background = if (app.settings.glassLayout == "oled") getDrawable(R.drawable.glass_panel)
-                    else AdaptiveDockGlass(frame, sample, framing)
+                frame.background = if (app.settings.glassLayout == "oled") {
+                    sample.recycle()
+                    getDrawable(R.drawable.glass_panel)
+                } else AdaptiveDockGlass(frame, sample, framing)
                 applyGlassStrength()
             }
             backdrop.onGlassTint = { tint ->
@@ -509,13 +511,7 @@ class MainActivity : Activity() {
     private fun applyFonts() {
         val font = app.settings.clockFont
         timeView.typeface = Fonts.clock(this, font)
-        val height = resources.configuration.screenHeightDp
-        val maxSize = (minOf(app.settings.glassSize, (height * .34f).toInt()) * Fonts.clockScale(font)).toInt().coerceAtLeast(32)
-        timeView.setAutoSizeTextTypeUniformWithConfiguration(32, maxSize, 2, TypedValue.COMPLEX_UNIT_SP)
-        timeView.layoutParams = (timeView.layoutParams as LinearLayout.LayoutParams).apply {
-            this.height = dp((height * .39f).toInt().coerceAtLeast(90))
-            weight = 0f
-        }
+        clockGeometry = ""
         dateView.typeface = TypefaceForInterface()
         weatherView.typeface = TypefaceForInterface()
     }
@@ -633,18 +629,20 @@ class MainActivity : Activity() {
         val ambient = layout == "ambient"
         val oled = layout == "oled"
         findViewById<View>(R.id.photos).visibility = if (oled) View.INVISIBLE else View.VISIBLE
-        val geometry = "$layout|$anchor|${bottom.visibility}|${app.settings.glassSize}|${app.settings.clockFont}|${app.settings.bottomStrip}"
+        val geometry = "$signature|$layout|$anchor|${bottom.visibility}|${app.settings.glassSize}|${app.settings.clockFont}|${app.settings.bottomStrip}"
         if (geometry != clockGeometry) {
             clockGeometry = geometry
             val h = resources.configuration.screenHeightDp
-            val maxSize = if (ambient) 48 else minOf(app.settings.glassSize, (h * if (bottom.visibility == View.VISIBLE) .25f else .34f).toInt())
+            note.maxLines = if (position("notes") == "bottom") 2 else 4
+            fx.maxLines = if (position("fx") == "bottom") 2 else 4
+            val maxSize = if (ambient) 48 else minOf(app.settings.glassSize, (h * (if (bottom.visibility == View.VISIBLE) .25f else .34f)).toInt())
             val fontSize = (maxSize * Fonts.clockScale(app.settings.clockFont)).toInt().coerceAtLeast(32)
             timeView.setAutoSizeTextTypeUniformWithConfiguration(24, fontSize, 2, TypedValue.COMPLEX_UNIT_SP)
-            timeView.layoutParams = (timeView.layoutParams as LinearLayout.LayoutParams).apply { height = dp(if (ambient) 60 else (h * if (bottom.visibility == View.VISIBLE) .30f else .39f).toInt()); weight = 0f }
+            timeView.layoutParams = (timeView.layoutParams as LinearLayout.LayoutParams).apply { height = dp(if (ambient) 60 else (h * (if (bottom.visibility == View.VISIBLE) .30f else .39f)).toInt()); weight = 0f }
             val gravity = when (anchor) { "left" -> Gravity.START; "right" -> Gravity.END; else -> Gravity.CENTER_HORIZONTAL }
             timeView.gravity = gravity or Gravity.CENTER_VERTICAL
             dateView.gravity = gravity or Gravity.CENTER_VERTICAL
-            clock.gravity = gravity or if (ambient) Gravity.TOP else Gravity.CENTER_VERTICAL
+            clock.gravity = gravity or (if (ambient) Gravity.TOP else Gravity.CENTER_VERTICAL)
             clock.setPadding(dp(8), dp(if (ambient) 12 else 0), dp(8), 0)
             for ((id, base) in listOf(R.id.glass_canvas to 116, R.id.glass_dock_frame to 28, R.id.dock_label to 105)) {
                 val view = findViewById<View>(id)
