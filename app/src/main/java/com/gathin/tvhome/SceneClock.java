@@ -97,7 +97,7 @@ final class SceneClock {
             float screen=activity.getResources().getConfiguration().screenWidthDp,height=activity.getResources().getConfiguration().screenHeightDp;
             int nominal="ambient".equals(layout)?48:"compact".equals(layout)?88:"oled".equals(layout)?78:layout.startsWith("studio")?110:145;
             float widthShare=hasLeft&&hasRight?.40f:hasLeft||hasRight?.58f:1f;
-            float size=Math.min(nominal*settings.size()/100f,Math.min(height*(bottom.getChildCount()>0?.20f:.27f),screen*widthShare*.19f));
+            float size=Math.min(nominal*settings.size()/100f,Math.min(height*(bottom.getChildCount()>0?.20f:.29f),screen*widthShare*.19f));
             clock.setTextSize(size);clockBox.setVisibility(timeValid?View.VISIBLE:View.INVISIBLE);
             // Put clock on the requested side; the occupied widget columns stay distinct.
             if("left".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,hasLeft||hasRight?1.5f:1));

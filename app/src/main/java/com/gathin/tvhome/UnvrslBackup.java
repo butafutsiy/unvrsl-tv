@@ -50,8 +50,8 @@ final class UnvrslBackup {
             if(!(v instanceof String)||!Arrays.asList(allowed).contains(v))throw new java.io.IOException(key);s.putString(key,(String)v);
         }
         for(String key:new String[]{"scene_size","scene_glass"})if(a.has(key)){
-            Object v=a.get(key);if(!(v instanceof Integer))throw new java.io.IOException(key);int n=(Integer)v;
-            if("scene_size".equals(key)?n<70||n>150:n<0||n>100)throw new java.io.IOException(key);s.putInt(key,n);
+            Object v=a.get(key);if(!(v instanceof Integer))throw new java.io.IOException(key);int sceneValue=(Integer)v;
+            if("scene_size".equals(key)?sceneValue<70||sceneValue>150:sceneValue<0||sceneValue>100)throw new java.io.IOException(key);s.putInt(key,sceneValue);
         }
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);

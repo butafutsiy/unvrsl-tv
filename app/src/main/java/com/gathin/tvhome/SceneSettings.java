@@ -13,7 +13,7 @@ final class SceneSettings {
     private final SharedPreferences p;
     SceneSettings(Context c){p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);}
     static int index(String value,String[] options){for(int i=0;i<options.length;i++)if(options[i].equals(value))return i;return 0;}
-    String layout(){return IDS[index(p.getString("scene_layout","native"),IDS)];}
+    String layout(){return IDS[index(p.getString("scene_layout","cinema"),IDS)];}
     String font(){return FONTS[index(p.getString("scene_font","sans-serif-light"),FONTS)];}
     int size(){return Math.max(70,Math.min(150,p.getInt("scene_size",100)));}
     int glass(){return Math.max(0,Math.min(100,p.getInt("scene_glass",65)));}

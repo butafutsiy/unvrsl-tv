@@ -33,3 +33,6 @@ Each active profile assigns each widget to one zone: automatic preset, left, rig
 
 ## Alpha 6 — adaptive wallpaper glass
 A 64×36 center-cropped, box-blurred texture is prepared once per decoded wallpaper and sampled by screen position in the dock and glass widgets. No per-frame blur or external graphics dependency. Native document picker imports JPEG/PNG or other Android-decodable images into app-private storage (bounded file size and decoded resolution); imported wallpapers join the existing picker. Existing sky background uses a translucent fallback. This is lightweight frosted glass, not optical refraction or a foreground segmentation engine. No physical TV test yet.
+
+### Layout baseline agreed for UNVRSL TV
+Default Cinema; large central clock, full-width wallpaper, compact horizontal glass dock. Weather, notes and exchange rates default to the completely hidden lower page. Down from the dock enters it, Up/Back returns. Main network/input pills and redundant focused-app title are off by default; the native settings shortcut stays available. Studio Left/Right and Compact can place each widget independently on the home screen with bare/glass/solid styles. This is a layout specification and source-level adjustment, not a physical-TV rendering verification. Depth masks and phone pairing remain unimplemented.
