@@ -43,6 +43,7 @@ public final class RecoveryActivity extends Activity {
         for(int profile=0;profile<3;profile++)for(String key:ScenePolicy.KEYS){
             h.putString("p"+profile+"_"+key+"_place","hub");
             h.putString("p"+profile+"_"+key+"_style","bare");
+            h.remove("p"+profile+"_"+key+"_size");
             h.putBoolean("p"+profile+"_"+key+"_enabled",!safe);
         }
         h.commit();

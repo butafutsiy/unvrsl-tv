@@ -31,7 +31,7 @@ final class UnvrslBackup {
         HubData data=new HubData(c);
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
-            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,data.enabled(p,k));panel.put(key+"_place",data.place(p,k));panel.put(key+"_style",data.style(p,k));}
+            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,data.enabled(p,k));panel.put(key+"_place",data.place(p,k));panel.put(key+"_style",data.style(p,k));panel.put(key+"_size",data.size(p,k));}
             panel.put("p"+p+"_fx_codes",RateOptions.selected(data,p));
             String key="p"+p+"_forecast";panel.put(key,"days".equals(h.getString(key,"hours"))?"days":"hours");
         }
@@ -91,8 +91,8 @@ final class UnvrslBackup {
         h.putInt("profile",(Integer)profile);
         for(int i=0;i<3;i++){
             for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key+"_enabled",(Boolean)v);
-                for(String suffix:new String[]{"_place","_style"})if(p.has(key+suffix)){
-                    Object value=p.get(key+suffix);String[] allowed="_place".equals(suffix)?ScenePolicy.PLACES:ScenePolicy.STYLES;
+                for(String suffix:new String[]{"_place","_style","_size"})if(p.has(key+suffix)){
+                    Object value=p.get(key+suffix);String[] allowed="_place".equals(suffix)?ScenePolicy.PLACES:"_size".equals(suffix)?HubData.SIZES:ScenePolicy.STYLES;
                     if(!(value instanceof String)||!Arrays.asList(allowed).contains(value))throw new java.io.IOException(key+suffix);
                     h.putString(key+suffix,(String)value);
                 }}

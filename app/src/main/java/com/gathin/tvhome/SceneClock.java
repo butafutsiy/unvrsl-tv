@@ -74,7 +74,7 @@ final class SceneClock {
         TextView t=new TextView(activity);
         int i=SceneSettings.index(key,ScenePolicy.KEYS);
         t.setText(ScenePolicy.NAMES[i]+"\n"+data.summary(p,key));
-        t.setTextColor(Color.WHITE);t.setTextSize(bottomRow?15:17);t.setIncludeFontPadding(false);
+        t.setTextColor(Color.WHITE);t.setTextSize((bottomRow?15:17)*data.sizeFactor(p,key));t.setIncludeFontPadding(false);
         t.setMaxLines(bottomRow?3:4);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(13),dp(8),dp(13),dp(8));t.setShadowLayer(3,0,1,0x77000000);
         String style=data.style(p,key);
@@ -97,7 +97,7 @@ final class SceneClock {
             String z=data.zone(p,key,layout);
             if(!ScenePolicy.home(z))continue;
             TextView t=widget(key,p,"bottom".equals(z));
-            LinearLayout.LayoutParams lp="bottom".equals(z)?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,0,1);
+            LinearLayout.LayoutParams lp="bottom".equals(z)?new LinearLayout.LayoutParams(0,-2,data.sizeFactor(p,key)):new LinearLayout.LayoutParams(-1,0,data.sizeFactor(p,key));
             lp.setMargins(dp(3),dp(3),dp(3),dp(3));
             ("left".equals(z)?left:"right".equals(z)?right:bottom).addView(t,lp);
         }

@@ -26,14 +26,14 @@ final class PhoneSettings {
         result.put("effectiveLayout",s.layout()).put("effectivePosition",ScenePolicy.anchor(s.layout(),s.position()));
         result.put("fxCodes",RateOptions.selected(d,p)).put("fxSummary",RateOptions.display(d,p,true));
         DockOptions dock=new DockOptions(context);
-        result.put("dockShape",dock.shape()).put("dockSurface",dock.surface()).put("dockScale",dock.scale())
+        result.put("dockShape",dock.shape()).put("dockSurface",dock.surface()).put("dockScale",dock.scale()).put("dockInset",dock.inset()).put("dockNames",dock.names())
             .put("columns",appearance.getInt("columns",initial.columns)).put("clockFormat",appearance.getString(Config.CLOCK_FORMAT_KEY,initial.clockFormat))
             .put("tileStyle",appearance.getString("scene_tile_style","theme")).put("performance",PerformanceMode.mode(context))
             .put("schedule",new SceneSchedule(context).mode()).put("nightLayout",new SceneSchedule(context).nightLayout())
             .put("dayAt",appearance.getInt("scene_day_at",420)).put("nightAt",appearance.getInt("scene_night_at",1320))
             .put("restartRequired",restartPending);
         JSONObject widgets=new JSONObject();
-        for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)).put("effectivePlace",d.zone(p,key,s.layout())));
+        for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)).put("effectivePlace",d.zone(p,key,s.layout())).put("size",d.size(p,key)));
         return result.put("widgets",widgets);
     }
     private static String choice(JSONObject o,String k,String[] allowed)throws Exception{
@@ -56,13 +56,16 @@ final class PhoneSettings {
         String position=choice(o,"position",new String[]{"auto","left","center","right"});
         String dockShape=choice(o,"dockShape",DockOptions.SHAPES),dockSurface=choice(o,"dockSurface",DockOptions.SURFACES);
         int scale=number(o,"dockScale",70,100),columns=number(o,"columns",4,7);
+        DockOptions dock=new DockOptions(context);
+        int inset=o.has("dockInset")?number(o,"dockInset",0,32):dock.inset();
+        String dockNames=o.has("dockNames")?choice(o,"dockNames",DockOptions.NAME_MODES):dock.names();
         String format=choice(o,"clockFormat",new String[]{"system","12","24"});
         String tile=choice(o,"tileStyle",new String[]{"theme","banner","uniform"});
         String performance=choice(o,"performance",new String[]{"normal","auto","light"});
         String schedule=choice(o,"schedule",new String[]{"off","fixed","sun"}),nightLayout=choice(o,"nightLayout",new String[]{"ambient","oled"});
         int day=number(o,"dayAt",0,1439),night=number(o,"nightAt",0,1439);
         if("fixed".equals(schedule)&&day==night)throw new IllegalArgumentException("Schedule");
-        boolean restart=scale!=new DockOptions(context).scale()||columns!=appearance.getInt("columns",initial.columns)
+        boolean restart=inset!=dock.inset()||!dockNames.equals(dock.names())||scale!=dock.scale()||columns!=appearance.getInt("columns",initial.columns)
             ||!format.equals(appearance.getString(Config.CLOCK_FORMAT_KEY,initial.clockFormat))
             ||!tile.equals(appearance.getString("scene_tile_style","theme"))||!performance.equals(PerformanceMode.mode(context));
         boolean depth=flag(o,"depth"),fx=flag(o,"fx");
@@ -73,7 +76,7 @@ final class PhoneSettings {
         a.putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size)
             .putInt("scene_glass",glass).putString("scene_position",position).putBoolean("scene_depth",depth);
         a.putString(DockOptions.SHAPE,dockShape).putString(DockOptions.SURFACE,dockSurface)
-            .putInt(DockOptions.SCALE,scale).putInt("columns",columns).putString(Config.CLOCK_FORMAT_KEY,format)
+            .putInt(DockOptions.SCALE,scale).putInt(DockOptions.INSET,inset).putString(DockOptions.NAMES,dockNames).putInt("columns",columns).putString(Config.CLOCK_FORMAT_KEY,format)
             .putString("scene_tile_style",tile).putString(PerformanceMode.KEY,performance)
             .putString("scene_schedule",schedule).putString("scene_night",nightLayout).putInt("scene_day_at",day).putInt("scene_night_at",night);
         if(restart)a.putLong(Config.SETTINGS_REVISION_KEY,appearance.getLong(Config.SETTINGS_REVISION_KEY,0)+1);
@@ -86,6 +89,8 @@ final class PhoneSettings {
         for(String key:ScenePolicy.KEYS){
             JSONObject item=widgets.getJSONObject(key);
             String place=choice(item,"place",ScenePolicy.PLACES),style=choice(item,"style",ScenePolicy.STYLES);
+            String widgetSize=item.has("size")?choice(item,"size",HubData.SIZES):data.size(p,key);
+            h.putString(data.key(p,key+"_size"),widgetSize);
             h.putString(data.key(p,key+"_place"),place).putBoolean(data.key(p,key+"_enabled"),!"off".equals(place))
                 .putString(data.key(p,key+"_style"),style);
         }

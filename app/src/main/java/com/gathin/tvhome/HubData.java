@@ -34,6 +34,9 @@ final class HubData {
     void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
     String place(int p,String k){return ScenePolicy.valid(get(p,k+"_place"),ScenePolicy.PLACES,"hub");}
     String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"bare");}
+    static final String[] SIZES={"small","medium","large"};
+    String size(int p,String k){return ScenePolicy.valid(get(p,k+"_size"),SIZES,"medium");}
+    float sizeFactor(int p,String k){return "small".equals(size(p,k))?.85f:"large".equals(size(p,k))?1.18f:1f;}
     String zone(int p,String k,String layout){return ScenePolicy.place(layout,place(p,k),enabled(p,k));}
     String summary(int p,String k){
         if("fx".equals(k))return RateOptions.display(this,p,false);
