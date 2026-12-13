@@ -69,10 +69,13 @@ final class LiveScreenEditor {
     private String cycle(String[] choices,String current,int delta){int i=SceneSettings.index(current,choices);return choices[(i+choices.length+delta)%choices.length];}
     private interface Step {void move(int delta);}
     private void option(LinearLayout row,String title,java.util.function.Supplier<String> value,Step step){
-        TextView t=button(title+"\n‹ "+value.get()+" ›",()->{step.move(1);changed.run();});
-        t.setOnClickListener(v->{step.move(1);changed.run();t.setText(title+"\n‹ "+value.get()+" ›");});
-        // D-pad arrows navigate controls. OK cycles the selected value.
-        add(row,t);
+        LinearLayout cell=new LinearLayout(activity);cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.HORIZONTAL);
+        TextView t=text(title+"\n"+value.get(),14);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView minus=button("‹",()->{step.move(-1);changed.run();t.setText(title+"\n"+value.get());});
+        TextView plus=button("›",()->{step.move(1);changed.run();t.setText(title+"\n"+value.get());});
+        minus.setContentDescription("Предыдущее: "+title);plus.setContentDescription("Следующее: "+title);
+        cell.addView(minus,new LinearLayout.LayoutParams(dp(40),-1));cell.addView(t,new LinearLayout.LayoutParams(0,-1,1));cell.addView(plus,new LinearLayout.LayoutParams(dp(40),-1));
+        add(row,cell);
     }
     private void string(LinearLayout row,String title,String key,String[] values,String[] labels,java.util.function.Supplier<String> current){
         option(row,title,()->labels[SceneSettings.index(current.get(),values)],n->prefs.edit().putString(key,cycle(values,current.get(),n)).apply());
@@ -103,6 +106,7 @@ final class LiveScreenEditor {
             LinearLayout r2=row(body);
             string(r2,"Положение","scene_position",new String[]{"auto","left","center","right"},new String[]{"Авто","Слева","Центр","Справа"},scene::position);
             option(r2,"Глубина",()->scene.depth()?"Вкл":"Выкл",n->prefs.edit().putBoolean("scene_depth",!scene.depth()).apply());
+            string(r2,"Формат",Config.CLOCK_FORMAT_KEY,new String[]{"system","12","24"},new String[]{"Системный","12 часов","24 часа"},()->prefs.getString(Config.CLOCK_FORMAT_KEY,"system"));
         }else if("widgets".equals(category)){
             HubData d=new HubData(activity);int p=d.profile();
             for(int i=0;i<ScenePolicy.KEYS.length;i++){
@@ -113,11 +117,23 @@ final class LiveScreenEditor {
                 option(r,"Фон",()->ScenePolicy.STYLE_NAMES[SceneSettings.index(d.style(p,k),ScenePolicy.STYLES)],n->d.put(p,k+"_style",cycle(ScenePolicy.STYLES,d.style(p,k),n)));
                 option(r,"Размер",()->new String[]{"S","M","L"}[SceneSettings.index(d.size(p,k),HubData.SIZES)],n->d.put(p,k+"_size",cycle(HubData.SIZES,d.size(p,k),n)));
             }
-        }else{
+        }else if("wallpaper".equals(category)){
+            LinearLayout r=row(body);TextView value=text(activity.liveWallpaperName(),15);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            add(r,button("‹ Предыдущие",()->activity.liveWallpaperStep(-1,()->value.setText(activity.liveWallpaperName()))));
+            add(r,value);add(r,button("Следующие ›",()->activity.liveWallpaperStep(1,()->value.setText(activity.liveWallpaperName()))));
+            TextView note=text("Выбор среди добавленных обоев, включая вариант без фона. Импорт – в разделе «Обои и ожидание».",13);note.setTextColor(0xffc4c4cc);body.addView(note);
+        }else if("dock".equals(category)){
             DockOptions dock=new DockOptions(activity);LinearLayout r=row(body);
-            number(r,"Стекло","scene_glass",new int[]{0,25,50,65,80,100},scene::glass);
-            string(r,"Форма Dock",DockOptions.SHAPE,DockOptions.SHAPES,new String[]{"Мягкая","Скруглённая","Капсула"},dock::shape);
+            number(r,"Размер","scene_dock_scale",new int[]{70,75,80,85,90,95,100},dock::scale);
+            string(r,"Форма",DockOptions.SHAPE,DockOptions.SHAPES,new String[]{"Мягкая","Скруглённая","Капсула"},dock::shape);
             string(r,"Подложка",DockOptions.SURFACE,DockOptions.SURFACES,new String[]{"Стекло","Плотная","Без фона"},dock::surface);
+            LinearLayout r2=row(body);
+            option(r2,"Отступ",()->dock.inset()+" dp",n->prefs.edit().putInt(DockOptions.INSET,(dock.inset()+40+n*8)%40).apply());
+            string(r2,"Подписи",DockOptions.NAMES,DockOptions.NAME_MODES,new String[]{"При выборе","Всегда","Скрыть"},dock::names);
+            string(r2,"Карточки","scene_tile_style",new String[]{"theme","banner","uniform"},new String[]{"По теме","Баннеры","Иконки"},()->prefs.getString("scene_tile_style","theme"));
+        }else{
+            LinearLayout r=row(body);number(r,"Стекло","scene_glass",new int[]{0,10,20,30,40,50,60,65,70,80,90,100},scene::glass);
+            TextView note=text("Изменения интенсивности видны на Dock и стеклянных виджетах.",13);note.setTextColor(0xffc4c4cc);body.addView(note);
         }
         if(active!=null)active.requestFocus();else done.requestFocus();
     }

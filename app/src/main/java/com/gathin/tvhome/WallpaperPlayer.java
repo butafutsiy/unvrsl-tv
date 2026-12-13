@@ -78,6 +78,14 @@ final class WallpaperPlayer {
     }
     private String displayed = "";
     boolean hasWallpaper(){return current!=null||!files.isEmpty();}
+    boolean clearWallpaper(){
+        if(closed||!active||loading)return false;
+        files.clear();phoneStatic=true;releaseForMemoryPressure();
+        if(image.getParent()!=null)root.removeView(image);
+        if(caption!=null)caption.setVisibility(View.GONE);
+        preferences.edit().remove("collection").remove("image").remove("changed").apply();
+        return true;
+    }
     File currentFile(){for(File file:files)if(file.getName().equals(displayed)&&file.isFile())return file;return null;}
     /** wallpaper_captions: the shown picture's name from wallpapers/captions.txt; null when off or there are none. */
     private final TextView caption;

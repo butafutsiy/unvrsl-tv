@@ -175,7 +175,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static final float MIN_HEIGHT_FIT = 0.85f;
 
     private final Context ctx;
-    private final int unvrslTileScale;
+    private int unvrslTileScale;
     private final int rowsBelowDock;
     private final boolean dockTitle;
     /** The owner's saved order (reorder button, Order): key -> rank. Empty when there is none or it no longer applies. */
@@ -191,8 +191,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** config single_row: tiles sit in one sideways row, each as wide as a grid column would be. */
     private final boolean singleRow;
     /** config always_show_names: the alpha of an unfocused tile's name (0 hides it). */
-    private final float restNameAlpha;
-    private final boolean hideDockNames;
+    private float restNameAlpha;
+    private boolean hideDockNames;
     /** cinematic_home: only then does a launch record the last-opened app the shelf uses. */
     private final boolean cinematic;
     /** Dock order (config.xml dock_apps, or a theme's config.json). */
@@ -222,11 +222,16 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Tile names and bundled banners that replace the app's own (config.xml, app_labels and app_banners). */
     private final Map<String, String> appLabels, appBanners;
     /** Every app tile is its icon on a card tinted from that icon, never its banner (config.xml, uniform_tiles). */
-    private final boolean uniformTiles;
+    private boolean uniformTiles;
     /** Packages drawn from their icon and name even when they have a banner (config.xml icon_tiles). */
     private final Set<String> iconTiles;
     private final List<Entry> items = new ArrayList<>();
 
+    void refreshLiveOptions(Config cfg){
+        DockOptions dock=new DockOptions(ctx);unvrslTileScale=dock.scale();
+        restNameAlpha="always".equals(dock.names())?.75f:0f;hideDockNames="hidden".equals(dock.names());
+        if(uniformTiles!=cfg.uniformTiles){uniformTiles=cfg.uniformTiles;reload(java.util.Collections.emptyList(),ctx.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),0));}
+    }
     AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
         this.ctx = ctx;
         this.unvrslTileScale=new DockOptions(ctx).scale();

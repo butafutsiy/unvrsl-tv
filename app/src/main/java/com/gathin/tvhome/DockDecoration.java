@@ -34,11 +34,11 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private float sheenTop=Float.NaN,sheenBottom=Float.NaN;
     private boolean lowPower;
     void setLowPower(boolean value){lowPower=value;}
-    void setOptions(DockOptions options){shape=options.shape();surface=options.surface();}
+    void setOptions(DockOptions options){shape=options.shape();surface=options.surface();namesRoom="always".equals(options.names())?22*density:0;}
     void setGlassStrength(int strength){glassStrength=Math.max(0,Math.min(100,strength));}
 
     /** Extra band below the tiles for their names (always_show_names), in px. */
-    private final float namesRoom;
+    private float namesRoom;
     /** Light glass like the top bar's pills (config.xml dock_glass): a white tint that fades downwards. */
     private final boolean lightGlass;
     /** Padding all round the tiles equal to the gap between them (config.xml dock_even_padding). */

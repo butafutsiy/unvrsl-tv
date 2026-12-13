@@ -801,12 +801,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
         // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
         int rowsBelowDock = cfg.rowsBelowDock;
-        final int unvrslTileScale=new DockOptions(this).scale();
-        grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int h = b - t;
+        liveDockGeometry=()->{
+            int h=grid.getHeight();if(h<=0||grid.getWidth()<=0)return;
             // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
-            int inner = (r - l) - grid.getPaddingLeft() - grid.getPaddingRight();
-            int tileW = DockOptions.scaled(AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density),unvrslTileScale);
+            int inner = grid.getWidth() - grid.getPaddingLeft() - grid.getPaddingRight();
+            int tileW = DockOptions.scaled(AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density),new DockOptions(this).scale());
             int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
             int dockRow = itemH + (int) (AppAdapter.DOCK_EXTRA_DP * density);   // item height plus DockDecoration offsets
             int gridRows = itemH * rowsBelowDock;
@@ -821,7 +820,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
             // A single row never shows the names under its tiles (the title above the row names the app), so the
             // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
-            if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
+            if (singleRow && !"always".equals(new DockOptions(this).names())) want += (int) (29 * density);
             if(singleRow)want=Math.max(shelfClearance,want-Math.round(new DockOptions(this).inset()*density));
             if (grid.getPaddingTop() != want) {
                 grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
@@ -846,7 +845,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // Cold start or column count > 4: the first focus can run before the grid has its final width or
             // padding, leaving the glass at the XML design size until a key is pressed.
             grid.post(this::refitGlass);
-        });
+        };
+        grid.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->liveDockGeometry.run());
+        DockOptions initialDock=new DockOptions(this);
+        liveDockState=initialDock.scale()+":"+initialDock.inset()+":"+initialDock.names()+":"+getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).getString("scene_tile_style","theme");
 
         // The wallpaper caption sits on the screen, not in the grid: fade it while the grid is scrolled away from
         // the dock, so its text never lies over the tiles.
@@ -1756,12 +1758,57 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.setSavedOrder(Order.ranks(order,dockApps),Order.docked(order,dockApps));reloadTiles();restoreFocus();
     }
     void refreshUnvrslScene(){remoteAppearanceChanged();}
+    java.util.List<File> liveWallpapers(){
+        File dir=Config.dir(this);
+        java.util.List<File> images=new java.util.ArrayList<>(WallpaperRotation.images(dir==null?null:new File(dir,"wallpapers")));
+        File single=dir==null?null:new File(dir,Config.WALLPAPER_NAME);
+        if(single!=null&&single.isFile())images.add(0,single);
+        images.addAll(WallpaperRotation.images(new File(getFilesDir(),"unvrsl-wallpapers")));
+        return images;
+    }
+    String liveWallpaperName(){
+        File f=wallpaperPlayer==null?null:wallpaperPlayer.currentFile();
+        return f==null?"Без обоев":f.getName();
+    }
+    void liveWallpaperStep(int delta,Runnable complete){
+        if(liveEditor==null||wallpaperPlayer==null){complete.run();return;}
+        java.util.List<File> images=liveWallpapers();File current=wallpaperPlayer.currentFile();
+        int i=images.indexOf(current)+1,count=images.size()+1;
+        int next=(i+count+delta)%count;
+        if(next==0){
+            if(wallpaperPlayer.clearWallpaper()){
+                getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).edit().putString(Config.WALLPAPER_CHOICE_KEY,"none").apply();
+                remoteAppearanceChanged();
+            }else Toast.makeText(this,"Обои ещё загружаются",Toast.LENGTH_SHORT).show();
+            complete.run();return;
+        }
+        phoneSetWallpaper(images.get(next-1),()->liveEditor!=null,ok->{
+            if(ok)remoteAppearanceChanged();else Toast.makeText(this,"Не удалось сменить обои",Toast.LENGTH_SHORT).show();
+            complete.run();
+        });
+    }
+    private Runnable liveDockGeometry;
+    private String liveDockState="";
+    private void refreshLiveDock(){
+        if(adapter==null||grid==null)return;
+        DockOptions options=new DockOptions(this);
+        String next=options.scale()+":"+options.inset()+":"+options.names()+":"+getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).getString("scene_tile_style","theme");
+        if(next.equals(liveDockState))return;
+        liveDockState=next;
+        // Recreate only tile views, not the launcher or wallpaper. Reuse adapter data and saved order.
+        grid.stopScroll();grid.setAdapter(null);grid.getRecycledViewPool().clear();
+        adapter.refreshLiveOptions(Config.load(this));grid.setAdapter(adapter);
+        if(liveDockGeometry!=null)liveDockGeometry.run();
+        grid.invalidateItemDecorations();
+        grid.post(()->{if(liveEditor==null)focusTile(lastFocused);});
+    }
     private void remoteAppearanceChanged(){
         if(sceneClock!=null){
             sceneClock.refreshAppearance();
             if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);
         }
         if(unvrslDock!=null){unvrslDock.setGlassStrength(new SceneSettings(this).glass());unvrslDock.setOptions(new DockOptions(this));}
+        if(liveEditor!=null)refreshLiveDock();
         if(!allowAppColour())clearAppColour();
         if(grid!=null)grid.invalidate();
         if(unvrslHub!=null)unvrslHub.refreshAppearance();

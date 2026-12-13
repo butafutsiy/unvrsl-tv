@@ -152,6 +152,9 @@ final class SceneClock {
         layer.setVisibility(custom||hasLeft||hasRight||bottom.getChildCount()>0?View.VISIBLE:View.GONE);
     }
     void refreshAppearance(){
+        String format=activity.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).getString(Config.CLOCK_FORMAT_KEY,"system");
+        clock.setFormat12Hour("24".equals(format)?"HH:mm":"h:mm a");
+        clock.setFormat24Hour("12".equals(format)?"h:mm a":"HH:mm");
         clock.setTypeface(LocalClockFont.face(activity,settings.font()));
         handler.removeCallbacks(tick);clockBox.setTranslationX(0);clockBox.setTranslationY(0);
         render();
