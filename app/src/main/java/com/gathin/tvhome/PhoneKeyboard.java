@@ -38,9 +38,12 @@ public final class PhoneKeyboard extends InputMethodService {
     private void update(){if(windowShown&&editorShown&&allowed(inputType))visible=this;else if(visible==this)visible=null;}
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public View onCreateInputView(){
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(24,16,24,16);
-        TextView info=new TextView(this);info.setText("UNVRSL Keyboard · отправьте текст из мобильного пульта. Парольные поля не поддерживаются.");info.setTextSize(17);panel.addView(info);
-        Button switcher=new Button(this);switcher.setText("Выбрать обычную клавиатуру");
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        float density=getResources().getDisplayMetrics().density;
+        int inset=Math.round(20*density);panel.setPadding(inset,Math.round(12*density),inset,Math.round(12*density));panel.setBackgroundResource(R.drawable.editor_tray);
+        TextView title=new TextView(this);title.setText("UNVRSL Keyboard");title.setTextColor(0xfff7f7fa);title.setTextSize(19);title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));panel.addView(title);
+        TextView info=new TextView(this);info.setText("Введите текст с мобильного пульта. Парольные поля не поддерживаются.");info.setTextColor(0xffc4c4cc);info.setTextSize(14);info.setPadding(0,Math.round(6*density),0,Math.round(12*density));panel.addView(info);
+        Button switcher=new Button(this);switcher.setText("Выбрать обычную клавиатуру");switcher.setAllCaps(false);switcher.setBackgroundResource(R.drawable.rail_item);switcher.setTextColor(getColorStateList(R.color.deck_ink));
         switcher.setOnClickListener(v->{InputMethodManager manager=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(manager!=null)manager.showInputMethodPicker();});
         panel.addView(switcher);return panel;
     }
