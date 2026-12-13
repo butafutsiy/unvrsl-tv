@@ -114,7 +114,8 @@ final class SceneClock {
         if(custom){
             float screen=activity.getResources().getConfiguration().screenWidthDp,height=activity.getResources().getConfiguration().screenHeightDp;
             int nominal="ambient".equals(layout)?48:"compact".equals(layout)?88:"oled".equals(layout)?78:layout.startsWith("studio")?110:145;
-            float widthShare=hasLeft&&hasRight?.40f:hasLeft||hasRight?.58f:1f;
+            boolean balanced="center".equals(anchor)&&(hasLeft||hasRight);
+            float widthShare=hasLeft&&hasRight||balanced?.40f:hasLeft||hasRight?.58f:1f;
             float size=Math.min(nominal*settings.size()/100f,Math.min(height*(bottom.getChildCount()>0?.19f:.31f),screen*widthShare*.20f));
             date.setTextSize(Math.max(14,Math.min(22,size*.17f)));
             bottom.setGravity(Gravity.CENTER);
@@ -122,20 +123,21 @@ final class SceneClock {
             // Put clock on the requested side; the occupied widget columns stay distinct.
             if("left".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,hasLeft||hasRight?1.5f:1));
             if(hasLeft)mainRow.addView(left,new LinearLayout.LayoutParams(0,-1,1));
+            else if(balanced)mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
             if("center".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,1.5f));
             if(hasRight)mainRow.addView(right,new LinearLayout.LayoutParams(0,-1,1));
+            else if(balanced)mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
             if("right".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,hasLeft||hasRight?1.5f:1));
-            if(!hasLeft&&!hasRight&&!"center".equals(anchor))clockBox.setGravity(("left".equals(anchor)?Gravity.LEFT:Gravity.RIGHT)|Gravity.CENTER_VERTICAL);
-            else clockBox.setGravity(Gravity.CENTER);
-            int align=!hasLeft&&!hasRight?("left".equals(anchor)?Gravity.LEFT:"right".equals(anchor)?Gravity.RIGHT:Gravity.CENTER):Gravity.CENTER;
+            int align="left".equals(anchor)?Gravity.LEFT:"right".equals(anchor)?Gravity.RIGHT:Gravity.CENTER_HORIZONTAL;
+            clockBox.setGravity(align|Gravity.CENTER_VERTICAL);
             clock.setGravity(align);date.setGravity(align);
             // The under-clock strip uses the same horizontal anchor as the clock.
             if(!hasLeft&&!hasRight){
                 int maxWidth=dp((int)(screen*.68f));
-                LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)bottom.getLayoutParams();
-                p.width=Math.min(maxWidth,dp((int)(screen-104)));p.gravity=align;bottom.setLayoutParams(p);
+                LinearLayout.LayoutParams strip=(LinearLayout.LayoutParams)bottom.getLayoutParams();
+                strip.width=Math.max(dp(80),Math.min(maxWidth,dp((int)(screen-104))));strip.gravity=align;bottom.setLayoutParams(strip);
             }else{
-                LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)bottom.getLayoutParams();p.width=-1;p.gravity=Gravity.CENTER;bottom.setLayoutParams(p);
+                LinearLayout.LayoutParams strip=(LinearLayout.LayoutParams)bottom.getLayoutParams();strip.width=-1;strip.gravity=align;bottom.setLayoutParams(strip);
             }
         }else{
             if(hasLeft)mainRow.addView(left,new LinearLayout.LayoutParams(0,-1,1));
