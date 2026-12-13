@@ -405,6 +405,7 @@ public final class LauncherSettingsActivity extends Activity {
                     } else {
                         choices.edit().putString(Config.WALLPAPER_CHOICE_KEY,
                                 images.get(which).getName()).apply();
+                        BuiltinWallpapers.enableDepth(this,images.get(which));
                     }
                     changed();
                     Toast.makeText(this, R.string.wallpaper_applied, Toast.LENGTH_SHORT).show();
