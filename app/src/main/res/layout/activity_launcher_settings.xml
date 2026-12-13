@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF101419"
+    android:background="@drawable/unvrsl_settings_background"
     android:fillViewport="true">
 
     <LinearLayout
@@ -17,9 +17,17 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/launcher_settings"
-            android:textColor="#FFFFFFFF"
-            android:textSize="34sp" />
+            android:text="UNVRSL TV"
+            android:textColor="#FFB7C7D7"
+            android:letterSpacing="0.14"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="@string/launcher_settings"
+            android:textColor="#FFFFFFFF" android:textSize="34sp" android:fontFamily="sans-serif-light" />
+
+        <TextView style="@style/UnvrslSectionTitle" android:text="ОФОРМЛЕНИЕ" />
 
         <TextView
             android:id="@+id/unvrslSceneChoice"
@@ -32,6 +40,8 @@
             style="@style/SettingsRow"
             android:layout_marginTop="18dp"
             android:text="@string/unvrsl_hub_settings" />
+
+        <TextView style="@style/UnvrslSectionTitle" android:text="ПРИЛОЖЕНИЯ И DOCK" />
 
         <TextView
             android:id="@+id/reorderChoice"
@@ -119,6 +129,8 @@
             <TextView android:id="@+id/clock24" style="@style/SettingsColumnChoice" android:text="@string/clock_format_24" />
         </LinearLayout>
 
+        <TextView style="@style/UnvrslSectionTitle" android:text="ОБОИ" />
+
         <TextView
             android:id="@+id/wallpaperChoice"
             style="@style/SettingsRow"
@@ -129,6 +141,8 @@
             style="@style/SettingsRow"
             android:layout_marginTop="10dp"
             android:text="Добавить свои обои" />
+
+        <TextView style="@style/UnvrslSectionTitle" android:text="ПРОИЗВОДИТЕЛЬНОСТЬ" />
 
         <TextView
             android:id="@+id/animationsChoice"
@@ -167,6 +181,13 @@
             android:text="@string/follow_theme_hint"
             android:textColor="#FFACB8C1"
             android:textSize="14sp" />
+
+        <TextView style="@style/UnvrslSectionTitle" android:text="УПРАВЛЕНИЕ И СИСТЕМА" />
+
+        <TextView android:id="@+id/unvrslRemoteChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Кнопки пульта" />
+        <TextView android:id="@+id/unvrslNetworkChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="VPN и сеть" />
 
         <TextView
             android:id="@+id/unvrslBackupChoice"

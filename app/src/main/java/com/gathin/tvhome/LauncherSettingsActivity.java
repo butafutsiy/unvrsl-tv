@@ -172,6 +172,8 @@ public final class LauncherSettingsActivity extends Activity {
             changed();
             refresh();
         });
+        findViewById(R.id.unvrslRemoteChoice).setOnClickListener(v->ShortcutSettings.open(this));
+        findViewById(R.id.unvrslNetworkChoice).setOnClickListener(v->new HubNetwork(this).open(()->{},()->{}));
         findViewById(R.id.unvrslBackupChoice).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Резервная копия оформления")
                 .setMessage("Сохраняются настройки панели, профили и параметры Dock. Заметки, города, кэши, ключи и данные пульта не экспортируются.")

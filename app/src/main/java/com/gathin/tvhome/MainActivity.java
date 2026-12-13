@@ -1520,6 +1520,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public boolean dispatchKeyEvent(KeyEvent event) {
         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
         if (event.getAction() == KeyEvent.ACTION_DOWN) HomeKeyService.keyOnHome();
+        if(resumed&&!reordering&&openPopup==null&&cardPrompt==null){
+            String shortcut=ShortcutSettings.target(this,event.getKeyCode(),event.getScanCode());
+            if(!shortcut.isEmpty()){
+                if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled())runShortcut(shortcut);
+                return true;
+            }
+        }
         if (unvrslHub != null) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_DOWN && hubDownConsumed) {
@@ -1614,6 +1621,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if(grid!=null)grid.invalidate();
         if(unvrslHub!=null)unvrslHub.refreshAppearance();
         root.invalidate();
+    }
+
+    private void runShortcut(String action){
+        if("hub".equals(action)){if(unvrslHub.isOpen())unvrslHub.close(true);else unvrslHub.open(animations&&!reducedMotion);return;}
+        if("vpn".equals(action)){new HubNetwork(this).open(()->{if(unvrslHub.isOpen())unvrslHub.close(false);},()->{});return;}
+        if(unvrslHub.isOpen())unvrslHub.close(false);
+        if("library".equals(action)){onLibraryRequested();return;}
+        if("settings".equals(action)){startActivityForResult(new Intent(this,LauncherSettingsActivity.class),LAUNCHER_SETTINGS_REQUEST);return;}
+        if("tv_settings".equals(action)){open(systemIntent(Settings.ACTION_SETTINGS));return;}
+        if(action.startsWith("app:")){
+            String pkg=action.substring(4);Intent intent=getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+            if(intent==null)intent=getPackageManager().getLaunchIntentForPackage(pkg);
+            if(intent!=null)open(intent);else Toast.makeText(this,"Приложение недоступно",Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void remoteCommand(String key){

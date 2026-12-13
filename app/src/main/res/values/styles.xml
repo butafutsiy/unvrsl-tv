@@ -4,6 +4,26 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">#FFD0E0EF</item>
+        <item name="android:alertDialogTheme">@style/Theme.Unvrsl.Dialog</item>
+    </style>
+
+    <style name="Theme.Unvrsl.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/unvrsl_dialog_background</item>
+        <item name="android:colorAccent">#FFD0E0EF</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorBackground">#FF202A35</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FFC3CFDB</item>
+    </style>
+    <style name="UnvrslSectionTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">30dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">#FFB6C7D7</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.08</item>
     </style>
 
     <!-- Frosted pill, tvOS style. -->
