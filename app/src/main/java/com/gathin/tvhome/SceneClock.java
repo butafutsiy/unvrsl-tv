@@ -122,7 +122,7 @@ final class SceneClock {
     private LinearLayout zone(){LinearLayout z=new LinearLayout(activity);z.setOrientation(LinearLayout.VERTICAL);z.setGravity(Gravity.CENTER_VERTICAL);return z;}
     private LinearLayout widget(String key,int p,boolean under,int height){
         LinearLayout tile=zone();
-        tile.setGravity(under?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        tile.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(10),dp(5),dp(10),dp(5));
         String style=data.style(p,key);
         if("glass".equals(style))tile.setBackground(new AdaptiveGlass.Surface(tile,root,settings.glass(),dp(20)));
@@ -157,7 +157,7 @@ final class SceneClock {
         tile.addView(title,new LinearLayout.LayoutParams(under?-2:-1,-2));
         TextView body=new TextView(activity);
         body.setText(summary);body.setTextColor(Color.WHITE);
-        body.setGravity(gravity);body.setIncludeFontPadding(false);body.setShadowLayer(3,0,1,0x88000000);
+        body.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:gravity);body.setIncludeFontPadding(false);body.setShadowLayer(3,0,1,0x88000000);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.setMaxLines(height<76?2:3);
         int max=Math.max(12,Math.round(("weather".equals(key)?21:"fx".equals(key)?15:17)*data.sizeFactor(p,key)));
