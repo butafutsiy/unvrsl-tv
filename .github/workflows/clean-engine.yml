@@ -31,6 +31,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      - name: Validate built-in depth wallpapers
+        run: python3 scripts/check-depth-wallpapers.py
       - name: Unit tests and optimized APK
         id: build_apk
         shell: bash
