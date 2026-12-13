@@ -55,7 +55,7 @@ final class UnvrslHub {
     private StateListDrawable card(){
         StateListDrawable d=new StateListDrawable();
         d.addState(new int[]{android.R.attr.state_focused},bg(0xff485665,0xffedf2fa,dp(18),dp(2)));
-        d.addState(new int[]{},bg(0xd02b343f,0x33ffffff,dp(18),dp(1)));return d;
+        d.addState(new int[]{},bg((Math.max(45,new SceneSettings(activity).glass()*210/100)<<24)|0x2b343f,0x33ffffff,dp(18),dp(1)));return d;
     }
     private TextView text(String s,int size,int color){
         TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
@@ -70,11 +70,12 @@ final class UnvrslHub {
         motion=animate;generation++;moving=false;
         for(int i=0;i<root.getChildCount();i++){
             View v=root.getChildAt(i);int id=v.getId();
-            if(id==R.id.sky||id==R.id.ambient||id==R.id.heroArt||id==R.id.heroScrim)continue;
+            if("unvrsl_fixed_wallpaper".equals(v.getTag())||id==R.id.sky||id==R.id.ambient||id==R.id.heroArt||id==R.id.heroScrim)continue;
             Layer l=new Layer(v);layers.add(l);l.block();
         }
         page=new FrameLayout(activity);
-        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x66304255,0xd0182029}));
+        int strength=new SceneSettings(activity).glass();
+        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(strength*100/100<<24)|0x304255,(strength*170/100<<24)|0x182029}));
         root.addView(page,new FrameLayout.LayoutParams(-1,-1));
         render();
         float h=Math.max(1,root.getHeight());page.setTranslationY(animate?h:0);

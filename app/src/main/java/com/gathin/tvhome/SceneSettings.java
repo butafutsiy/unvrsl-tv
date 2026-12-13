@@ -1,0 +1,39 @@
+package com.gathin.tvhome;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+
+final class SceneSettings {
+    static final String[] IDS={"native","cinema","studio_left","studio_right","compact","ambient","oled"};
+    static final String[] NAMES={"Классический","Cinema","Studio Left","Studio Right","Compact","Ambient","OLED"};
+    static final String[] FONTS={"sans-serif-light","sans-serif","sans-serif-medium","sans-serif-condensed","serif","monospace"};
+    static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono"};
+    private final SharedPreferences p;
+    SceneSettings(Context c){p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);}
+    static int index(String value,String[] options){for(int i=0;i<options.length;i++)if(options[i].equals(value))return i;return 0;}
+    String layout(){return IDS[index(p.getString("scene_layout","native"),IDS)];}
+    String font(){return FONTS[index(p.getString("scene_font","sans-serif-light"),FONTS)];}
+    int size(){return Math.max(70,Math.min(150,p.getInt("scene_size",100)));}
+    int glass(){return Math.max(0,Math.min(100,p.getInt("scene_glass",65)));}
+    String position(){String v=p.getString("scene_position","auto");return java.util.Arrays.asList("auto","left","center","right").contains(v)?v:"auto";}
+    static void open(Activity a,Runnable changed){
+        SceneSettings s=new SceneSettings(a);
+        String[] rows={"Композиция · "+NAMES[index(s.layout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position()};
+        new AlertDialog.Builder(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
+            if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.layout(),changed);
+            else if(i==1)s.choose(a,"Шрифт часов",FONT_NAMES,FONTS,"scene_font",s.font(),changed);
+            else if(i==2)s.number(a,"Размер часов","scene_size",new int[]{70,85,100,115,130,150},s.size(),changed);
+            else if(i==3)s.number(a,"Интенсивность стекла","scene_glass",new int[]{0,25,50,65,80,100},s.glass(),changed);
+            else s.choose(a,"Положение часов",new String[]{"Автоматически","Слева","По центру","Справа"},new String[]{"auto","left","center","right"},"scene_position",s.position(),changed);
+        }).setNegativeButton("Готово",null).show();
+    }
+    private void choose(Activity a,String title,String[] names,String[] values,String key,String current,Runnable changed){
+        new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(names,index(current,values),(d,i)->{p.edit().putString(key,values[i]).apply();changed.run();d.dismiss();open(a,changed);}).setNegativeButton("Назад",null).show();
+    }
+    private void number(Activity a,String title,String key,int[] values,int current,Runnable changed){
+        String[] labels=new String[values.length];int selected=-1;for(int i=0;i<values.length;i++){labels[i]=values[i]+"%";if(values[i]==current)selected=i;}
+        new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(labels,selected,(d,i)->{p.edit().putInt(key,values[i]).apply();changed.run();d.dismiss();open(a,changed);}).setNegativeButton("Назад",null).show();
+    }
+}

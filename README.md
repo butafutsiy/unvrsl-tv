@@ -24,3 +24,6 @@ Native two-page navigation, using the existing home activity. Down from the sing
 
 ## Alpha 3 — Free My TV-inspired improvements
 Based on inspection of https://github.com/simbasjungles/free-my-tv (MIT): preserve a cached lower page, add hourly and five-day forecast with sunrise/sunset in a single weather request, and an allowlisted JSON export/import through Android's document picker. No upstream code copied. Export excludes notes, city, cache, secrets and device-specific remote mappings. Source providers run only on opening the lower page. No self-ADB, stock launcher disabling, or automatic firmware modifications. Other ideas (adaptive sunset theme, idle OLED protection, watch history, per-remote mapping) remain planned.
+
+## Alpha 4
+Independent native clock presentation: classic plus Cinema, Studio Left/Right, Compact, Ambient and OLED clock presets, six system font families, clock size/alignment and lower-page glass strength. OLED preset shifts clock pixels while visible; this is not comprehensive panel burn-in protection. Existing grid and app focus remain unchanged. Fixed profile flag/cache key collisions and kept the wallpaper stationary during the page transition. Studio presets currently vary clock placement, not full widget layouts. Full scene editor, adaptive wallpaper blur, phone control and real-device visual testing remain outstanding.

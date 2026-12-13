@@ -22,6 +22,12 @@
             android:textSize="34sp" />
 
         <TextView
+            android:id="@+id/unvrslSceneChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="18dp"
+            android:text="Главный экран · композиция и часы" />
+
+        <TextView
             android:id="@+id/unvrslHubChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="18dp"

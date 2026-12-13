@@ -145,6 +145,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private RecyclerView grid;
     private FrameLayout root;
     private UnvrslHub unvrslHub;
+    private SceneClock sceneClock;
     private boolean hubDownConsumed;
     private WallpaperPlayer wallpaperPlayer;
     private GlassView glass;
@@ -529,6 +530,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // the theme's background, so launch looks the same.
         getWindow().setBackgroundDrawable(null);
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
+        sceneClock = new SceneClock(this, root, clockFormat);
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
         glass = findViewById(R.id.glass);
@@ -562,6 +564,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
         clockRefresh = new ClockRefresh(clockBlock);
+        if(sceneClock!=null && sceneClock.replacesHeader()) clockBlock.setAlpha(0f);
         greetingColor = greeting.getCurrentTextColor();
         if (!cfg.showGreeting) greeting.setVisibility(View.GONE);
         // Keep the other header layouts as designed: their extra lines change the block's centre.
@@ -1131,6 +1134,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if(sceneClock!=null)sceneClock.start();
         resumed = true;
         inFront = true;
         // A festival that started or ended while Home was in the background: rebuild with or without it.
@@ -1349,6 +1353,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onPause() {
         super.onPause();
         if (unvrslHub != null) unvrslHub.close(false);
+        if(sceneClock!=null)sceneClock.stop();
         hubDownConsumed = false;
         resumed = false;
         inFront = false;
@@ -2823,6 +2828,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void updateClockVisibility() {
         boolean valid = System.currentTimeMillis() >= TIME_VALID_AFTER_MS;
         clockBlock.setVisibility(valid ? View.VISIBLE : View.INVISIBLE);
+        if(sceneClock!=null)sceneClock.setTimeValid(valid);
         handler.removeCallbacks(clockCheck);
         if (valid) {
             updateGreeting();

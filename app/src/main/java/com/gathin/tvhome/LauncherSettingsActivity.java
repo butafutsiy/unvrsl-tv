@@ -177,6 +177,8 @@ public final class LauncherSettingsActivity extends Activity {
                     if(i==0)pick.putExtra(Intent.EXTRA_TITLE,"UNVRSL-TV-settings.json");
                     try{startActivityForResult(pick,i==0?810:811);}catch(ActivityNotFoundException e){Toast.makeText(this,"Файловый менеджер недоступен",Toast.LENGTH_SHORT).show();}
                 }).setNegativeButton("Назад",null).show());
+        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v ->
+                SceneSettings.open(this,()->changed()));
         findViewById(R.id.unvrslHubChoice).setOnClickListener(v ->
                 UnvrslHub.configure(this, () -> {}));
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->

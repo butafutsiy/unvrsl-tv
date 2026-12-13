@@ -22,7 +22,7 @@ final class UnvrslBackup {
         if(s.contains(Config.CLOCK_FORMAT_KEY))appearance.put(Config.CLOCK_FORMAT_KEY,s.getString(Config.CLOCK_FORMAT_KEY,"system"));
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
-            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,h.getBoolean(key,true));}
+            for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,new HubData(c).enabled(p,k));}
             String key="p"+p+"_forecast";panel.put(key,"days".equals(h.getString(key,"hours"))?"days":"hours");
         }
         root.put("appearance",appearance).put("panel",panel);return root.toString(2);
@@ -45,7 +45,7 @@ final class UnvrslBackup {
         Object profile=p.get("profile");if(!(profile instanceof Integer)||((Integer)profile)<0||((Integer)profile)>2)throw new java.io.IOException("profile");
         h.putInt("profile",(Integer)profile);
         for(int i=0;i<3;i++){
-            for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key,(Boolean)v);}
+            for(String k:WIDGETS){String key="p"+i+"_"+k;Object v=p.get(key);if(!(v instanceof Boolean))throw new java.io.IOException(key);h.putBoolean(key+"_enabled",(Boolean)v);}
             String key="p"+i+"_forecast",v=p.getString(key);if(!Arrays.asList("hours","days").contains(v))throw new java.io.IOException(key);h.putString(key,v);
         }
         // Validate every supported field before saving anything; unrelated preferences are preserved.

@@ -23,9 +23,14 @@ final class HubData {
     int profile() { return HubPolicy.profile(prefs.getInt("profile", 0)); }
     void profile(int p) { prefs.edit().putInt("profile", HubPolicy.profile(p)).apply(); }
     String key(int p, String k) { return "p" + HubPolicy.profile(p) + "_" + k; }
-    boolean enabled(int p, String k) { return prefs.getBoolean(key(p, k), true); }
-    void enabled(int p, String k, boolean v) { prefs.edit().putBoolean(key(p,k),v).apply(); }
-    String get(int p, String k) { return prefs.getString(key(p,k),""); }
+    boolean enabled(int p, String k) {
+        Object value=prefs.getAll().get(key(p,k+"_enabled"));
+        if(value instanceof Boolean)return (Boolean)value;
+        Object old=prefs.getAll().get(key(p,k));
+        return !(old instanceof Boolean)||((Boolean)old);
+    }
+    void enabled(int p, String k, boolean v) { prefs.edit().putBoolean(key(p,k+"_enabled"),v).apply(); }
+    String get(int p, String k) { Object v=prefs.getAll().get(key(p,k));return v instanceof String?(String)v:""; }
     void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
     boolean fresh(int p, String k, long age) { long t=prefs.getLong(key(p,k+"_at"),0); long now=System.currentTimeMillis(); return t>0 && now>=t && now-t<age; }
     void cache(int p, String k, String value) { prefs.edit().putString(key(p,k),value).putLong(key(p,k+"_at"),System.currentTimeMillis()).apply(); }
