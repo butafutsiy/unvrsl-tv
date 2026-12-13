@@ -57,10 +57,12 @@ final class SceneClock {
                 light=sum/9>.34f;
             }
         }
-        clock.setTextColor(light?0xc21b3044:0xe6ffffff);
+        Integer curated=BuiltinWallpapers.clockColor(activity,root.getTag(R.id.unvrsl_wallpaper_identity));
+        if(curated!=null)light=Color.luminance(curated)<.25f;
+        clock.setTextColor(curated!=null?curated:light?0xc21b3044:0xe6ffffff);
         clock.setShadowLayer(4,0,2,light?0x24ffffff:0x55000000);
         for(TextView t:new TextView[]{greeting,date,weatherBrief}){
-            t.setTextColor(light?0xff243345:0xfff7f9ff);
+            t.setTextColor(curated!=null?curated:light?0xff243345:0xfff7f9ff);
             t.setShadowLayer(3,0,1,light?0x40ffffff:0x80000000);
         }
     }
@@ -253,7 +255,13 @@ final class SceneClock {
         depthChanged();
     }
     private final Runnable alignDepth=this::alignDepthNow;
-    private void alignDepthNow(){if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);}
+    private void alignDepthNow(){
+        if(!"oled".equals(settings.layout())&&!horizon){
+            Integer curated=BuiltinWallpapers.clockColor(activity,root.getTag(R.id.unvrsl_wallpaper_identity));
+            if(curated!=null){clock.setTextColor(curated);date.setTextColor(curated);clock.setShadowLayer(3,0,1,Color.luminance(curated)<.25f?0x24ffffff:0x66000000);}
+        }
+        if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);
+    }
     void depthChanged(){clock.removeCallbacks(alignDepth);clock.post(alignDepth);}
     void refreshAppearance(){
         String format=activity.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).getString(Config.CLOCK_FORMAT_KEY,"system");
