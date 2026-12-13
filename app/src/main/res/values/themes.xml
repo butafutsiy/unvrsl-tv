@@ -20,7 +20,6 @@
         <item name="android:colorForeground">#FFFFFF</item>
         <item name="android:textColorPrimary">#F5F6F8</item>
         <item name="android:textColorSecondary">#B8C0CA</item>
-        <item name="android:windowDimAmount">0.64</item>
         <item name="android:listChoiceBackgroundIndicator">@drawable/menu_item</item>
     </style>
 </resources>
