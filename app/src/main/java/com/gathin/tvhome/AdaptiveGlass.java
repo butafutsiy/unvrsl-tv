@@ -80,7 +80,7 @@ final class AdaptiveGlass {
             localSample=sample;int color=bitmap.getPixel(x,y);
             int r=(color>>16)&255,g=(color>>8)&255,b=color&255;
             brightness=(brightness(bitmap)+(77*r+150*g+29*b)/256)/2;
-            localTint=((16+r/10)<<16)|((16+g/10)<<8)|(18+b/10);
+            localTint=((16+r/18)<<16)|((16+g/18)<<8)|(16+b/18);
         }
         matrix.setScale(root.getWidth()/(float)bitmap.getWidth(),root.getHeight()/(float)bitmap.getHeight());
         matrix.postTranslate(rootPosition[0]-targetPosition[0],rootPosition[1]-targetPosition[1]);
@@ -112,12 +112,12 @@ final class AdaptiveGlass {
             if(rect.height()>0&&strength>0&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))){
                 if(highlightTop!=rect.top||highlightBottom!=rect.bottom){
                     highlightTop=rect.top;highlightBottom=rect.bottom;
-                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x40ffffff,0x0affffff,0x14ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);
+                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x34ffffff,0x05ffffff,0x11ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);
                 }
                 paint.setColor(Color.WHITE);paint.setAlpha(alpha*strength/100);paint.setShader(highlight);
                 canvas.drawRoundRect(rect,radius,radius,paint);paint.setShader(null);
             }
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,target.getResources().getDisplayMetrics().density));paint.setColor(0x35ffffff);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,target.getResources().getDisplayMetrics().density));paint.setColor(0x25ffffff);
             canvas.drawRoundRect(rect,radius,radius,paint);
         }
         @Override public void setAlpha(int a){alpha=a;invalidateSelf();}
