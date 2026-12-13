@@ -1,0 +1,65 @@
+name: UNVRSL TV 2.0 clean engine
+on:
+  push:
+    branches: [clean-engine-2]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clean-engine-2
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: clean-engine-2
+      - name: Import pinned upstream launcher once
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f app/build.gradle ]; then
+            bash scripts/import-cleanyourtv.sh
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Import pinned CleanYourTV native launcher and UNVRSL identity"
+            git push origin HEAD:clean-engine-2
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.source.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests and optimized APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:lintRelease
+      - name: Verify installable APK
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          cp app/build/outputs/apk/release/app-release.apk output/UNVRSL-TV-2.0.0-alpha1.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose output/*.apk
+          du -h output/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNVRSL-TV-2-alpha1
+          path: output/*.apk

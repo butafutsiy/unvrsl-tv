@@ -1,115 +1,20 @@
-# UNVRSL TV 0.7.0
+# UNVRSL TV 2.0 — Clean Engine
 
-## Liquid Experience (ветка разработки)
+New native Java foundation, based on the MIT-licensed [CleanYourTV launcher](https://github.com/Gathin23/cleanyourtv/tree/1c3254d68d3f0e530de8d31e0076d179cd578ab9/launcher), pinned at `1c3254d68d3f0e530de8d31e0076d179cd578ab9`. Copyright (c) 2026 Gathin. The import preserves the upstream LICENSE and font/icon notices.
 
-- Glass: крупные часы адаптируются под свободную область, режимы Split / Center / Minimal, отдельное размещение погоды, заметок и курсов валют. По умолчанию виджеты без фона, валюты в центре управления.
-- Нажатие вниз из Dock открывает скрытый нижний центр управления; Back закрывает. Отдельные настройки ТВ и UNVRSL TV, VPN использует прежний защищённый механизм.
-- Настройки композиции и оформления доступны с ТВ и в существующем локальном веб-редакторе. Обои и фото используют прежний движок; цвет часов выбирается по грубой оценке яркости фотографии или вручную. Включаемый Depth Effect определяет контур контрастного пейзажа локально и ограничивает перекрытие цифр; на неоднозначных обоях эффект отключается. Это не универсальная сегментация объектов. Во время глубины движение обоев отключено. Порядок виджетов и цвет Dock адаптируются через настройки.
-- Новый монохромный знак UTV в Android и баннер UNVRSL TV. Погода, курсы и заметки открываются через OK на весь экран. С локального сайта доступны стрелки, OK, Back, Home, Control, редактирование первой заметки и параметры оформления. Команды действуют только пока активна оболочка; авторизация и защита CSRF сохранены. Для APK и других возможностей остаётся прежняя отдельная сессия. Версия APK и цепочка подписи не изменены. Это ветка разработки; тесты на ТВ обязательны.
+The original UNVRSL TV 1.x remains on `liquid-experience`. This branch is deliberately independent of its Glass Home implementation. Only the launcher source and build files are imported; no debloat scripts or automated system launcher disabling.
 
+## Alpha 1
+- Original native app catalog, dock/grid, D-pad focus, settings and performance engine.
+- UNVRSL TV identity; separate application ID `com.unvrsl.tv.next` to avoid signing/package conflicts with earlier versions.
+- Native settings entry and glass dock enabled by default.
+- Android 8+; shrunk release build, unit tests, lint and APK signature verification in CI.
 
-Лаунчер для Android TV и Google TV с Android 8 и новее. Главный экран использует движок Glass Home с полноэкранными фотографиями и четырьмя темами. В теме «Glass» часы расположены по центру, а компактная панель показывает приложения, кнопку настроек и кнопку «Все приложения». Долгое нажатие OK открывает меню плитки.
+## Next stages (not implemented in alpha 1)
+1. Full-screen vertical lower page for weather, notes, currencies and quick controls.
+2. Cinema, Studio Left/Right, Compact, Ambient and OLED; independently configurable widget positions.
+3. Shared adaptive glass, local photo picker, configurable clock fonts and wallpaper depth.
+4. Authenticated phone control and optional data providers, separated from cold-start path.
+5. Stable signing key, migration, and real-device navigation/performance testing.
 
-Шестерёнка открывает общие настройки Glass Home и UNVRSL. С пульта можно сменить тему, обои, шрифт и формат часов, вид прогноза и режим фото. В том же меню доступны центр управления, Smart VPN, виджеты, заметки, управление с телефона, резервные копии, файлы и диагностика. Расширенные настройки дока, альбомов и города открываются из соответствующих разделов. Правила Smart VPN действуют при запуске с панели и из каталога.
-
-Стабильный идентификатор приложения — `com.unvrsl.tv`. Для установки рядом на том же ТВ соберите `./gradlew -PtvPreview assembleDebug`. Для проверки используйте `./gradlew testDebugUnitTest lintDebug` и `bash tests/check.sh`. Предпросмотр получает отдельный идентификатор и отдельные данные приложения.
-
-Исходник дизайна и движка — [Glass Home for Android TV](https://github.com/MikeKiselyov/glass-home-android), коммит `ce9abfa5e0a4eef451c581a9f07143d92d049c1b`. Лицензия MIT и сведения о фотографиях, шрифтах и других ресурсах доступны в [LICENSE](LICENSE) и [CREDITS.md](CREDITS.md). [Исходная документация Glass Home](GLASS-HOME.md) описывает оригинальный проект и его вспомогательные скрипты.
-
-## Публикация в GitHub
-
-Репозиторий, OTA и Live Config используют `butafutsiy/unvrsl-tv`. Для подписанной сборки настройте ключ и Actions secrets по инструкции ниже. Тег `v0.7.0` запускает публикацию `UNVRSL-TV-8.apk` при наличии ключа подписи. Телевизор принимает обновление поверх установленной версии при совпадении сертификатов.
-
-## Smart Control Update (0.6.0)
-
-- Центр управления (`≡` в шапке): VPN, системные Wi-Fi/Bluetooth/экран/настройки TCL, громкость медиа, затемнение именно оболочки, сценарии, производительность, сеть, файлы и телефон. Таймер сна открывает общие настройки ТВ; прямой API таймера и HDMI не реализован. Не меняет системную яркость и не отключает штатный лаунчер. Физическая шестерёнка сохранена.
-- Smart VPN: долгое OK на приложении → требовать VPN. При доступном прямом API запускает выбранный клиент и ожидает обнаружения VPN до 15 секунд; открывает приложение только при наблюдаемом переходе и совпадении эвристической сессии, если лаунчер ещё активен. Если клиент требует внешний экран или разрешение, вернитесь и повторите запуск. Для неидентифицированного активного VPN или клиента без API предусмотрен явный выбор, запуск без проверки требует отдельного подтверждения. Не kill switch, не гарантия трафика через VPN; системный Always-on/блокировка без VPN настраиваются отдельно. В безопасном режиме правила не обходятся автоматически.
-- Сценарии: Cinema (тёмный экран без виджетов), Morning (виджеты сверху, тема Forest), Night (OLED и Turbo), Gaming (минимум виджетов, тема Night Sky). Вручную или опционально по локальному времени: 06–10 Morning, 16–19 Gaming, 19–22 Cinema, 22–06 Night; с 10 до 16 выбранный обычный режим. Расписание пока фиксировано, по умолчанию выключено. Оформление применяется поверх обычных настроек, не затирая их. Не управляет HDMI/режимом матрицы. Активный Turbo может подавлять Morning-виджеты.
-- Конструктор ТВ и мобильной панели: видимость, порядок, полная/половинная ширина 10 типов виджетов, размер плиток, положение блока относительно приложений, часы, недавние. Не произвольное перетаскивание по пикселям. Каталог тем: встроенные и Live Config; баннеры, обычные иконки и монограммы. Live Config дополнительно поддерживает optional `iconStyle` 0–2. Сторонние пакеты иконок пока не импортируются.
-- RSS (до 5 заголовков, HTTPS, кэш 30 мин), сеть (тип, локальный IP, DNS, системная оценка полосы, статус validated), система (RAM, диск, uptime). RSS ограничен 256 КБ, DTD и редиректы запрещены, частные адреса предварительно отбрасываются; не является полноценным SSRF-прокси, не передаёт cookies или авторизацию. Не выполняет тест скорости или проверку утечек VPN. Отключённые сетевые виджеты не запрашиваются автоматически.
-- Телефон: QR + одноразовый PIN из 6 цифр, пять неудачных попыток закрывают сессию, один браузер получает случайную HttpOnly/SameSite cookie. Действует 15 минут; после сканирования и ввода PIN нажмите физическим пультом «Продолжить на ТВ». Управление через отдельную страницу «Пульт и передача APK»; команды стрелок, OK, Back, Home, громкости, VPN и центра управления. Текст отправляется в отдельное поле UNVRSL или в буфер Android; пароли/буфер ТВ не читаются. Навигация действует только в активном лаунчере и поддерживаемых диалогах. После ухода из Activity сессия закрывается. Для глобального управления сторонними приложениями понадобился бы отдельный разрешённый механизм (например IME/системная интеграция), не реализован. HTTP без TLS: только доверенная локальная сеть, не пробрасывать порт, не вводить секреты. Повторное открытие пункта «Управление с телефона» позволяет отозвать сессию.
-- Передача APK: одна multipart-загрузка, потоково на диск с лимитом 128 МиБ на запрос, максимум 5 входящих файлов/256 МиБ в постоянной папке. Временный файл проверяется Android PackageManager и переносится в inbox. В меню «Файлы» выбрать файл, проверить package name и версию, подтвердить установку. Штатный установщик Android проверяет пакет; нужен разрешённый источник установки. Передача не означает установку. Поддерживаются одиночные APK, не APKM/XAPK/split. Удаление входящего файла требует подтверждения. Файловый менеджер через системный выбор папки/USB (SAF), просмотр до 200 объектов на уровень, открытие через доступное приложение или импорт APK. Без произвольного доступа ко всему диску; наличие SAF зависит от прошивки.
-- Безопасный режим: ручной запуск или после двух незавершённых стартов (эвристика, принудительное завершение тоже может считаться сбоем). Фиксированный фон, Turbo, без автоматического OTA/Live Config, сетевых виджетов и мобильного сервера. Настройки не удаляются, выход вручную в меню «Безопасный режим», доступ к штатному Home сохранён. Это восстановление лаунчера, не системный recovery и не автоматический откат APK.
-- Исходные оптимизации и VPN-клиенты v0.5.1 сохранены. Новые поля оформления/виджетов включены в JSON backup; правила Smart VPN, ключи, сессии и разрешения не импортируются. Никаких фоновых сервисов для новых функций. Все новые Android-интеграции требуют проверки на реальном ТВ.
-
-## VPN: компактный переключатель в верхней панели
-
-- Короткое OK: переключение выбранного клиента при доступном API; долгое OK: выбор клиента, настройка профиля, открытие клиента, системные настройки VPN, скрытие плитки. Шестерёнка TCL не изменена.
-- Happ, v2rayNG, v2rayTun и V2Box: адресный widget broadcast при наличии экспортированного receiver. v2rayNG подтверждён исходным кодом; для закрытых клиентов доступность зависит от версии. Не гарантируется запуск без подтверждения VPN в Android.
-- WireGuard: точное имя импортированного туннеля, включить Allow remote control apps в WireGuard, дать UNVRSL TV разрешение CONTROL_TUNNELS. Используются официальные SET_TUNNEL_UP/DOWN.
-- OpenVPN for Android: точное имя профиля; OpenVPN Connect (3.3.2+): Profile ID. Используются официальные внешние Activity; клиент может открыться поверх лаунчера, запросить разрешение или авторизацию.
-- Hiddify, AmneziaVPN, NekoBox, Karing, Clash, Surfshark, NordVPN, Proton VPN, ExpressVPN: быстрый запуск при установленном известном пакете; прямой переключатель не заявлен. Не все перечисленные клиенты доступны на каждом ТВ.
-- Статус показывает VPN-сети, видимые приложению через Android ConnectivityManager, а не подтверждение маршрута до сервера, шифрования, владельца или отсутствия утечек. Split tunneling, proxy-only, системные ограничения и VPN вне видимости могут дать другой результат. При неизвестном статусе или активном туннеле, который не связан с текущей сессией лаунчера, открывается клиент; чужой VPN автоматически не отключается. Связь с сессией эвристическая, не проверка владельца. При недоступном API открывается клиент. Таймаут 15 секунд при активном лаунчере; если пользователь находится в клиенте, статус проверяется после возврата. Без root, ADB, фонового VPN-сервиса и сетевых проб. Профили хранятся локально; ключи и пароли не запрашиваются.
-- После сборки на ТВ проверить каждый установленный клиент: первый запуск и разрешение Android, включение и выключение, возврат из клиента, конфликт с уже активным VPN, недоступный профиль, Always-on VPN, split tunneling и исчезновение плитки. При проблемах открыть VPN-клиент вручную.
-
-Документация: https://github.com/2dust/v2rayNG ; https://github.com/WireGuard/wireguard-android ; https://ics-openvpn.blinkt.de/FAQ.html ; https://openvpn.net/connect-docs/how-to-use-tasker/ . Совместимость Happ/v2rayTun/V2Box: https://habr.com/ru/articles/1023352/ .
-
-## Что нового
-
-- Сохранённый каталог приложений открывается до фонового сканирования PackageManager. Изменения пакетов отслеживаются системными событиями. На первом запуске каталог формируется в фоне. Иконки: постоянные PNG (до 180 файлов, до 256 пикселей по длинной стороне), ограниченный RAM-кэш 8 МБ, дедупликация фоновых запросов, версия пакета в ключе кэша. Обои читаются вне UI-потока. При возврате из приложения каталог не сканируется заново без события изменения пакета.
-- Отдельное обновление списка приложений и области виджетов. Изменения оформления и структуры экрана всё ещё требуют полной перерисовки; обновление погоды/курсов меняет текст соответствующего виджета. Плитки создаются сразу, виртуализация не реализована.
-- Turbo: статический фон, без виджетов и недавних приложений; при наличии избранного остальное доступно через список. Balanced: виджеты и редкая анимация градиента. Ultra: более частая анимация градиента. Adaptive (по умолчанию): выбор Turbo/Balanced по RAM и бюджету Java heap; при 8 медленных кадрах (>50 мс) за окно из 24 кадров переключается на Turbo до нового запуска или ручного выбора режима. Это не гарантия 60 FPS.
-- QR-код локального адреса мобильной панели (ZXing core), загрузка JPEG/PNG до 8 МБ вместе с multipart-заголовками, уменьшение фото до 1920×1080 и сохранение на ТВ. Отдельная форма загрузки, сначала сохраните остальные поля. HEIC и видео не поддерживаются.
-- Папки: долгое OK на приложении → «Назначить папку», введите название. Пустое имя удаляет приложение из папки. Сортировка вручную, по названию или по числу запусков из UNVRSL TV; запуски из иных лаунчеров не учитываются.
-- Резервное копирование JSON через системный выбор файлов: оформление, обои, заметки, события, задачи, виджеты, избранное, папки, скрытые приложения, порядок и счётчики использования. Импорт заменяет существующие пользовательские настройки; сохраните текущую копию перед импортом. Ключи подписи, сетевые кэши, адрес OTA и разрешения не импортируются. Наличие системного выбора файлов зависит от прошивки. Файл не зашифрован.
-- Live Config: `live-config.json` из публичного GitHub-репозитория, указанного в разделе «Обновления». Автопроверка каталога раз в 6 часов при открытом лаунчере, ручная проверка и кэш последней успешной версии. После загрузки пользователь выбирает тему вручную. Разрешены только предустановленный фон, акцент, затемнение, размер плиток; новый код, новые типы виджетов и разрешения требуют APK.
-- Диагностика: модель/Android, первый кадр Activity, время сканирования каталога, количество приложений, свободная RAM, Java heap, RAM-кэш иконок, среднее время кадра и число кадров >50 мс, код кнопки и результат запроса открытия системных настроек. Это измерения процесса лаунчера, а не всего ТВ.
-- Сохранена штатная кнопка «⚙ ТВ»; обработка 176 и опционально 83 для TCL. Если открыть настройки не удалось, событие не поглощается лаунчером/опциональным accessibility-сервисом. Фирменное быстрое меню и доставка события зависят от прошивки.
-
-## Прежние возможности
-
-Четыре заметки, восемь задач с галочками, шесть датированных событий, обратный отсчёт, мировые часы, настраиваемый порядок/ширина виджетов, локальный редактор телефона, погода Open-Meteo (Иркутск по умолчанию, кэш 30 мин), курсы Frankfurter v2 (до 6 пар, дата курса, кэш 6 часов), свои фотографии, живой градиент, OLED-тема, часы-заставка DreamService, избранное и скрытие приложений, быстрые системные настройки, OTA. Виджеты погоды и валют используют интернет только при активном лаунчере и включённом виджете. Наличие RUB и иных пар зависит от провайдера; при ошибке отображается кэш или отсутствие данных. Ставки справочные, не потоковые котировки. Источники: https://open-meteo.com/ и https://frankfurter.dev/.
-
-## Телефон
-
-Одна доверенная Wi-Fi/LAN-сеть → «Управление с телефона» → QR или ссылка → PIN с экрана → «Продолжить на ТВ». Для заметок используйте панель, для пульта и APK – ссылку внизу панели. Сессия закрывается при уходе из лаунчера или через 15 минут. HTTP не шифруется. При изоляции клиентов Wi-Fi связь невозможна. Постоянное подключение в сторонних приложениях не реализовано.
-
-## Сборка и постоянная подпись
-
-Java 17, Android SDK 34, build-tools 34.0.0, Gradle 8.9, Android Gradle Plugin 8.5.2. ZXing core 3.5.3 загружается из Maven Central.
-
-Для теста: `bash tests/check.sh && gradle --no-daemon assembleDebug lintDebug`. APK: `app/build/outputs/apk/debug/app-debug.apk`. Не начинайте постоянную OTA-цепочку с одноразового debug-ключа.
-
-Для первого стабильного релиза создайте постоянный ключ на доверенном компьютере (не передавайте пароль в чат и не добавляйте ключ в Git):
-
-```sh
-keytool -genkeypair -v -keystore unvrsl-release.jks -alias unvrsl-tv -keyalg RSA -keysize 3072 -validity 10000
-```
-
-Сохраните ключ и его пароли в резервной копии. Установите переменные среды `UNVRSL_KEYSTORE` (абсолютный путь), `UNVRSL_STORE_PASSWORD`, `UNVRSL_KEY_ALIAS`, `UNVRSL_KEY_PASSWORD` и `ANDROID_HOME` безопасным способом; затем `bash scripts/build-release.sh`. Скрипт проверяет тесты, выполняет release + lint, проверяет сертификат apksigner и выводит SHA-256. Результат `dist/UNVRSL-TV-8.apk` при успешной сборке.
-
-GitHub Actions: загрузите этот проект в отдельный репозиторий, задайте Actions secrets `UNVRSL_KEYSTORE_B64` (base64 файла), `UNVRSL_STORE_PASSWORD`, `UNVRSL_KEY_ALIAS`, `UNVRSL_KEY_PASSWORD`. Не публикуйте секреты. Workflow `build.yml` проверяет debug; `release.yml` по тегу `v0.7.0` проверяет код версии, собирает подписанный APK, верифицирует подпись, публикует release asset `UNVRSL-TV-8.apk`. Новые релизы: увеличивать versionCode и versionName, затем push тега. OTA через GitHub Releases проверяет размер, SHA-256 из метаданных asset, package ID, versionCode и совпадение сертификата. Android требует разрешить установку из этого источника и подтвердить установку. Все версии подписываются одним ключом. Без репозитория и постоянного ключа OTA не работает. Live Config не требует нового тега для изменения каталога тем.
-
-## Проверка на TCL перед сменой Home
-
-1. Установить подписанный APK поверх версии с тем же сертификатом или впервые; `adb install -r dist/UNVRSL-TV-8.apk`. Открыть из списка приложений. Не отключать штатный лаунчер, не удалять системные пакеты.
-2. Проверить стрелки, OK, долгое OK, возврат, избранное, папки, сортировку, установку/удаление другого приложения и обновление каталога.
-3. Проверить «⚙ ТВ» на экране и физическую шестерёнку в лаунчере. В Оболочка → Кнопка настроек пульта → Проверить код проверить 176/83 при выключенном глобальном перехвате. Если код не доходит, это может быть ограничение прошивки. Опциональный сервис специальных возможностей включать только если обычная обработка не работает. Он не читает экран, не сохраняет текст и не перехватывает другие кнопки. Проверить шестерёнку в стороннем приложении и отсутствие двойного открытия. Отключить сервис при конфликте.
-4. Проверить QR камерой телефона, заметку, задачи, загрузку JPEG/PNG, сохранение после перезапуска, работу без сети. Проверить экспорт/импорт и загруженную тему Live Config после настройки репозитория.
-5. Сравнить показатели диагностики для Turbo/Balanced/Ultra/Adaptive, первые и повторные запуски. Проверить отрисовку, сбои и память на реальном ТВ. Для объективной оценки использовать `adb shell am start -W` и `adb shell dumpsys gfxinfo com.unvrsl.tv`.
-6. Только после этого пробовать «Сменить главный экран». Для возврата выбрать штатный Home, открыть «Штатный лаунчер» или удалить UNVRSL TV (локальные данные удалятся, предварительно сделать копию).
-
-## Состояние проверок
-
-`TEST-RESULTS.txt` содержит фактический вывод тестов. Выполнены синтаксический разбор Java и XML, JVM-тесты HTTP-сервера, PIN/cookie, ограничения команд, потоковая загрузка тестовых байтов, режимы, политика VPN. Это не компиляция Android и не тест на телевизоре. Android SDK и Gradle отсутствуют, подписанный APK не создан, ключ не создавался, репозиторий и релиз не опубликованы. Android API, ZXing, Backup, Live Config, RSS, Android PackageManager/SAF, физический и мобильный пульт ещё не проверены в Android runtime. Не измерена скорость на TCL. Не реализованы глобальная клавиатура и пульт в сторонних приложениях, системная яркость, прямой HDMI, импорт внешних icon packs, drag-and-drop с произвольными координатами, замер реальной скорости и полноценный VPN kill switch. Не добавлять глобальные разрешения только ради обхода этих ограничений.
-
-### Liquid Glass на ТВ
-Dock использует маленькую текстуру текущих обоев с интерполяцией и полупрозрачным бликом. Это экономичный эффект матового стекла, не точная оптическая модель Apple. Плитки приложений формата 16:9 используют доступные баннеры, иначе иконки. Погода в Glass при отсутствии сети показывает последнее сохранённое значение с датой, а не свежий прогноз. Добавлены Light, Bold и Condensed для часов.
-
-## 1.0 Clean Rebuild (first migration)
-Only the Glass home layout can be selected. Legacy preferences cannot restore the other home layouts. Utility Activity no longer renders its own alternate launcher; it hosts routed tools and a return action. New full-screen application library, compact control modules, neutral dock, and smaller responsive typography. Old layout resources and utility functions remain for compatibility during migration. The separate preview package must be removed after switching to a correctly signed production install; do not uninstall the existing app until its data are backed up.
-
-### Layout constructor and bottom panel
-One launcher now supports Cinema, Studio Left, Studio Right, Compact, Ambient and OLED. Each weather, notes and currency widget can be independently assigned to the left, right, beneath the clock, the control center, or hidden. Automatic positions follow the preset. The clock aligns within the available central area to avoid overlapping widgets. OLED hides the photo and shifts the clock slightly; this is not a guarantee against burn-in. The dock has wide/square tiles and adjustable background opacity. Down from the dock opens the hidden bottom control center (Up from its first row or Back closes it). Optional persistent quick strip under the dock provides VPN, Wi-Fi, TV settings, control center and launcher settings. Settings can be edited locally on the TV or from the paired phone.
-
-### Hidden bottom widgets
-Weather, notes and currency default to the hidden bottom drawer on new installs; existing explicit widget placements are preserved. Press Down from the dock to reveal the drawer, with selected widgets in the first row and system controls below. Press Up from the first row or Back to return to the dock. No drawer handle remains visible on the home screen. Each widget opens its full-screen detail on OK. Optional persistent system shortcuts are independently configurable.
-
-### Vertical navigation
-The lower section is a second full-screen page, not a drawer or overlay card. Down from the app dock translates the home page upward by one viewport while the lower page enters from below at the same speed. Up from the first row or Back reverses the movement. Wallpaper stays fixed behind both pages. Other menus and fullscreen widget details retain their own navigation; closing or changing pages cancels stale transitions.
-
-### Shared menu design
-Native settings use a full-screen category grid and scrollable subpages, matching app library and lower control page. Shared typography, neutral surfaces, subtle outlines, high-contrast D-pad focus and dialog theme also apply to routed VPN, file, backup and utility dialogs. Phone settings and the legacy local remote page share neutral light/dark styling. System-owned Android settings and permission dialogs retain their platform appearance.
-
-### 1.0.1 native navigation repair
-TV settings never launch the legacy web editor: compatibility Activity routes to native settings, and weather city, currency pairs and notes have native dialogs. Phone editor moved to port 8091 and unvrsl-tv.local to avoid competing with old installs on 8090. The lower page preserves wallpaper, tools use a translucent window, the home has an offline fallback gradient, and first photo appears without fading from black. Previous app packages and enabled accessibility services must still be removed or disabled by the TV owner once the new home is confirmed working.
+The alpha APK is debug-signed; do not assume future CI builds can update it in place. Keep stock Home available until the new launcher is verified. No stock launcher is disabled by this workflow.
