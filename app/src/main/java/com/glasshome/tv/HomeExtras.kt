@@ -155,6 +155,8 @@ internal class HomeExtras(
     }
 
     fun block(value: Boolean) {
+        row.animate().cancel()
+        row.alpha=if(value) 0f else 1f
         quick.descendantFocusability = if(value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
         row.descendantFocusability = if (value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
     }

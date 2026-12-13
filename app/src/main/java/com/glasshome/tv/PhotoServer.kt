@@ -447,7 +447,7 @@ class PhotoServer(
             editor.apply()
             onHomeKey?.invoke("refresh")
         }
-        val state=JSONObject().put("actions",JSONObject(HomeExtras.actions))
+        val state=JSONObject().put("actions",JSONObject().apply { for((id,label) in HomeExtras.actions) put(id,label) })
             .put("note",p.getString("note0",null) ?: p.getString("note",""))
             .put("pairs",com.unvrsl.tv.WidgetData.pairs(p))
         for((k,v) in HomeExtras.slots) state.put(k,p.getString(k,v))
@@ -460,6 +460,7 @@ class PhotoServer(
         val buttons = JSONObject()
         for (color in HomeSettings.BUTTON_COLORS) {
             val key = settings.buttonTarget(color) ?: continue
+            if(key.startsWith("hub:")) buttons.put(color,HomeExtras.actions[key.removePrefix("hub:")])
             for (item in catalog.everyItem()) {
                 if (item.key == key) {
                     buttons.put(color, item.label)

@@ -787,7 +787,8 @@
     remoteRequest(data).then(function(x){fillHome(x);toast('Сохранено на ТВ');}).catch(function(e){$('applyHome').disabled=false;remoteError(e);});
   };
   function showApp() {
-    remoteRequest().then(fillHome).catch(remoteError);
+    $('handset').hidden=IS_TV;
+    if(!IS_TV) remoteRequest().then(fillHome).catch(remoteError);
     $('signin').hidden = true;
     $('app').hidden = false;
     $('preview').hidden = false;
