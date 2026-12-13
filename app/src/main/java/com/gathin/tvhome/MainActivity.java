@@ -1757,6 +1757,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if(ok){
                 getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).edit()
                     .putString(Config.WALLPAPER_CHOICE_KEY,file.getName()).apply();
+                BuiltinWallpapers.enableDepth(this,file);
                 clearAppColour();
                 root.invalidate();
             }
