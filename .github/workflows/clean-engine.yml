@@ -16,6 +16,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.build_apk.outputs.signed }}
+      ota_enabled: ${{ steps.build_apk.outputs.ota_enabled }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +32,7 @@ jobs:
         with:
           cache-read-only: false
       - name: Unit tests and optimized APK
+        id: build_apk
         shell: bash
         env:
           UNVRSL_KEYSTORE_B64: ${{ secrets.UNVRSL_KEYSTORE_B64 }}
@@ -60,6 +64,15 @@ jobs:
           mkdir -p output
           cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha30-$mode.apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/*.apk
+          if [[ "$mode" == SIGNED ]]; then
+            actual=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs output/*.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            expected=$(tr -d '\r\n' < .github/ota-certificate.sha256)
+            [[ "$actual" == "$expected" ]] || { echo "Unexpected release signing certificate; refusing to publish"; exit 1; }
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -f .github/ota-enabled.txt ]]; then echo "ota_enabled=true" >> "$GITHUB_OUTPUT"; else echo "ota_enabled=false" >> "$GITHUB_OUTPUT"; fi
           (cd output && sha256sum *.apk > SHA256SUMS.txt)
           echo "Signing mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -67,12 +80,16 @@ jobs:
           name: UNVRSL-TV-2-alpha30
           path: output/
   publish_ota:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_ota && github.ref == 'refs/heads/clean-engine-2'
+    if: github.ref == 'refs/heads/clean-engine-2' && needs.build.outputs.signed == 'true' && ((github.event_name == 'push' && needs.build.outputs.ota_enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish_ota))
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: UNVRSL-TV-2-alpha30
@@ -91,6 +108,7 @@ jobs:
           (cd output && sha256sum -c SHA256SUMS.txt)
           signer=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           [[ "$signer" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$signer" == "$(tr -d '\r\n' < .github/ota-certificate.sha256)" ]] || { echo "Wrong signing key"; exit 1; }
           cp "$apk" unvrsl-tv.apk
           export OTA_SIGNER="$signer"
           export OTA_BADGING=$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | sed -n '1p')
@@ -103,6 +121,15 @@ jobs:
           PY
           if ! gh release view unvrsl-tv-2-ota >/dev/null 2>&1; then
             gh release create unvrsl-tv-2-ota --target "$GITHUB_SHA" --title "UNVRSL TV 2 OTA" --notes "Verified signed application updates" --prerelease --latest=false
+          fi
+          if gh release download unvrsl-tv-2-ota --pattern unvrsl-update.json --output previous-update.json 2>/dev/null; then
+            python - <<'PY'
+          import json
+          old=json.load(open('previous-update.json'))
+          new=json.load(open('unvrsl-update.json'))
+          assert old['certificateSha256']==new['certificateSha256'], 'Existing channel uses another certificate'
+          assert old['versionCode']<=new['versionCode'], 'Refusing OTA downgrade'
+          PY
           fi
           gh release upload unvrsl-tv-2-ota unvrsl-tv.apk --clobber
           gh release upload unvrsl-tv-2-ota unvrsl-update.json --clobber

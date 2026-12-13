@@ -3,3 +3,11 @@
 local.properties
 *.jks
 *.keystore
+
+# UNVRSL private signing material — never commit
+*.jks
+*.keystore
+*.p12
+*.pfx
+github-secrets.json
+UNVRSL-TV-PRIVATE-signing-kit.zip
