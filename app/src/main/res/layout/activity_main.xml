@@ -392,6 +392,9 @@
                     android:drawableStart="@drawable/ic_apps_pill"
                     android:nextFocusDown="@+id/grid" />
 
+                <TextView android:id="@+id/btnWeather" style="@style/TopButtonIcon"
+                    android:contentDescription="Прогноз погоды" android:drawableStart="@drawable/hub_weather"
+                    android:nextFocusDown="@+id/grid" />
                 <TextView
                     android:id="@+id/btnSettings"
                     style="@style/TopButton"

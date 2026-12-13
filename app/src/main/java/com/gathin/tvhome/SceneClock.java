@@ -25,6 +25,45 @@ final class SceneClock {
     private final LinearLayout layer,clockBox,mainRow,bottom;
     private final View oledBackground;
     private final TextClock clock,date;
+    private final TextView greeting,weatherBrief;
+    private boolean horizon;
+    private final Runnable greetingTick=new Runnable(){
+        public void run(){
+            if(!running||!horizon)return;
+            updateGreeting();
+            handler.postDelayed(this,60000-System.currentTimeMillis()%60000);
+        }
+    };
+    void updateGreeting(){
+        if(!horizon)return;
+        int p=data.profile();
+        greeting.setText(Horizon.greeting(java.time.LocalTime.now().getHour(),data.get(p,"greetingName")));
+        String z=data.zone(p,"weather","horizon");
+        String w="hub".equals(z)&&data.fresh(p,"weather",1800000L)?Horizon.brief(data.get(p,"weather")):"";
+        w=w.replace("Переменная облачность","Облачно");
+        weatherBrief.setText(w.isEmpty()?"":"  ·  "+w);
+        weatherBrief.setVisibility(w.isEmpty()?View.GONE:View.VISIBLE);
+        boolean light=false;
+        Object texture=root.getTag(R.id.unvrsl_frost_texture);
+        if(texture instanceof android.graphics.Bitmap){
+            android.graphics.Bitmap b=(android.graphics.Bitmap)texture;
+            if(!b.isRecycled()){
+                int x="left".equals(settings.position())||"auto".equals(settings.position())?1:"right".equals(settings.position())?3:2;
+                float sum=0;
+                for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){
+                    int px=(4*x+dx*2)*b.getWidth()/16,py=(5+dy)*b.getHeight()/16;
+                    sum+=Color.luminance(b.getPixel(px,py));
+                }
+                light=sum/9>.34f;
+            }
+        }
+        clock.setTextColor(light?0xc21b3044:0xe6ffffff);
+        clock.setShadowLayer(4,0,2,light?0x24ffffff:0x55000000);
+        for(TextView t:new TextView[]{greeting,date,weatherBrief}){
+            t.setTextColor(light?0xff243345:0xfff7f9ff);
+            t.setShadowLayer(3,0,1,light?0x40ffffff:0x80000000);
+        }
+    }
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->schedule();
     private final Runnable redraw=()->render();
@@ -59,7 +98,14 @@ final class SceneClock {
         date.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));date.setLetterSpacing(.035f);date.setIncludeFontPadding(false);
         clock.setLetterSpacing(-.045f);
         date.setSingleLine(true);date.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        clockBox.addView(date,new LinearLayout.LayoutParams(-1,-2));
+        greeting=new TextView(a);greeting.setGravity(Gravity.CENTER);
+        greeting.setIncludeFontPadding(false);greeting.setSingleLine();greeting.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        clockBox.addView(greeting,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout caption=new LinearLayout(a);caption.setGravity(Gravity.CENTER);
+        weatherBrief=new TextView(a);weatherBrief.setSingleLine();weatherBrief.setIncludeFontPadding(false);
+        caption.addView(date,new LinearLayout.LayoutParams(-2,-2));
+        caption.addView(weatherBrief,new LinearLayout.LayoutParams(-2,-2));
+        clockBox.addView(caption,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams timeParams=new LinearLayout.LayoutParams(-1,-2);timeParams.topMargin=dp(3);clockBox.addView(clock,timeParams);
         LinearLayout.LayoutParams underParams=new LinearLayout.LayoutParams(-1,-2);underParams.topMargin=dp(8);clockBox.addView(bottom,underParams);
         float height=a.getResources().getConfiguration().screenHeightDp;
@@ -74,82 +120,131 @@ final class SceneClock {
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private void schedule(){handler.removeCallbacks(redraw);handler.post(redraw);}
     private LinearLayout zone(){LinearLayout z=new LinearLayout(activity);z.setOrientation(LinearLayout.VERTICAL);z.setGravity(Gravity.CENTER_VERTICAL);return z;}
-    private TextView widget(String key,int p,boolean bottomRow){
-        TextView t=new TextView(activity);
-        int i=SceneSettings.index(key,ScenePolicy.KEYS);
-        t.setText(ScenePolicy.NAMES[i]+"\n"+data.summary(p,key));
-        t.setTextColor(Color.WHITE);t.setTextSize((bottomRow?15:17)*data.sizeFactor(p,key));t.setIncludeFontPadding(false);
-        t.setMaxLines(bottomRow?4:4);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(dp(13),dp(8),dp(13),dp(8));t.setShadowLayer(3,0,1,0x77000000);
+    private LinearLayout widget(String key,int p,boolean under,int height){
+        LinearLayout tile=zone();
+        tile.setGravity(under?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(10),dp(5),dp(10),dp(5));
         String style=data.style(p,key);
-        if("glass".equals(style))t.setBackground(new AdaptiveGlass.Surface(t,root,settings.glass(),dp(18)));
+        if("glass".equals(style))tile.setBackground(new AdaptiveGlass.Surface(tile,root,settings.glass(),dp(20)));
         else if("solid".equals(style)){
-            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(18));bg.setColor(0xff29292e);
-            bg.setStroke(dp(1),0x38ffffff);t.setBackground(bg);
+            GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff36363c,0xff202026});
+            bg.setCornerRadius(dp(20));bg.setStroke(dp(1),0x2affffff);tile.setBackground(bg);
         }
-        return t;
+        int gravity=under?Gravity.CENTER:Gravity.START|Gravity.CENTER_VERTICAL;
+        TextView title=new TextView(activity);
+        title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        if(height>=82){
+            int icon="weather".equals(key)?R.drawable.hub_weather:"notes".equals(key)?R.drawable.hub_note:R.drawable.hub_rates;
+            android.graphics.drawable.Drawable glyph=activity.getDrawable(icon);
+            if(glyph!=null){
+                glyph.setBounds(0,0,dp(16),dp(16));title.setCompoundDrawablesRelative(glyph,null,null,null);
+                title.setCompoundDrawablePadding(dp(5));
+            }
+        }
+        String label=ScenePolicy.NAMES[SceneSettings.index(key,ScenePolicy.KEYS)];
+        boolean rates="fx".equals(key);
+        String summary=rates?RateOptions.display(data,p,false,true):data.summary(p,key);
+        if(rates&&!data.get(p,"fx_optin").isEmpty()&&RateOptions.stale(data,p))label+=" · не обновлено";
+        if(rates&&label.contains(" · "))label="Курсы · кэш";
+        title.setText(label);
+        title.setTextColor(0xffe2e4ec);title.setGravity(gravity);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setIncludeFontPadding(false);title.setShadowLayer(3,0,1,0x99000000);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,Math.min(13,height*.19f));
+        tile.addView(title,new LinearLayout.LayoutParams(under?-2:-1,-2));
+        TextView body=new TextView(activity);
+        body.setText(summary);body.setTextColor(Color.WHITE);
+        body.setGravity(gravity);body.setIncludeFontPadding(false);body.setShadowLayer(3,0,1,0x88000000);
+        body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        body.setMaxLines(height<76?2:3);
+        int max=Math.max(12,Math.round(("weather".equals(key)?21:"fx".equals(key)?15:17)*data.sizeFactor(p,key)));
+        body.setAutoSizeTextTypeUniformWithConfiguration(11,max,1,android.util.TypedValue.COMPLEX_UNIT_DIP);
+        LinearLayout.LayoutParams detail=new LinearLayout.LayoutParams(-1,0,1);detail.topMargin=dp(3);
+        tile.addView(body,detail);
+        return tile;
     }
     private void render(){
         mainRow.removeAllViews();bottom.removeAllViews();
-        if(bottom.getParent()!=clockBox){
-            if(bottom.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)bottom.getParent()).removeView(bottom);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);clockBox.addView(bottom,p);
-        }
-        if(clockBox.getParent() instanceof LinearLayout)((LinearLayout)clockBox.getParent()).removeView(clockBox);
         int p=data.profile();String layout=settings.layout();renderedLayout=layout;
         boolean oled="oled".equals(layout);
         oledBackground.setVisibility(oled?View.VISIBLE:View.GONE);root.setTag(R.id.unvrsl_oled_mode,oled);
         clock.setTextColor(oled?0xffb0b0b0:Color.WHITE);date.setTextColor(oled?0xff8a8a8a:0xffe6edf2);
         LinearLayout left=zone(),right=zone();
+        int l=0,r=0,n=0;
+        for(String key:ScenePolicy.KEYS){
+            switch(data.zone(p,key,layout)){
+                case "left":l++;break;
+                case "right":r++;break;
+                case "bottom":n++;break;
+            }
+        }
+        boolean custom=replacesHeader();
+        View nativeHeader=root.findViewById(R.id.leftBlock);
+        if(nativeHeader!=null)nativeHeader.setAlpha(custom?0f:1f);
+        String anchor=ScenePolicy.anchor(layout,settings.position());
+        android.content.res.Configuration config=activity.getResources().getConfiguration();
+        int h=config.screenHeightDp;
+        SceneGeometry g=new SceneGeometry(config.screenWidthDp-104,h,anchor,l>0,r>0,n);
         for(String key:ScenePolicy.KEYS){
             String z=data.zone(p,key,layout);
             if(!ScenePolicy.home(z))continue;
-            TextView t=widget(key,p,"bottom".equals(z));
-            LinearLayout.LayoutParams lp="bottom".equals(z)?new LinearLayout.LayoutParams(0,-2,data.sizeFactor(p,key)):new LinearLayout.LayoutParams(-1,0,data.sizeFactor(p,key));
-            lp.setMargins(dp(3),dp(3),dp(3),dp(3));
-            ("left".equals(z)?left:"right".equals(z)?right:bottom).addView(t,lp);
+            boolean under="bottom".equals(z);
+            LinearLayout parent=under?bottom:"left".equals(z)?left:right;
+            int count=under?n:parent==left?l:r;
+            int height=under?g.cardHeight:Math.min(134,(int)(h*.48f/count)-8);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(under?0:-1,dp(height),under?1:0);
+            if(under)lp.leftMargin=parent.getChildCount()==0?0:dp(8);
+            else lp.setMargins(dp(4),dp(4),dp(4),dp(4));
+            parent.addView(widget(key,p,under,height),lp);
         }
-        boolean custom=replacesHeader(),hasLeft=left.getChildCount()>0,hasRight=right.getChildCount()>0;
-        String anchor=ScenePolicy.anchor(layout,settings.position());
-        if(custom){
-            float screen=activity.getResources().getConfiguration().screenWidthDp,height=activity.getResources().getConfiguration().screenHeightDp;
-            int nominal="ambient".equals(layout)?48:"compact".equals(layout)?88:"oled".equals(layout)?78:layout.startsWith("studio")?110:145;
-            boolean balanced="center".equals(anchor)&&(hasLeft||hasRight);
-            float widthShare=hasLeft&&hasRight||balanced?.40f:hasLeft||hasRight?.58f:1f;
-            float size=Math.min(nominal*settings.size()/100f,Math.min(height*(bottom.getChildCount()>0?.19f:.31f),screen*widthShare*.20f));
-            date.setTextSize(Math.max(14,Math.min(22,size*.17f)));
-            bottom.setGravity(Gravity.CENTER);
-            clock.setTextSize(size);clockBox.setVisibility(timeValid?View.VISIBLE:View.INVISIBLE);
-            // Put clock on the requested side; the occupied widget columns stay distinct.
-            if("left".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,hasLeft||hasRight?1.5f:1));
-            if(hasLeft)mainRow.addView(left,new LinearLayout.LayoutParams(0,-1,1));
-            else if(balanced)mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
-            if("center".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,1.5f));
-            if(hasRight)mainRow.addView(right,new LinearLayout.LayoutParams(0,-1,1));
-            else if(balanced)mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
-            if("right".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,hasLeft||hasRight?1.5f:1));
-            int align="left".equals(anchor)?Gravity.LEFT:"right".equals(anchor)?Gravity.RIGHT:Gravity.CENTER_HORIZONTAL;
-            clockBox.setGravity(align|Gravity.CENTER_VERTICAL);
-            clock.setGravity(align);date.setGravity(align);
-            // The under-clock strip uses the same horizontal anchor as the clock.
-            if(!hasLeft&&!hasRight){
-                int maxWidth=dp((int)(screen*.68f));
-                LinearLayout.LayoutParams strip=(LinearLayout.LayoutParams)bottom.getLayoutParams();
-                strip.width=Math.max(dp(80),Math.min(maxWidth,dp((int)(screen-104))));strip.gravity=align;bottom.setLayoutParams(strip);
-            }else{
-                LinearLayout.LayoutParams strip=(LinearLayout.LayoutParams)bottom.getLayoutParams();strip.width=-1;strip.gravity=align;bottom.setLayoutParams(strip);
-            }
+        horizon="horizon".equals(layout);
+        handler.removeCallbacks(greetingTick);
+        greeting.setVisibility(horizon?View.VISIBLE:View.GONE);
+        weatherBrief.setVisibility(View.GONE);
+        if(horizon){
+            updateGreeting();
+            if(running)handler.postDelayed(greetingTick,60000-System.currentTimeMillis()%60000);
         }else{
-            if(hasLeft)mainRow.addView(left,new LinearLayout.LayoutParams(0,-1,1));
-            // Native header is separate; keep its widget strip centered rather than left aligned.
-            if(bottom.getChildCount()>0){
-                clockBox.removeView(bottom);
-                mainRow.addView(bottom,new LinearLayout.LayoutParams(0,-2,1.5f));
-            }else mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
-            if(hasRight)mainRow.addView(right,new LinearLayout.LayoutParams(0,-1,1));
+            date.setShadowLayer(0,0,0,0);
+            clock.setShadowLayer(5,0,2,0x66000000);
         }
-        bottom.setVisibility(bottom.getChildCount()>0?View.VISIBLE:View.GONE);
-        layer.setVisibility(custom||hasLeft||hasRight||bottom.getChildCount()>0?View.VISIBLE:View.GONE);
+        clock.setTextScaleX(horizon?.76f:1f);
+        clock.setLetterSpacing(horizon?-.035f:-.045f);
+        int nominal=horizon?178:"ambient".equals(layout)?48:"compact".equals(layout)?88:"oled".equals(layout)?78:layout.startsWith("studio")?110:145;
+        float cap=Math.min(nominal*settings.size()/100f,h*(n>0?.19f:horizon?.34f:.31f));
+        android.text.TextPaint measure=new android.text.TextPaint(clock.getPaint());
+        measure.setTextSize(100);
+        float ratio=Math.max(horizon?1.95f:2.6f,measure.measureText((clock.is24HourModeEnabled()?clock.getFormat24Hour():clock.getFormat12Hour()).toString().contains("a")?"12:58 PM":"20:58")/100);
+        float size=Math.min(cap,(g.column-12)/ratio);
+        int unit=android.util.TypedValue.COMPLEX_UNIT_DIP;
+        android.graphics.Paint.FontMetrics fm=measure.getFontMetrics();
+        float captionSize=Math.min(16,Math.max(10,(g.column-20)/25f));
+        greeting.setTextSize(unit,captionSize);
+        weatherBrief.setTextSize(unit,captionSize);
+        float remaining=h*.48f-(horizon?captionSize*1.3f:0)-(n>0?g.cardHeight+8:0)-Math.max(20,Math.min(30,size*.24f))-6;
+        size=Math.max(12,Math.min(size,remaining*100f/Math.max(100f,fm.descent-fm.ascent)));
+        clock.setTextSize(unit,size);
+        date.setTextSize(unit,horizon?captionSize:Math.max(13,Math.min(22,size*.17f)));
+        int block=Math.min(g.column,Math.max(g.strip,Math.max(240,(int)Math.ceil(size*ratio)+12)));
+        if(horizon)block=Math.min(g.column,Math.max(block,388));
+        date.setMaxWidth(dp(horizon&&weatherBrief.getVisibility()==View.VISIBLE?(int)(block*.57f):block));
+        weatherBrief.setMaxWidth(dp((int)(block*.42f)));
+        weatherBrief.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        int align="left".equals(anchor)?Gravity.LEFT:"right".equals(anchor)?Gravity.RIGHT:Gravity.CENTER_HORIZONTAL;
+        // Anchor the entire stack. Children share its centre even with mixed widget sizes.
+        int ink=horizon&&n==0?align:Gravity.CENTER_HORIZONTAL;
+        greeting.setGravity(ink);clock.setGravity(ink);
+        ((LinearLayout)date.getParent()).setGravity(ink|Gravity.CENTER_VERTICAL);
+        mainRow.setGravity(align|Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams strip=new LinearLayout.LayoutParams(dp(g.strip),dp(g.cardHeight));
+        strip.topMargin=dp(8);bottom.setLayoutParams(strip);
+        bottom.setVisibility(n>0?View.VISIBLE:View.GONE);
+        clockBox.setVisibility(custom&&timeValid?View.VISIBLE:View.INVISIBLE);
+        if(g.reserveLeft)mainRow.addView(left,new LinearLayout.LayoutParams(dp(g.side),-1));
+        if("right".equals(anchor))mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
+        mainRow.addView(clockBox,new LinearLayout.LayoutParams(dp(block),-1));
+        if("left".equals(anchor))mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
+        if(g.reserveRight)mainRow.addView(right,new LinearLayout.LayoutParams(dp(g.side),-1));
+        layer.setVisibility(custom||l+r>0?View.VISIBLE:View.GONE);
     }
     void refreshAppearance(){
         String format=activity.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).getString(Config.CLOCK_FORMAT_KEY,"system");
@@ -160,11 +255,16 @@ final class SceneClock {
         render();
         if(running&&"oled".equals(settings.layout()))handler.postDelayed(tick,90000);
     }
-    boolean replacesHeader(){return !"native".equals(settings.layout());}
-    void setTimeValid(boolean v){timeValid=v;clockBox.setVisibility(v?View.VISIBLE:View.INVISIBLE);}
+    boolean replacesHeader(){
+        if(!"native".equals(settings.layout()))return true;
+        if(!StartupGuard.active(activity))
+            for(String key:ScenePolicy.KEYS)if("bottom".equals(data.zone(data.profile(),key,"native")))return true;
+        return false;
+    }
+    void setTimeValid(boolean v){timeValid=v;clockBox.setVisibility(v&&replacesHeader()?View.VISIBLE:View.INVISIBLE);}
     void start(){
         if(running)return;running=true;preferences.registerOnSharedPreferenceChangeListener(listener);render();
         if("oled".equals(settings.layout()))handler.postDelayed(tick,90000);
     }
-    void stop(){running=false;preferences.unregisterOnSharedPreferenceChangeListener(listener);handler.removeCallbacks(tick);handler.removeCallbacks(redraw);clockBox.setTranslationX(0);clockBox.setTranslationY(0);}
+    void stop(){running=false;handler.removeCallbacks(greetingTick);preferences.unregisterOnSharedPreferenceChangeListener(listener);handler.removeCallbacks(tick);handler.removeCallbacks(redraw);clockBox.setTranslationX(0);clockBox.setTranslationY(0);}
 }

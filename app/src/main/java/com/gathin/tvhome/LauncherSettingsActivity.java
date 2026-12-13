@@ -33,6 +33,33 @@ public final class LauncherSettingsActivity extends Activity {
     private final int[] navIds={R.id.settingsNav0,R.id.settingsNav1,R.id.settingsNav2,R.id.settingsNav3,R.id.settingsNav4,R.id.settingsNav5,R.id.settingsNav6};
     private final int[] pageIds={R.id.settingsPage0,R.id.settingsPage1,R.id.settingsPage2,R.id.settingsPage3,R.id.settingsPage4,R.id.settingsPage5,R.id.settingsPage6};
     private int category=0;
+    private final View[] lastRow=new View[pageIds.length];
+    private void enterPage(int n){
+        if(n!=category)showCategory(n);
+        View last=lastRow[n];
+        if(last!=null&&last.isShown()&&last.requestFocus())return;
+        for(View item:findViewById(pageIds[n]).getFocusables(View.FOCUS_FORWARD)){
+            if(item.isShown()&&item.requestFocus())break;
+        }
+    }
+    private void returnToRail(){
+        View focus=getCurrentFocus();
+        if(focus!=null)lastRow[category]=focus;
+        findViewById(navIds[category]).requestFocus();
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        int key=event.getKeyCode();
+        if(key==android.view.KeyEvent.KEYCODE_BACK&&findViewById(R.id.settingsContentScroll).hasFocus()){
+            if(event.getAction()==android.view.KeyEvent.ACTION_UP&&!event.isCanceled())returnToRail();
+            return true;
+        }
+        if(key==android.view.KeyEvent.KEYCODE_DPAD_LEFT&&event.getAction()==android.view.KeyEvent.ACTION_DOWN
+                &&findViewById(R.id.settingsContentScroll).hasFocus()){
+            View v=getCurrentFocus(),next=v==null?null:v.focusSearch(View.FOCUS_LEFT);
+            for(int id:navIds)if(next==null||next.getId()==id){returnToRail();return true;}
+        }
+        return super.dispatchKeyEvent(event);
+    }
     private void showCategory(int selected){
         category=Math.max(0,Math.min(pageIds.length-1,selected));
         for(int i=0;i<pageIds.length;i++){
@@ -198,6 +225,26 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.unvrslDiagnosticsChoice).setOnClickListener(v->PerformanceMode.diagnostics(this));
         findViewById(R.id.unvrslRatesChoice).setOnClickListener(v->{HubData data=new HubData(this);RateOptions.open(this,data,data.profile(),()->changed());});
         findViewById(R.id.unvrslDockChoice).setOnClickListener(v->DockOptions.open(this,()->changed()));
+        TextView greeting=findViewById(R.id.greetingChoice);
+        HubData hubData=new HubData(this);
+        Runnable greetingLabel=()->{
+            String name=hubData.get(hubData.profile(),"greetingName");
+            greeting.setText("Имя для приветствия · "+(name.isEmpty()?"Без имени":name));
+        };
+        greetingLabel.run();
+        greeting.setOnClickListener(v->{
+            int p=hubData.profile();
+            android.widget.EditText field=new android.widget.EditText(this);
+            field.setSingleLine();field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
+            field.setText(hubData.get(p,"greetingName"));
+            new AlertDialog.Builder(this).setTitle("Приветствие в «Панораме»").setView(field)
+                .setPositiveButton("Сохранить",(d,n)->{hubData.put(p,"greetingName",field.getText().toString().trim());greetingLabel.run();changed();})
+                .setNegativeButton("Отмена",null).show();
+        });
+        findViewById(R.id.horizonChoice).setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle("Панорама").setMessage("Крупные часы слева, приветствие и единые иконки. Обои и виджеты сохранятся. Расписание сцен отключится.")
+            .setPositiveButton("Применить",(d,n)->{LookCatalog.apply(this,6);changed();})
+            .setNegativeButton("Отмена",null).show());
         findViewById(R.id.unvrslCatalogChoice).setOnClickListener(v->LookCatalog.open(this,()->changed()));
         findViewById(R.id.unvrslUpdateChoice).setOnClickListener(v->OtaUpdate.menu(this));
         findViewById(R.id.unvrslKeyboardChoice).setOnClickListener(v->PhoneKeyboard.setup(this));
@@ -227,8 +274,13 @@ public final class LauncherSettingsActivity extends Activity {
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
         for(int i=0;i<navIds.length;i++){
-            final int n=i;View nav=findViewById(navIds[i]);nav.setOnClickListener(v->showCategory(n));
-            nav.setOnFocusChangeListener((v,focused)->{if(focused)showCategory(n);});
+            final int n=i;View nav=findViewById(navIds[i]);nav.setOnClickListener(v->enterPage(n));
+            nav.setOnKeyListener((v,key,e)->{
+                if(key!=android.view.KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+                if(e.getAction()==android.view.KeyEvent.ACTION_DOWN)enterPage(n);
+                return true;
+            });
+            nav.setOnFocusChangeListener((v,focused)->{if(focused&&n!=category)showCategory(n);});
         }
         showCategory(state==null?0:state.getInt("settings_category",0));findViewById(navIds[category]).requestFocus();
     }

@@ -26,7 +26,7 @@ final class ScenePolicy {
     static String anchor(String layout,String selected){
         if(!"auto".equals(selected))return valid(selected,new String[]{"left","center","right"},"center");
         if("studio_left".equals(layout)||"ambient".equals(layout))return "right";
-        if("studio_right".equals(layout))return "left";
+        if("horizon".equals(layout)||"studio_right".equals(layout))return "left";
         return "center";
     }
     static boolean home(String zone){return "left".equals(zone)||"right".equals(zone)||"bottom".equals(zone);}

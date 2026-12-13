@@ -1,1 +1,3 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="270" android:startColor="@color/unvrsl_canvas_top" android:endColor="@color/unvrsl_canvas"/></shape>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="315" android:startColor="#FF2E435D" android:centerColor="#FF182333" android:endColor="#FF0D111B"/>
+</shape>

@@ -26,7 +26,11 @@ final class RateOptions {
         for(String c:selected(d,p).split(","))if(crypto(c)==crypto)return true;
         return false;
     }
-    static String display(HubData d,int p,boolean detail){
+    static boolean stale(HubData d,int p){
+        return wants(d,p,false)&&!d.fresh(p,"fx_fiat",FIAT_TTL)||wants(d,p,true)&&!d.fresh(p,"fx_crypto",CRYPTO_TTL);
+    }
+    static String display(HubData d,int p,boolean detail){return display(d,p,detail,false);}
+    static String display(HubData d,int p,boolean detail,boolean compact){
         if(d.get(p,"fx_optin").isEmpty())return "Курсы выключены";
         JSONObject fiat=parse(d.get(p,"fx_fiat")),coins=parse(d.get(p,"fx_crypto"));
         StringBuilder text=new StringBuilder();int i=0;
@@ -37,12 +41,13 @@ final class RateOptions {
             if(i>0)text.append(detail||i%2==0?"\n":"  ·  ");
             text.append(code).append(" ").append(quote);i++;
         }
-        boolean stale=wants(d,p,false)&&!d.fresh(p,"fx_fiat",FIAT_TTL)||wants(d,p,true)&&!d.fresh(p,"fx_crypto",CRYPTO_TTL);
+        boolean stale=stale(d,p);
+        if(!detail&&fiat.length()==0&&coins.length()==0)return "Нет данных";
         if(detail){
             if(wants(d,p,false))text.append("\n\nЦБ РФ · ").append(fiat.optString("date","нет данных"));
             if(wants(d,p,true))text.append("\nKraken · USD · ").append(coins.optString("date","нет данных"));
             if(stale)text.append("\nЕсть устаревшие или недоступные данные");
-        }else if(stale)text.append("\nКэш / нет данных");
+        }else if(stale&&!compact)text.append("\nКэш / нет данных");
         return text.toString();
     }
     private static JSONObject parse(String s){try{return new JSONObject(s);}catch(Exception e){return new JSONObject();}}

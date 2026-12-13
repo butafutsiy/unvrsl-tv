@@ -6,8 +6,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 final class SceneSettings {
-    static final String[] IDS={"native","cinema","studio_left","studio_right","compact","ambient","oled"};
-    static final String[] NAMES={"Классический","Cinema","Studio Left","Studio Right","Compact","Ambient","OLED"};
+    static final String[] IDS={"native","cinema","studio_left","studio_right","compact","ambient","oled","horizon"};
+    static final String[] NAMES={"Классический","Cinema","Studio Left","Studio Right","Compact","Ambient","OLED","Панорама"};
     static final String[] FONTS={"sans-serif-light","sans-serif","sans-serif-medium","sans-serif-condensed","serif","monospace","custom"};
     static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono","Свой шрифт"};
     private final SharedPreferences p;
@@ -15,7 +15,7 @@ final class SceneSettings {
     private final Context context;
     SceneSettings(Context c){context=c;p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);schedule=new SceneSchedule(c);}
     static int index(String value,String[] options){for(int i=0;i<options.length;i++)if(options[i].equals(value))return i;return 0;}
-    String baseLayout(){return IDS[index(p.getString("scene_layout","cinema"),IDS)];}
+    String baseLayout(){return IDS[index(p.getString("scene_layout","horizon"),IDS)];}
     String layout(){return StartupGuard.active(context)?"native":schedule.effective(baseLayout());}
     String font(){return FONTS[index(p.getString("scene_font","sans-serif-light"),FONTS)];}
     int size(){return Math.max(70,Math.min(150,p.getInt("scene_size",100)));}
@@ -24,7 +24,7 @@ final class SceneSettings {
     String position(){String v=p.getString("scene_position","auto");return java.util.Arrays.asList("auto","left","center","right").contains(v)?v:"auto";}
     static void open(Activity a,Runnable changed){
         SceneSettings s=new SceneSettings(a);
-        String[] rows={"Композиция · "+NAMES[index(s.baseLayout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position(),"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление","Коллекция оформления","Вид иконок","Ручная линия глубины","Сброс ручных линий","Конструктор Dock","Мои оформления"};
+        String[] rows={"Композиция · "+NAMES[index(s.baseLayout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+new String[]{"Авто","Слева","По центру","Справа"}[index(s.position(),new String[]{"auto","left","center","right"})],"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление","Коллекция оформления","Вид иконок","Ручная линия глубины","Сброс ручных линий","Конструктор Dock","Мои оформления"};
         new AlertDialog.Builder(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
             if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.baseLayout(),changed);
             else if(i==1)s.choose(a,"Шрифт часов",FONT_NAMES,FONTS,"scene_font",s.font(),changed);

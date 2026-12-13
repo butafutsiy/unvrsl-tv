@@ -7,11 +7,11 @@ import android.content.SharedPreferences;
 
 /** Built-in looks are small preference presets, not downloaded executable themes. */
 final class LookCatalog {
-    private static final String[] NAMES={"Cinema Glass","Studio Frost","Studio Clean","Compact Grid","Ambient Quiet","OLED Night"};
-    private static final String[] LAYOUT={"cinema","studio_left","studio_right","compact","ambient","oled"};
-    private static final String[] FONT={"sans-serif-light","sans-serif","sans-serif-light","sans-serif-medium","sans-serif-light","monospace"};
-    private static final int[] SIZE={115,100,100,85,85,100},GLASS={65,80,40,50,25,0};
-    private static final String[] TILE={"banner","uniform","uniform","uniform","banner","uniform"};
+    private static final String[] NAMES={"Cinema Glass","Studio Frost","Studio Clean","Compact Grid","Ambient Quiet","OLED Night","Панорама"};
+    private static final String[] LAYOUT={"cinema","studio_left","studio_right","compact","ambient","oled","horizon"};
+    private static final String[] FONT={"sans-serif-light","sans-serif","sans-serif-light","sans-serif-medium","sans-serif-light","monospace","sans-serif-condensed"};
+    private static final int[] SIZE={115,100,100,85,85,100,100},GLASS={65,80,40,50,25,0,75};
+    private static final String[] TILE={"banner","uniform","uniform","uniform","banner","uniform","uniform"};
     private LookCatalog(){}
     static void open(Activity a,Runnable changed){
         new AlertDialog.Builder(a).setTitle("Коллекция оформления")
@@ -24,13 +24,15 @@ final class LookCatalog {
     static void apply(Context c,int i){
         if(i<0||i>=NAMES.length)throw new IllegalArgumentException("Look");
         SharedPreferences p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
-        p.edit().putString("scene_layout",LAYOUT[i]).putString("scene_font",FONT[i]).putInt("scene_size",SIZE[i])
+        SharedPreferences.Editor edit=p.edit();
+        if("horizon".equals(LAYOUT[i]))edit.putString(DockOptions.SHAPE,"rounded").putString(DockOptions.SURFACE,"glass");
+        edit.putString("scene_layout",LAYOUT[i]).putString("scene_font",FONT[i]).putInt("scene_size",SIZE[i])
             .putInt("scene_glass",GLASS[i]).putString("scene_position","auto").putString("scene_tile_style",TILE[i])
-            .putString("scene_schedule","off").putBoolean("scene_depth",i==0).apply();
+            .putString("scene_schedule","off").putBoolean("scene_depth",i==0||i==6).apply();
     }
     static void tiles(Activity a,Runnable changed){
         SharedPreferences p=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
-        String[] keys={"theme","banner","uniform"};
+        String[] keys={"theme","banner","uniform","uniform"};
         String[] labels={"По теме","Баннеры приложений","Единые карточки с иконками"};
         new AlertDialog.Builder(a).setTitle("Вид иконок приложений")
             .setSingleChoiceItems(labels,SceneSettings.index(p.getString("scene_tile_style","theme"),keys),(d,i)->{

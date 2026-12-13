@@ -182,7 +182,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView focusedAppName;
     private void showFocusedAppName(View card,String title){
         if(focusedAppName==null||card.getWidth()<=0||root.getWidth()<=0)return;
-        if("hidden".equals(new DockOptions(this).names())){focusedAppName.setVisibility(View.GONE);return;}
+        if(!"focus".equals(new DockOptions(this).names())){focusedAppName.setVisibility(View.GONE);return;}
         Rect bounds=new Rect(0,0,card.getWidth(),card.getHeight());
         root.offsetDescendantRectToMyCoords(card,bounds);
         float zoom=Math.max(1f,adapter.focusScale());
@@ -195,10 +195,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             Math.max(1,(int)Math.ceil(focusedAppName.getPaint().measureText(title))+Math.round(10*density)));
         ViewGroup.LayoutParams lp=focusedAppName.getLayoutParams();
         if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;focusedAppName.setLayoutParams(lp);}
-        float left=bounds.exactCenterX()-card.getWidth()*zoom/2f;
+        float left=bounds.exactCenterX()-width/2f;
         float top=bounds.exactCenterY()-card.getHeight()*zoom/2f;
         focusedAppName.setX(Math.max(margin,Math.min(left,root.getWidth()-width-margin)));
-        focusedAppName.setY(Math.max(0,top-height-22*density));
+        focusedAppName.setY(Math.max(0,top-height-14*density));
         focusedAppName.setVisibility(View.VISIBLE);
         focusedAppName.bringToFront();
     }
@@ -1024,6 +1024,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             vpnPlainInk = btnVpn.getCompoundDrawableTintList();
             makeIconOnly(btnVpn);
         }
+        View weatherButton=findViewById(R.id.btnWeather);
+        weatherButton.setOnClickListener(v->unvrslHub.openWeather());
+        if(!topMenu&&launcherSettingsButton)btnSettings.setOnClickListener(v->openDeck());
         btnSettings.setOnLongClickListener(v -> {
             showSettingsMenu();
             return true;
@@ -1041,6 +1044,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return true;
             }
             int firstButton = btnInputs.getVisibility() == View.VISIBLE ? R.id.btnInputs : firstTopButton().getId();
+            if(firstButton==R.id.btnSettings)firstButton=R.id.btnWeather;
             int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
             int rightButton = rtlMenuBar ? firstButton : R.id.btnSettings;
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
@@ -1050,11 +1054,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnKeyListener(pillKeys);
         btnVpn.setOnKeyListener(pillKeys);
         btnSettings.setOnKeyListener(pillKeys);
+        weatherButton.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
         if (advancedEffects) {
-            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnSettings));
+            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, weatherButton, btnSettings));
             pills.addAll(topAppButtons);
             for (View button : pills) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
@@ -1195,7 +1200,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (unvrslHub != null) unvrslHub.close(false);
+        closeDeck();
+        if (unvrslHub != null){unvrslHub.closeWeather();unvrslHub.close(false);}
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openLibraryIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
@@ -1451,15 +1457,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         restartIdleClock();
     }
 
-    private void restartIdleClock() {
+    void restartIdleClock() {
         root.removeCallbacks(showIdleClock);
-        if (resumed && liveEditor==null && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
+        if (resumed && deck==null && (unvrslHub==null||!unvrslHub.weatherOpen()) && liveEditor==null && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         resumed=false;
+        closeDeck();
         if(liveEditor!=null)liveEditor.close();
         handledVolumeKey=-1;
         if(volumeHud!=null)volumeHud.close();
@@ -1623,8 +1630,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if(unvrslHub!=null&&unvrslHub.weatherOpen()){
+            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK||event.getKeyCode()==KeyEvent.KEYCODE_ESCAPE){
+                if(event.getAction()==KeyEvent.ACTION_UP){unvrslHub.closeWeather();restartIdleClock();}
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
+        if(deck!=null){
+            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK||event.getKeyCode()==KeyEvent.KEYCODE_ESCAPE){
+                if(event.getAction()==KeyEvent.ACTION_UP)closeDeck();
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
         if(liveEditor!=null){
-            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)liveEditor.close();return true;}
+            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP&&!liveEditor.back())liveEditor.close();return true;}
             return super.dispatchKeyEvent(event);
         }
         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
@@ -1853,10 +1874,54 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    private GlassDeck deck;
+    private View deckFocus;
+    private int deckDescendants;
+    void wallpaperInkChanged(){if(sceneClock!=null)sceneClock.updateGreeting();}
+    private void closeDeck(){
+        if(deck==null)return;
+        ((android.view.ViewGroup)deck.getParent()).removeView(deck);
+        deck=null;root.setDescendantFocusability(deckDescendants);
+        if(deckFocus==null||!deckFocus.requestFocus())focusTile(lastFocused);
+        deckFocus=null;restartIdleClock();
+    }
+    private void openDeck(){
+        if(deck!=null||liveEditor!=null||reordering||openPopup!=null||cardPrompt!=null||!(root.getParent() instanceof FrameLayout))return;
+        if(unvrslHub.isOpen())unvrslHub.close(false);
+        deckFocus=getCurrentFocus();deckDescendants=root.getDescendantFocusability();
+        root.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        root.removeCallbacks(showIdleClock);
+        deck=new GlassDeck(this,root,this::closeDeck,this::showInputs,phoneRemote::pair,
+            ()->startActivityForResult(new Intent(this,LauncherSettingsActivity.class),LAUNCHER_SETTINGS_REQUEST),
+            this::onLibraryRequested);
+        ((FrameLayout)root.getParent()).addView(deck,new FrameLayout.LayoutParams(-1,-1));
+        if(animations&&!reducedMotion){
+            deck.setAlpha(0f);deck.setTranslationX(22*getResources().getDisplayMetrics().density);
+            deck.animate().alpha(1).translationX(0).setDuration(180).start();
+        }
+    }
+    private void dispatchPanelKey(String key){
+        int code="left".equals(key)?KeyEvent.KEYCODE_DPAD_LEFT:"right".equals(key)?KeyEvent.KEYCODE_DPAD_RIGHT:"up".equals(key)?KeyEvent.KEYCODE_DPAD_UP:"down".equals(key)?KeyEvent.KEYCODE_DPAD_DOWN:"ok".equals(key)?KeyEvent.KEYCODE_DPAD_CENTER:0;
+        if(code!=0){dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));}
+    }
     private void remoteCommand(String key){
         if(!resumed||!hasWindowFocus()||isFinishing())return;
+        if(unvrslHub.weatherOpen()&&!PhoneRequestRules.volume(key)){
+            if("back".equals(key)||"home".equals(key)||"forecast".equals(key)){unvrslHub.closeWeather();restartIdleClock();return;}
+            dispatchPanelKey(key);return;
+        }
+        if("quick".equals(key)){if(deck==null)openDeck();else closeDeck();return;}
+        if("forecast".equals(key)&&liveEditor==null&&!reordering&&openPopup==null&&cardPrompt==null){
+            closeDeck();unvrslHub.openWeather();return;
+        }
+        if(deck!=null&&!PhoneRequestRules.volume(key)){
+            if("back".equals(key)||"home".equals(key)){closeDeck();return;}
+            if("hub".equals(key)){closeDeck();unvrslHub.open(animations&&!reducedMotion);return;}
+            dispatchPanelKey(key);
+            return;
+        }
         if(liveEditor!=null){
-            if("back".equals(key)||"home".equals(key)){liveEditor.close();return;}
+            if("back".equals(key)||"home".equals(key)){if("home".equals(key)||!liveEditor.back())liveEditor.close();return;}
             int code="left".equals(key)?KeyEvent.KEYCODE_DPAD_LEFT:"right".equals(key)?KeyEvent.KEYCODE_DPAD_RIGHT:"up".equals(key)?KeyEvent.KEYCODE_DPAD_UP:"down".equals(key)?KeyEvent.KEYCODE_DPAD_DOWN:"ok".equals(key)?KeyEvent.KEYCODE_DPAD_CENTER:0;
             if(code!=0){dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));}
             return;

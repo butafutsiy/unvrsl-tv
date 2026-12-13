@@ -391,7 +391,7 @@ final class AppLibraryDialog {
         }
         TextView search=text(searchQuery.isEmpty()?"Поиск":"Поиск: "+searchQuery,14,Color.WHITE);
         search.setGravity(Gravity.CENTER);search.setPadding(dp(12),0,dp(12),0);search.setMaxLines(1);search.setEllipsize(TextUtils.TruncateAt.END);
-        search.setMaxWidth(dp(160));search.setBackgroundResource(R.drawable.settings_choice_bg);search.setFocusable(true);search.setClickable(true);search.setOnClickListener(v->search());
+        search.setMaxWidth(dp(160));search.setBackgroundResource(R.drawable.rail_item);search.setTextColor(activity.getColorStateList(R.color.deck_ink));search.setFocusable(true);search.setClickable(true);search.setOnClickListener(v->search());
         header.addView(search,new LinearLayout.LayoutParams(-2,dp(40)));
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
         instructions = text(hint(false), 13, 0xBBFFFFFF);
@@ -402,7 +402,7 @@ final class AppLibraryDialog {
         panel.setFocusableInTouchMode(apps.isEmpty());
         if (apps.isEmpty()) {
             instructions.setVisibility(View.GONE);
-            heading(activity.getString(R.string.library_empty));
+            heading(searchQuery.isEmpty()?activity.getString(R.string.library_empty):"Ничего не найдено · измените запрос");
             panel.setFocusableInTouchMode(true);
             search.requestFocus();
             return;

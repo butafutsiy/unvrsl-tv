@@ -1,0 +1,5 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:drawable="@drawable/editor_focus"/>
+    <item android:state_selected="true"><shape><solid android:color="#405D9DEA"/><stroke android:width="1dp" android:color="#78B7DCFF"/><corners android:radius="17dp"/></shape></item>
+    <item><shape><gradient android:angle="270" android:startColor="#20F2F7FF" android:endColor="#12DEE9FF"/><stroke android:width="1dp" android:color="#19FFFFFF"/><corners android:radius="17dp"/></shape></item>
+</selector>

@@ -52,14 +52,14 @@ final class UnvrslHub {
         if(!active)return;
         refreshVisible();updateVpn();timer.postDelayed(this,60_000L);
     }};
-    void start(){if(active)return;active=true;timer.postDelayed(periodic,20_000L);}
-    void stop(){active=false;timer.removeCallbacks(periodic);}
+    void start(){if(active)return;active=true;timer.postDelayed(periodic,2_000L);}
+    void stop(){closeWeather();active=false;timer.removeCallbacks(periodic);}
     private void refreshVisible(){
         int p=data.profile();String layout=new SceneSettings(activity).layout();
         for(String key:KEYS){
             if("notes".equals(key))continue;
             String zone=data.zone(p,key,layout);
-            if(ScenePolicy.home(zone)||page!=null&&"hub".equals(zone))refresh(p,key,generation,visibleDetails.get(key));
+            if(ScenePolicy.home(zone)||"hub".equals(zone)&&(page!=null||"horizon".equals(layout)&&"weather".equals(key)))refresh(p,key,generation,visibleDetails.get(key));
         }
     }
     private final List<Layer> layers=new ArrayList<>();
@@ -86,9 +86,13 @@ final class UnvrslHub {
     private static GradientDrawable bg(int color,int stroke,int radius,int px){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);if(stroke!=0)d.setStroke(px,stroke);return d;
     }
+    private void ink(TextView t){
+        t.setTextColor(activity.getColorStateList(R.color.deck_ink));
+        t.setCompoundDrawableTintList(activity.getColorStateList(R.color.deck_ink));
+    }
     private StateListDrawable card(View target){
         StateListDrawable d=new StateListDrawable();
-        d.addState(new int[]{android.R.attr.state_focused},bg(0xff53535c,0xfff5f5fa,dp(22),dp(2)));
+        d.addState(new int[]{android.R.attr.state_focused},activity.getDrawable(R.drawable.editor_focus));
         d.addState(new int[]{android.R.attr.state_activated},bg(0xc7354e68,0x8093c5ff,dp(22),dp(1)));
         d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(22)));return d;
     }
@@ -97,7 +101,7 @@ final class UnvrslHub {
     }
     private GradientDrawable pageBackground(int strength){
         int top=Math.max(138,Math.min(220,138+strength/2)),bottom=Math.max(185,Math.min(242,185+strength/2));
-        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x222226,(bottom<<24)|0x111113});
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x243449,(bottom<<24)|0x0d1523});
     }
     private void section(LinearLayout body,String title){
         TextView t=text(title,13,0xffc4c4cc);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -117,7 +121,7 @@ final class UnvrslHub {
         t.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));
-        t.setPadding(dp(14),dp(8),dp(12),dp(8));icon(t,glyph);
+        t.setPadding(dp(14),dp(8),dp(12),dp(8));icon(t,glyph);ink(t);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(quick?70:54),1);
         p.setMargins(dp(5),dp(5),dp(5),dp(5));row.addView(t,p);
         t.setTag("action:"+id);t.setOnClickListener(v->action.run());return t;
@@ -192,6 +196,8 @@ final class UnvrslHub {
         return false;
     }
     void refreshAppearance(){
+        if(sheet!=null&&(sheet.profile!=data.profile()||!sheet.cityName.equals(data.get(sheet.profile,"city"))))closeWeather();
+        if(active&&page==null)refreshVisible();
         if(page==null||moving)return;
         int strength=new SceneSettings(activity).glass();
         page.setBackground(pageBackground(strength));
@@ -217,7 +223,7 @@ final class UnvrslHub {
         internetButton=button(quick,"internet",internetLabel(state),R.drawable.hub_wifi,true,()->system(Settings.ACTION_WIFI_SETTINGS));
         internetButton.setOnLongClickListener(v->{NetworkHealth.open(activity);return true;});
         button(quick,"bluetooth","Bluetooth\nНастройки",R.drawable.hub_bluetooth,true,()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
-        button(quick,"phone","Телефон\nПульт и редактор",R.drawable.hub_phone,true,phone);
+        button(quick,"phone","Телефон\nПульт и дизайн",R.drawable.hub_phone,true,phone);
         body.addView(quick);for(int i=0;i<quick.getChildCount();i++)top.add(quick.getChildAt(i));
         updateVpn();
         LinearLayout widgets=row();boolean any=false;
@@ -228,18 +234,19 @@ final class UnvrslHub {
             String style=data.style(profile,key);
             if(!"glass".equals(style)){
                 StateListDrawable surface=new StateListDrawable();
-                surface.addState(new int[]{android.R.attr.state_focused},bg(0xff53535c,0xfff5f5fa,dp(22),dp(2)));
+                surface.addState(new int[]{android.R.attr.state_focused},activity.getDrawable(R.drawable.editor_focus));
                 surface.addState(new int[]{},bg("solid".equals(style)?0xff29292e:0x0018181b,0,dp(18),dp(1)));
                 tile.setBackground(surface);
             }
             TextView title=text(NAMES[i],14,0xffc4c4cc);
             icon(title,key.equals("weather")?R.drawable.hub_weather:key.equals("notes")?R.drawable.hub_note:R.drawable.hub_rates);
-            tile.addView(title);
+            title.setDuplicateParentStateEnabled(true);ink(title);tile.addView(title);
             String saved=data.get(profile,key);
             String value=key.equals("notes")?TodoLists.summary(data,profile):
-                key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Обновление…":saved):
+                key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Нет данных":data.summary(profile,key)):
                 RateOptions.display(data,profile,false);
-            TextView detail=text(value,Math.round((key.equals("weather")?22:key.equals("fx")?15:17)*data.sizeFactor(profile,key)),Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
+            TextView detail=text(value,Math.round((key.equals("weather")?22:key.equals("fx")?15:17)*data.sizeFactor(profile,key)),Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);detail.setAutoSizeTextTypeUniformWithConfiguration(12,Math.max(13,Math.round((key.equals("weather")?23:key.equals("fx")?16:18)*data.sizeFactor(profile,key))),1,android.util.TypedValue.COMPLEX_UNIT_DIP);
+            detail.setDuplicateParentStateEnabled(true);ink(detail);tile.addView(detail,new LinearLayout.LayoutParams(-1,0,1));
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(158),(key.equals("fx")?1.35f:1f)*data.sizeFactor(profile,key));p.setMargins(dp(5),dp(5),dp(5),dp(5));widgets.addView(tile,p);
             tile.setTag("widget:"+key);visibleDetails.put(key,detail);
             tile.setOnClickListener(v->{
@@ -249,15 +256,15 @@ final class UnvrslHub {
             });
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
         }
-        if(any){section(body,"ВИДЖЕТЫ");body.addView(widgets);}
-        section(body,"НАСТРОЙКИ");
+        if(any){section(body,"Виджеты");body.addView(widgets);}
+        section(body,"Настройки");
         LinearLayout controls=row();
         button(controls,"screen","Экран",R.drawable.hub_settings,false,()->{close(false);if(activity instanceof MainActivity)((MainActivity)activity).openLiveEditor();});
         button(controls,"shell","UNVRSL TV",R.drawable.hub_settings,false,()->{close(false);launcherSettings.run();});
         button(controls,"android","Настройки ТВ",R.drawable.hub_tv,false,()->system(Settings.ACTION_SETTINGS));
         button(controls,"more","Дополнительно",R.drawable.hub_more,false,this::more);
         body.addView(controls);
-        TextView hint=text("Удержание OK на VPN или Wi-Fi · расширенные настройки",12,0xffc4c4cc);
+        TextView hint=text("Удерживайте OK на VPN или сети, чтобы открыть параметры",12,0xffc4c4cc);
         hint.setPadding(dp(6),dp(5),0,0);body.addView(hint);
         View previous=prior==null?null:page.findViewWithTag(prior);
         if(previous==null||!previous.requestFocus())vpnButton.requestFocus();
@@ -283,8 +290,8 @@ final class UnvrslHub {
             activity.runOnUiThread(()->{
                 pending.remove(requestKey);
                 if(key.equals("weather")&&!city.equals(data.get(p,"city"))||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
-                if(value!=null)data.cache(p,key,value);
-                if(weather!=null){data.put(p,"hours",weather.hours);data.put(p,"days",weather.days);}
+                if(weather!=null)data.cacheWeather(p,weather);
+                if(sheet!=null&&sheet.profile==p)sheet.render(false);
                 if(page==null||data.profile()!=p)return;
                 TextView current=visibleDetails.get(key);
                 if(current==null)return;
@@ -310,17 +317,42 @@ final class UnvrslHub {
             });
         });
     }
+    private ForecastSheet sheet;
+    private View returnFocus;
+    private int priorDescendants;
+    boolean weatherOpen(){return sheet!=null;}
+    void closeWeather(){
+        if(sheet==null)return;
+        ((android.view.ViewGroup)sheet.getParent()).removeView(sheet);
+        sheet=null;root.setDescendantFocusability(priorDescendants);
+        if(returnFocus==null||!returnFocus.requestFocus())restore.run();
+        returnFocus=null;
+        if(activity instanceof MainActivity)((MainActivity)activity).restartIdleClock();
+    }
+    void openWeather(){showForecast(data.profile());}
+    private void selectCity(int p){
+        edit(activity,"Город",data.get(p,"city"),100,s->{
+            if(data.profile()!=p)return;
+            data.city(p,s);if(page!=null)render();
+            if(!s.isEmpty())showForecast(p);
+        });
+    }
     private void showForecast(int p){
-        if(data.get(p,"city").isEmpty()){edit(activity,"Город","",100,s->{data.city(p,s);render();});return;}
-        boolean days="days".equals(data.get(p,"forecast"));
-        String details=data.get(p,days?"days":"hours");
-        String current=data.get(p,"weather");
-        String message=(current.isEmpty()?"Нет данных":current)+"\n\n"+(details.isEmpty()?"Прогноз появится после обновления":details);
-        if(!data.fresh(p,"weather",1800000L))message+="\n\nДанные могут быть устаревшими";
-        new AlertDialog.Builder(activity).setTitle(days?"Прогноз на 5 дней":"Ближайшие часы").setMessage(message)
-            .setPositiveButton(days?"По часам":"По дням",(d,n)->{data.put(p,"forecast",days?"hours":"days");showForecast(p);})
-            .setNeutralButton("Город",(d,n)->edit(activity,"Город",data.get(p,"city"),100,s->{data.city(p,s);render();}))
-            .setNegativeButton("Назад",null).show();
+        if(sheet!=null||!(root.getParent() instanceof FrameLayout))return;
+        if(data.get(p,"city").isEmpty()){selectCity(p);return;}
+        returnFocus=activity.getCurrentFocus();priorDescendants=root.getDescendantFocusability();
+        root.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        sheet=new ForecastSheet(activity,root,p,data,this::closeWeather,()->selectCity(p),()->loadSheet(p,true));
+        ((FrameLayout)root.getParent()).addView(sheet,new FrameLayout.LayoutParams(-1,-1));
+        if(activity instanceof MainActivity)((MainActivity)activity).restartIdleClock();
+        loadSheet(p,false);
+    }
+    private void loadSheet(int p,boolean force){
+        String request=p+":weather:"+data.get(p,"city");
+        if(force||data.get(p,"report").isEmpty()){
+            attempted.remove(request);data.invalidate(p,"weather");
+        }
+        refresh(p,"weather",generation,null);sheet.render(pending.contains(request));
     }
     private void system(String action){close(false);try{activity.startActivity(new Intent(action));}catch(Exception e){Toast.makeText(activity,"Недоступно на этом ТВ",Toast.LENGTH_SHORT).show();}}
     static void chooseProfile(Activity a,Runnable changed){

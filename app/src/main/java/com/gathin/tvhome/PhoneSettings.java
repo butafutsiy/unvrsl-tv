@@ -22,7 +22,12 @@ final class PhoneSettings {
         SceneSettings s=new SceneSettings(context);HubData d=new HubData(context);int p=d.profile();
         JSONObject result=new JSONObject().put("layout",s.baseLayout()).put("font",s.font()).put("size",s.size())
             .put("glass",s.glass()).put("position",s.position()).put("depth",s.depth()).put("profile",p)
-            .put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
+            .put("greetingName",d.get(p,"greetingName")).put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
+        android.content.res.Configuration config=context.getResources().getConfiguration();
+        result.put("widthDp",config.screenWidthDp).put("heightDp",config.screenHeightDp)
+            .put("system12",!android.text.format.DateFormat.is24HourFormat(context));
+        result.put("tvTime",java.time.LocalDateTime.now().toString());
+        result.put("weatherBrief",d.fresh(p,"weather",1800000L)?Horizon.brief(d.get(p,"weather")):"");
         result.put("effectiveLayout",s.layout()).put("effectivePosition",ScenePolicy.anchor(s.layout(),s.position()));
         result.put("fxCodes",RateOptions.selected(d,p)).put("fxSummary",RateOptions.display(d,p,true));
         DockOptions dock=new DockOptions(context);
@@ -81,10 +86,11 @@ final class PhoneSettings {
             .putString("scene_schedule",schedule).putString("scene_night",nightLayout).putInt("scene_day_at",day).putInt("scene_night_at",night);
         if(restart)a.putLong(Config.SETTINGS_REVISION_KEY,appearance.getLong(Config.SETTINGS_REVISION_KEY,0)+1);
         HubData data=new HubData(context);
+        if(o.has("greetingName"))h.putString(data.key(p,"greetingName"),text(o,"greetingName",32).trim());
         h.putInt("profile",p).putString(data.key(p,"notes"),notes).putString(data.key(p,"city"),city)
             .putString(data.key(p,"fx_optin"),fx?"1":"").putString(data.key(p,"fx_codes"),codes);
         if(!city.equals(data.get(p,"city"))){
-            for(String key:new String[]{"weather","weather_at","hours","days"})h.remove(data.key(p,key));
+            for(String key:new String[]{"weather","weather_at","report","hours","days"})h.remove(data.key(p,key));
         }
         for(String key:ScenePolicy.KEYS){
             JSONObject item=widgets.getJSONObject(key);
