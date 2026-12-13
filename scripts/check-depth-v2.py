@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Check the optional new curated pack without requiring Pillow on the runner."""
 from pathlib import Path
-import hashlib, json, math
+import hashlib, json, math, sys
 
 root=Path(__file__).resolve().parents[1]/"app/src/main/assets/depth_wallpapers_v2"
 if not root.exists():
+    if "--require" in sys.argv:
+        raise SystemExit("Depth 2.0 artwork pack must be bundled before OTA publishing")
     print("Depth 2.0 artwork pack not bundled; legacy pack remains available")
     raise SystemExit(0)
 

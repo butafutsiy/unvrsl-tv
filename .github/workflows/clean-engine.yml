@@ -98,6 +98,8 @@ jobs:
         with:
           name: UNVRSL-TV-2-alpha41
           path: output
+      - name: Require complete Depth 2.0 artwork for OTA
+        run: python3 scripts/check-depth-v2.py --require
       - name: Publish signed update
         env:
           GH_TOKEN: ${{ github.token }}

@@ -259,6 +259,7 @@ final class SceneClock {
         if(!"oled".equals(settings.layout())&&!horizon){
             Integer curated=BuiltinWallpapers.clockColor(activity,root.getTag(R.id.unvrsl_wallpaper_identity));
             if(curated!=null){clock.setTextColor(curated);date.setTextColor(curated);clock.setShadowLayer(3,0,1,Color.luminance(curated)<.25f?0x24ffffff:0x66000000);}
+            else{clock.setTextColor(Color.WHITE);date.setTextColor(0xffe6edf2);clock.setShadowLayer(5,0,2,0x66000000);}
         }
         if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);
     }
@@ -283,5 +284,5 @@ final class SceneClock {
         if(running)return;running=true;preferences.registerOnSharedPreferenceChangeListener(listener);render();
         if("oled".equals(settings.layout()))handler.postDelayed(tick,90000);
     }
-    void stop(){running=false;handler.removeCallbacks(greetingTick);preferences.unregisterOnSharedPreferenceChangeListener(listener);handler.removeCallbacks(tick);handler.removeCallbacks(redraw);clockBox.setTranslationX(0);clockBox.setTranslationY(0);}
+    void stop(){running=false;clock.removeCallbacks(alignDepth);handler.removeCallbacks(greetingTick);preferences.unregisterOnSharedPreferenceChangeListener(listener);handler.removeCallbacks(tick);handler.removeCallbacks(redraw);clockBox.setTranslationX(0);clockBox.setTranslationY(0);}
 }
