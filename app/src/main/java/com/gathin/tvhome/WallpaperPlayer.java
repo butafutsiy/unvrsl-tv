@@ -334,8 +334,8 @@ final class WallpaperPlayer {
         root.setBackground(null);
         image.setImageBitmap(bitmap);
         root.setTag(R.id.unvrsl_frost_texture,frost.remove(bitmap));
-        if(root.getContext() instanceof MainActivity)((MainActivity)root.getContext()).wallpaperInkChanged();
         root.setTag(R.id.unvrsl_depth_line,depth.remove(bitmap));
+        if(root.getContext() instanceof MainActivity)((MainActivity)root.getContext()).wallpaperInkChanged();
         AdaptiveGlass.invalidateTree(root);
         // Old hardware bitmap may still be referenced by an in-flight render; let GC release it.
     }
