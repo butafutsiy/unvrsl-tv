@@ -370,8 +370,8 @@ final class WallpaperPlayer {
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
             Bitmap texture=null;
             if(!lightweight)try{texture=AdaptiveGlass.prepare(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
-            float[] horizon=null;
-            if(!lightweight)try{horizon=WallpaperDepth.estimate(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
+            float[] horizon=BuiltinWallpapers.line(root.getContext(),file);
+            if(horizon==null&&!lightweight)try{horizon=WallpaperDepth.estimate(decoded);}catch(RuntimeException|OutOfMemoryError ignored){}
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
             Bitmap result=gpu==null?decoded:gpu;
             if(texture!=null)frost.put(result,texture);
