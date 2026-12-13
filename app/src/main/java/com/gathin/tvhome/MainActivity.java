@@ -147,6 +147,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private FrameLayout root;
     private UnvrslHub unvrslHub;
     private VolumeHud volumeHud;
+    private int handledVolumeKey=-1;
     boolean remoteVolume(String key){
         if(!resumed||!hasWindowFocus()||volumeHud==null)return false;
         return volumeHud.adjust("mute".equals(key)?android.media.AudioManager.ADJUST_TOGGLE_MUTE:"volume_up".equals(key)?android.media.AudioManager.ADJUST_RAISE:android.media.AudioManager.ADJUST_LOWER);
@@ -1388,6 +1389,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        handledVolumeKey=-1;
         if(volumeHud!=null)volumeHud.close();
         if(phoneRemote!=null)phoneRemote.pause();
         if (unvrslHub != null) {unvrslHub.stop();unvrslHub.close(false);}
@@ -1558,9 +1560,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         int volumeKey=event.getKeyCode();
+        if(event.getAction()==KeyEvent.ACTION_UP&&handledVolumeKey==volumeKey){handledVolumeKey=-1;return true;}
         if(resumed&&hasWindowFocus()&&volumeHud!=null&&openPopup==null&&cardPrompt==null&&(volumeKey==KeyEvent.KEYCODE_VOLUME_UP||volumeKey==KeyEvent.KEYCODE_VOLUME_DOWN||volumeKey==KeyEvent.KEYCODE_VOLUME_MUTE)){
             if(event.getAction()==KeyEvent.ACTION_DOWN){
-                if(volumeHud.adjust(volumeKey==KeyEvent.KEYCODE_VOLUME_UP?android.media.AudioManager.ADJUST_RAISE:volumeKey==KeyEvent.KEYCODE_VOLUME_DOWN?android.media.AudioManager.ADJUST_LOWER:android.media.AudioManager.ADJUST_TOGGLE_MUTE)){onUserInteraction();return true;}
+                if(volumeKey==KeyEvent.KEYCODE_VOLUME_MUTE&&event.getRepeatCount()>0&&handledVolumeKey==volumeKey)return true;
+                if(volumeHud.adjust(volumeKey==KeyEvent.KEYCODE_VOLUME_UP?android.media.AudioManager.ADJUST_RAISE:volumeKey==KeyEvent.KEYCODE_VOLUME_DOWN?android.media.AudioManager.ADJUST_LOWER:android.media.AudioManager.ADJUST_TOGGLE_MUTE)){handledVolumeKey=volumeKey;onUserInteraction();return true;}
             }
         }
         if (unvrslHub != null) {
@@ -2272,6 +2276,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The shelf's text for this dock app: its name and, on the cinematic shelf, "Last opened" and the dots. */
     private void fillHero(int position, String label) {
         heroName.setText(label);
+        heroName.setVisibility("hidden".equals(new DockOptions(this).names())?View.INVISIBLE:View.VISIBLE);
         if (!cinematic) return;
         updateHeroMeta(position);
         updateHeroDots(position);

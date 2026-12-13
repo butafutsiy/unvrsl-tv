@@ -17,8 +17,9 @@ final class VolumeHud {
     private LinearLayout panel;
     private TextView label;
     private ProgressBar bar;
-    private final Runnable hide=()->{if(panel!=null){root.removeView(panel);panel=null;label=null;bar=null;}};
-    private final Runnable refresh=()->show();
+    private final Runnable hide=this::remove;
+    private final Runnable refresh=this::show;
+    private void remove(){if(panel!=null){root.removeView(panel);panel=null;label=null;bar=null;}}
     VolumeHud(Context c,FrameLayout root){context=c;this.root=root;audio=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);}
     private int dp(int v){return Math.round(v*context.getResources().getDisplayMetrics().density);}
     boolean adjust(int direction){
