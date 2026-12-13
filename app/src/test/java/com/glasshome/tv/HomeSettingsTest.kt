@@ -54,6 +54,53 @@ class HomeSettingsTest {
     }
 
     @Test
+    fun borderlessDefaultsAndIndependentWidgetSettingsPersist() {
+        val settings = HomeSettings(context)
+        assertEquals("split", settings.glassLayout)
+        assertEquals("bare", settings.glassStyle("weather"))
+        assertEquals("home", settings.glassPlace("notes"))
+        assertEquals("center", settings.glassPlace("fx"))
+        settings.glassLayout = "right"
+        settings.glassSize = 180
+        settings.glassTone = "dark"
+        settings.setGlassPlace("weather", "off")
+        settings.setGlassStyle("notes", "glass")
+        val restored = HomeSettings(context)
+        assertEquals("right", restored.glassLayout)
+        assertEquals(180, restored.glassSize)
+        assertEquals("dark", restored.glassTone)
+        assertEquals("off", restored.glassPlace("weather"))
+        assertEquals("glass", restored.glassStyle("notes"))
+        assertEquals("bare", restored.glassStyle("weather"))
+        assertEquals("center", restored.glassPlace("fx"))
+    }
+
+    @Test
+    fun depthAndWidgetOrderAreIndependentAndValidated() {
+        val settings = HomeSettings(context)
+        settings.glassDepth = false
+        settings.glassOrder = "notes,fx,weather"
+        settings.glassOrder = "notes,notes,weather"
+        val restored = HomeSettings(context)
+        assertEquals(false, restored.glassDepth)
+        assertEquals("notes,fx,weather", restored.glassOrder)
+    }
+
+    @Test
+    fun invalidGlassValuesCannotCorruptSavedSettings() {
+        val settings = HomeSettings(context)
+        settings.setGlassPlace("notes", "center")
+        settings.setGlassPlace("notes", "invalid")
+        settings.setGlassStyle("notes", "invalid")
+        settings.glassLayout = "invalid"
+        settings.glassSize = 9999
+        assertEquals("center", settings.glassPlace("notes"))
+        assertEquals("bare", settings.glassStyle("notes"))
+        assertEquals("split", settings.glassLayout)
+        assertEquals(280, settings.glassSize)
+    }
+
+    @Test
     fun unknownSavedValuesFallBackToTheDefaults() {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
             .putString("date_format", "nonsense")

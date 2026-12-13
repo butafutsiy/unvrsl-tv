@@ -49,6 +49,7 @@ class Weather(context: Context) {
         return WeatherPlace(name, latitude, longitude)
     }
 
+    @Synchronized
     fun setPlace(place: WeatherPlace) {
         prefs.edit()
             .putString("name", place.name)
@@ -75,9 +76,11 @@ class Weather(context: Context) {
     }
 
     /** The last reading if it is less than [MAX_CACHE_AGE_MS] old. */
-    fun cached(): WeatherNow? {
+    fun cached(): WeatherNow? = cached(false)
+
+    fun cached(allowStale: Boolean): WeatherNow? {
         val cachedAt = prefs.getLong("cached_at", 0L)
-        if (System.currentTimeMillis() - cachedAt > MAX_CACHE_AGE_MS) {
+        if (cachedAt <= 0 || cachedAt > System.currentTimeMillis() || (!allowStale && System.currentTimeMillis() - cachedAt > MAX_CACHE_AGE_MS)) {
             return null
         }
         if (!prefs.contains("cached_code")) {
@@ -117,7 +120,10 @@ class Weather(context: Context) {
                 todayHigh = daily.getJSONArray("temperature_2m_max").getDouble(0).roundToInt()
                 todayLow = daily.getJSONArray("temperature_2m_min").getDouble(0).roundToInt()
             }
-            prefs.edit()
+            synchronized(this) {
+                val selected = place() ?: return null
+                if (selected.name != place.name || selected.latitude != place.latitude || selected.longitude != place.longitude) return null
+                prefs.edit()
                 .putInt("cached_today_high", todayHigh)
                 .putInt("cached_today_low", todayLow)
                 .putLong("cached_at", System.currentTimeMillis())
@@ -126,6 +132,7 @@ class Weather(context: Context) {
                 .putBoolean("cached_is_day", isDay)
                 .putString("cached_days", daysJson)
                 .apply()
+            }
             WeatherNow(temperature, code, isDay, todayHigh, todayLow, parseDays(daysJson))
         } catch (error: Exception) {
             Log.w(TAG, "Unexpected weather reply", error)

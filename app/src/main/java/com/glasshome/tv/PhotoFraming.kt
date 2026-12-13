@@ -16,10 +16,13 @@ import android.media.FaceDetector
 class PhotoFraming(val fitWhole: Boolean, private val focusY: Float) {
 
     /** Matrix for an ImageView of [viewWidth] x [viewHeight] showing [bitmap] cropped. */
-    fun cropMatrix(bitmap: Bitmap, viewWidth: Int, viewHeight: Int): Matrix {
-        val scale = maxOf(viewWidth.toFloat() / bitmap.width, viewHeight.toFloat() / bitmap.height)
-        val scaledWidth = bitmap.width * scale
-        val scaledHeight = bitmap.height * scale
+    fun cropMatrix(bitmap: Bitmap, viewWidth: Int, viewHeight: Int): Matrix =
+        cropMatrix(bitmap.width, bitmap.height, viewWidth, viewHeight)
+
+    fun cropMatrix(imageWidth: Int, imageHeight: Int, viewWidth: Int, viewHeight: Int): Matrix {
+        val scale = maxOf(viewWidth.toFloat() / imageWidth, viewHeight.toFloat() / imageHeight)
+        val scaledWidth = imageWidth * scale
+        val scaledHeight = imageHeight * scale
 
         val dx = (viewWidth - scaledWidth) / 2f
         // Put the focus point at FOCUS_ON_SCREEN of the screen height, but never

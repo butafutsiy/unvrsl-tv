@@ -55,6 +55,45 @@ class HomeSettings(context: Context) {
         get() = valid(prefs.getString("theme", "glass"), THEMES, "glass")
         set(value) = prefs.edit().putString("theme", value).apply()
 
+    // Independent presentation settings; existing themes and user data remain intact.
+    var glassLayout: String
+        get() = valid(prefs.getString("glass_layout", "split"), listOf("split", "right", "center", "minimal"), "split")
+        set(value) = prefs.edit().putString("glass_layout", value).apply()
+
+    fun glassPlace(widget: String): String {
+        val fallback = if (widget == "fx") "center" else "home"
+        return valid(prefs.getString("glass_place_$widget", fallback), listOf("home", "center", "off"), fallback)
+    }
+
+    fun setGlassPlace(widget: String, value: String) {
+        if (widget in listOf("weather", "fx", "notes") && value in listOf("home", "center", "off"))
+            prefs.edit().putString("glass_place_$widget", value).apply()
+    }
+
+    fun glassStyle(widget: String): String =
+        valid(prefs.getString("glass_style_$widget", "bare"), listOf("bare", "glass", "solid"), "bare")
+
+    fun setGlassStyle(widget: String, value: String) {
+        if (widget in listOf("weather", "fx", "notes") && value in listOf("bare", "glass", "solid"))
+            prefs.edit().putString("glass_style_$widget", value).apply()
+    }
+
+    var glassDepth: Boolean
+        get() = prefs.getBoolean("glass_depth", true)
+        set(value) = prefs.edit().putBoolean("glass_depth", value).apply()
+
+    var glassOrder: String
+        get() = valid(prefs.getString("glass_order", "weather,fx,notes"), GLASS_ORDERS, "weather,fx,notes")
+        set(value) { if (value in GLASS_ORDERS) prefs.edit().putString("glass_order", value).apply() }
+
+    var glassTone: String
+        get() = valid(prefs.getString("glass_tone", "auto"), listOf("auto", "white", "dark"), "auto")
+        set(value) = prefs.edit().putString("glass_tone", value).apply()
+
+    var glassSize: Int
+        get() = prefs.getInt("glass_size", 240).coerceIn(100, 280)
+        set(value) = prefs.edit().putInt("glass_size", value.coerceIn(100, 280)).apply()
+
     /** Typeface for the clock and date: one of [FONTS]. */
     var clockFont: String
         get() = valid(prefs.getString("clock_font", "modern"), FONTS, "modern")
@@ -137,9 +176,10 @@ class HomeSettings(context: Context) {
     }
 
     companion object {
+        val GLASS_ORDERS = listOf("weather,fx,notes", "weather,notes,fx", "fx,weather,notes", "fx,notes,weather", "notes,weather,fx", "notes,fx,weather")
         val BUTTON_COLORS = listOf("red", "green", "yellow", "blue")
         val THEMES = listOf("clock", "glass", "postcard", "type")
-        val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern")
+        val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern", "light", "bold", "condensed")
         val WEATHER_STYLES = listOf("week", "line", "compact", "minimal", "corner", "forecast")
         val DATE_FORMATS = listOf("words", "long", "short", "dmy", "mdy", "iso")
         const val DEFAULT_CLOCK_FORMAT = "24"

@@ -88,10 +88,10 @@ class DockTiles(
     // ---------- glass: large icons, lift on focus ----------
 
     private fun glassTile(item: DockItem): View {
-        val parts = iconFrame(item, GLASS_ICON)
+        val parts = iconFrame(item, GLASS_ICON, wide = true)
         val tile = FrameLayout(context)
         tile.clipChildren = false
-        tile.addView(parts.frame, FrameLayout.LayoutParams(dp(GLASS_ICON), dp(GLASS_ICON)))
+        tile.addView(parts.frame, FrameLayout.LayoutParams(dp(GLASS_TILE_WIDTH), dp(GLASS_ICON)))
         tile.setOnFocusChangeListener { _, hasFocus ->
             val scale = if (hasFocus) 1.06f else 1f
             val lift = if (hasFocus) -dp(2).toFloat() else 0f
@@ -167,11 +167,13 @@ class DockTiles(
     private class IconParts(val frame: FrameLayout, val ring: View)
 
     /** Rounded icon with a focus ring and, for HDMI devices that are on, a green dot. */
-    private fun iconFrame(item: DockItem, sizeDp: Int): IconParts {
+    private fun iconFrame(item: DockItem, sizeDp: Int, wide: Boolean = false): IconParts {
         val frame = FrameLayout(context)
         val icon = ImageView(context)
-        icon.setImageDrawable(item.icon)
-        icon.scaleType = ImageView.ScaleType.CENTER_CROP
+        val banner = if (wide) item.banner else null
+        icon.setImageDrawable(banner ?: item.icon)
+        icon.scaleType = if (wide && banner == null) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        if (wide && banner == null) icon.setPadding(dp(6), dp(4), dp(6), dp(4))
         icon.setBackgroundResource(R.drawable.tile_clip)
         icon.clipToOutline = true
         frame.addView(icon, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -210,6 +212,7 @@ class DockTiles(
     companion object {
         private const val CLOCK_ICON = 40
         private const val CLOCK_ICON_FOCUSED = 52
+        const val GLASS_TILE_WIDTH = 96
         private const val GLASS_ICON = 56
         private const val MENU_ICON = 26
         private const val UNFOCUSED_ALPHA = 0.78f

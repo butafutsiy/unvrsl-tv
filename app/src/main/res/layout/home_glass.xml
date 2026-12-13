@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Theme "Glass": clock top right, a frosted dock bar of large icons. Sizes for a 960x540 dp screen. -->
+<!-- Borderless Glass home: clock scales to the remaining layout, hidden system panel. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -37,74 +37,41 @@
         android:alpha="0"
         android:background="#FF0B1522" />
 
-    <TextView
-        android:id="@+id/brand"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|top"
-        android:layout_marginStart="42dp"
-        android:layout_marginTop="34dp"
-        android:shadowColor="#66000000"
-        android:shadowRadius="10"
-        android:textColor="@android:color/white"
-        android:letterSpacing=".14"
-        android:textSize="14dp"
-        android:textStyle="bold" />
-
-    <include
-        layout="@layout/part_now_playing"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|top"
-        android:layout_marginStart="42dp"
-        android:layout_marginTop="76dp" />
-
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="41dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:shadowColor="#66000000"
-            android:shadowRadius="16"
-            android:textColor="@android:color/white"
-            android:textSize="64dp" />
-
-        <TextView
-            android:id="@+id/date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:shadowColor="#66000000"
-            android:shadowRadius="10"
-            android:textColor="#E6FFFFFF"
-            android:textSize="16dp" />
-
-        <TextView
-            android:id="@+id/weather"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:shadowColor="#66000000"
-            android:shadowRadius="10"
-            android:textColor="#CCFFFFFF"
-            android:textSize="14dp"
-            android:visibility="gone" />
-
-        <!-- Weather style "week", under the clock as on the original Glass Home. -->
-        <include
-            layout="@layout/part_weather_week"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" />
+    <TextView android:id="@+id/brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"/>
+    <include layout="@layout/part_now_playing" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|top" android:visibility="gone"/>
+    <LinearLayout android:id="@+id/glass_composition" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_marginStart="42dp" android:layout_marginEnd="42dp" android:layout_marginTop="22dp" android:layout_marginBottom="124dp"
+        android:gravity="center" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/glass_info" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="center_vertical" android:orientation="vertical" android:paddingEnd="22dp">
+        <TextView android:id="@+id/weather" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="36sp"
+            android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:maxLines="2" android:visibility="gone"/>
+        <TextView android:id="@+id/glass_weather_caption" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="15sp"
+            android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:maxLines="2" android:visibility="gone"/>
+        <TextView android:id="@+id/glass_fx" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="20sp"
+            android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:maxLines="4" android:ellipsize="end" android:layout_marginTop="18dp" android:visibility="gone"/>
+        <TextView android:id="@+id/glass_notes" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="20sp"
+            android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:maxLines="4" android:ellipsize="end" android:layout_marginTop="18dp" android:visibility="gone"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/glass_clock" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2"
+            android:orientation="vertical" android:gravity="center">
+        <TextView android:id="@+id/date" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#FFFFFFFF" android:textSize="17sp"
+            android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:gravity="center" android:maxLines="1" android:ellipsize="end"/>
+            <com.glasshome.tv.DepthClockView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFFFF"
+                android:textSize="170sp" android:shadowColor="#55000000" android:shadowRadius="10"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="24sp" android:autoSizeMaxTextSize="240sp" android:autoSizeStepGranularity="2sp"/>
+            <include layout="@layout/part_weather_week" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"/>
+        </LinearLayout>
     </LinearLayout>
 
+    <View android:layout_width="48dp" android:layout_height="3dp" android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginBottom="8dp" android:alpha=".45" android:background="#FFFFFFFF"/>
     <FrameLayout
         android:id="@+id/glass_dock_frame"
         android:layout_width="wrap_content"
@@ -112,7 +79,7 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginStart="40dp"
         android:layout_marginEnd="40dp"
-        android:layout_marginBottom="42dp"
+        android:layout_marginBottom="20dp"
         android:background="@drawable/glass_panel"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -145,7 +112,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginBottom="134dp"
+        android:layout_marginBottom="112dp"
         android:background="@drawable/glass_label"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
@@ -163,7 +130,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="end|bottom"
         android:layout_marginEnd="42dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="2dp"
         android:gravity="end"
         android:shadowColor="#66000000"
         android:shadowRadius="8"

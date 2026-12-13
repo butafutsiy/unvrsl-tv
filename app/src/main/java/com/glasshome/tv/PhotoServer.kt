@@ -37,6 +37,7 @@ class PhotoServer(
     var onIconsChanged: (() -> Unit)? = null
     var onWeatherChanged: (() -> Unit)? = null
     var onSettingsChanged: (() -> Unit)? = null
+    @Volatile var onRemoteCommand: ((String) -> Unit)? = null
     var onAlbumChanged: (() -> Unit)? = null
     var onPhotoModeChanged: (() -> Unit)? = null
 
@@ -135,6 +136,17 @@ class PhotoServer(
             }
             if (method == Method.POST && path == "/api/photo-order") {
                 return photoOrder(session)
+            }
+            if (method == Method.POST && path == "/api/remote") {
+                session.parseBody(HashMap())
+                val command = session.parameters["command"]?.firstOrNull()
+                val callback = onRemoteCommand
+                if (command !in listOf("up", "down", "left", "right", "ok", "back", "home", "control"))
+                    return json(Response.Status.BAD_REQUEST, JSONObject().put("error", "bad-command"))
+                if (callback == null || !HomeScreenState.inFront)
+                    return json(Response.Status.BAD_REQUEST, JSONObject().put("error", "home-not-active"))
+                callback(command!!)
+                return json(Response.Status.OK, JSONObject().put("queued", true))
             }
             if (method == Method.GET && path == "/api/settings") {
                 return homeSettings()
@@ -426,6 +438,18 @@ class PhotoServer(
             .put("theme", settings.theme)
             .put("clockFont", settings.clockFont)
             .put("weatherStyle", settings.weatherStyle)
+            .put("glassLayout", settings.glassLayout)
+            .put("glassSize", settings.glassSize)
+            .put("glassTone", settings.glassTone)
+            .put("glassDepth", if (settings.glassDepth) "1" else "0")
+            .put("glassOrder", settings.glassOrder)
+            .put("glassWeather", settings.glassPlace("weather"))
+            .put("glassFx", settings.glassPlace("fx"))
+            .put("glassNotes", settings.glassPlace("notes"))
+            .put("glassWeatherStyle", settings.glassStyle("weather"))
+            .put("glassFxStyle", settings.glassStyle("fx"))
+            .put("glassNotesStyle", settings.glassStyle("notes"))
+            .put("glassNoteText", context.getSharedPreferences("unvrsl_tv", Context.MODE_PRIVATE).let { it.getString("note0", it.getString("note", "")) })
             .put("dateFormat", settings.dateFormat)
             .put("language", I18n.language)
             .put("languages", JSONArray(availableLanguages()))
@@ -477,6 +501,19 @@ class PhotoServer(
         val theme = parameters["theme"]?.firstOrNull()
         if (theme != null && HomeSettings.THEMES.contains(theme)) {
             settings.theme = theme
+        }
+        parameters["glassLayout"]?.firstOrNull()?.takeIf { it in listOf("split", "right", "center", "minimal") }?.let { settings.glassLayout = it }
+        parameters["glassSize"]?.firstOrNull()?.toIntOrNull()?.takeIf { it in 100..280 }?.let { settings.glassSize = it }
+        parameters["glassDepth"]?.firstOrNull()?.takeIf { it == "0" || it == "1" }?.let { settings.glassDepth = it == "1" }
+        parameters["glassOrder"]?.firstOrNull()?.let { settings.glassOrder = it }
+        parameters["glassTone"]?.firstOrNull()?.takeIf { it in listOf("auto", "white", "dark") }?.let { settings.glassTone = it }
+        for ((key, widget) in listOf("glassWeather" to "weather", "glassFx" to "fx", "glassNotes" to "notes")) {
+            parameters[key]?.firstOrNull()?.let { settings.setGlassPlace(widget, it) }
+            parameters[key + "Style"]?.firstOrNull()?.let { settings.setGlassStyle(widget, it) }
+        }
+        parameters["glassNoteText"]?.firstOrNull()?.let { note ->
+            context.getSharedPreferences("unvrsl_tv", Context.MODE_PRIVATE).edit()
+                .putString("note0", note.take(500)).putString("note", note.take(500)).apply()
         }
         val clockFont = parameters["clockFont"]?.firstOrNull()
         if (clockFont != null && HomeSettings.FONTS.contains(clockFont)) {

@@ -54,6 +54,7 @@ class Overlays(
     fun openUnvrslTools() {
         settingsPage("Настройки UNVRSL TV", null,
             "Центр управления" to ::openUnvrslControls,
+            "Главный экран" to ::openCompositionSettings,
             "Экран и обои" to ::openDisplaySettings,
             "Часы и погода" to ::openClockSettings,
             "Приложения и пульт" to ::openDockSettings,
@@ -81,6 +82,44 @@ class Overlays(
         panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(room, actions.size * 38))))
         show(panel, Gravity.CENTER)
         onBack = back
+    }
+
+    private fun openCompositionSettings() {
+        val settings = app.settings
+        val destinations = listOf("home" to "Главная", "center" to "Центр управления", "off" to "Скрыть")
+        val actions = mutableListOf<Pair<String, () -> Unit>>(
+            "Композиция" to {
+                glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
+                    listOf("split" to "Колонка слева, часы справа", "right" to "Колонка справа, часы слева", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
+            },
+            "Глубина обоев · ${onOff(settings.glassDepth)}" to {
+                settings.glassDepth = !settings.glassDepth
+                onGlassSettingsChanged()
+                openCompositionSettings()
+            },
+            "Порядок виджетов" to {
+                val names = mapOf("weather" to "Погода", "fx" to "Валюты", "notes" to "Заметки")
+                glassChoices("Порядок виджетов", ::openCompositionSettings, settings.glassOrder,
+                    HomeSettings.GLASS_ORDERS.map { order -> order to order.split(",").joinToString(" · ") { names[it].orEmpty() } }) { settings.glassOrder = it }
+            },
+            "Цвет часов" to {
+                glassChoices("Цвет часов", ::openCompositionSettings, settings.glassTone,
+                    listOf("auto" to "Автоматически", "white" to "Белый", "dark" to "Чёрный")) { settings.glassTone = it }
+            },
+            "Размер часов" to {
+                glassChoices("Размер часов", ::openCompositionSettings, settings.glassSize.toString(),
+                    listOf(120, 160, 200, 240, 280).map { it.toString() to "$it sp" }) { settings.glassSize = it.toInt() }
+            })
+        for ((key, name) in listOf("weather" to "Погода", "fx" to "Валюты", "notes" to "Заметки")) {
+            actions.add(name to {
+                glassChoices(name, ::openCompositionSettings, settings.glassPlace(key), destinations) { settings.setGlassPlace(key, it) }
+            })
+            actions.add("Фон · $name" to {
+                glassChoices("Фон · $name", ::openCompositionSettings, settings.glassStyle(key),
+                    listOf("bare" to "Без фона", "glass" to "Стекло", "solid" to "Матовый")) { settings.setGlassStyle(key, it) }
+            })
+        }
+        settingsPage("Главный экран · Glass", ::openUnvrslTools, *actions.toTypedArray())
     }
 
     private fun openDisplaySettings() {
@@ -123,7 +162,8 @@ class Overlays(
             "Шрифт часов" to {
                 glassChoices("Шрифт часов", ::openClockSettings, settings.clockFont, listOf(
                     "modern" to "Современный", "instrument" to "Instrument Serif", "dmserif" to "DM Serif",
-                    "bebas" to "Bebas Neue", "spacemono" to "Space Mono"
+                    "bebas" to "Bebas Neue", "spacemono" to "Space Mono",
+                    "light" to "Light", "bold" to "Bold", "condensed" to "Condensed"
                 )) { settings.clockFont = it }
             },
             "Формат времени" to {
@@ -253,15 +293,15 @@ class Overlays(
         return tile
     }
 
-    private fun openUnvrslControls() {
+    fun openUnvrslControls() {
         val panel = newPanel("Центр управления")
         val shortcuts = listOf(
-            "VPN" to UnvrslToolsActivity.VPN_TOGGLE,
+            (if (VpnWatch.isOn(activity)) "VPN · Активен" else "VPN · Выкл.") to UnvrslToolsActivity.VPN_TOGGLE,
             "Сценарии" to UnvrslToolsActivity.SCENES,
             "Настройки ТВ" to UnvrslToolsActivity.TV_SETTINGS,
             "Wi-Fi" to UnvrslToolsActivity.WIFI,
             "Bluetooth" to UnvrslToolsActivity.BLUETOOTH,
-            "Файлы" to UnvrslToolsActivity.FILES,
+            "Телефон · пульт" to UnvrslToolsActivity.PHONE,
         )
         for (group in shortcuts.chunked(3)) {
             val row = LinearLayout(activity)
@@ -282,9 +322,68 @@ class Overlays(
             settings.edit().putInt("dim", value).apply()
             onUnvrslDimChanged()
         }
-        addAction(panel, "Все функции UNVRSL") { openUnvrslTools() }
-        show(panel, Gravity.CENTER)
-        onBack = ::openUnvrslTools
+        val widgetSettings = app.settings
+        if (widgetSettings.glassPlace("weather") == "center") {
+            val cached = if (app.weather.enabled) app.weather.cached(true) else null
+            addAction(panel, if (cached == null) "Погода · нет данных" else "Погода · ${cached.temperature}° · ${cached.description}") { openWidget("weather", true) }
+        }
+        if (widgetSettings.glassPlace("fx") == "center") {
+            val value = settings.getString("fxData", "").orEmpty().lineSequence().take(2).joinToString("  |  ")
+            addAction(panel, "Валюты · " + value.ifBlank { "нет данных" }) { openWidget("fx", true) }
+        }
+        if (widgetSettings.glassPlace("notes") == "center") {
+            val value = settings.getString("note0", settings.getString("note", "")).orEmpty().take(100)
+            addAction(panel, "Заметки · " + value.ifBlank { "Добавить" }) { openWidget("notes", true) }
+        }
+        addAction(panel, "Настройки UNVRSL TV") { openUnvrslTools() }
+        val scroll = ScrollView(activity)
+        // The panel is capped to the safe TV height; scrolling keeps all actions reachable.
+        val wrapper = LinearLayout(activity)
+        wrapper.orientation = LinearLayout.VERTICAL
+        scroll.addView(panel)
+        wrapper.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        val room = (activity.resources.configuration.screenHeightDp - 64).coerceAtLeast(160)
+        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 420)))
+        show(wrapper, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, true)
+        onBack = null
+    }
+
+    fun openWidget(key: String, fromCenter: Boolean = false) {
+        val prefs = activity.getSharedPreferences("unvrsl_tv", Activity.MODE_PRIVATE)
+        val title = when (key) { "weather" -> "Погода"; "fx" -> "Курсы валют"; else -> "Заметки" }
+        val panel = newPanel(title)
+        val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val content = when (key) {
+            "weather" -> {
+                val now = app.weather.cached(true)
+                if (now == null) "Нет доступных данных" else buildString {
+                    append(app.weather.place()?.name.orEmpty()).append("\n")
+                    append(now.temperature).append("° · ").append(now.description).append("\n")
+                    append("Сегодня: ").append(now.todayLow).append("° / ").append(now.todayHigh).append("°\n")
+                    if (!app.weather.isFresh()) append("Кэш: ").append(android.text.format.DateFormat.format("dd.MM HH:mm", app.weather.cachedAt())).append("\n")
+                    for (day in now.days) append(Weather.describe(day.code)).append("   ").append(day.low).append("° / ").append(day.high).append("°\n")
+                    append("Источник: Open-Meteo")
+                }
+            }
+            "fx" -> prefs.getString("fxData", "").orEmpty().ifBlank { "Нет доступных данных" } +
+                if (prefs.getString("fxError", "").orEmpty().isNotBlank()) "\nКэш · нет сети или данных" else ""
+            else -> (0..3).mapNotNull { prefs.getString("note$it", "")?.takeIf(String::isNotBlank) }
+                .ifEmpty { listOfNotNull(prefs.getString("note", "")?.takeIf(String::isNotBlank)) }.joinToString("\n\n").ifBlank { "Нет заметок" }
+        }
+        val text = newText(content, 25f, 0xFFFFFFFF.toInt())
+        text.setPadding(dp(16), dp(12), dp(16), dp(12))
+        body.addView(text)
+        val scroll = ScrollView(activity)
+        scroll.addView(body)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        addAction(panel, if (key == "weather") "Настроить погоду" else if (key == "fx") "Настроить валюты" else "Редактировать с телефона") {
+            if (key == "weather") openSettings()
+            else openUnvrslPage(if (key == "fx") UnvrslToolsActivity.WIDGETS else UnvrslToolsActivity.PHONE)
+        }
+        addAction(panel, "Назад") { if (fromCenter) openUnvrslControls() else close() }
+        show(panel, Gravity.CENTER, true)
+        panel.layoutParams = FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply { setMargins(dp(24), dp(24), dp(24), dp(24)) }
+        onBack = if (fromCenter) ::openUnvrslControls else null
     }
 
     private fun addSlider(panel: LinearLayout, title: String, limit: Int, value: Int, update: (Int) -> Unit) {

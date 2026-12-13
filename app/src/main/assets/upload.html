@@ -396,6 +396,26 @@
         <div class="chips" id="dates" role="radiogroup" data-i18n-aria-label="web.look.date"></div>
 
 
+        <h2>UNVRSL TV · Пульт</h2>
+        <div class="rows" id="unvrsl-remote">
+          <div class="row"><button type="button" class="button" data-remote="home">Home</button><button type="button" class="button" data-remote="up">↑</button><button type="button" class="button" data-remote="control">Control</button></div>
+          <div class="row"><button type="button" class="button" data-remote="left">←</button><button type="button" class="button" data-remote="ok">OK</button><button type="button" class="button" data-remote="right">→</button></div>
+          <div class="row"><button type="button" class="button" data-remote="back">Назад</button><button type="button" class="button" data-remote="down">↓</button></div>
+          <p class="hint" id="unvrsl-remote-status" aria-live="polite">Работает на открытом главном экране ТВ.</p>
+        </div>
+        <h2>UNVRSL TV · Liquid Experience</h2>
+        <div class="rows"><label for="glass-note-text">Заметка на главном экране</label><textarea id="glass-note-text" maxlength="500" rows="3"></textarea><button type="button" class="button" id="glass-note-save">Сохранить заметку</button></div>
+        <div class="rows"><div class="row"><label for="glassLayout">Композиция</label><select id="glassLayout"><option value="split">Часы справа</option><option value="right">Часы слева</option><option value="center">По центру</option><option value="minimal">Минимальная</option></select></div>
+<div class="row"><label for="glassSize">Размер часов</label><select id="glassSize"><option value="120">120</option><option value="160">160</option><option value="200">200</option><option value="240">240</option><option value="280">280</option></select></div>
+<div class="row"><label for="glassTone">Цвет часов</label><select id="glassTone"><option value="auto">Автоматически</option><option value="white">Белый</option><option value="dark">Чёрный</option></select></div>
+<div class="row"><label for="glassDepth">Глубина пейзажей</label><select id="glassDepth"><option value="1">Авто</option><option value="0">Выкл.</option></select></div>
+<div class="row"><label for="glassOrder">Порядок виджетов</label><select id="glassOrder"><option value="weather,fx,notes">Погода · Валюты · Заметки</option><option value="weather,notes,fx">Погода · Заметки · Валюты</option><option value="fx,weather,notes">Валюты · Погода · Заметки</option><option value="fx,notes,weather">Валюты · Заметки · Погода</option><option value="notes,weather,fx">Заметки · Погода · Валюты</option><option value="notes,fx,weather">Заметки · Валюты · Погода</option></select></div>
+<div class="row"><label for="glassWeather">Погода</label><select id="glassWeather"><option value="home">Главная</option><option value="center">Control Center</option><option value="off">Скрыть</option></select></div>
+<div class="row"><label for="glassWeatherStyle">Фон погоды</label><select id="glassWeatherStyle"><option value="bare">Без фона</option><option value="glass">Стекло</option><option value="solid">Матовый</option></select></div>
+<div class="row"><label for="glassFx">Курсы валют</label><select id="glassFx"><option value="home">Главная</option><option value="center">Control Center</option><option value="off">Скрыть</option></select></div>
+<div class="row"><label for="glassFxStyle">Фон валют</label><select id="glassFxStyle"><option value="bare">Без фона</option><option value="glass">Стекло</option><option value="solid">Матовый</option></select></div>
+<div class="row"><label for="glassNotes">Заметки</label><select id="glassNotes"><option value="home">Главная</option><option value="center">Control Center</option><option value="off">Скрыть</option></select></div>
+<div class="row"><label for="glassNotesStyle">Фон заметок</label><select id="glassNotesStyle"><option value="bare">Без фона</option><option value="glass">Стекло</option><option value="solid">Матовый</option></select></div></div>
         <h2 data-i18n="web.look.night"></h2>
         <p class="hint" data-i18n="web.look.night_lead"></p>
         <div class="rows">
@@ -565,7 +585,10 @@
     { id: 'dmserif', name: 'DM Serif Display', family: '"DM Serif Display", serif', weight: 400 },
     { id: 'bebas', name: 'Bebas Neue', family: '"Bebas Neue", sans-serif', weight: 400 },
     { id: 'spacemono', name: 'Space Mono', family: '"Space Mono", monospace', weight: 400 },
-    { id: 'modern', name: 'Modern', family: 'Roboto, -apple-system, "Helvetica Neue", sans-serif', weight: 300 }
+    { id: 'modern', name: 'Modern', family: 'Roboto, -apple-system, "Helvetica Neue", sans-serif', weight: 500 },
+    { id: 'light', name: 'Light', family: 'Roboto, sans-serif', weight: 300 },
+    { id: 'bold', name: 'Bold', family: 'Roboto, sans-serif', weight: 900 },
+    { id: 'condensed', name: 'Condensed', family: '"Arial Narrow", sans-serif-condensed, sans-serif', weight: 700 }
   ];
   var DATE_FORMATS = ['words', 'long', 'short', 'dmy', 'mdy', 'iso'];
   var WEATHER_STYLES = ['week', 'line', 'compact', 'minimal', 'corner', 'forecast'];
@@ -1116,6 +1139,21 @@
     });
   });
 
+  ["glassDepth","glassOrder","glassLayout","glassSize","glassTone","glassWeather","glassWeatherStyle","glassFx","glassFxStyle","glassNotes","glassNotesStyle"].forEach(function (key) {
+    $(key).addEventListener('change', function (event) {
+      saveSetting(key, event.target.value).then(function () { toast(t('web.saved')); });
+    });
+  });
+  $('glass-note-save').addEventListener('click', function () {
+    saveSetting('glassNoteText', $('glass-note-text').value).then(function () { toast(t('web.saved')); });
+  });
+  $('unvrsl-remote').addEventListener('click', function (event) {
+    var command = event.target.getAttribute('data-remote');
+    if (!command) return;
+    api('/api/remote', form({command:command})).then(json).then(function (data) {
+      $('unvrsl-remote-status').textContent = data.queued ? 'Команда отправлена' : 'Откройте главный экран ТВ';
+    }).catch(function () { $('unvrsl-remote-status').textContent = 'Нет связи с ТВ'; });
+  });
   function saveSetting(name, value) {
     var values = {};
     values[name] = value;
@@ -1133,6 +1171,8 @@
       return;
     }
     settings = data;
+    if (document.activeElement !== $('glass-note-text')) $('glass-note-text').value = data.glassNoteText || '';
+    ["glassDepth","glassOrder","glassLayout","glassSize","glassTone","glassWeather","glassWeatherStyle","glassFx","glassFxStyle","glassNotes","glassNotesStyle"].forEach(function (key) { if (data[key] != null) $(key).value = String(data[key]); });
     $('this-vpn').textContent = data.vpn ? t('web.this.vpn_on') : t('web.this.vpn_off');
     $('this-address').textContent = (data.address || '').replace(/^http:\/\//, '');
     $('shuffle').checked = !!data.shufflePhotos;
