@@ -131,6 +131,14 @@ final class PhoneRemote {
         if(!"POST".equals(req[0])||!PhoneRequestRules.postPath(req[1])||!PhoneRequestRules.length(req[1],length)||!s.valid()||active!=s
                 ||!java.security.MessageDigest.isEqual(s.token.getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))
                 ||!PhoneRequestRules.origin(expected,host,origin)){reply(peer,403,"text/plain","Forbidden");return;}
+        if(PhoneRequestRules.upload(req[1])){
+            try{
+                peer.setSoTimeout(5000);
+                PhoneTransfer.receive(activity,in,length,"/upload-apk".equals(req[1]),()->active==s&&s.valid());
+                reply(peer,200,"application/json; charset=utf-8","{\"ok\":true}");
+            }catch(Exception|OutOfMemoryError e){reply(peer,400,"text/plain","Invalid file or transfer failed");}
+            return;
+        }
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
         final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
         java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{

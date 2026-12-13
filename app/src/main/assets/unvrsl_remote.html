@@ -14,6 +14,10 @@
 <label><input id="depth" type="checkbox"> Эффект глубины</label>
 <label for="profile">Профиль виджетов</label><select id="profile"><option value="0">Основной</option><option value="1">Семейный</option><option value="2">Личный</option></select>
 <div id="widgetSettings"></div><label for="city">Город для погоды</label><input id="city" type="text" maxlength="100"><label for="notes">Заметка</label><textarea id="notes" maxlength="500"></textarea><label><input id="fx" type="checkbox"> Загружать курсы ЦБ РФ</label><button class="primary" id="save">Применить на телевизоре</button>
+<fieldset><legend>Файлы на телевизор</legend>
+<label for="photoUpload">Обои · до 32 МБ</label><input id="photoUpload" type="file" accept="image/*"><button class="primary" id="sendPhoto">Отправить обои</button>
+<label for="apkUpload">APK · до 128 МБ</label><input id="apkUpload" type="file" accept=".apk,application/vnd.android.package-archive"><button class="primary" id="sendApk">Отправить APK</button>
+<p>После передачи откройте «Файлы с телефона» на нижнем экране ТВ и подтвердите действие. APK устанавливается только через Android.</p></fieldset>
 </section>
 <script>
 const $=id=>document.getElementById(id),token=location.hash.slice(1),names={weather:"Погода",notes:"Заметки",fx:"Курсы валют"},places={auto:"По композиции",left:"Слева",right:"Справа",bottom:"Под часами",hub:"Нижний экран",off:"Скрыть"},styles={bare:"Без фона",glass:"Стекло",solid:"Плотный фон"};let busy=false,loaded=false;
@@ -29,6 +33,16 @@ function draw(){const layout=$("layout").value;let pos=$("position").value;if(po
 }
 function fill(s){["layout","font","position","size","glass","profile","notes","city"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style});loaded=true;draw()}
 async function load(){fill(await request("/state",{}));status("Подключено")}
+async function upload(id,path,max){
+ const file=$(id).files[0];if(!file)throw Error("Выберите файл");if(file.size<1||file.size>max)throw Error("Файл слишком большой");
+ if(!/^[a-f0-9]{32}$/.test(token))throw Error("Неверная ссылка");
+ status("Передача…");
+ const r=await fetch(path,{method:"POST",headers:{"X-UNVRSL-Token":token},body:file});
+ if(!r.ok)throw Error("Не удалось передать файл");
+ status("Файл получен. Подтвердите действие в меню «Файлы с телефона» на ТВ.");$(id).value="";
+}
+$("sendPhoto").onclick=()=>run(()=>upload("photoUpload","/upload-wallpaper",32*1024*1024));
+$("sendApk").onclick=()=>run(()=>upload("apkUpload","/upload-apk",128*1024*1024));
 $("remoteTab").onclick=()=>{$("remote").classList.remove("hidden");$("design").classList.add("hidden")};
 $("designTab").onclick=()=>{$("remote").classList.add("hidden");$("design").classList.remove("hidden");if(!loaded)run(load)};
 $("refresh").onclick=()=>run(load);

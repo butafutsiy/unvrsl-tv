@@ -200,6 +200,7 @@ final class UnvrslHub {
         body.addView(d);
         LinearLayout media=row();
         button(media,"Продолжить просмотр",()->WatchContinue.show(activity,()->close(false)));
+        button(media,"Файлы с телефона",()->PhoneTransfer.show(activity));
         body.addView(media);
         View previous=prior==null?null:page.findViewWithTag(prior);
         if(previous==null||!previous.requestFocus())top.get(0).requestFocus();

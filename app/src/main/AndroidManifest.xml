@@ -10,6 +10,7 @@
     <!-- Optional widget refresh, only when the lower page is opened. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Needed since Android 10 to read the Wi-Fi network name for the network pill. Never requested at
@@ -117,6 +118,10 @@
             </intent-filter>
         </activity>
 
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.phonefiles" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/unvrsl_phone_paths"/>
+        </provider>
         <activity android:name=".RecoveryActivity" android:label="UNVRSL Recovery"
             android:exported="true" android:excludeFromRecents="true" android:screenOrientation="landscape">
             <intent-filter>
