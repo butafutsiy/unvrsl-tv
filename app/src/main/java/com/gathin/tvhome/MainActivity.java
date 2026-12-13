@@ -144,6 +144,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private AppAdapter adapter;
     private RecyclerView grid;
     private FrameLayout root;
+    private UnvrslHub unvrslHub;
+    private boolean hubDownConsumed;
     private WallpaperPlayer wallpaperPlayer;
     private GlassView glass;
     private View ambient;
@@ -518,6 +520,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         coocaaSources = cfg.coocaaSources;
 
         root = findViewById(R.id.root);
+        unvrslHub = new UnvrslHub(this, root, () -> focusTile(lastFocused),
+                () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST),
+                this::onLibraryRequested);
         root.setBackgroundColor(cfg.backgroundColor);
         // root fills the window with an opaque colour (Config keeps background_color opaque), so the window's own
         // black under it is a second full-screen fill on every frame for nothing. The starting window still uses
@@ -1090,6 +1095,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (unvrslHub != null) unvrslHub.close(false);
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openLibraryIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
@@ -1342,6 +1348,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        if (unvrslHub != null) unvrslHub.close(false);
+        hubDownConsumed = false;
         resumed = false;
         inFront = false;
         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
@@ -1497,6 +1505,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public boolean dispatchKeyEvent(KeyEvent event) {
         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
         if (event.getAction() == KeyEvent.ACTION_DOWN) HomeKeyService.keyOnHome();
+        if (unvrslHub != null) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN && hubDownConsumed) {
+                if (event.getAction() == KeyEvent.ACTION_UP) hubDownConsumed = false;
+                return true;
+            }
+            if (unvrslHub.isOpen()) {
+                if (unvrslHub.handleKey(event)) return true;
+                return super.dispatchKeyEvent(event);
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN && event.getAction() == KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() == 0 && !reordering && openPopup == null && cardPrompt == null
+                    && adapter != null && HubPolicy.canEnter(singleRow, focusedTilePosition(), adapter.appCount(), COLUMNS,
+                        getCurrentFocus() != null && getCurrentFocus().getId() == R.id.btnLibrary)) {
+                hubDownConsumed = true;
+                unvrslHub.open(animations && !reducedMotion);
+                return true;
+            }
+        }
         if (homeIgnoreChannelKeys && RemoteKeys.isChannelKey(event.getKeyCode())) return true;
         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window, so their
         // "hold:" entries run here too or nowhere. Only while resumed: onPause releases Home's holds, and a DOWN
@@ -1834,6 +1861,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (unvrslHub != null && unvrslHub.isOpen()) {
+            unvrslHub.close(true);
+            return;
+        }
         // Home screen: Back goes nowhere, unless back_opens_clock is on.
         if (backOpensClock) startActivity(new Intent(this, ClockActivity.class));
     }

@@ -18,3 +18,6 @@ The original UNVRSL TV 1.x remains on `liquid-experience`. This branch is delibe
 5. Stable signing key, migration, and real-device navigation/performance testing.
 
 The alpha APK is debug-signed; do not assume future CI builds can update it in place. Keep stock Home available until the new launcher is verified. No stock launcher is disabled by this workflow.
+
+## Alpha 2: lower page and local panel profiles
+Native two-page navigation, using the existing home activity. Down from the single-row dock (or last grid row) opens a separate lower page; Up from its first row and Back return to the same focused app. Weather, notes, currencies can be enabled independently per local panel profile. Notes persist offline. Weather requires a configured city, FX requires explicit enablement, and both refresh only when the page is opened; previous successful values remain cached. No BUSIK code, images or fonts are copied. The ideas of independent scene/clock parameters, profiles and control panel were independently implemented after inspecting the supplied APK. Full home-scene customization and authenticated phone remote are still future work.

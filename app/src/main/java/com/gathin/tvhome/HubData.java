@@ -1,0 +1,82 @@
+package com.gathin.tvhome;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Xml;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import org.xmlpull.v1.XmlPullParser;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Data providers are opt-in and called off the UI thread, never at launcher startup. */
+final class HubData {
+    private final SharedPreferences prefs;
+    HubData(Context c) { prefs = c.getSharedPreferences("unvrsl_hub", Context.MODE_PRIVATE); }
+    int profile() { return HubPolicy.profile(prefs.getInt("profile", 0)); }
+    void profile(int p) { prefs.edit().putInt("profile", HubPolicy.profile(p)).apply(); }
+    String key(int p, String k) { return "p" + HubPolicy.profile(p) + "_" + k; }
+    boolean enabled(int p, String k) { return prefs.getBoolean(key(p, k), true); }
+    void enabled(int p, String k, boolean v) { prefs.edit().putBoolean(key(p,k),v).apply(); }
+    String get(int p, String k) { return prefs.getString(key(p,k),""); }
+    void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
+    boolean fresh(int p, String k, long age) { long t=prefs.getLong(key(p,k+"_at"),0); long now=System.currentTimeMillis(); return t>0 && now>=t && now-t<age; }
+    void cache(int p, String k, String value) { prefs.edit().putString(key(p,k),value).putLong(key(p,k+"_at"),System.currentTimeMillis()).apply(); }
+    void city(int p, String value) { prefs.edit().putString(key(p,"city"),value).remove(key(p,"weather")).remove(key(p,"weather_at")).apply(); }
+    void clear(int p, String k) { prefs.edit().remove(key(p,k)).remove(key(p,k+"_at")).apply(); }
+    private static HttpURLConnection connect(String address) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setConnectTimeout(5000); c.setReadTimeout(6000); c.setInstanceFollowRedirects(false);
+        if(c.getResponseCode()!=200){c.disconnect();throw new java.io.IOException("HTTP");}
+        return c;
+    }
+    private static JSONObject json(String address) throws Exception {
+        HttpURLConnection c=connect(address);
+        try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[4096]; int n,total=0;
+            while((n=in.read(buf))!=-1){total+=n;if(total>262144)throw new java.io.IOException("response too large");out.write(buf,0,n);}
+            return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+        } finally { c.disconnect(); }
+    }
+    static String weather(String city) throws Exception {
+        JSONArray results=json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&format=json&name="+URLEncoder.encode(city,"UTF-8")).optJSONArray("results");
+        if(results==null||results.length()==0) throw new java.io.IOException("Город не найден");
+        JSONObject place=results.getJSONObject(0);
+        JSONObject now=json("https://api.open-meteo.com/v1/forecast?latitude="+place.getDouble("latitude")+"&longitude="+place.getDouble("longitude")+"&current=temperature_2m&timezone=auto").getJSONObject("current");
+        return Math.round(now.getDouble("temperature_2m"))+"°C  ·  "+place.getString("name");
+    }
+    static String fx() throws Exception {
+        HttpURLConnection c=connect("https://www.cbr.ru/scripts/XML_daily.asp");
+        Map<String,Double> values=new LinkedHashMap<>();
+        String date="";
+        try(InputStream in=c.getInputStream()){
+            XmlPullParser parser=Xml.newPullParser(); parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false); parser.setInput(in,null);
+            String code="",value=""; int nominal=1; int event;
+            while((event=parser.next())!=XmlPullParser.END_DOCUMENT){
+                if(event==XmlPullParser.START_TAG){
+                    String tag=parser.getName();
+                    if("ValCurs".equals(tag)) date=parser.getAttributeValue(null,"Date");
+                    else if("Valute".equals(tag)){code="";value="";nominal=1;}
+                    else if("CharCode".equals(tag)) code=parser.nextText();
+                    else if("Nominal".equals(tag)) nominal=Integer.parseInt(parser.nextText().trim());
+                    else if("Value".equals(tag)) value=parser.nextText();
+                } else if(event==XmlPullParser.END_TAG && "Valute".equals(parser.getName()) && nominal>0 && !value.isEmpty()){
+                    if("USD".equals(code)||"EUR".equals(code)||"CNY".equals(code)) values.put(code,Double.parseDouble(value.replace(',','.'))/nominal);
+                }
+            }
+        } finally { c.disconnect(); }
+        StringBuilder text=new StringBuilder();
+        for(String code:new String[]{"USD","EUR","CNY"}) if(values.containsKey(code)){
+            if(text.length()>0)text.append("\n");text.append(code).append("  ").append(String.format(Locale.ROOT,"%.2f",values.get(code))).append(" ₽");
+        }
+        if(text.length()==0)throw new java.io.IOException("No rates");
+        return text+"\nЦБ РФ · "+date;
+    }
+}

@@ -1,0 +1,187 @@
+package com.gathin.tvhome;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.provider.Settings;
+import android.text.InputFilter;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.List;
+
+/** A second viewport, not a popup over Home. No webview and no eager network activity. */
+final class UnvrslHub {
+    private final Activity activity;
+    private final FrameLayout root;
+    private final Runnable restore, launcherSettings, library;
+    private final HubData data;
+    private final List<Layer> layers=new ArrayList<>();
+    private final List<View> top=new ArrayList<>();
+    private FrameLayout page;
+    private int generation;
+    private boolean moving, motion;
+    private boolean consumeUp;
+    private static final String[] PROFILES={"Основной","Семейный","Личный"};
+    private static final String[] KEYS={"weather","notes","fx"};
+    private static final String[] NAMES={"Погода","Заметки","Курсы валют"};
+    private static final java.util.concurrent.ExecutorService IO=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final class Layer {
+        final View view; final float y; final boolean focusable; final int focus;
+        Layer(View v){view=v;y=v.getTranslationY();focusable=v.isFocusable();focus=v instanceof ViewGroup?((ViewGroup)v).getDescendantFocusability():0;}
+        void block(){view.setFocusable(false);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);}
+        void restore(){view.animate().cancel();view.setTranslationY(y);view.setFocusable(focusable);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(focus);}
+    }
+    UnvrslHub(Activity a, FrameLayout r, Runnable restore, Runnable launcherSettings, Runnable library){
+        activity=a;root=r;this.restore=restore;this.launcherSettings=launcherSettings;this.library=library;data=new HubData(a);
+    }
+    boolean isOpen(){return page!=null;}
+    private int dp(int v){return Math.round(v*activity.getResources().getDisplayMetrics().density);}
+    private static GradientDrawable bg(int color,int stroke,int radius,int px){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);if(stroke!=0)d.setStroke(px,stroke);return d;
+    }
+    private StateListDrawable card(){
+        StateListDrawable d=new StateListDrawable();
+        d.addState(new int[]{android.R.attr.state_focused},bg(0xff485665,0xffedf2fa,dp(18),dp(2)));
+        d.addState(new int[]{},bg(0xd02b343f,0x33ffffff,dp(18),dp(1)));return d;
+    }
+    private TextView text(String s,int size,int color){
+        TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
+    }
+    private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
+    private TextView button(LinearLayout row,String label,Runnable action){
+        TextView t=text(label,17,Color.WHITE);t.setGravity(Gravity.CENTER);t.setFocusable(true);t.setClickable(true);t.setBackground(card());t.setPadding(dp(9),dp(8),dp(9),dp(8));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(t,p);t.setOnClickListener(v->action.run());return t;
+    }
+    void open(boolean animate){
+        if(page!=null)return;
+        motion=animate;generation++;moving=false;
+        for(int i=0;i<root.getChildCount();i++){
+            View v=root.getChildAt(i);int id=v.getId();
+            if(id==R.id.sky||id==R.id.ambient||id==R.id.heroArt||id==R.id.heroScrim)continue;
+            Layer l=new Layer(v);layers.add(l);l.block();
+        }
+        page=new FrameLayout(activity);
+        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x66304255,0xd0182029}));
+        root.addView(page,new FrameLayout.LayoutParams(-1,-1));
+        render();
+        float h=Math.max(1,root.getHeight());page.setTranslationY(animate?h:0);
+        for(Layer l:layers){if(animate)l.view.animate().translationY(l.y-h).setDuration(220).start();else l.view.setTranslationY(l.y-h);}
+        if(animate)page.animate().translationY(0).setDuration(220).start();
+    }
+    void close(boolean animate){
+        if(page==null||moving&&animate)return;
+        generation++;
+        final FrameLayout old=page;
+        if(animate&&motion){
+            moving=true;float h=Math.max(1,root.getHeight());
+            for(Layer l:layers){l.view.animate().cancel();l.view.animate().translationY(l.y).setDuration(220).start();}
+            old.animate().cancel();old.animate().translationY(h).setDuration(220).withEndAction(()->{if(page==old)finishClose();}).start();
+        }else finishClose();
+    }
+    private void finishClose(){
+        if(page==null)return;page.animate().cancel();root.removeView(page);page=null;moving=false;top.clear();consumeUp=false;
+        for(Layer l:layers)l.restore();layers.clear();restore.run();
+    }
+    boolean handleKey(KeyEvent e){
+        int code=e.getKeyCode();boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
+        if(moving)return true;
+        if(code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_ESCAPE){if(!down)close(true);return true;}
+        if(code==KeyEvent.KEYCODE_DPAD_UP){
+            if(consumeUp){if(!down){consumeUp=false;close(true);}return true;}
+            if(down&&top.contains(activity.getCurrentFocus())){consumeUp=true;return true;}
+        }
+        return false;
+    }
+    private void render(){
+        if(page==null)return;
+        page.removeAllViews();top.clear();final int profile=data.profile();final int ticket=++generation;
+        ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(40),dp(28),dp(40),dp(20));
+        scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));page.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        body.addView(text("UNVRSL TV   /   "+PROFILES[profile],13,0xffbbc9d5));
+        TextView heading=text("Центр управления",32,Color.WHITE);heading.setPadding(0,dp(8),0,dp(14));body.addView(heading);
+        LinearLayout widgets=row();boolean any=false;
+        for(int i=0;i<KEYS.length;i++){
+            final String key=KEYS[i];if(!data.enabled(profile,key))continue;any=true;
+            LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setFocusable(true);tile.setClickable(true);tile.setBackground(card());tile.setPadding(dp(17),dp(13),dp(17),dp(12));
+            tile.addView(text(NAMES[i],15,0xffc7d2df));
+            String saved=data.get(profile,key);
+            String value=key.equals("notes")?(saved.isEmpty()?"Добавить заметку":saved):
+                key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Обновление…":saved):
+                (data.get(profile,"fx_optin").isEmpty()?"Включить курсы":saved.isEmpty()?"Обновление…":saved);
+            TextView detail=text(value,key.equals("weather")?25:18,Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(142),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));widgets.addView(tile,p);top.add(tile);
+            tile.setOnClickListener(v->{
+                if(key.equals("notes")) edit(activity,"Заметка",data.get(profile,key),500,s->{data.put(profile,key,s);render();});
+                else if(key.equals("weather")) edit(activity,"Город",data.get(profile,"city"),100,s->{data.city(profile,s);render();});
+                else new AlertDialog.Builder(activity).setTitle("Курсы валют ЦБ РФ").setMessage(saved.isEmpty()?"Включить загрузку USD, EUR и CNY?":saved)
+                    .setPositiveButton("Обновить",(d,n)->{data.put(profile,"fx_optin","1");data.clear(profile,"fx");render();})
+                    .setNeutralButton("Отключить",(d,n)->{data.put(profile,"fx_optin","");render();}).setNegativeButton("Назад",null).show();
+            });
+            if(!key.equals("notes"))refresh(profile,key,ticket,detail);
+        }
+        if(any)body.addView(widgets);
+        LinearLayout a=row();
+        View first=button(a,"Wi-Fi",()->system(Settings.ACTION_WIFI_SETTINGS));
+        button(a,"VPN",()->system("android.settings.VPN_SETTINGS"));
+        button(a,"Bluetooth",()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
+        body.addView(a);
+        if(top.isEmpty()){for(int i=0;i<a.getChildCount();i++)top.add(a.getChildAt(i));}
+        LinearLayout b=row();
+        button(b,"Все приложения",()->{close(false);library.run();});
+        button(b,"Настройки ТВ",()->system(Settings.ACTION_SETTINGS));
+        button(b,"Настройки UNVRSL",()->{close(false);launcherSettings.run();});
+        body.addView(b);
+        LinearLayout c=row();
+        button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
+        button(c,"Виджеты",()->configure(activity,()->render()));
+        body.addView(c);
+        top.get(0).requestFocus();
+    }
+    private void refresh(int p,String key,int ticket,TextView detail){
+        String city=data.get(p,"city");
+        if(key.equals("weather")&&city.isEmpty()||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
+        if(data.fresh(p,key,key.equals("weather")?1800000L:21600000L))return;
+        IO.execute(()->{
+            String result=null;
+            try{result=key.equals("weather")?HubData.weather(city):HubData.fx();}catch(Exception ignored){}
+            final String value=result;
+            activity.runOnUiThread(()->{
+                if(key.equals("weather")&&!city.equals(data.get(p,"city"))||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
+                if(value!=null)data.cache(p,key,value);
+                if(page==null||ticket!=generation||data.profile()!=p)return;
+                String old=data.get(p,key);
+                detail.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
+            });
+        });
+    }
+    private void system(String action){close(false);try{activity.startActivity(new Intent(action));}catch(Exception e){Toast.makeText(activity,"Недоступно на этом ТВ",Toast.LENGTH_SHORT).show();}}
+    static void chooseProfile(Activity a,Runnable changed){
+        HubData data=new HubData(a);
+        new AlertDialog.Builder(a).setTitle("Профиль нижнего экрана").setSingleChoiceItems(PROFILES,data.profile(),(d,i)->{data.profile(i);d.dismiss();changed.run();}).setNegativeButton("Назад",null).show();
+    }
+    static void configure(Activity a,Runnable changed){
+        HubData data=new HubData(a);int p=data.profile();boolean[] on=new boolean[KEYS.length];
+        for(int i=0;i<on.length;i++)on[i]=data.enabled(p,KEYS[i]);
+        new AlertDialog.Builder(a).setTitle("Виджеты · "+PROFILES[p]).setMultiChoiceItems(NAMES,on,(d,i,v)->on[i]=v)
+            .setPositiveButton("Сохранить",(d,n)->{for(int i=0;i<on.length;i++)data.enabled(p,KEYS[i],on[i]);changed.run();})
+            .setNeutralButton("Профиль",(d,n)->chooseProfile(a,changed)).setNegativeButton("Отмена",null).show();
+    }
+    private static void edit(Activity a,String label,String value,int max,java.util.function.Consumer<String> save){
+        EditText input=new EditText(a);input.setText(value);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});input.setSingleLine(max<=100);if(max>100)input.setMinLines(3);
+        new AlertDialog.Builder(a).setTitle(label).setView(input).setPositiveButton("Сохранить",(d,n)->save.accept(input.getText().toString().trim())).setNegativeButton("Отмена",null).show();
+    }
+}
