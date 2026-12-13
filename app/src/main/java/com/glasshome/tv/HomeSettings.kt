@@ -179,7 +179,7 @@ class HomeSettings(context: Context) {
         val GLASS_ORDERS = listOf("weather,fx,notes", "weather,notes,fx", "fx,weather,notes", "fx,notes,weather", "notes,weather,fx", "notes,fx,weather")
         val BUTTON_COLORS = listOf("red", "green", "yellow", "blue")
         val THEMES = listOf("clock", "glass", "postcard", "type")
-        val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern")
+        val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern", "light", "bold", "condensed")
         val WEATHER_STYLES = listOf("week", "line", "compact", "minimal", "corner", "forecast")
         val DATE_FORMATS = listOf("words", "long", "short", "dmy", "mdy", "iso")
         const val DEFAULT_CLOCK_FORMAT = "24"

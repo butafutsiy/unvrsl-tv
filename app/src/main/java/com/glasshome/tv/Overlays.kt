@@ -162,7 +162,8 @@ class Overlays(
             "Шрифт часов" to {
                 glassChoices("Шрифт часов", ::openClockSettings, settings.clockFont, listOf(
                     "modern" to "Современный", "instrument" to "Instrument Serif", "dmserif" to "DM Serif",
-                    "bebas" to "Bebas Neue", "spacemono" to "Space Mono"
+                    "bebas" to "Bebas Neue", "spacemono" to "Space Mono",
+                    "light" to "Light", "bold" to "Bold", "condensed" to "Condensed"
                 )) { settings.clockFont = it }
             },
             "Формат времени" to {

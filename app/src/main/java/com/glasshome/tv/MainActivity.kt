@@ -184,6 +184,10 @@ class MainActivity : Activity() {
             appliedDepth = app.settings.glassDepth
             backdrop.depthEnabled = { app.settings.glassDepth }
             backdrop.onDepth = { scene -> (timeView as? DepthClockView)?.scene = scene }
+            backdrop.onGlassTexture = { sample, framing ->
+                val frame = findViewById<View>(R.id.glass_dock_frame)
+                frame.background = AdaptiveDockGlass(frame, sample, framing)
+            }
             backdrop.onGlassTint = { tint ->
                 val dockFrame = findViewById<View>(R.id.glass_dock_frame)
                 fun channel(c: Int, mix: Int) = (c * 2 + mix) / 3
@@ -379,6 +383,7 @@ class MainActivity : Activity() {
         nowPlaying.stop()
         tvInputManager?.unregisterCallback(inputCallback)
         backdrop.stop()
+        if (theme == "glass") findViewById<View>(R.id.glass_dock_frame).setBackgroundResource(R.drawable.glass_panel)
         super.onStop()
     }
 

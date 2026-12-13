@@ -80,6 +80,7 @@ class Backdrop(
 
     var onClockTone: ((Float) -> Unit)? = null
     var onGlassTint: ((Int) -> Unit)? = null
+    var onGlassTexture: ((Bitmap, PhotoFraming) -> Unit)? = null
     var depthEnabled: () -> Boolean = { false }
     var onDepth: ((DepthScene?) -> Unit)? = null
     private val depthCache = object : LinkedHashMap<String, FloatArray?>(16, .75f, true) {
@@ -195,6 +196,12 @@ class Backdrop(
                     forAmbient = blurredCopy(bitmap)
                 }
             }
+            val texture = if (bitmap != null && framing != null && !framing.fitWhole && onGlassTexture != null) {
+                val width = minOf(32, bitmap.width)
+                val height = maxOf(1, bitmap.height * width / bitmap.width)
+                val tiny = Bitmap.createScaledBitmap(bitmap, width, height, true)
+                if (tiny === bitmap) bitmap.copy(Bitmap.Config.ARGB_8888, false) else tiny
+            } else null
             val tone = if (bitmap != null) runCatching { brightness(bitmap) }.getOrDefault(0f) else 0f
             val tint = if (bitmap != null && onGlassTint != null) runCatching { glassTint(bitmap) }.getOrDefault(0xff30404d.toInt()) else 0xff30404d.toInt()
             val depth = if (bitmap != null && framing != null && !framing.fitWhole && depthEnabled()) {
@@ -212,9 +219,11 @@ class Backdrop(
                     shown?.recycle()
                     blurred?.recycle()
                     forAmbient?.recycle()
+                    texture?.recycle()
                     return@post
                 }
                 if (shown == null || framing == null) {
+                    texture?.recycle()
                     // An unreadable file: skip it rather than stop the show.
                     handler.removeCallbacks(advance)
                     handler.postDelayed(advance, SKIP_MS)
@@ -227,6 +236,7 @@ class Backdrop(
                 }, FADE_MS)
                 showAmbient(forAmbient)
                 onGlassTint?.invoke(tint)
+                if (texture != null) onGlassTexture?.invoke(texture, framing)
                 onClockTone?.invoke(tone)
                 onShow(wallpaper)
                 handler.removeCallbacks(advance)

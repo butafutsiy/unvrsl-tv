@@ -12,6 +12,9 @@ object Fonts {
             "bebas" -> context.resources.getFont(R.font.bebas_neue_regular)
             "spacemono" -> context.resources.getFont(R.font.space_mono_regular)
             "modern" -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            "light" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            "bold" -> Typeface.create("sans-serif-black", Typeface.NORMAL)
+            "condensed" -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
             else -> context.resources.getFont(R.font.instrument_serif_regular)
         }
     }
@@ -22,7 +25,7 @@ object Fonts {
             "dmserif" -> context.resources.getFont(R.font.dm_serif_display_italic)
             "bebas" -> context.resources.getFont(R.font.bebas_neue_regular)
             "spacemono" -> context.resources.getFont(R.font.space_mono_italic)
-            "modern" -> Typeface.create("sans-serif", Typeface.NORMAL)
+            "modern", "light", "bold", "condensed" -> Typeface.create("sans-serif", Typeface.NORMAL)
             else -> context.resources.getFont(R.font.instrument_serif_italic)
         }
     }
