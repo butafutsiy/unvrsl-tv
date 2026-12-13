@@ -39,6 +39,7 @@ final class PhoneSettings {
     void apply(JSONObject o)throws Exception{
         String layout=choice(o,"layout",SceneSettings.IDS),font=choice(o,"font",SceneSettings.FONTS);
         int size=number(o,"size",70,150),glass=number(o,"glass",0,100),p=number(o,"profile",0,2);
+        if(p!=new HubData(context).profile())throw new IllegalArgumentException("Profile changed; reload settings");
         String position=choice(o,"position",new String[]{"auto","left","center","right"});
         boolean depth=flag(o,"depth"),fx=flag(o,"fx");
         String notes=text(o,"notes",500),city=text(o,"city",100);

@@ -1530,7 +1530,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return super.dispatchKeyEvent(event);
             }
             if (code == KeyEvent.KEYCODE_DPAD_DOWN && event.getAction() == KeyEvent.ACTION_DOWN
-                    && event.getRepeatCount() == 0 && !reordering && openPopup == null && cardPrompt == null
+                    && event.getRepeatCount() == 0 && !reordering && openPopup == null && cardPrompt == null && !isFinishing()
                     && adapter != null && HubPolicy.canEnter(singleRow, focusedTilePosition(), adapter.appCount(), COLUMNS,
                         getCurrentFocus() != null && getCurrentFocus().getId() == R.id.btnLibrary)) {
                 hubDownConsumed = true;

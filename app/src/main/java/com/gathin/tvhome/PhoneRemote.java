@@ -120,9 +120,9 @@ final class PhoneRemote {
                 reply(peer,200,"text/html; charset=utf-8",new String(page.toByteArray(),StandardCharsets.UTF_8));
             }return;
         }
-        if(!"POST".equals(req[0])||!java.util.Arrays.asList("/key","/state","/settings","/profile").contains(req[1])||length<1||length>8192||!s.valid()||active!=s
+        if(!"POST".equals(req[0])||!PhoneRequestRules.postPath(req[1])||!PhoneRequestRules.length(req[1],length)||!s.valid()||active!=s
                 ||!java.security.MessageDigest.isEqual(s.token.getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))
-                ||!origin.equals("http://"+expected)){reply(peer,403,"text/plain","Forbidden");return;}
+                ||!PhoneRequestRules.origin(expected,host,origin)){reply(peer,403,"text/plain","Forbidden");return;}
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
         final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
         java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
@@ -136,7 +136,7 @@ final class PhoneRemote {
                 if(!(p instanceof Integer))throw new IllegalArgumentException("profile");
                 settings.selectProfile((Integer)p);appearanceChanged.run();return settings.state().toString();
             }
-            if(!java.util.Arrays.asList("up","down","left","right","ok","back","home","hub").contains(payload))throw new IllegalArgumentException("key");
+            if(!PhoneRequestRules.key(payload))throw new IllegalArgumentException("key");
             command.accept(payload);return "{\"ok\":true}";
         });
         activity.runOnUiThread(task);
@@ -146,7 +146,7 @@ final class PhoneRemote {
     }
     private static void reply(Socket peer,int status,String type,String body)throws IOException{
         byte[] b=body.getBytes(StandardCharsets.UTF_8);
-        String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
+        String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
         OutputStream out=peer.getOutputStream();out.write(h.getBytes(StandardCharsets.UTF_8));out.write(b);out.flush();
     }
 }

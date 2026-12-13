@@ -28,6 +28,9 @@ final class UnvrslHub {
     private final FrameLayout root;
     private final Runnable restore, launcherSettings, library, phone;
     private final HubData data;
+    private final HubNetwork network;
+    private View previousFocus;
+    private final java.util.Set<String> pending=new java.util.HashSet<>();
     private final List<Layer> layers=new ArrayList<>();
     private final List<View> top=new ArrayList<>();
     private FrameLayout page;
@@ -45,7 +48,7 @@ final class UnvrslHub {
         void restore(){view.animate().cancel();view.setTranslationY(y);view.setFocusable(focusable);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(focus);}
     }
     UnvrslHub(Activity a, FrameLayout r, Runnable restore, Runnable launcherSettings, Runnable library,Runnable phone){
-        activity=a;root=r;this.restore=restore;this.launcherSettings=launcherSettings;this.library=library;this.phone=phone;data=new HubData(a);
+        activity=a;root=r;this.restore=restore;this.launcherSettings=launcherSettings;this.library=library;this.phone=phone;data=new HubData(a);network=new HubNetwork(a);
     }
     boolean isOpen(){return page!=null;}
     private int dp(int v){return Math.round(v*activity.getResources().getDisplayMetrics().density);}
@@ -67,6 +70,7 @@ final class UnvrslHub {
     }
     void open(boolean animate){
         if(page!=null)return;
+        previousFocus=activity.getCurrentFocus();
         motion=animate;generation++;moving=false;
         for(int i=0;i<root.getChildCount();i++){
             View v=root.getChildAt(i);int id=v.getId();
@@ -94,7 +98,9 @@ final class UnvrslHub {
     }
     private void finishClose(){
         if(page==null)return;page.animate().cancel();root.removeView(page);page=null;moving=false;top.clear();consumeUp=false;
-        for(Layer l:layers)l.restore();layers.clear();restore.run();
+        for(Layer l:layers)l.restore();layers.clear();
+        View previous=previousFocus;previousFocus=null;
+        if(previous==null||!previous.isAttachedToWindow()||!previous.isShown()||!previous.requestFocus())restore.run();
     }
     boolean handleKey(KeyEvent e){
         int code=e.getKeyCode();boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
@@ -150,18 +156,19 @@ final class UnvrslHub {
         }
         if(any)body.addView(widgets);
         LinearLayout a=row();
-        View first=button(a,"Wi-Fi",()->system(Settings.ACTION_WIFI_SETTINGS));
-        button(a,"VPN",()->system("android.settings.VPN_SETTINGS"));
+        HubNetwork.State state=network.read();
+        button(a,state.internet(),()->system(Settings.ACTION_WIFI_SETTINGS));
+        button(a,state.vpnText(),()->network.open(()->close(false),()->render()));
         button(a,"Bluetooth",()->system(Settings.ACTION_BLUETOOTH_SETTINGS));
         body.addView(a);
         if(top.isEmpty()){for(int i=0;i<a.getChildCount();i++)top.add(a.getChildAt(i));}
         LinearLayout b=row();
-        button(b,"Все приложения",()->{close(false);library.run();});
+        button(b,"Пульт",phone);
         button(b,"Настройки ТВ",()->system(Settings.ACTION_SETTINGS));
         button(b,"Настройки UNVRSL",()->{close(false);launcherSettings.run();});
         body.addView(b);
         LinearLayout c=row();
-        button(c,"Пульт",phone);
+        button(c,"Все приложения",()->{close(false);library.run();});
         button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
         button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
         body.addView(c);
@@ -171,6 +178,8 @@ final class UnvrslHub {
         String city=data.get(p,"city");
         if(key.equals("weather")&&city.isEmpty()||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
         if(data.fresh(p,key,key.equals("weather")?1800000L:21600000L))return;
+        final String requestKey=p+":"+key+":"+("weather".equals(key)?city:"");
+        if(!pending.add(requestKey))return;
         IO.execute(()->{
             String result=null;
             HubData.Forecast forecast=null;
@@ -178,9 +187,11 @@ final class UnvrslHub {
             final String value=result;
             final HubData.Forecast weather=forecast;
             activity.runOnUiThread(()->{
+                pending.remove(requestKey);
                 if(key.equals("weather")&&!city.equals(data.get(p,"city"))||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
                 if(value!=null)data.cache(p,key,value);
                 if(weather!=null){data.put(p,"hours",weather.hours);data.put(p,"days",weather.days);}
+                if(page!=null&&ticket!=generation&&data.profile()==p&&value!=null){render();return;}
                 if(detail==null||page==null||ticket!=generation||data.profile()!=p)return;
                 String old=data.get(p,key);
                 detail.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
