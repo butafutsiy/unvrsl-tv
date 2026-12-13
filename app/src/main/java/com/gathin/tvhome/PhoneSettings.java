@@ -16,7 +16,7 @@ final class PhoneSettings {
     }
     JSONObject state() throws Exception {
         SceneSettings s=new SceneSettings(context);HubData d=new HubData(context);int p=d.profile();
-        JSONObject result=new JSONObject().put("layout",s.layout()).put("font",s.font()).put("size",s.size())
+        JSONObject result=new JSONObject().put("layout",s.baseLayout()).put("font",s.font()).put("size",s.size())
             .put("glass",s.glass()).put("position",s.position()).put("depth",s.depth()).put("profile",p)
             .put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
         JSONObject widgets=new JSONObject();

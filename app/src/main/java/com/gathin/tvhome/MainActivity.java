@@ -462,6 +462,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (festive) updateWifiLabel();
             sky.update();
             wallpaperPlayer.update();
+            if(sceneClock!=null&&sceneClock.scheduleChanged())remoteAppearanceChanged();
             handler.postDelayed(this, MINUTE_MS);
         }
     };
@@ -1141,7 +1142,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
-        if(sceneClock!=null)sceneClock.start();
+        if(sceneClock!=null){sceneClock.start();if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);}
         if(unvrslHub!=null)unvrslHub.start();
         resumed = true;
         inFront = true;
@@ -1612,6 +1613,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
+    void refreshUnvrslScene(){remoteAppearanceChanged();}
     private void remoteAppearanceChanged(){
         if(sceneClock!=null){
             sceneClock.refreshAppearance();

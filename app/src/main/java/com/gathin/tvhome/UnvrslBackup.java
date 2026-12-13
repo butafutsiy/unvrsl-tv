@@ -21,7 +21,7 @@ final class UnvrslBackup {
         for(String k:INTS)if(s.contains(k))appearance.put(k,s.getInt(k,0));
         if(s.contains(Config.CLOCK_FORMAT_KEY))appearance.put(Config.CLOCK_FORMAT_KEY,s.getString(Config.CLOCK_FORMAT_KEY,"system"));
         SceneSettings scene=new SceneSettings(c);
-        appearance.put("scene_layout",scene.layout()).put("scene_font",scene.font()).put("scene_size",scene.size()).put("scene_glass",scene.glass()).put("scene_position",scene.position());
+        appearance.put("scene_layout",scene.baseLayout()).put("scene_font",scene.font()).put("scene_size",scene.size()).put("scene_glass",scene.glass()).put("scene_position",scene.position());
         HubData data=new HubData(c);
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){

@@ -11,9 +11,11 @@ final class SceneSettings {
     static final String[] FONTS={"sans-serif-light","sans-serif","sans-serif-medium","sans-serif-condensed","serif","monospace"};
     static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono"};
     private final SharedPreferences p;
-    SceneSettings(Context c){p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);}
+    private final SceneSchedule schedule;
+    SceneSettings(Context c){p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);schedule=new SceneSchedule(c);}
     static int index(String value,String[] options){for(int i=0;i<options.length;i++)if(options[i].equals(value))return i;return 0;}
-    String layout(){return IDS[index(p.getString("scene_layout","cinema"),IDS)];}
+    String baseLayout(){return IDS[index(p.getString("scene_layout","cinema"),IDS)];}
+    String layout(){return schedule.effective(baseLayout());}
     String font(){return FONTS[index(p.getString("scene_font","sans-serif-light"),FONTS)];}
     int size(){return Math.max(70,Math.min(150,p.getInt("scene_size",100)));}
     boolean depth(){return p.getBoolean("scene_depth",true);}
@@ -21,13 +23,14 @@ final class SceneSettings {
     String position(){String v=p.getString("scene_position","auto");return java.util.Arrays.asList("auto","left","center","right").contains(v)?v:"auto";}
     static void open(Activity a,Runnable changed){
         SceneSettings s=new SceneSettings(a);
-        String[] rows={"Композиция · "+NAMES[index(s.layout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position(),"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл")};
+        String[] rows={"Композиция · "+NAMES[index(s.baseLayout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+s.position(),"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление"};
         new AlertDialog.Builder(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
-            if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.layout(),changed);
+            if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.baseLayout(),changed);
             else if(i==1)s.choose(a,"Шрифт часов",FONT_NAMES,FONTS,"scene_font",s.font(),changed);
             else if(i==2)s.number(a,"Размер часов","scene_size",new int[]{70,85,100,115,130,150},s.size(),changed);
             else if(i==3)s.number(a,"Интенсивность стекла","scene_glass",new int[]{0,25,50,65,80,100},s.glass(),changed);
             else if(i==5)WidgetSettings.open(a,changed);
+            else if(i==7)SceneSchedule.open(a,changed);
             else if(i==6){s.p.edit().putBoolean("scene_depth",!s.depth()).apply();changed.run();open(a,changed);}
             else s.choose(a,"Положение часов",new String[]{"Автоматически","Слева","По центру","Справа"},new String[]{"auto","left","center","right"},"scene_position",s.position(),changed);
         }).setNegativeButton("Готово",null).show();

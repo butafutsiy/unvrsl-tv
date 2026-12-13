@@ -60,3 +60,6 @@ Settings are grouped by appearance, dock, wallpaper, performance and system cont
 
 ## Alpha 14 — recent apps
 Optional local launch history, capped at 20, showing up to eight installed launchable apps. Records dock, library and user shortcut launches. Clear or disable at any time. No usage-access permission or external app monitoring. Not playback history or a task manager. Inspired by inspected Free My TV Recent and CleanMyTV Recent implementations.
+
+## Alpha 15 — scheduled appearance
+Optional fixed-time or sunrise/sunset switching chooses Ambient/OLED at night without overwriting the manual daytime layout. Sunrise/sunset uses the original offline WallpaperMood/Sun engine and configured coordinates, with documented 07:00/18:30 fallback when unavailable. The phone editor and backup continue to use the base daytime layout. Source inspiration: inspected CleanMyTV DayNight. Schedule itself is not in the backup yet. Physical TV test remains required.

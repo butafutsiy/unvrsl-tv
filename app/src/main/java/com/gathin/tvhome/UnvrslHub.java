@@ -194,6 +194,9 @@ final class UnvrslHub {
         body.addView(c);
         LinearLayout d=row();
         button(d,"Недавние приложения",()->RecentHistory.show(activity,()->close(false)));
+        button(d,"Автоматическое оформление",()->SceneSchedule.open(activity,()->{
+            if(activity instanceof MainActivity)((MainActivity)activity).refreshUnvrslScene();
+        }));
         body.addView(d);
         View previous=prior==null?null:page.findViewWithTag(prior);
         if(previous==null||!previous.requestFocus())top.get(0).requestFocus();

@@ -29,6 +29,8 @@ final class SceneClock {
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->schedule();
     private final Runnable redraw=()->render();
     private int step;
+    private String renderedLayout="";
+    boolean scheduleChanged(){return !settings.layout().equals(renderedLayout);}
     private boolean running,timeValid=true;
     private final Runnable tick=new Runnable(){public void run(){
         if(!running)return;
@@ -86,7 +88,7 @@ final class SceneClock {
     private void render(){
         mainRow.removeAllViews();bottom.removeAllViews();
         if(clockBox.getParent() instanceof LinearLayout)((LinearLayout)clockBox.getParent()).removeView(clockBox);
-        int p=data.profile();String layout=settings.layout();
+        int p=data.profile();String layout=settings.layout();renderedLayout=layout;
         boolean oled="oled".equals(layout);
         oledBackground.setVisibility(oled?View.VISIBLE:View.GONE);root.setTag(R.id.unvrsl_oled_mode,oled);
         clock.setTextColor(oled?0xffb0b0b0:Color.WHITE);date.setTextColor(oled?0xff8a8a8a:0xffe6edf2);
