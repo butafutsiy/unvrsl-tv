@@ -150,6 +150,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     boolean screenEditorOpen(){return liveEditor!=null;}
     void openLiveEditor(){
         if(liveEditor!=null||!resumed||!hasWindowFocus()||!tilesReady||reordering||openPopup!=null||cardPrompt!=null||!(root.getParent() instanceof FrameLayout))return;
+        if(StartupGuard.active(this)){Toast.makeText(this,"Сначала выйдите из безопасного режима",Toast.LENGTH_SHORT).show();return;}
         if(unvrslHub.isOpen())unvrslHub.close(false);
         if(volumeHud!=null)volumeHud.close();
         root.removeCallbacks(showIdleClock);
@@ -176,6 +177,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private GlassView glass;
     private View ambient;
     private TextView heroName;
+    private TextView focusedAppName;
+    private void showFocusedAppName(View card,String title){
+        if(focusedAppName==null)return;
+        if("hidden".equals(new DockOptions(this).names())){focusedAppName.setVisibility(View.GONE);return;}
+        Rect bounds=new Rect(0,0,card.getWidth(),card.getHeight());
+        root.offsetDescendantRectToMyCoords(card,bounds);
+        int width=Math.min(root.getWidth(),Math.round(230*density));
+        focusedAppName.getLayoutParams().width=width;
+        focusedAppName.setText(title);focusedAppName.requestLayout();
+        focusedAppName.setX(Math.max(0,Math.min(root.getWidth()-width,bounds.exactCenterX()-width/2f)));
+        focusedAppName.setY(Math.max(0,bounds.top-42*density));
+        focusedAppName.setVisibility(View.VISIBLE);
+        focusedAppName.bringToFront();
+    }
     /** The top shelf: heroName, plus the cinematic shelf's "Last opened" line and dock position dots. */
     private View hero;
     private TextView heroMeta;
@@ -602,7 +617,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (cinematic) setUpCinematicShelf(cfg.cinematicScrim);
         // dock_title false: the name above the dock (and the cinematic lines under it) never shows; the glow
         // still follows the dock.
-        if (!cfg.dockTitle) hero.setVisibility(View.GONE);
+        // A compact title over the actual focused tile replaces the old oversized cinematic name.
+        hero.setVisibility(View.GONE);
+        focusedAppName=new TextView(this);
+        focusedAppName.setTextColor(0xfff7f7fa);focusedAppName.setTextSize(17);
+        focusedAppName.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        focusedAppName.setGravity(Gravity.CENTER);focusedAppName.setSingleLine(true);
+        focusedAppName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        focusedAppName.setShadowLayer(4*density,0,density,0xbb000000);
+        focusedAppName.setFocusable(false);focusedAppName.setClickable(false);
+        focusedAppName.setVisibility(View.GONE);
+        root.addView(focusedAppName,new FrameLayout.LayoutParams(Math.round(230*density),Math.round(30*density)));
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
         clockRefresh = new ClockRefresh(clockBlock);
@@ -1411,6 +1436,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed=false;
         if(liveEditor!=null)liveEditor.close();
         handledVolumeKey=-1;
         if(volumeHud!=null)volumeHud.close();
@@ -1500,7 +1526,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Hides the glass when focus leaves the tiles (added in onCreate, removed in onDestroy). */
     private final ViewTreeObserver.OnGlobalFocusChangeListener glassFocusListener = (oldF, newF) -> {
         boolean onTile = newF != null && newF.getId() == R.id.card;
-        if (!onTile) hideGlass();
+        if (!onTile){hideGlass();if(focusedAppName!=null)focusedAppName.setVisibility(View.GONE);}
     };
 
     private void onStorageMounted() {
@@ -2145,6 +2171,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         // Tile rect in root coordinates, using layout positions (ignores the scale animation).
+        showFocusedAppName(card,adapter.labelAt(position));
         Rect r = tileRect;
         r.set(0, 0, card.getWidth(), card.getHeight());
         root.offsetDescendantRectToMyCoords(card, r);
@@ -4285,7 +4312,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * the next one follows as soon as this one is answered. Nothing is shown until the owner says Show.
      */
     private void showCardPrompt() {
-        if (!moduleCards || !tilesReady || promptsPaused || cardPrompt != null || !hasWindowFocus() || isFinishing()
+        if (liveEditor!=null || !moduleCards || !tilesReady || promptsPaused || cardPrompt != null || !hasWindowFocus() || isFinishing()
                 || reordering) return;
         if (cards.isEmpty() || !CardFeature.working()) return;
         CardFeature.run(() -> {

@@ -70,13 +70,7 @@ final class LiveScreenEditor {
     private void option(LinearLayout row,String title,java.util.function.Supplier<String> value,Step step){
         TextView t=button(title+"\n‹ "+value.get()+" ›",()->{step.move(1);changed.run();});
         t.setOnClickListener(v->{step.move(1);changed.run();t.setText(title+"\n‹ "+value.get()+" ›");});
-        t.setOnKeyListener((v,key,e)->{
-            if(key!=android.view.KeyEvent.KEYCODE_DPAD_LEFT&&key!=android.view.KeyEvent.KEYCODE_DPAD_RIGHT)return false;
-            if(e.getAction()==android.view.KeyEvent.ACTION_DOWN){
-                // Directional navigation remains available; OK cycles, long OK is not required.
-                return false;
-            }return false;
-        });
+        // D-pad arrows navigate controls. OK cycles the selected value.
         add(row,t);
     }
     private void string(LinearLayout row,String title,String key,String[] values,String[] labels,java.util.function.Supplier<String> current){

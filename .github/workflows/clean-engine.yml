@@ -62,7 +62,7 @@ jobs:
             sleep $((attempt * 15))
           done
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha34-$mode.apk"
+          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha35-$mode.apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/*.apk
           if [[ "$mode" == SIGNED ]]; then
             actual=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs output/*.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
@@ -77,7 +77,7 @@ jobs:
           echo "Signing mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha34
+          name: UNVRSL-TV-2-alpha35
           path: output/
   publish_ota:
     if: github.ref == 'refs/heads/clean-engine-2' && needs.build.outputs.signed == 'true' && ((github.event_name == 'push' && needs.build.outputs.ota_enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish_ota))
@@ -92,7 +92,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha34
+          name: UNVRSL-TV-2-alpha35
           path: output
       - name: Publish signed update
         env:
