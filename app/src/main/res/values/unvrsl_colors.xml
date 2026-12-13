@@ -1,7 +1,7 @@
 <resources>
 <color name="unvrsl_canvas">#FF111113</color><color name="unvrsl_canvas_top">#FF27272B</color>
-<color name="unvrsl_surface">#FF29292E</color><color name="unvrsl_surface_top">#FF38383E</color>
-<color name="unvrsl_surface_focus">#FF53535C</color><color name="unvrsl_primary">#FFF7F7FA</color>
+<color name="unvrsl_surface">#FF29292E</color><color name="unvrsl_surface_top">#FF303034</color>
+<color name="unvrsl_surface_focus">#FF4B4B50</color><color name="unvrsl_primary">#FFF7F7FA</color>
 <color name="unvrsl_secondary">#FFC4C4CC</color><color name="unvrsl_accent">#FF93C5FF</color>
-<color name="unvrsl_rim">#40FFFFFF</color><color name="unvrsl_focus">#FFF5F5FA</color>
+<color name="unvrsl_rim">#26FFFFFF</color><color name="unvrsl_focus">#FFF5F5FA</color>
 </resources>
