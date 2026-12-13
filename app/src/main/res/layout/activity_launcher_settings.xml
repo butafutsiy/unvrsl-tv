@@ -198,6 +198,8 @@
         <TextView android:id="@+id/unvrslNetworkChoice" style="@style/SettingsRow"
             android:layout_marginTop="10dp" android:text="VPN и сеть" />
 
+        <TextView android:id="@+id/unvrslKeyboardChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Клавиатура с телефона" />
         <TextView android:id="@+id/unvrslUpdateChoice" style="@style/SettingsRow"
             android:layout_marginTop="10dp" android:text="Обновление UNVRSL TV" />
         <TextView android:id="@+id/unvrslRecoveryChoice" style="@style/SettingsRow"

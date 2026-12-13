@@ -1171,6 +1171,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             recreate();
             return;
         }
+        root.postDelayed(()->{if(resumed&&hasWindowFocus()&&!isFinishing())OtaUpdate.checkForeground(this);},15000);
         restartIdleClock();
         promptsPaused = false;
         if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory

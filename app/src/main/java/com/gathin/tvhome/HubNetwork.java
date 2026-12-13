@@ -103,6 +103,7 @@ final class HubNetwork {
                 else if(k==actions.length-2)go(selected==null?new Intent(Settings.ACTION_VPN_SETTINGS):selected,leave);
                 else go(new Intent(Settings.ACTION_VPN_SETTINGS),leave);
             }).setNeutralButton("Статус",(d,k)->new AlertDialog.Builder(activity).setTitle(state.vpnText()).setMessage(state.internet()+"\n"+(quickCommand()!=null?"Быстрое переключение доступно":"Быстрое переключение недоступно")+"\nПервое подключение и разрешение выполняются в VPN-клиенте.").setPositiveButton("OK",null).show())
+            .setPositiveButton("Диагностика",(d,k)->NetworkHealth.open(activity))
             .setNegativeButton("Назад",null).show();
     }
     private void choose(Runnable changed){

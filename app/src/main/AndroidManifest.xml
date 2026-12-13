@@ -129,6 +129,11 @@
             android:authorities="${applicationId}.phonefiles" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/unvrsl_phone_paths"/>
         </provider>
+        <service android:name=".PhoneKeyboard" android:label="UNVRSL Keyboard"
+            android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/unvrsl_keyboard"/>
+        </service>
         <activity android:name=".RecoveryActivity" android:label="UNVRSL Recovery"
             android:exported="true" android:excludeFromRecents="true" android:screenOrientation="landscape">
             <intent-filter>

@@ -183,6 +183,14 @@ final class PhoneRemote {
         }
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
         final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
+        if("/network-health".equals(path)){
+            try{
+                org.json.JSONObject data=NetworkHealth.check(activity);
+                if(active!=s||!s.valid())throw new IOException("Session expired");
+                reply(peer,200,"application/json; charset=utf-8",data.toString());
+            }catch(Exception e){reply(peer,400,"text/plain","Network check failed");}
+            return;
+        }
         if("/screen".equals(path)){
             try{
                 if(!foreground)throw new IOException("TV not ready");
@@ -251,6 +259,19 @@ final class PhoneRemote {
             if("/status".equals(path))return connection(s).toString();
             if("/state".equals(path))return settings.state().put("connection",connection(s)).toString();
             if("/vpn-status".equals(path))return new HubNetwork(activity).status().toString();
+            if("/text".equals(path)||"/clipboard".equals(path)){
+                org.json.JSONObject input=new org.json.JSONObject(payload);Object raw=input.get("text");
+                if(!(raw instanceof String)||!PhoneKeyboard.validText((String)raw))throw new IllegalArgumentException("Text");
+                String value=(String)raw;boolean ok;
+                if("/text".equals(path))ok=PhoneKeyboard.send(value);
+                else{
+                    if(!ready())throw new IllegalStateException("Return to Home");
+                    android.content.ClipboardManager clipboard=(android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    if(clipboard==null)throw new IllegalStateException("Clipboard");
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("UNVRSL",value));ok=true;
+                }
+                return new org.json.JSONObject().put("ok",ok).toString();
+            }
             if("/key".equals(path)&&PhoneRequestRules.volume(payload)){
                 if(foreground&&!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
                 android.media.AudioManager audio=(android.media.AudioManager)activity.getSystemService(android.content.Context.AUDIO_SERVICE);

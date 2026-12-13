@@ -63,6 +63,32 @@ final class OtaUpdate {
             if(code<=0||version.length()>80||!digest.matches("[a-f0-9]{64}")||!signer.matches("[a-f0-9]{64}")||size<1||size>MAX_APK)throw new IOException("Некорректное описание обновления");
         }
     }
+    private static android.content.SharedPreferences prefs(Activity a){return a.getSharedPreferences("unvrsl_ota",android.content.Context.MODE_PRIVATE);}
+    static void menu(Activity a){
+        android.content.SharedPreferences p=prefs(a);boolean enabled=p.getBoolean("auto",true);
+        new AlertDialog.Builder(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
+            if(i==0)open(a);else{p.edit().putBoolean("auto",!enabled).apply();menu(a);}
+        }).setNegativeButton("Закрыть",null).show();
+    }
+    @SuppressWarnings("deprecation") static synchronized void checkForeground(Activity a){
+        android.content.SharedPreferences p=prefs(a);
+        long now=System.currentTimeMillis(),last=p.getLong("last_check",0);
+        if(!p.getBoolean("auto",true)||(now>=last&&now-last<86400000L))return;
+        p.edit().putLong("last_check",now).apply();
+        WORK.execute(()->{
+            try{
+                PackageInfo installed=a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNATURES);
+                ByteArrayOutputStream data=new ByteArrayOutputStream();copy("unvrsl-update.json",data,16384);
+                Release r=new Release(new JSONObject(data.toString("UTF-8")));
+                if(r.code<=installed.versionCode||!a.getPackageName().equals(r.pkg)||!cert(installed).equals(r.signer))return;
+                a.runOnUiThread(()->{
+                    if(a.isFinishing()||a.isDestroyed()||!a.hasWindowFocus()||!p.getBoolean("auto",true)||p.getInt("notified",0)>=r.code)return;
+                    p.edit().putInt("notified",r.code).apply();
+                    Toast.makeText(a,"Доступно обновление "+r.version+" · Настройки UNVRSL TV",Toast.LENGTH_LONG).show();
+                });
+            }catch(Exception ignored){}
+        });
+    }
     @SuppressWarnings("deprecation") static void open(Activity a){
         AlertDialog loading=new AlertDialog.Builder(a).setTitle("Обновление UNVRSL TV").setMessage("Проверка канала GitHub…").setNegativeButton("Закрыть",null).create();loading.show();
         WORK.execute(()->{
