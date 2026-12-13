@@ -55,6 +55,25 @@ class HomeSettings(context: Context) {
         get() = valid(prefs.getString("theme", "glass"), THEMES, "glass")
         set(value) = prefs.edit().putString("theme", value).apply()
 
+    // Independent presentation settings; existing themes and user data remain intact.
+    var glassLayout: String
+        get() = valid(prefs.getString("glass_layout", "split"), listOf("split", "center", "minimal"), "split")
+        set(value) = prefs.edit().putString("glass_layout", value).apply()
+
+    fun glassPlace(widget: String): String {
+        val fallback = if (widget == "fx") "center" else "home"
+        return valid(prefs.getString("glass_place_$widget", fallback), listOf("home", "center", "off"), fallback)
+    }
+
+    fun setGlassPlace(widget: String, value: String) {
+        if (widget in listOf("weather", "fx", "notes") && value in listOf("home", "center", "off"))
+            prefs.edit().putString("glass_place_$widget", value).apply()
+    }
+
+    var glassSize: Int
+        get() = prefs.getInt("glass_size", 240).coerceIn(100, 280)
+        set(value) = prefs.edit().putInt("glass_size", value.coerceIn(100, 280)).apply()
+
     /** Typeface for the clock and date: one of [FONTS]. */
     var clockFont: String
         get() = valid(prefs.getString("clock_font", "modern"), FONTS, "modern")

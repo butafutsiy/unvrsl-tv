@@ -54,6 +54,7 @@ class Overlays(
     fun openUnvrslTools() {
         settingsPage("Настройки UNVRSL TV", null,
             "Центр управления" to ::openUnvrslControls,
+            "Главный экран" to ::openCompositionSettings,
             "Экран и обои" to ::openDisplaySettings,
             "Часы и погода" to ::openClockSettings,
             "Приложения и пульт" to ::openDockSettings,
@@ -81,6 +82,26 @@ class Overlays(
         panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(room, actions.size * 38))))
         show(panel, Gravity.CENTER)
         onBack = back
+    }
+
+    private fun openCompositionSettings() {
+        val settings = app.settings
+        val destinations = listOf("home" to "Главная", "center" to "Центр управления", "off" to "Скрыть")
+        val actions = mutableListOf<Pair<String, () -> Unit>>(
+            "Композиция" to {
+                glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
+                    listOf("split" to "Колонка слева, часы справа", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
+            },
+            "Размер часов" to {
+                glassChoices("Размер часов", ::openCompositionSettings, settings.glassSize.toString(),
+                    listOf(120, 160, 200, 240, 280).map { it.toString() to "$it sp" }) { settings.glassSize = it.toInt() }
+            })
+        for ((key, name) in listOf("weather" to "Погода", "fx" to "Валюты", "notes" to "Заметки")) {
+            actions.add(name to {
+                glassChoices(name, ::openCompositionSettings, settings.glassPlace(key), destinations) { settings.setGlassPlace(key, it) }
+            })
+        }
+        settingsPage("Главный экран · Glass", ::openUnvrslTools, *actions.toTypedArray())
     }
 
     private fun openDisplaySettings() {
@@ -253,7 +274,7 @@ class Overlays(
         return tile
     }
 
-    private fun openUnvrslControls() {
+    fun openUnvrslControls() {
         val panel = newPanel("Центр управления")
         val shortcuts = listOf(
             "VPN" to UnvrslToolsActivity.VPN_TOGGLE,
@@ -261,7 +282,7 @@ class Overlays(
             "Настройки ТВ" to UnvrslToolsActivity.TV_SETTINGS,
             "Wi-Fi" to UnvrslToolsActivity.WIFI,
             "Bluetooth" to UnvrslToolsActivity.BLUETOOTH,
-            "Файлы" to UnvrslToolsActivity.FILES,
+            "Телефон · пульт" to UnvrslToolsActivity.PHONE,
         )
         for (group in shortcuts.chunked(3)) {
             val row = LinearLayout(activity)
@@ -282,9 +303,30 @@ class Overlays(
             settings.edit().putInt("dim", value).apply()
             onUnvrslDimChanged()
         }
-        addAction(panel, "Все функции UNVRSL") { openUnvrslTools() }
-        show(panel, Gravity.CENTER)
-        onBack = ::openUnvrslTools
+        val widgetSettings = app.settings
+        if (widgetSettings.glassPlace("weather") == "center") {
+            val cached = app.weather.cached()
+            addAction(panel, if (cached == null) "Погода · нет данных" else "Погода · ${cached.temperature}° · ${cached.description}") { openSettings() }
+        }
+        if (widgetSettings.glassPlace("fx") == "center") {
+            val value = settings.getString("fxData", "").orEmpty().lineSequence().take(2).joinToString("  |  ")
+            addAction(panel, "Валюты · " + value.ifBlank { "нет данных" }) { openUnvrslPage(UnvrslToolsActivity.WIDGETS) }
+        }
+        if (widgetSettings.glassPlace("notes") == "center") {
+            val value = settings.getString("note0", settings.getString("note", "")).orEmpty().take(100)
+            addAction(panel, "Заметки · " + value.ifBlank { "Добавить" }) { openUnvrslPage(UnvrslToolsActivity.PHONE) }
+        }
+        addAction(panel, "Настройки UNVRSL TV") { openUnvrslTools() }
+        val scroll = ScrollView(activity)
+        // The panel is capped to the safe TV height; scrolling keeps all actions reachable.
+        val wrapper = LinearLayout(activity)
+        wrapper.orientation = LinearLayout.VERTICAL
+        scroll.addView(panel)
+        wrapper.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        val room = (activity.resources.configuration.screenHeightDp - 64).coerceAtLeast(160)
+        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 420)))
+        show(wrapper, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, true)
+        onBack = null
     }
 
     private fun addSlider(panel: LinearLayout, title: String, limit: Int, value: Int, update: (Int) -> Unit) {

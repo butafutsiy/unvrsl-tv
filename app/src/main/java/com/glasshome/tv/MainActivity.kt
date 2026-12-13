@@ -20,6 +20,9 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.FrameLayout
+import android.view.Gravity
+import com.unvrsl.tv.WidgetData
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -76,6 +79,10 @@ class MainActivity : Activity() {
     private data class ShownWeather(val now: WeatherNow, val style: String, val place: String, val language: String)
     private var shownWeather: ShownWeather? = null
     private val weatherTick = Runnable { refreshWeather() }
+    private val fxLoader = Background.executor("unvrsl-home-fx")
+    private var fxBusy = false
+    private var fxAttempt = 0L
+    private val localData by lazy { getSharedPreferences("unvrsl_tv", MODE_PRIVATE) }
     private val photosChanged = Runnable { backdrop.reload(showNow = false) }
     private var focusedKey: String? = null
 
@@ -135,8 +142,9 @@ class MainActivity : Activity() {
         weatherWeek = findViewById(R.id.weather_week)
         val vpnBadge: View = findViewById(R.id.vpn_badge)
         vpnBadge.contentDescription = I18n.t("vpn.on")
+        if (theme == "glass") vpnBadge.visibility = View.GONE
         vpnWatch = VpnWatch(this) { on ->
-            runOnUiThread { vpnBadge.visibility = if (on) View.VISIBLE else View.GONE }
+            runOnUiThread { vpnBadge.visibility = if (on && theme != "glass") View.VISIBLE else View.GONE }
         }
         vpnWatch?.start()
         dockLabel = findViewById(R.id.dock_label)
@@ -170,6 +178,7 @@ class MainActivity : Activity() {
             backdrop.ambient = ambient
         }
         applyFonts()
+        refreshGlassWidgets()
 
         overlays = Overlays(this, findViewById(R.id.overlay), app)
         overlays.onOpened = { dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS }
@@ -223,6 +232,7 @@ class MainActivity : Activity() {
         applyFonts()
         renderClock()
         rebuildDock()
+        shownWeather = null
         refreshWeather()
         backdrop.reload(showNow = false)
     }
@@ -315,6 +325,7 @@ class MainActivity : Activity() {
         weatherLoader.shutdown()
         vpnWatch?.stop()
         dockLoader.shutdown()
+        fxLoader.shutdown()
         super.onDestroy()
     }
 
@@ -346,6 +357,11 @@ class MainActivity : Activity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             UnvrslToolsActivity.handleTvSettingsKey(this, event.keyCode)
         ) return true
+        if (theme == "glass" && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !overlays.isOpen &&
+            currentFocus?.parent == dock) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) overlays.openUnvrslControls()
+            return true
+        }
         val color = buttonColor(event.keyCode)
         if (color != null) {
             if (event.action == KeyEvent.ACTION_UP && !overlays.isOpen) {
@@ -397,7 +413,10 @@ class MainActivity : Activity() {
     private fun applyFonts() {
         val font = app.settings.clockFont
         timeView.typeface = Fonts.clock(this, font)
-        timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, timeSizePx * Fonts.clockScale(font))
+        if (theme == "glass") {
+            timeView.setAutoSizeTextTypeUniformWithConfiguration(32,
+                (app.settings.glassSize * Fonts.clockScale(font)).toInt().coerceAtLeast(32), 2, TypedValue.COMPLEX_UNIT_SP)
+        } else timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, timeSizePx * Fonts.clockScale(font))
         val caption = Fonts.caption(this, font)
         dateView.typeface = caption
         weatherView.typeface = caption
@@ -423,6 +442,71 @@ class MainActivity : Activity() {
         setTextIfChanged(dateView, formatDate(now, app.settings.dateFormat).toString())
 
         applyNightMode(app.settings.isNight(now))
+        refreshGlassWidgets()
+    }
+
+    private fun refreshGlassWidgets() {
+        if (theme != "glass") return
+        val info = findViewById<LinearLayout>(R.id.glass_info)
+        val composition = findViewById<LinearLayout>(R.id.glass_composition)
+        val clock = findViewById<LinearLayout>(R.id.glass_clock)
+        val note = findViewById<TextView>(R.id.glass_notes)
+        val fx = findViewById<TextView>(R.id.glass_fx)
+        val weatherCaption = findViewById<TextView>(R.id.glass_weather_caption)
+        val layout = app.settings.glassLayout
+        fun home(key: String) = layout != "minimal" && app.settings.glassPlace(key) == "home"
+        val notes = (0..3).mapNotNull { localData.getString("note$it", "")?.trim()?.takeIf(String::isNotEmpty) }
+            .ifEmpty { listOfNotNull(localData.getString("note", "")?.trim()?.takeIf(String::isNotEmpty)) }
+        setTextIfChanged(note, notes.joinToString("\n").take(360))
+        note.visibility = if (home("notes") && notes.isNotEmpty()) View.VISIBLE else View.GONE
+        val fxRaw = localData.getString("fxData", "").orEmpty()
+        setTextIfChanged(fx, if (fxRaw.isBlank()) "Курсы валют · нет данных" else
+            fxRaw.lineSequence().take(3).joinToString("\n") + if (localData.getString("fxError", "").orEmpty().isNotEmpty()) "\nКэш" else "")
+        fx.visibility = if (home("fx")) View.VISIBLE else View.GONE
+        val weatherShown = home("weather") && app.weather.enabled && app.weather.cached() != null
+        weatherView.visibility = if (weatherShown) View.VISIBLE else View.GONE
+        weatherCaption.visibility = weatherView.visibility
+        weatherWeek?.visibility = View.GONE
+        val any = note.visibility == View.VISIBLE || fx.visibility == View.VISIBLE || weatherShown
+        info.visibility = if (any) View.VISIBLE else View.GONE
+        val vertical = layout == "center"
+        val orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (composition.orientation != orientation) composition.orientation = orientation
+        if (vertical && composition.indexOfChild(clock) != 0) {
+            composition.removeView(clock); composition.addView(clock, 0)
+        } else if (!vertical && composition.indexOfChild(info) != 0) {
+            composition.removeView(info); composition.addView(info, 0)
+        }
+        fun size(view: View, w: Int, h: Int, weight: Float) {
+            val p = view.layoutParams as LinearLayout.LayoutParams
+            if (p.width != w || p.height != h || p.weight != weight) {
+                p.width = w; p.height = h; p.weight = weight; view.layoutParams = p
+            }
+        }
+        size(info, if (vertical) -1 else 0, if (vertical) -2 else -1, if (vertical) 0f else 1f)
+        size(clock, if (vertical) -1 else 0, if (vertical) 0 else -1, if (vertical) 1f else 2f)
+        info.gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+        val fxWanted = app.settings.glassPlace("fx") != "off"
+        if (HomeScreenState.inFront && fxWanted && !fxBusy && !fxLoader.isShutdown &&
+            System.currentTimeMillis() - localData.getLong("fxTime", 0) >= 6 * 60 * 60_000L &&
+            (fxAttempt == 0L || SystemClock.elapsedRealtime() - fxAttempt >= 5 * 60_000L)) {
+            fxAttempt = SystemClock.elapsedRealtime()
+            fxBusy = true
+            val pairs = WidgetData.pairs(localData)
+            fxLoader.execute {
+                val value = runCatching { WidgetData.fx(pairs) }.getOrNull()
+                runOnUiThread {
+                    fxBusy = false
+                    if (!isDestroyed && pairs == WidgetData.pairs(localData)) {
+                        val editor = localData.edit()
+                        if (value == null) editor.putString("fxError", "Нет сети или данных")
+                        else editor.putString("fxData", value).putLong("fxTime", System.currentTimeMillis()).remove("fxError")
+                        editor.apply()
+                        refreshGlassWidgets()
+                    }
+                }
+            }
+        }
     }
 
     private fun formatDate(now: Calendar, format: String): String {
@@ -550,6 +634,15 @@ class MainActivity : Activity() {
             " " + I18n.t("weather.spoken_credit")
         val iconResource = WeatherIcons.forCode(now.code, now.isDay)
 
+        if (theme == "glass") {
+            weatherView.text = "${now.temperature}°"
+            setLeadingIcon(weatherView, iconResource)
+            weatherView.contentDescription = spoken
+            findViewById<TextView>(R.id.glass_weather_caption).text = "$city · ${now.description}"
+            refreshGlassWidgets()
+            showCaptionWithCredit()
+            return
+        }
         var style = app.settings.weatherStyle
         val week = weatherWeek
         if (style == "week" && week != null) {
@@ -764,7 +857,7 @@ class MainActivity : Activity() {
         dock.removeAllViews()
         val wordFont = Fonts.clock(this, app.settings.clockFont)
         val dockSlots = ((resources.configuration.screenWidthDp - 112) / 66).coerceIn(3, 8)
-        val dockItems = if (theme == "glass") items.take(dockSlots - 2) else items
+        val dockItems = if (theme == "glass") items.take(dockSlots - 1) else items
         for (item in dockItems) {
             val tile = tiles.make(item, wordFont)
             tile.setOnClickListener { open(item) }
@@ -779,7 +872,7 @@ class MainActivity : Activity() {
         val shortcut = tiles.make(tools, wordFont)
         shortcut.setOnClickListener { overlays.openUnvrslTools() }
         val settingsPosition = if (theme == "glass") dock.childCount else minOf(1, dock.childCount)
-        dock.addView(shortcut, settingsPosition)
+        if (theme != "glass") dock.addView(shortcut, settingsPosition)
         if (theme == "glass") {
             val grid = getDrawable(R.drawable.apps_grid)
             val all = DockItem("unvrsl:all-apps", "Все приложения", null, null, grid, grid)
