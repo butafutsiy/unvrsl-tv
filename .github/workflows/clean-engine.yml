@@ -9,57 +9,55 @@ concurrency:
   group: clean-engine-2
   cancel-in-progress: false
 jobs:
-  source:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      source_sha: ${{ steps.source.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: clean-engine-2
-      - name: Import pinned upstream launcher once
-        id: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ ! -f app/build.gradle ]; then
-            bash scripts/import-cleanyourtv.sh
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "Import pinned CleanYourTV native launcher and UNVRSL identity"
-            git push origin HEAD:clean-engine-2
-          fi
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   build:
-    needs: source
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.source.outputs.source_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Unit tests and optimized APK
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:lintRelease
-      - name: Verify installable APK
+        shell: bash
+        env:
+          UNVRSL_KEYSTORE_B64: ${{ secrets.UNVRSL_KEYSTORE_B64 }}
+          UNVRSL_STORE_PASSWORD: ${{ secrets.UNVRSL_STORE_PASSWORD }}
+          UNVRSL_KEY_ALIAS: ${{ secrets.UNVRSL_KEY_ALIAS }}
+          UNVRSL_KEY_PASSWORD: ${{ secrets.UNVRSL_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          chmod +x gradlew
+          mode=TEST
+          if [[ -n "$UNVRSL_KEYSTORE_B64" || -n "$UNVRSL_STORE_PASSWORD" || -n "$UNVRSL_KEY_ALIAS" || -n "$UNVRSL_KEY_PASSWORD" ]]; then
+            [[ -n "$UNVRSL_KEYSTORE_B64" && -n "$UNVRSL_STORE_PASSWORD" && -n "$UNVRSL_KEY_ALIAS" && -n "$UNVRSL_KEY_PASSWORD" ]] || { echo "Signing secrets incomplete"; exit 1; }
+            umask 077
+            export UNVRSL_KEYSTORE_FILE="$(mktemp "$RUNNER_TEMP/unvrsl.XXXXXX.jks")"
+            trap 'rm -f "$UNVRSL_KEYSTORE_FILE"' EXIT
+            printf '%s' "$UNVRSL_KEYSTORE_B64" | base64 --decode > "$UNVRSL_KEYSTORE_FILE"
+            unset UNVRSL_KEYSTORE_B64
+            mode=SIGNED
+          fi
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:lintRelease > "$RUNNER_TEMP/build.log" 2>&1; then
+              cat "$RUNNER_TEMP/build.log"
+              break
+            fi
+            cat "$RUNNER_TEMP/build.log"
+            if [[ "$attempt" == 3 ]] || ! grep -Eq '429|Too Many Requests|Connection reset|Read timed out' "$RUNNER_TEMP/build.log"; then exit 1; fi
+            sleep $((attempt * 15))
+          done
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk output/UNVRSL-TV-2.0.0-alpha9.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose output/*.apk
-          du -h output/*.apk
+          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha10-$mode.apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/*.apk
+          (cd output && sha256sum *.apk > SHA256SUMS.txt)
+          echo "Signing mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha9
-          path: output/*.apk
+          name: UNVRSL-TV-2-alpha10
+          path: output/

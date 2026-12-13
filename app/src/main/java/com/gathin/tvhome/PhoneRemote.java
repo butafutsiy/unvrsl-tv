@@ -44,7 +44,23 @@ final class PhoneRemote {
             Session session=new Session(socket,token.toString());active=session;
             String address="http://"+local.getHostAddress()+":"+socket.getLocalPort()+"/#"+session.token;
             new Thread(()->serve(session),"unvrsl-phone-remote").start();
-            new AlertDialog.Builder(activity).setTitle("Подключение телефона").setMessage(address+"\n\nОткройте ссылку в браузере телефона. Сеанс завершится через 30 минут или при открытии другого приложения.")
+            android.widget.LinearLayout box=new android.widget.LinearLayout(activity);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            float density=activity.getResources().getDisplayMetrics().density;
+            int pad=Math.round(16*density);box.setPadding(pad,pad,pad,pad);
+            try{
+                com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(address,com.google.zxing.BarcodeFormat.QR_CODE,320,320);
+                int[] pixels=new int[320*320];
+                for(int y=0;y<320;y++)for(int x=0;x<320;x++)pixels[y*320+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+                android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(pixels,320,320,android.graphics.Bitmap.Config.ARGB_8888);
+                android.widget.ImageView image=new android.widget.ImageView(activity);
+                image.setImageBitmap(bitmap);image.setContentDescription("QR-код подключения");
+                int edge=Math.round(164*density);box.addView(image,new android.widget.LinearLayout.LayoutParams(edge,edge));
+            }catch(Exception ignored){}
+            android.widget.TextView label=new android.widget.TextView(activity);
+            label.setText("Отсканируйте QR-код камерой телефона. Затем нажмите «Готово».\n\n"+address);
+            label.setTextSize(15);label.setPadding(0,pad,0,0);box.addView(label,new android.widget.LinearLayout.LayoutParams(-1,-2));
+            new AlertDialog.Builder(activity).setTitle("Подключение телефона").setView(box)
                 .setPositiveButton("Готово",null).setNeutralButton("Отключить",(d,n)->stop()).show();
         }catch(Exception e){stop();Toast.makeText(activity,"Не удалось открыть локальный пульт",Toast.LENGTH_LONG).show();}
     }

@@ -143,6 +143,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private AppAdapter adapter;
     private RecyclerView grid;
+    private DockDecoration unvrslDock;
     private FrameLayout root;
     private UnvrslHub unvrslHub;
     private PhoneRemote phoneRemote;
@@ -710,8 +711,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
-        if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
-                singleRow, cfg.dockBandAll));
+        if (dockRow) {
+            unvrslDock=new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
+                singleRow, cfg.dockBandAll);
+            unvrslDock.setGlassStrength(new SceneSettings(this).glass());
+            grid.addItemDecoration(unvrslDock);
+        }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
         // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
         if (animations && !reducedMotion) {
@@ -1604,6 +1609,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             sceneClock.refreshAppearance();
             if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);
         }
+        if(unvrslDock!=null)unvrslDock.setGlassStrength(new SceneSettings(this).glass());
         if(grid!=null)grid.invalidate();
         if(unvrslHub!=null)unvrslHub.refreshAppearance();
         root.invalidate();
