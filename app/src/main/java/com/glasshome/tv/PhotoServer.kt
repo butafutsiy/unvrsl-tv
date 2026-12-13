@@ -426,6 +426,15 @@ class PhotoServer(
             .put("theme", settings.theme)
             .put("clockFont", settings.clockFont)
             .put("weatherStyle", settings.weatherStyle)
+            .put("glassLayout", settings.glassLayout)
+            .put("glassSize", settings.glassSize)
+            .put("glassTone", settings.glassTone)
+            .put("glassWeather", settings.glassPlace("weather"))
+            .put("glassFx", settings.glassPlace("fx"))
+            .put("glassNotes", settings.glassPlace("notes"))
+            .put("glassWeatherStyle", settings.glassStyle("weather"))
+            .put("glassFxStyle", settings.glassStyle("fx"))
+            .put("glassNotesStyle", settings.glassStyle("notes"))
             .put("dateFormat", settings.dateFormat)
             .put("language", I18n.language)
             .put("languages", JSONArray(availableLanguages()))
@@ -477,6 +486,13 @@ class PhotoServer(
         val theme = parameters["theme"]?.firstOrNull()
         if (theme != null && HomeSettings.THEMES.contains(theme)) {
             settings.theme = theme
+        }
+        parameters["glassLayout"]?.firstOrNull()?.takeIf { it in listOf("split", "center", "minimal") }?.let { settings.glassLayout = it }
+        parameters["glassSize"]?.firstOrNull()?.toIntOrNull()?.takeIf { it in 100..280 }?.let { settings.glassSize = it }
+        parameters["glassTone"]?.firstOrNull()?.takeIf { it in listOf("auto", "white", "dark") }?.let { settings.glassTone = it }
+        for ((key, widget) in listOf("glassWeather" to "weather", "glassFx" to "fx", "glassNotes" to "notes")) {
+            parameters[key]?.firstOrNull()?.let { settings.setGlassPlace(widget, it) }
+            parameters[key + "Style"]?.firstOrNull()?.let { settings.setGlassStyle(widget, it) }
         }
         val clockFont = parameters["clockFont"]?.firstOrNull()
         if (clockFont != null && HomeSettings.FONTS.contains(clockFont)) {

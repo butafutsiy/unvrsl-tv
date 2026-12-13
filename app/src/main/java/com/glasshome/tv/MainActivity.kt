@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var shownWeather: ShownWeather? = null
     private val weatherTick = Runnable { refreshWeather() }
     private val fxLoader = Background.executor("unvrsl-home-fx")
+    private var clockTone = 0f
     private var fxBusy = false
     private var fxAttempt = 0L
     private val localData by lazy { getSharedPreferences("unvrsl_tv", MODE_PRIVATE) }
@@ -171,6 +172,10 @@ class MainActivity : Activity() {
         ) { wallpaper ->
             app.currentPhotoKey = wallpaper.key
             showCaption(wallpaper)
+        }
+        backdrop.onClockTone = { brightness ->
+            clockTone = brightness
+            applyClockTone()
         }
         val ambient: ImageView? = findViewById(R.id.ambient)
         if (ambient != null) {
@@ -445,6 +450,21 @@ class MainActivity : Activity() {
         refreshGlassWidgets()
     }
 
+    private fun applyClockTone() {
+        if (theme != "glass") return
+        val dark = when (app.settings.glassTone) {
+            "white" -> false
+            "dark" -> true
+            else -> clockTone > 0.78f
+        }
+        val color = if (dark) 0xFF14212C.toInt() else Color.WHITE
+        timeView.setTextColor(color)
+        dateView.setTextColor(color)
+        val shadow = if (dark) 0x30FFFFFF else 0x88000000.toInt()
+        timeView.setShadowLayer(dp(8).toFloat(), 0f, dp(1).toFloat(), shadow)
+        dateView.setShadowLayer(dp(5).toFloat(), 0f, dp(1).toFloat(), shadow)
+    }
+
     private fun refreshGlassWidgets() {
         if (theme != "glass") return
         val info = findViewById<LinearLayout>(R.id.glass_info)
@@ -453,7 +473,25 @@ class MainActivity : Activity() {
         val note = findViewById<TextView>(R.id.glass_notes)
         val fx = findViewById<TextView>(R.id.glass_fx)
         val weatherCaption = findViewById<TextView>(R.id.glass_weather_caption)
+        applyClockTone()
         val layout = app.settings.glassLayout
+        fun decorate(view: TextView, key: String) {
+            val style = app.settings.glassStyle(key)
+            if (view.tag == style) return
+            view.tag = style
+            when (style) {
+                "glass" -> view.setBackgroundResource(R.drawable.glass_panel)
+                "solid" -> view.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xD91A232C.toInt()); cornerRadius = dp(18).toFloat()
+                }
+                else -> view.background = null
+            }
+            val padding = if (style == "bare") 0 else dp(10)
+            view.setPadding(padding, padding, padding, padding)
+        }
+        decorate(weatherView, "weather")
+        decorate(note, "notes")
+        decorate(fx, "fx")
         fun home(key: String) = layout != "minimal" && app.settings.glassPlace(key) == "home"
         val notes = (0..3).mapNotNull { localData.getString("note$it", "")?.trim()?.takeIf(String::isNotEmpty) }
             .ifEmpty { listOfNotNull(localData.getString("note", "")?.trim()?.takeIf(String::isNotEmpty)) }

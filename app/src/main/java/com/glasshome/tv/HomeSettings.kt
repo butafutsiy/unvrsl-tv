@@ -70,6 +70,18 @@ class HomeSettings(context: Context) {
             prefs.edit().putString("glass_place_$widget", value).apply()
     }
 
+    fun glassStyle(widget: String): String =
+        valid(prefs.getString("glass_style_$widget", "bare"), listOf("bare", "glass", "solid"), "bare")
+
+    fun setGlassStyle(widget: String, value: String) {
+        if (widget in listOf("weather", "fx", "notes") && value in listOf("bare", "glass", "solid"))
+            prefs.edit().putString("glass_style_$widget", value).apply()
+    }
+
+    var glassTone: String
+        get() = valid(prefs.getString("glass_tone", "auto"), listOf("auto", "white", "dark"), "auto")
+        set(value) = prefs.edit().putString("glass_tone", value).apply()
+
     var glassSize: Int
         get() = prefs.getInt("glass_size", 240).coerceIn(100, 280)
         set(value) = prefs.edit().putInt("glass_size", value.coerceIn(100, 280)).apply()

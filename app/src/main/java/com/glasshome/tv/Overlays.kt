@@ -92,6 +92,10 @@ class Overlays(
                 glassChoices("Композиция", ::openCompositionSettings, settings.glassLayout,
                     listOf("split" to "Колонка слева, часы справа", "center" to "Часы и информация по центру", "minimal" to "Только часы и приложения")) { settings.glassLayout = it }
             },
+            "Цвет часов" to {
+                glassChoices("Цвет часов", ::openCompositionSettings, settings.glassTone,
+                    listOf("auto" to "Автоматически", "white" to "Белый", "dark" to "Чёрный")) { settings.glassTone = it }
+            },
             "Размер часов" to {
                 glassChoices("Размер часов", ::openCompositionSettings, settings.glassSize.toString(),
                     listOf(120, 160, 200, 240, 280).map { it.toString() to "$it sp" }) { settings.glassSize = it.toInt() }
@@ -99,6 +103,10 @@ class Overlays(
         for ((key, name) in listOf("weather" to "Погода", "fx" to "Валюты", "notes" to "Заметки")) {
             actions.add(name to {
                 glassChoices(name, ::openCompositionSettings, settings.glassPlace(key), destinations) { settings.setGlassPlace(key, it) }
+            })
+            actions.add("Фон · $name" to {
+                glassChoices("Фон · $name", ::openCompositionSettings, settings.glassStyle(key),
+                    listOf("bare" to "Без фона", "glass" to "Стекло", "solid" to "Матовый")) { settings.setGlassStyle(key, it) }
             })
         }
         settingsPage("Главный экран · Glass", ::openUnvrslTools, *actions.toTypedArray())

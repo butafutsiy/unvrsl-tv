@@ -78,6 +78,21 @@ class Backdrop(
     var ambient: ImageView? = null
     private var ambientBitmap: Bitmap? = null
 
+    var onClockTone: ((Float) -> Unit)? = null
+
+    // Sample a small grid once off the UI thread, before the hardware bitmap conversion.
+    private fun brightness(bitmap: Bitmap): Float {
+        if (bitmap.width < 1 || bitmap.height < 1) return 0f
+        var sum = 0f
+        for (x in 1..5) for (y in 1..4) {
+            val pixel = bitmap.getPixel(bitmap.width * (x + 4) / 10, bitmap.height * y / 6)
+            sum += (android.graphics.Color.red(pixel) * .2126f +
+                android.graphics.Color.green(pixel) * .7152f +
+                android.graphics.Color.blue(pixel) * .0722f) / 255f
+        }
+        return sum / 20f
+    }
+
     private val advance = Runnable { showNext() }
 
     fun start() {
@@ -163,6 +178,7 @@ class Backdrop(
                     forAmbient = blurredCopy(bitmap)
                 }
             }
+            val tone = if (bitmap != null) runCatching { brightness(bitmap) }.getOrDefault(0f) else 0f
             // Last: from here on the photo can be drawn but not read.
             val shown = if (bitmap != null) GpuBitmap.move(bitmap) else null
             handler.post {
@@ -180,6 +196,7 @@ class Backdrop(
                 }
                 crossfadeTo(shown, framing, blurred)
                 showAmbient(forAmbient)
+                onClockTone?.invoke(tone)
                 onShow(wallpaper)
                 handler.removeCallbacks(advance)
                 if (playlist.size > 1) {

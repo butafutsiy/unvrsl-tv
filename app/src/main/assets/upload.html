@@ -396,6 +396,16 @@
         <div class="chips" id="dates" role="radiogroup" data-i18n-aria-label="web.look.date"></div>
 
 
+        <h2>UNVRSL TV · Liquid Experience</h2>
+        <div class="rows"><div class="row"><label for="glassLayout">Композиция</label><select id="glassLayout"><option value="split">Часы справа</option><option value="center">По центру</option><option value="minimal">Минимальная</option></select></div>
+<div class="row"><label for="glassSize">Размер часов</label><select id="glassSize"><option value="120">120</option><option value="160">160</option><option value="200">200</option><option value="240">240</option><option value="280">280</option></select></div>
+<div class="row"><label for="glassTone">Цвет часов</label><select id="glassTone"><option value="auto">Автоматически</option><option value="white">Белый</option><option value="dark">Чёрный</option></select></div>
+<div class="row"><label for="glassWeather">Погода</label><select id="glassWeather"><option value="home">Главная</option><option value="center">Control Center</option><option value="off">Скрыть</option></select></div>
+<div class="row"><label for="glassWeatherStyle">Фон погоды</label><select id="glassWeatherStyle"><option value="bare">Без фона</option><option value="glass">Стекло</option><option value="solid">Матовый</option></select></div>
+<div class="row"><label for="glassFx">Курсы валют</label><select id="glassFx"><option value="home">Главная</option><option value="center">Control Center</option><option value="off">Скрыть</option></select></div>
+<div class="row"><label for="glassFxStyle">Фон валют</label><select id="glassFxStyle"><option value="bare">Без фона</option><option value="glass">Стекло</option><option value="solid">Матовый</option></select></div>
+<div class="row"><label for="glassNotes">Заметки</label><select id="glassNotes"><option value="home">Главная</option><option value="center">Control Center</option><option value="off">Скрыть</option></select></div>
+<div class="row"><label for="glassNotesStyle">Фон заметок</label><select id="glassNotesStyle"><option value="bare">Без фона</option><option value="glass">Стекло</option><option value="solid">Матовый</option></select></div></div>
         <h2 data-i18n="web.look.night"></h2>
         <p class="hint" data-i18n="web.look.night_lead"></p>
         <div class="rows">
@@ -1116,6 +1126,11 @@
     });
   });
 
+  ["glassLayout","glassSize","glassTone","glassWeather","glassWeatherStyle","glassFx","glassFxStyle","glassNotes","glassNotesStyle"].forEach(function (key) {
+    $(key).addEventListener('change', function (event) {
+      saveSetting(key, event.target.value).then(function () { toast(t('web.saved')); });
+    });
+  });
   function saveSetting(name, value) {
     var values = {};
     values[name] = value;
@@ -1133,6 +1148,7 @@
       return;
     }
     settings = data;
+    ["glassLayout","glassSize","glassTone","glassWeather","glassWeatherStyle","glassFx","glassFxStyle","glassNotes","glassNotesStyle"].forEach(function (key) { if (data[key] != null) $(key).value = String(data[key]); });
     $('this-vpn').textContent = data.vpn ? t('web.this.vpn_on') : t('web.this.vpn_off');
     $('this-address').textContent = (data.address || '').replace(/^http:\/\//, '');
     $('shuffle').checked = !!data.shufflePhotos;
