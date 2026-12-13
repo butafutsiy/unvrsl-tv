@@ -13,8 +13,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.unvrsl.tv.next')
         minSdk 26
         targetSdk 34
-        versionCode 32
-        versionName '2.0.0-alpha13'
+        versionCode 33
+        versionName '2.0.0-alpha14'
         // BOOT_LISTING=1 (build-and-install): builds BootListing enabled, for Hisense's Launch Management (#3304).
         manifestPlaceholders = [bootListing: providers.gradleProperty('bootListing').getOrElse('false')]
     }

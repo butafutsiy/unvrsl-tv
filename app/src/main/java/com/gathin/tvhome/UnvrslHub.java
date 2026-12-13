@@ -192,6 +192,9 @@ final class UnvrslHub {
         button(c,"Профиль: "+PROFILES[profile],()->chooseProfile(activity,()->render()));
         button(c,"Виджеты",()->WidgetSettings.open(activity,()->render()));
         body.addView(c);
+        LinearLayout d=row();
+        button(d,"Недавние приложения",()->RecentHistory.show(activity,()->close(false)));
+        body.addView(d);
         View previous=prior==null?null:page.findViewWithTag(prior);
         if(previous==null||!previous.requestFocus())top.get(0).requestFocus();
     }

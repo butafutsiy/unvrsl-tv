@@ -57,3 +57,6 @@ Visible home widgets refresh after a 20-second foreground delay and then check f
 
 ## Alpha 13 — unified menu styling and remote shortcuts
 Settings are grouped by appearance, dock, wallpaper, performance and system controls. Neutral blue-gray focus surfaces and native dialog theme replace the upstream green selection color. Additional physical remote keys can be captured in settings and assigned to the lower page, library, VPN panel, settings or a launchable app; only while Home is focused, no extra accessibility grant. Standard navigation and safety keys are excluded. Firmware-intercepted keys cannot be remapped. Actual television testing remains required.
+
+## Alpha 14 — recent apps
+Optional local launch history, capped at 20, showing up to eight installed launchable apps. Records dock, library and user shortcut launches. Clear or disable at any time. No usage-access permission or external app monitoring. Not playback history or a task manager. Inspired by inspected Free My TV Recent and CleanMyTV Recent implementations.
