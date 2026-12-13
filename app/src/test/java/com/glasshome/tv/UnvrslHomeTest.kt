@@ -50,6 +50,12 @@ class UnvrslHomeTest {
             home.resume()
             assertEquals(View.GONE,row.getChildAt(2).visibility)
             assertEquals(View.GONE,row.getChildAt(3).visibility)
+            prefs.edit().putBoolean("cleanHome",true).apply()
+            row.clearFocus()
+            home.resume()
+            assertEquals(View.GONE,row.visibility)
+            home.focus()
+            assertEquals(View.VISIBLE,row.visibility)
         } finally { home.destroy() }
     }
 }

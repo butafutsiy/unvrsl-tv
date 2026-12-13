@@ -34,20 +34,20 @@ public class UnvrslToolsActivity extends Activity {
     public static final String DIAGNOSTICS = "diagnostics";
     public static final String DASHBOARD = "dashboard";
     private boolean routedLaunch, dashboard, quick;
-    private boolean dialogSeen;
+    private boolean routeHandled;
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!quick) return;
-        if (!focused) dialogSeen = true;
-        if (focused && (dialogSeen || getIntent().getStringExtra(PAGE)==null)) handler.postDelayed(() -> {
+        if (focused && routeHandled) handler.postDelayed(() -> {
             if (resumed && hasWindowFocus() && !vpnPending && !isFinishing()) finish();
         }, 120);
     }
 
     @Override protected void onPostResume() {
         super.onPostResume();
-        if (getIntent() == null) return;
+        if (routeHandled || getIntent() == null) return;
+        routeHandled = true;
         String target = getIntent().getStringExtra(PACKAGE);
         String page = getIntent().getStringExtra(PAGE);
         getIntent().removeExtra(PACKAGE);

@@ -333,6 +333,7 @@ class MainActivity : Activity() {
         extras?.destroy()
         weatherLoader.shutdown()
         vpnWatch?.stop()
+        handler.removeCallbacks(catalogTask)
         dockLoader.shutdown()
         super.onDestroy()
     }
@@ -756,9 +757,16 @@ class MainActivity : Activity() {
 
     // ---------- dock ----------
 
+    private var lastCatalogRead = -60000L
+    private var forceCatalog = false
+    private val catalogTask = Runnable { refreshDockQuietly(force = true) }
+
     private fun rebuildDock() {
-        dockGeneration += 1
-        refreshDockQuietly(force = true)
+        if (isDestroyed) return
+        forceCatalog = true
+        dockGeneration++
+        handler.removeCallbacks(catalogTask)
+        handler.postDelayed(catalogTask, 90)
     }
 
     /**
@@ -778,14 +786,20 @@ class MainActivity : Activity() {
                 showDock(last)
             }
         }
+        if (isDestroyed || dockLoader.isShutdown) return
+        if (!force && !forceCatalog && dock.childCount > 0 &&
+            SystemClock.elapsedRealtime() - lastCatalogRead < 30000L) return
+        handler.removeCallbacks(catalogTask)
+        val redraw = force || forceCatalog
+        forceCatalog = false
         dockGeneration += 1
         val generation = dockGeneration
         dockLoader.execute {
             val fresh = app.catalog.dockItems()
             runOnUiThread {
-                if (generation == dockGeneration && !isDestroyed && (force || !DockItems.sameTiles(fresh, items))) {
-                    showDock(fresh)
-                }
+                if (generation != dockGeneration || isDestroyed) return@runOnUiThread
+                lastCatalogRead = SystemClock.elapsedRealtime()
+                if (redraw || dock.childCount == 0 || !DockItems.sameTiles(fresh, items)) showDock(fresh)
                 if (!reportedFullyDrawn && !isDestroyed) {
                     // "Fully drawn" in the log: the start until the tiles are there too.
                     reportedFullyDrawn = true
@@ -840,6 +854,7 @@ class MainActivity : Activity() {
             }
         }
         target.requestFocus()
+        extras?.settle()
     }
 
     private fun updateUnvrslDim() {

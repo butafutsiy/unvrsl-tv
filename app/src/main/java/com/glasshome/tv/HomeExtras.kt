@@ -96,7 +96,19 @@ internal class HomeExtras(
         row.descendantFocusability = if (value) LinearLayout.FOCUS_BLOCK_DESCENDANTS else LinearLayout.FOCUS_AFTER_DESCENDANTS
     }
     fun hasFocus() = row.hasFocus()
+    fun settle() {
+        if (hasFocus()) return
+        row.visibility = if (prefs.getBoolean("cleanHome",false)) View.GONE else View.VISIBLE
+    }
+
     fun focus(): Boolean {
+        if (row.visibility != View.VISIBLE) {
+            row.visibility = View.VISIBLE
+            row.translationY = dp(8).toFloat()
+            row.alpha = 0f
+            row.animate().alpha(1f).translationY(0f).setDuration(125).start()
+            return controls.requestFocus()
+        }
         val tile = host.currentFocus ?: return controls.requestFocus()
         val point = IntArray(2)
         tile.getLocationInWindow(point)
@@ -131,6 +143,7 @@ internal class HomeExtras(
         running = true
         vpn.visibility = if (prefs.getBoolean("vpnVisible",true)) View.VISIBLE else View.GONE
         tint(colors)
+        settle()
         showWeather(weather.cached())
         val note = noteText()
         notes.visibility = if (prefs.getBoolean("notesVisible",true)) View.VISIBLE else View.GONE
@@ -177,6 +190,7 @@ internal class HomeExtras(
             city == null -> "Погода\nГород +"
             !weather.enabled -> "Погода\nВключить"
             now == null -> "$city\nНет данных"
+            (host.application as? GlassHomeApp)?.settings?.weatherStyle == "minimal" -> "$city\n${now.temperature}°"
             else -> "$city\n${now.temperature}°  ${now.description}"
         }
     }
@@ -186,8 +200,10 @@ internal class HomeExtras(
         if (place == null) { chooseCity(); return }
         if (!weather.enabled) { weather.enabled=true; redrawWeather(); return }
         val now = weather.cached()
+        val style = (host.application as? GlassHomeApp)?.settings?.weatherStyle
+        val count = if (style == "forecast") 3 else 7
         val days = I18n.list("date.weekdays_short")
-        val facts = now?.days?.map { "${days.getOrNull(it.weekday).orEmpty()}   ${it.low}°  /  ${it.high}°   ·   ${it.rainChance}%" }.orEmpty()
+        val facts = now?.days?.take(count)?.map { "${days.getOrNull(it.weekday).orEmpty()}   ${it.low}°  /  ${it.high}°   ·   ${it.rainChance}%" }.orEmpty()
         menu.info(place.name.substringBefore(','), facts.ifEmpty { listOf("Нет свежих данных") }.joinToString("\n") + "\nOpen-Meteo",
             "Изменить город",::chooseCity)
     }

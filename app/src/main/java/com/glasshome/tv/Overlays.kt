@@ -81,6 +81,7 @@ class Overlays(
             }
         }
         settingsPage("Главный экран", ::openUnvrslTools,
+            toggle("Виджеты только по кнопке ↑","cleanHome",false),
             toggle("Погода на панели","homeClimate"),
             toggle("Кнопка VPN","vpnVisible"),
             toggle("Заметка","notesVisible"),
@@ -94,7 +95,7 @@ class Overlays(
                 if (app.weather.place()==null) { close(); surface.chooseCity() }
                 else { app.weather.enabled = !app.weather.enabled; onWeatherChanged(); homeOptions() }
             },
-            toggle("Прозрачная панель","softDock",false))
+            toggle("Больше прозрачности","softDock",false))
     }
 
     fun back() {
@@ -121,7 +122,7 @@ class Overlays(
     private fun openDisplaySettings() {
         val settings = app.settings
         settingsPage("Экран и обои", ::openUnvrslTools,
-            "Тема · ${settings.theme}" to {
+            "Тема · ${mapOf("glass" to "Стекло", "clock" to "Часы", "postcard" to "Открытка", "type" to "Текст")[settings.theme]}" to {
                 glassChoices("Тема", ::openDisplaySettings, settings.theme,
                     listOf("glass" to "Стекло", "clock" to "Часы", "postcard" to "Открытка", "type" to "Текст")) {
                     settings.theme = it
@@ -335,7 +336,7 @@ class Overlays(
         }
         addAction(panel, "Все функции UNVRSL") { openUnvrslTools() }
         show(panel, Gravity.CENTER)
-        onBack = ::openUnvrslTools
+        onBack = null
     }
 
     private fun addSlider(panel: LinearLayout, title: String, limit: Int, value: Int, update: (Int) -> Unit) {
