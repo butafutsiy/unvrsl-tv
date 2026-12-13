@@ -130,6 +130,10 @@ final class SceneClock {
             GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff36363c,0xff202026});
             bg.setCornerRadius(dp(20));bg.setStroke(dp(1),0x2affffff);tile.setBackground(bg);
         }
+        if("spotify".equals(key)){
+            tile.addView(new SpotifyWidget(activity,false,height),new LinearLayout.LayoutParams(-1,-1));
+            return tile;
+        }
         int gravity=under?Gravity.CENTER:Gravity.START|Gravity.CENTER_VERTICAL;
         TextView title=new TextView(activity);
         title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
