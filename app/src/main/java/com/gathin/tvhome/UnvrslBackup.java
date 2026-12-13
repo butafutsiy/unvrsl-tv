@@ -42,7 +42,9 @@ final class UnvrslBackup {
         if(Config.ROWS_BELOW_DOCK_KEY.equals(key))return v>=0&&v<=3;
         return Config.DOCK_OPACITY_KEY.equals(key)&&(v==30||v==50||v==70||v==100);
     }
-    static void restore(Context c,InputStream in)throws Exception{
+    static void validate(Context c,InputStream in)throws Exception{read(c,in,false);}
+    static void restore(Context c,InputStream in)throws Exception{read(c,in,true);}
+    private static void read(Context c,InputStream in,boolean apply)throws Exception{
         ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
         while((n=in.read(buffer))!=-1){if(b.size()+n>32768)throw new java.io.IOException("Large file");b.write(buffer,0,n);}
         JSONObject root=new JSONObject(new String(b.toByteArray(),StandardCharsets.UTF_8));
@@ -97,6 +99,6 @@ final class UnvrslBackup {
             String key="p"+i+"_forecast",v=p.getString(key);if(!Arrays.asList("hours","days").contains(v))throw new java.io.IOException(key);h.putString(key,v);
         }
         // Validate every supported field before saving anything; unrelated preferences are preserved.
-        if(!s.commit()||!h.commit())throw new java.io.IOException("Save");
+        if(apply&&(!s.commit()||!h.commit()))throw new java.io.IOException("Save");
     }
 }

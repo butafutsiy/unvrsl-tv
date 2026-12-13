@@ -19,9 +19,11 @@ public final class RecoveryActivity extends Activity {
     @Override protected void onCreate(Bundle state){super.onCreate(state);showMenu();}
     private void showMenu(){
         new AlertDialog.Builder(this).setTitle("UNVRSL TV · Восстановление")
-            .setItems(new String[]{"Безопасное оформление","Вернуть стандартное оформление","Открыть настройки Android","Открыть UNVRSL TV"},(d,i)->{
+            .setItems(new String[]{"Безопасное оформление","Вернуть стандартное оформление","Открыть настройки Android","Открыть UNVRSL TV","Выйти из автоматического безопасного режима"},(d,i)->{
                 if(i==0||i==1)confirm(i==0);
                 else if(i==2){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){Toast.makeText(this,"Настройки недоступны",Toast.LENGTH_SHORT).show();}finish();}
+                else if(i==4)new AlertDialog.Builder(this).setTitle("Вернуть обычное оформление?")
+                    .setPositiveButton("Вернуть",(dd,n)->{StartupGuard.clear(this);openHome();}).setNegativeButton("Отмена",(dd,n)->showMenu()).show();
                 else openHome();
             }).setNegativeButton("Закрыть",(d,n)->finish()).setOnCancelListener(d->finish()).show();
     }

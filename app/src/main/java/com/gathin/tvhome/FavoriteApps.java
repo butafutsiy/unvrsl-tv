@@ -29,6 +29,8 @@ final class FavoriteApps {
         }
         return merge(defaults,added,removed);
     }
+    static Set<String> defaults(Context c){return new HashSet<>(c.getSharedPreferences(STORE,Context.MODE_PRIVATE).getStringSet("seed",Collections.emptySet()));}
+    static boolean restoreDefaults(Context c,Set<String> values){return c.getSharedPreferences(STORE,Context.MODE_PRIVATE).edit().putStringSet("seed",new HashSet<>(values)).commit();}
     static Set<String> selected(Context c){
         Set<String> defaults=c.getSharedPreferences(STORE,Context.MODE_PRIVATE).getStringSet("seed",Collections.emptySet());
         return merge(defaults,LibraryApps.load(c),LibraryApps.loadRemoved(c));

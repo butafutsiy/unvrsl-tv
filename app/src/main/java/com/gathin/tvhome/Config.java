@@ -746,6 +746,10 @@ final class Config {
         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
 
+        if(StartupGuard.active(ctx)){
+            wallpapers.clear();wallpaper=null;wallpaperEnabled=false;moduleCards=false;
+            animations=false;advancedEffects=false;cinematic=false;ambientGlow=false;appGlow=false;skyIntensity=0;
+        }
         // UNVRSL Home is a single favourite shelf, with the full catalogue always reachable.
         singleRow=true;dockRow=true;rowsBelow=0;fillDock=true;homeSettings=false;
         library=true;librarySelection=false;libraryOkOpens=true;showLibraryPill=true;tileMenu=true;

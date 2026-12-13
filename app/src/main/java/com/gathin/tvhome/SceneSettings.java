@@ -12,10 +12,11 @@ final class SceneSettings {
     static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono"};
     private final SharedPreferences p;
     private final SceneSchedule schedule;
-    SceneSettings(Context c){p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);schedule=new SceneSchedule(c);}
+    private final Context context;
+    SceneSettings(Context c){context=c;p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);schedule=new SceneSchedule(c);}
     static int index(String value,String[] options){for(int i=0;i<options.length;i++)if(options[i].equals(value))return i;return 0;}
     String baseLayout(){return IDS[index(p.getString("scene_layout","cinema"),IDS)];}
-    String layout(){return schedule.effective(baseLayout());}
+    String layout(){return StartupGuard.active(context)?"native":schedule.effective(baseLayout());}
     String font(){return FONTS[index(p.getString("scene_font","sans-serif-light"),FONTS)];}
     int size(){return Math.max(70,Math.min(150,p.getInt("scene_size",100)));}
     boolean depth(){return p.getBoolean("scene_depth",true);}

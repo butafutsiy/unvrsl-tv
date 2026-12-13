@@ -16,6 +16,7 @@ final class PerformanceMode {
     private PerformanceMode(){}
     static String mode(Context c){String v=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).getString(KEY,"normal");return "light".equals(v)||"auto".equals(v)?v:"normal";}
     static boolean low(Context c){
+        if(StartupGuard.active(c))return true;
         String mode=mode(c);if("light".equals(mode))return true;if(!"auto".equals(mode))return false;
         ActivityManager m=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);return m!=null&&m.isLowRamDevice();
     }

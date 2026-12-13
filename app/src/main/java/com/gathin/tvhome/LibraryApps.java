@@ -78,6 +78,16 @@ final class LibraryApps {
         return true;
     }
 
+    static boolean replaceChoices(Context c,Set<String> added,Set<String> removed){
+        // Validate both before replacing either file.
+        encode(added);encode(removed);
+        return writeSet(store(c,false),added)&&writeSet(store(c,true),removed);
+    }
+    private static boolean writeSet(AtomicFile file,Set<String> values){
+        FileOutputStream output=null;
+        try{byte[] bytes=encode(values).getBytes(StandardCharsets.UTF_8);output=file.startWrite();output.write(bytes);file.finishWrite(output);return true;}
+        catch(IOException|RuntimeException e){if(output!=null)file.failWrite(output);return false;}
+    }
     private static boolean write(AtomicFile file, Set<String> saved, String pkg, boolean added) {
         FileOutputStream output = null;
         try {

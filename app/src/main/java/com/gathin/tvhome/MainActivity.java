@@ -472,10 +472,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String clockFormat = "system";
     private java.util.Map<Integer, String> homeHoldAppKeys = java.util.Collections.emptyMap();
 
+    private StartupGuard startupGuard;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         final long unvrslStart=android.os.SystemClock.elapsedRealtime();
         super.onCreate(savedInstanceState);
+        startupGuard=StartupGuard.begin(this);
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
@@ -530,6 +532,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             private boolean recorded;
             @Override public void onDraw(){
                 if(recorded)return;recorded=true;PerformanceMode.frame(unvrslStart);
+                if(startupGuard!=null){startupGuard.finish(true);startupGuard=null;}
+                if(StartupGuard.active(MainActivity.this))root.post(()->Toast.makeText(MainActivity.this,"Безопасный режим после сбоев · UNVRSL Recovery",Toast.LENGTH_LONG).show());
                 root.post(()->{if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnDrawListener(this);});
             }
         });
@@ -1474,6 +1478,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        if(startupGuard!=null){startupGuard.finish(false);startupGuard=null;}
         super.onDestroy();
         if(phoneRemote!=null)phoneRemote.stop();
         ViewTreeObserver tree = getWindow().getDecorView().getViewTreeObserver();

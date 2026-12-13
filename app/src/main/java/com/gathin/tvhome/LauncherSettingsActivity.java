@@ -182,13 +182,14 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.unvrslRemoteChoice).setOnClickListener(v->ShortcutSettings.open(this));
         findViewById(R.id.unvrslNetworkChoice).setOnClickListener(v->new HubNetwork(this).open(()->{},()->{}));
         findViewById(R.id.unvrslBackupChoice).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Резервная копия оформления")
-                .setMessage("Сохраняются настройки панели, профили и параметры Dock. Заметки, города, кэши, ключи и данные пульта не экспортируются.")
-                .setItems(new String[]{"Экспорт JSON","Импорт JSON"},(d,i)-> {
-                    Intent pick=new Intent(i==0?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
-                    pick.addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
-                    if(i==0)pick.putExtra(Intent.EXTRA_TITLE,"UNVRSL-TV-settings.json");
-                    try{startActivityForResult(pick,i==0?810:811);}catch(ActivityNotFoundException e){Toast.makeText(this,"Файловый менеджер недоступен",Toast.LENGTH_SHORT).show();}
+                .setTitle("Резервное копирование")
+                .setItems(new String[]{"Экспорт оформления JSON","Импорт оформления JSON","Копия для переноса ZIP","Восстановить из ZIP"},(d,i)-> {
+                    if(i>=2){
+                        boolean export=i==2;
+                        new AlertDialog.Builder(this).setTitle(export?"Создать копию для переноса?":"Восстановить пользовательские данные?")
+                            .setMessage(export?"ZIP содержит заметки, города, избранное, порядок приложений, локальные обои и оформления. Храните его в безопасном месте. VPN-ключи, токены и APK не включены.":"Настройки, заметки и избранное будут заменены данными копии. Локальные обои будут добавлены без перезаписи существующих файлов.")
+                            .setPositiveButton("Продолжить",(dd,n)->pickBackup(export,true)).setNegativeButton("Отмена",null).show();
+                    }else pickBackup(i==0,false);
                 }).setNegativeButton("Назад",null).show());
         findViewById(R.id.unvrslSceneChoice).setOnClickListener(v ->
                 SceneSettings.open(this,()->changed()));
@@ -203,8 +204,33 @@ public final class LauncherSettingsActivity extends Activity {
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
     }
 
+    private void pickBackup(boolean export,boolean full){
+        Intent pick=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE).setType(full?"application/zip":"application/json");
+        if(export)pick.putExtra(Intent.EXTRA_TITLE,full?"UNVRSL-TV-migration.zip":"UNVRSL-TV-settings.json");
+        try{startActivityForResult(pick,full?(export?813:814):(export?810:811));}catch(ActivityNotFoundException e){Toast.makeText(this,"Системный выбор файла недоступен",Toast.LENGTH_SHORT).show();}
+    }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==813||requestCode==814){
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+            android.net.Uri uri=data.getData();boolean export=requestCode==813;
+            AlertDialog progress=new AlertDialog.Builder(this).setTitle(export?"Создание копии":"Восстановление").setMessage("Обработка данных…").setCancelable(false).create();progress.show();
+            new Thread(()->{
+                boolean ok=false;
+                try{
+                    if(export)try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException();MigrationBackup.export(this,out);}
+                    else try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException();MigrationBackup.restore(this,in);}
+                    ok=true;
+                }catch(Exception|OutOfMemoryError ignored){}
+                final boolean success=ok;
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;progress.dismiss();
+                    Toast.makeText(this,success?(export?"Копия сохранена":"Данные восстановлены"):"Не удалось завершить копирование",Toast.LENGTH_LONG).show();
+                    if(success&&!export){changed();recreate();}
+                });
+            },"unvrsl-migration").start();return;
+        }
         if(requestCode==812){
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importWallpaper(data.getData());
             return;
