@@ -1880,7 +1880,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private int deckDescendants;
     void wallpaperInkChanged(){
         if(ambient!=null&&heroArt!=null&&glass!=null&&!allowAppColour())clearAppColour();
-        if(sceneClock!=null)sceneClock.updateGreeting();
+        if(sceneClock!=null){sceneClock.updateGreeting();sceneClock.depthChanged();}
     }
     private void closeDeck(){
         if(deck==null)return;
