@@ -100,8 +100,8 @@ final class UnvrslHub {
         TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
     }
     private GradientDrawable pageBackground(int strength){
-        int top=Math.max(138,Math.min(220,138+strength/2)),bottom=Math.max(185,Math.min(242,185+strength/2));
-        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x243449,(bottom<<24)|0x0d1523});
+        int top=Math.max(105,Math.min(185,105+strength/2)),bottom=Math.max(160,Math.min(225,160+strength/2));
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x242426,(bottom<<24)|0x101012});
     }
     private void section(LinearLayout body,String title){
         TextView t=text(title,13,0xffc4c4cc);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -127,7 +127,7 @@ final class UnvrslHub {
         t.setTag("action:"+id);t.setOnClickListener(v->action.run());return t;
     }
     private void more(){
-        String[] items={"Продолжить просмотр","Недавние приложения","Новости RSS","Полученные обои и APK","Виджеты","Профиль: "+PROFILES[data.profile()],"Все приложения","Состояние и уведомления"};
+        String[] items={"Продолжить просмотр","Недавние приложения","Новости RSS","Полученные обои и APK","Виджеты","Профиль: "+PROFILES[data.profile()],"Все приложения","Состояние и уведомления","Spotify"};
         new AlertDialog.Builder(activity).setTitle("Дополнительно").setItems(items,(d,i)->{
             switch(i){
                 case 0:WatchContinue.show(activity,()->close(false));break;
@@ -138,6 +138,9 @@ final class UnvrslHub {
                 case 5:chooseProfile(activity,this::render);break;
                 case 6:close(false);library.run();break;
                 case 7:statusCenter();break;
+                case 8:
+                    SpotifyWidget music=new SpotifyWidget(activity,true,160);music.setPadding(dp(20),dp(16),dp(20),dp(12));
+                    new AlertDialog.Builder(activity).setTitle("Сейчас играет").setView(music).setNegativeButton("Закрыть",null).show();break;
             }
         }).setNegativeButton("Назад",null).show();
     }
