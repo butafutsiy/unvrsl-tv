@@ -93,6 +93,7 @@ final class PhoneSettings {
             for(String key:new String[]{"weather","weather_at","report","hours","days"})h.remove(data.key(p,key));
         }
         for(String key:ScenePolicy.KEYS){
+            if("spotify".equals(key)&&!widgets.has(key))continue;
             JSONObject item=widgets.getJSONObject(key);
             String place=choice(item,"place",ScenePolicy.PLACES),style=choice(item,"style",ScenePolicy.STYLES);
             String widgetSize=item.has("size")?choice(item,"size",HubData.SIZES):data.size(p,key);
