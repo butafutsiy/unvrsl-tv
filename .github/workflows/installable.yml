@@ -28,10 +28,10 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 --decode > "$UNVRSL_KEYSTORE"
             trap 'rm -f "$UNVRSL_KEYSTORE"' EXIT
             gradle --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk output/UNVRSL-TV-0.7.1.apk
+            cp app/build/outputs/apk/release/app-release.apk output/UNVRSL-TV-1.0.0.apk
           fi
           gradle --no-daemon assembleDebug -PtvPreview
-          cp app/build/outputs/apk/debug/app-debug.apk output/UNVRSL-TV-0.7.1-Preview.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/UNVRSL-TV-1.0.0-Preview.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           for apk in output/*.apk; do "$signer" verify --verbose "$apk"; done
       - uses: actions/upload-artifact@v4

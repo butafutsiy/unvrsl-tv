@@ -79,7 +79,7 @@ class Overlays(
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(body)
         val room = (activity.resources.configuration.screenHeightDp - 130).coerceAtLeast(120)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(room, actions.size * 38))))
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(room, actions.size * 46))))
         show(panel, Gravity.CENTER)
         onBack = back
     }
@@ -125,12 +125,6 @@ class Overlays(
     private fun openDisplaySettings() {
         val settings = app.settings
         settingsPage("Экран и обои", ::openUnvrslTools,
-            "Тема · ${settings.theme}" to {
-                glassChoices("Тема", ::openDisplaySettings, settings.theme,
-                    listOf("glass" to "Стекло", "clock" to "Часы", "postcard" to "Открытка", "type" to "Текст")) {
-                    settings.theme = it
-                }
-            },
             "Выбрать обои" to {
                 openWallpaperPicker()
                 onBack = ::openDisplaySettings
@@ -233,16 +227,15 @@ class Overlays(
 
     fun openAppLibrary(items: List<DockItem>, onLaunch: (DockItem) -> Unit) {
         val panel = newPanel("Все приложения")
-        val width = (activity.resources.configuration.screenWidthDp - 112).coerceIn(260, 730)
-        val columns = (width / 105).coerceIn(3, 6)
+        val width = (activity.resources.configuration.screenWidthDp - 112).coerceAtLeast(260)
+        val columns = (width / 125).coerceIn(3, 7)
         val grid = LinearLayout(activity)
         grid.orientation = LinearLayout.VERTICAL
         val scroll = ScrollView(activity)
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(grid)
         val maxHeight = activity.resources.configuration.screenHeightDp - 150
-        val neededHeight = ((items.size + columns - 1) / columns) * 100
-        panel.addView(scroll, LinearLayout.LayoutParams(dp(width), dp(minOf(maxHeight, neededHeight).coerceAtLeast(90))))
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         for ((rowIndex, entries) in items.chunked(columns).withIndex()) {
             val row = LinearLayout(activity)
             for ((column, item) in entries.withIndex()) {
@@ -255,7 +248,7 @@ class Overlays(
                     openTileMenu(item, rowIndex * columns + column, items.size)
                     true
                 }
-                val params = LinearLayout.LayoutParams(0, dp(91), 1f)
+                val params = LinearLayout.LayoutParams(0, dp(106), 1f)
                 params.setMargins(dp(4), dp(4), dp(4), dp(5))
                 row.addView(tile, params)
             }
@@ -267,7 +260,8 @@ class Overlays(
             }
             grid.addView(row)
         }
-        show(panel, Gravity.CENTER)
+        show(panel, Gravity.CENTER, true)
+        panel.layoutParams = FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply { setMargins(dp(28), dp(24), dp(28), dp(24)) }
     }
 
     private fun appLibraryTile(item: DockItem): LinearLayout {
@@ -279,11 +273,11 @@ class Overlays(
         tile.contentDescription = item.label
         tile.setBackgroundResource(R.drawable.menu_item)
         val icon = ImageView(activity)
-        icon.setImageDrawable(item.icon)
+        icon.setImageDrawable(item.banner ?: item.icon)
         icon.setBackgroundResource(R.drawable.tile_clip)
         icon.clipToOutline = true
-        icon.scaleType = ImageView.ScaleType.FIT_CENTER
-        tile.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
+        icon.scaleType = if (item.banner != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+        tile.addView(icon, LinearLayout.LayoutParams(-1, dp(67)).apply { setMargins(dp(8), dp(6), dp(8), 0) })
         val label = newText(item.label, 14f, 0xffe6edf2.toInt())
         label.gravity = Gravity.CENTER
         label.setSingleLine(true)
@@ -295,20 +289,28 @@ class Overlays(
 
     fun openUnvrslControls() {
         val panel = newPanel("Центр управления")
+        val vpnOn = VpnWatch.isOn(activity)
         val shortcuts = listOf(
-            (if (VpnWatch.isOn(activity)) "VPN · Активен" else "VPN · Выкл.") to UnvrslToolsActivity.VPN_TOGGLE,
-            "Сценарии" to UnvrslToolsActivity.SCENES,
-            "Настройки ТВ" to UnvrslToolsActivity.TV_SETTINGS,
-            "Wi-Fi" to UnvrslToolsActivity.WIFI,
-            "Bluetooth" to UnvrslToolsActivity.BLUETOOTH,
-            "Телефон · пульт" to UnvrslToolsActivity.PHONE,
+            Triple("VPN", if (vpnOn) "Подключён" else "Выключен", UnvrslToolsActivity.VPN_TOGGLE),
+            Triple("Wi-Fi", "Сеть", UnvrslToolsActivity.WIFI),
+            Triple("Bluetooth", "Устройства", UnvrslToolsActivity.BLUETOOTH),
+            Triple("Сценарии", "Режим экрана", UnvrslToolsActivity.SCENES),
+            Triple("Пульт", "Телефон", UnvrslToolsActivity.PHONE),
+            Triple("Настройки ТВ", "Система", UnvrslToolsActivity.TV_SETTINGS),
         )
         for (group in shortcuts.chunked(3)) {
             val row = LinearLayout(activity)
-            for ((label, page) in group) {
-                val action = addAction(row, label) { openUnvrslPage(page) }
-                action.gravity = Gravity.CENTER
-                action.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            for ((label, subtitle, page) in group) {
+                val action = addAction(row, "$label\n$subtitle") {
+                    if (page == UnvrslToolsActivity.PHONE) openPhoneInfo() else openUnvrslPage(page)
+                }
+                action.gravity = Gravity.CENTER_VERTICAL
+                action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
+                action.setBackgroundResource(R.drawable.control_tile)
+                action.setPadding(dp(16), dp(8), dp(12), dp(8))
+                action.layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                }
             }
             panel.addView(row)
         }
@@ -342,8 +344,9 @@ class Overlays(
         wrapper.orientation = LinearLayout.VERTICAL
         scroll.addView(panel)
         wrapper.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-        val room = (activity.resources.configuration.screenHeightDp - 64).coerceAtLeast(160)
-        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 420)))
+        val room = (activity.resources.configuration.screenHeightDp - 72).coerceAtLeast(160)
+        scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(minOf(room, 390)))
+        wrapper.layoutParams = LinearLayout.LayoutParams(-1, -2)
         show(wrapper, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, true)
         onBack = null
     }
@@ -852,7 +855,7 @@ class Overlays(
         panel.orientation = LinearLayout.VERTICAL
         panel.setBackgroundResource(R.drawable.panel)
         panel.setPadding(dp(20), dp(16), dp(20), dp(16))
-        val heading = newText(title, 22f, 0xFFFFFFFF.toInt())
+        val heading = newText(title, 26f, 0xFFFFFFFF.toInt())
         heading.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         heading.setPadding(dp(8), 0, 0, dp(8))
         panel.addView(heading)
@@ -860,7 +863,7 @@ class Overlays(
     }
 
     private fun addAction(parent: LinearLayout, label: String, action: () -> Unit): TextView {
-        val button = newText(label, 15f, 0)
+        val button = newText(label, 17f, 0)
         button.setTextColor(activity.resources.getColorStateList(R.color.menu_text, activity.theme))
         button.setBackgroundResource(R.drawable.menu_item)
         button.setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -884,7 +887,7 @@ class Overlays(
     }
 
     private fun show(panel: LinearLayout, gravity: Int, matchWidth: Boolean = false) {
-        container.setBackgroundColor(0x66000000)
+        container.setBackgroundColor(0xA0000000.toInt())
         val width = if (matchWidth) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
         val params = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
         params.setMargins(dp(44), dp(32), dp(44), dp(32))

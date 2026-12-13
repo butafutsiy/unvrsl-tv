@@ -40,7 +40,7 @@
     <TextView android:id="@+id/brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"/>
     <include layout="@layout/part_now_playing" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|top" android:visibility="gone"/>
     <LinearLayout android:id="@+id/glass_composition" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:layout_marginStart="42dp" android:layout_marginEnd="42dp" android:layout_marginTop="22dp" android:layout_marginBottom="124dp"
+        android:layout_marginStart="42dp" android:layout_marginEnd="42dp" android:layout_marginTop="22dp" android:layout_marginBottom="116dp"
         android:gravity="center" android:orientation="horizontal">
         <LinearLayout android:id="@+id/glass_info" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:gravity="center_vertical" android:orientation="vertical" android:paddingEnd="22dp">
@@ -64,8 +64,8 @@
             android:includeFontPadding="false" android:shadowColor="#B0000000" android:shadowRadius="8" android:gravity="center" android:maxLines="1" android:ellipsize="end"/>
             <com.glasshome.tv.DepthClockView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
                 android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFFFF"
-                android:textSize="170sp" android:shadowColor="#55000000" android:shadowRadius="10"
-                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="24sp" android:autoSizeMaxTextSize="240sp" android:autoSizeStepGranularity="2sp"/>
+                android:textSize="150sp" android:shadowColor="#55000000" android:shadowRadius="10"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="24sp" android:autoSizeMaxTextSize="180sp" android:autoSizeStepGranularity="2sp"/>
             <include layout="@layout/part_weather_week" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"/>
         </LinearLayout>
     </LinearLayout>
@@ -79,11 +79,11 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginStart="40dp"
         android:layout_marginEnd="40dp"
-        android:layout_marginBottom="20dp"
+        android:layout_marginBottom="28dp"
         android:background="@drawable/glass_panel"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:padding="10dp">
+        android:padding="6dp">
 
         <FrameLayout
             android:id="@+id/dock_scroll"
@@ -112,7 +112,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginBottom="112dp"
+        android:layout_marginBottom="108dp"
         android:background="@drawable/glass_label"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"

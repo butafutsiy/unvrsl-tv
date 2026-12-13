@@ -112,7 +112,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = application as GlassHomeApp
-        theme = app.settings.theme
+        theme = "glass"
         language = I18n.language
         setContentView(layoutFor(theme))
         val brand: TextView? = findViewById(R.id.brand)
@@ -210,10 +210,12 @@ class MainActivity : Activity() {
 
         overlays = Overlays(this, findViewById(R.id.overlay), app)
         overlays.onOpened = {
+            dockLabel?.visibility = View.INVISIBLE
             dock.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             findViewById<LinearLayout>(R.id.glass_info)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         overlays.onClosed = {
+            dockLabel?.visibility = View.VISIBLE
             dock.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             findViewById<LinearLayout>(R.id.glass_info)?.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             focusDock()
@@ -491,7 +493,7 @@ class MainActivity : Activity() {
     // ---------- theme and fonts ----------
 
     private fun layoutFor(theme: String): Int {
-        return THEME_LAYOUTS[theme] ?: R.layout.home_clock
+        return R.layout.home_glass
     }
 
     private fun applyFonts() {
@@ -499,10 +501,10 @@ class MainActivity : Activity() {
         timeView.typeface = Fonts.clock(this, font)
         if (theme == "glass") {
             timeView.setAutoSizeTextTypeUniformWithConfiguration(32,
-                (app.settings.glassSize * Fonts.clockScale(font)).toInt().coerceAtLeast(32), 2, TypedValue.COMPLEX_UNIT_SP)
+                (minOf(app.settings.glassSize, (resources.configuration.screenHeightDp * .34f).toInt()) * Fonts.clockScale(font)).toInt().coerceAtLeast(32), 2, TypedValue.COMPLEX_UNIT_SP)
         } else timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, timeSizePx * Fonts.clockScale(font))
         val caption = Fonts.caption(this, font)
-        dateView.typeface = caption
+        dateView.typeface = TypefaceForInterface()
         weatherView.typeface = caption
         weatherCornerTemperature?.typeface = Fonts.clock(this, font)
         weatherCornerText?.typeface = caption
@@ -510,6 +512,8 @@ class MainActivity : Activity() {
             placeView.typeface = caption
         }
     }
+
+    private fun TypefaceForInterface() = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
 
     // ---------- clock and night mode ----------
 
@@ -539,7 +543,7 @@ class MainActivity : Activity() {
         val color = if (dark) 0xFF14212C.toInt() else Color.WHITE
         timeView.setTextColor(color)
         dateView.setTextColor(color)
-        val shadow = if (dark) 0x30FFFFFF else 0x88000000.toInt()
+        val shadow = if (dark) 0x20FFFFFF else 0x60000000
         timeView.setShadowLayer(dp(8).toFloat(), 0f, dp(1).toFloat(), shadow)
         dateView.setShadowLayer(dp(5).toFloat(), 0f, dp(1).toFloat(), shadow)
     }
@@ -1010,7 +1014,7 @@ class MainActivity : Activity() {
         app.lastDock = fresh
         dock.removeAllViews()
         val wordFont = Fonts.clock(this, app.settings.clockFont)
-        val dockSlots = ((resources.configuration.screenWidthDp - 112) / (DockTiles.GLASS_TILE_WIDTH + 10)).coerceIn(2, 8)
+        val dockSlots = ((resources.configuration.screenWidthDp - 136) / (DockTiles.GLASS_TILE_WIDTH + 10)).coerceIn(2, 7)
         val dockItems = if (theme == "glass") items.filter { it.key != AppCatalog.SETTINGS_KEY }.take(dockSlots - 1) else items
         for (item in dockItems) {
             val tile = tiles.make(item, wordFont)
@@ -1025,8 +1029,7 @@ class MainActivity : Activity() {
         val tools = DockItem("unvrsl:tools", "Настройки", null, null, icon, icon)
         val shortcut = tiles.make(tools, wordFont)
         shortcut.setOnClickListener { overlays.openUnvrslTools() }
-        val settingsPosition = if (theme == "glass") dock.childCount else minOf(1, dock.childCount)
-        if (theme != "glass") dock.addView(shortcut, settingsPosition)
+        if (theme != "glass") dock.addView(shortcut, minOf(1, dock.childCount))
         if (theme == "glass") {
             val grid = getDrawable(R.drawable.apps_grid)
             val all = DockItem("unvrsl:all-apps", "Все приложения", null, null, grid, grid)
@@ -1111,12 +1114,7 @@ class MainActivity : Activity() {
         private const val UPDATE_QUESTION_DELAY_MS = 1500L
 
         /** The layout of each theme in HomeSettings.THEMES. */
-        val THEME_LAYOUTS = mapOf(
-            "clock" to R.layout.home_clock,
-            "glass" to R.layout.home_glass,
-            "postcard" to R.layout.home_postcard,
-            "type" to R.layout.home_type,
-        )
+        val THEME_LAYOUTS = mapOf("glass" to R.layout.home_glass)
 
         private const val WEATHER_EVERY_MS = 30 * 60_000L
         private const val PHOTOS_SETTLE_MS = 3_000L

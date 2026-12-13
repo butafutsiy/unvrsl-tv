@@ -25,7 +25,7 @@ class ThemeLayoutsTest {
     private val layouts = MainActivity.THEME_LAYOUTS
 
     /** Postcard has no room for it: its weather is a line under the date. */
-    private val themesWithWeekPanel = setOf("clock", "glass", "type")
+    private val themesWithWeekPanel = setOf("glass")
 
     private val required = mapOf(
         "time" to R.id.time,
@@ -82,6 +82,11 @@ class ThemeLayoutsTest {
             assertTrue("$theme slide_a", root.findViewById<View>(R.id.slide_a) is ZoomFrame)
             assertTrue("$theme slide_b", root.findViewById<View>(R.id.slide_b) is ZoomFrame)
         }
+    }
+
+    @Test
+    fun onlyOneLauncherLayoutRemainsReachable() {
+        assertEquals(setOf("glass"), layouts.keys)
     }
 
     @Test

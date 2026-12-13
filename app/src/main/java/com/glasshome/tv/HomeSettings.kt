@@ -52,8 +52,8 @@ class HomeSettings(context: Context) {
 
     /** Home screen layout: one of [THEMES]. */
     var theme: String
-        get() = valid(prefs.getString("theme", "glass"), THEMES, "glass")
-        set(value) = prefs.edit().putString("theme", value).apply()
+        get() = "glass"
+        set(value) { prefs.edit().putString("theme", "glass").apply() }
 
     // Independent presentation settings; existing themes and user data remain intact.
     var glassLayout: String
@@ -91,7 +91,7 @@ class HomeSettings(context: Context) {
         set(value) = prefs.edit().putString("glass_tone", value).apply()
 
     var glassSize: Int
-        get() = prefs.getInt("glass_size", 240).coerceIn(100, 280)
+        get() = prefs.getInt("glass_size", 180).coerceIn(100, 280)
         set(value) = prefs.edit().putInt("glass_size", value.coerceIn(100, 280)).apply()
 
     /** Typeface for the clock and date: one of [FONTS]. */
@@ -178,7 +178,7 @@ class HomeSettings(context: Context) {
     companion object {
         val GLASS_ORDERS = listOf("weather,fx,notes", "weather,notes,fx", "fx,weather,notes", "fx,notes,weather", "notes,weather,fx", "notes,fx,weather")
         val BUTTON_COLORS = listOf("red", "green", "yellow", "blue")
-        val THEMES = listOf("clock", "glass", "postcard", "type")
+        val THEMES = listOf("glass")
         val FONTS = listOf("instrument", "dmserif", "bebas", "spacemono", "modern", "light", "bold", "condensed")
         val WEATHER_STYLES = listOf("week", "line", "compact", "minimal", "corner", "forecast")
         val DATE_FORMATS = listOf("words", "long", "short", "dmy", "mdy", "iso")

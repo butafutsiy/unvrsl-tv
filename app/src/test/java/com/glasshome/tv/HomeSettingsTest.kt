@@ -31,6 +31,18 @@ class HomeSettingsTest {
     }
 
     @Test
+    fun legacyThemeCannotRestoreAnotherLauncher() {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        for (old in listOf("clock", "postcard", "type")) {
+            prefs.edit().putString("theme", old).commit()
+            val settings = HomeSettings(context)
+            assertEquals("glass", settings.theme)
+            settings.theme = old
+            assertEquals("glass", settings.theme)
+        }
+    }
+
+    @Test
     fun homeIsCaughtBeforeGoogleTvUnlessChanged() {
         val settings = HomeSettings(context)
         assertEquals("catch", settings.homeButton)

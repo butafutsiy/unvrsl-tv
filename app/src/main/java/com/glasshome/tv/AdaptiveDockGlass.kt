@@ -42,12 +42,12 @@ class AdaptiveDockGlass(
         paint.colorFilter = filter
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.shader = LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(0x66ffffff, 0x66091c2a, 0xb315232c.toInt()), null, Shader.TileMode.CLAMP)
+            intArrayOf(0x18ffffff, 0x550d1118, 0x9910151a.toInt()), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = owner.resources.displayMetrics.density
-        paint.color = 0x77ffffff
+        paint.color = 0x30ffffff
         rect.inset(paint.strokeWidth / 2f, paint.strokeWidth / 2f)
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.style = Paint.Style.FILL

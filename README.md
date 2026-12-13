@@ -95,3 +95,6 @@ GitHub Actions: загрузите этот проект в отдельный �
 
 ### Liquid Glass на ТВ
 Dock использует маленькую текстуру текущих обоев с интерполяцией и полупрозрачным бликом. Это экономичный эффект матового стекла, не точная оптическая модель Apple. Плитки приложений формата 16:9 используют доступные баннеры, иначе иконки. Погода в Glass при отсутствии сети показывает последнее сохранённое значение с датой, а не свежий прогноз. Добавлены Light, Bold и Condensed для часов.
+
+## 1.0 Clean Rebuild (first migration)
+Only the Glass home layout can be selected. Legacy preferences cannot restore the other home layouts. Utility Activity no longer renders its own alternate launcher; it hosts routed tools and a return action. New full-screen application library, compact control modules, neutral dock, and smaller responsive typography. Old layout resources and utility functions remain for compatibility during migration. The separate preview package must be removed after switching to a correctly signed production install; do not uninstall the existing app until its data are backed up.
