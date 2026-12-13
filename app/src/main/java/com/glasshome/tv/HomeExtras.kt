@@ -29,7 +29,7 @@ internal class HomeExtras(
     private var loading = false
     private var searchId = 0
     private var colors = GlassColors.neutral
-    private val climate: TextView = chip("Погода\nВыбрать город") { forecast() }
+    private val climate: TextView = chip("Погода\nВыбрать город",host.findViewById(R.id.weather)) { forecast() }
     private val row = LinearLayout(host)
     private val vpn: TextView = chip("VPN") { menu.openUnvrslPage(Tools.VPN_TOGGLE) }
     private val controls: TextView = chip("Пульт") { menu.openUnvrslControls() }
@@ -41,7 +41,7 @@ internal class HomeExtras(
     private val density = host.resources.displayMetrics.density
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density + .5f).toInt()
 
-    private fun chip(label: String, click: () -> Unit): TextView = TextView(host).apply {
+    private fun chip(label: String, view: TextView = TextView(host), click: () -> Unit): TextView = view.apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (host.resources.configuration.screenWidthDp < 665) 11f else 13f)
         setTextColor(Color.WHITE)
@@ -61,6 +61,7 @@ internal class HomeExtras(
 
     fun attach() {
         val root = host.findViewById<FrameLayout>(R.id.root)
+        (climate.parent as? android.view.ViewGroup)?.removeView(climate)
         row.id = R.id.home_shelf
         row.clipChildren = false
         row.gravity = Gravity.CENTER
@@ -201,6 +202,10 @@ internal class HomeExtras(
         if (!weather.enabled) { weather.enabled=true; redrawWeather(); return }
         val now = weather.cached()
         val style = (host.application as? GlassHomeApp)?.settings?.weatherStyle
+        if (style == "week" && now != null && now.days.isNotEmpty()) {
+            menu.week(place.name.substringBefore(','),::chooseCity)
+            return
+        }
         val count = if (style == "forecast") 3 else 7
         val days = I18n.list("date.weekdays_short")
         val facts = now?.days?.take(count)?.map { "${days.getOrNull(it.weekday).orEmpty()}   ${it.low}°  /  ${it.high}°   ·   ${it.rainChance}%" }.orEmpty()

@@ -27,6 +27,7 @@
             android:visibility="gone" />
     </LinearLayout>
     <include layout="@layout/part_vpn" />
+    <include layout="@layout/part_weather_week" android:visibility="gone" />
 
     <FrameLayout android:id="@+id/glass_dock_frame" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="44dp"

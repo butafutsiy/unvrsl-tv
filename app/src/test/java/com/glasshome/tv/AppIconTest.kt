@@ -12,10 +12,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The bear on the icon and banner: its eyes and nose are cut out of the head
- * (evenOdd), so they show the screen behind, not a solid light face.
- */
+/** Check the UNVRSL mark on both Android launch surfaces. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [34])
@@ -29,42 +26,17 @@ class AppIconTest {
         return bitmap
     }
 
-    @Test
-    fun theIconsBearHasEyesCutOut() {
-        // 1 viewport unit = 4 px.
-        val icon = render(R.drawable.icon, 432, 432)
-        val face = icon.getPixel(54 * 4, 42 * 4)
-        val leftEye = icon.getPixel((49.5 * 4).toInt(), (46.9 * 4).toInt())
-        val rightEye = icon.getPixel((61 * 4).toInt(), (46.9 * 4).toInt())
-        val nose = icon.getPixel(54 * 4, (51.6 * 4).toInt())
-        val beside = icon.getPixel(30 * 4, 60 * 4)
-        assertEquals(0xFFC4F4EF.toInt(), face)
-        assertNotEquals(face, leftEye)
-        assertNotEquals(face, rightEye)
-        assertNotEquals(face, nose)
-        // A hole shows the screen behind it: the same colour as the screen next to the bear, give or take the gradient.
-        assertColorNear(beside, leftEye)
+    private fun checkMark(image: Bitmap, x: Int, y: Int, scale: Int) {
+        fun pixel(u:Int,v:Int) = image.getPixel((u+x)*scale,(v+y)*scale)
+        val white = 0xfff5faff.toInt()
+        assertEquals(white,pixel(28,38))
+        assertEquals(white,pixel(78,38))
+        assertEquals(white,pixel(54,80))
+        assertEquals(0xff90dfff.toInt(),pixel(54,41))
+        assertNotEquals(white,pixel(54,60))
+        assertNotEquals(white,pixel(7,38))
     }
 
-    @Test
-    fun theBannerHasTheSameBear() {
-        // Banner: 320x180, the icon's picture at 1.5x moved by (79, 5.25); 1 unit = 2 px.
-        val banner = render(R.drawable.banner, 640, 360)
-        val faceX = (79 + 54 * 1.5) * 2
-        val faceY = (5.25 + 42 * 1.5) * 2
-        val eyeX = (79 + 49.5 * 1.5) * 2
-        val eyeY = (5.25 + 46.9 * 1.5) * 2
-        val face = banner.getPixel(faceX.toInt(), faceY.toInt())
-        assertEquals(0xFFC4F4EF.toInt(), face)
-        assertNotEquals(face, banner.getPixel(eyeX.toInt(), eyeY.toInt()))
-    }
-
-    private fun assertColorNear(expected: Int, actual: Int) {
-        val red = Math.abs(((expected shr 16) and 0xFF) - ((actual shr 16) and 0xFF))
-        val green = Math.abs(((expected shr 8) and 0xFF) - ((actual shr 8) and 0xFF))
-        val blue = Math.abs((expected and 0xFF) - (actual and 0xFF))
-        if (red > 16 || green > 16 || blue > 16) {
-            throw AssertionError("Expected a colour near #%08X, got #%08X".format(expected, actual))
-        }
-    }
+    @Test fun appIcon() = checkMark(render(R.drawable.icon,432,432),0,0,4)
+    @Test fun tvBanner() = checkMark(render(R.drawable.banner,640,360),106,36,2)
 }

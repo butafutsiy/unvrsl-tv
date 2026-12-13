@@ -528,18 +528,18 @@ class MainActivity : Activity() {
         }
         handler.removeCallbacks(weatherTick)
         val weather = app.weather
-        extras?.showWeather(weather.cached())
+        val cached = weather.cached()
+        extras?.showWeather(cached)
         if (!weather.enabled || weather.place() == null) {
             shownWeather = null
-            weatherView.visibility = View.GONE
+            if (extras == null) weatherView.visibility = View.GONE
             weatherCorner?.visibility = View.GONE
             weatherWeek?.visibility = View.GONE
             showCaptionWithCredit()
             return
         }
-        val cached = weather.cached()
         if (cached == null) {
-            weatherView.visibility = View.GONE
+            if (extras == null) weatherView.visibility = View.GONE
             weatherCorner?.visibility = View.GONE
             weatherWeek?.visibility = View.GONE
         } else {
@@ -573,6 +573,9 @@ class MainActivity : Activity() {
         val place = app.weather.place() ?: return
         extras?.let {
             it.showWeather(now)
+            if (app.settings.weatherStyle == "week" && weatherWeek != null) {
+                showWeek(now,place.name,WeatherIcons.forCode(now.code, now.isDay))
+            }
             showCaptionWithCredit()
             return
         }

@@ -290,6 +290,27 @@ class Overlays(
         return tile
     }
 
+    private var restoreWeek: (() -> Unit)? = null
+
+    fun week(city:String, edit:()->Unit) {
+        val panel = newPanel(city)
+        val week = activity.findViewById<View>(R.id.weather_week)
+        val root = week.parent as ViewGroup
+        val index = root.indexOfChild(week)
+        val params = week.layoutParams
+        root.removeView(week)
+        panel.addView(week,LinearLayout.LayoutParams(-2,-2))
+        week.visibility = View.VISIBLE
+        restoreWeek = {
+            panel.removeView(week)
+            week.visibility = View.GONE
+            root.addView(week,index,params)
+        }
+        addAction(panel,"Готово") { close() }
+        addAction(panel,"Изменить город") { close(); edit() }
+        show(panel,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+    }
+
     fun info(title:String, body:String, action:String, edit:()->Unit) {
         val panel = newPanel(title)
         panel.minimumWidth = dp(344)
@@ -374,6 +395,8 @@ class Overlays(
         val later = updateLater
         updateLater = null
         later?.invoke()
+        restoreWeek?.invoke()
+        restoreWeek = null
         container.removeAllViews()
         container.visibility = View.GONE
         for (thumb in thumbs) {
