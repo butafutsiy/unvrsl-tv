@@ -148,21 +148,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private UnvrslHub unvrslHub;
     private LiveScreenEditor liveEditor;
     boolean screenEditorOpen(){return liveEditor!=null;}
-    void openLiveEditor(){
+    void openLiveEditor(){openLiveEditor("clock");}
+    void openLiveEditor(String section){
         if(liveEditor!=null||!resumed||!hasWindowFocus()||!tilesReady||reordering||openPopup!=null||cardPrompt!=null||!(root.getParent() instanceof FrameLayout))return;
         if(StartupGuard.active(this)){Toast.makeText(this,"Сначала выйдите из безопасного режима",Toast.LENGTH_SHORT).show();return;}
         if(unvrslHub.isOpen())unvrslHub.close(false);
         if(volumeHud!=null)volumeHud.close();
         root.removeCallbacks(showIdleClock);
         cancelHoldOk();cancelPendingFocusScroll();
-        liveEditor=new LiveScreenEditor(this,root,this::remoteAppearanceChanged,()->{
+        liveEditor=new LiveScreenEditor(this,root,section,this::remoteAppearanceChanged,()->{
             liveEditor=null;remoteAppearanceChanged();
             if(resumed){focusTile(lastFocused);restartIdleClock();}
         });
     }
     private void openPendingLiveEditor(){
         if(!getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,false)||!tilesReady||!resumed||!hasWindowFocus())return;
-        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR);openLiveEditor();
+        String section=getIntent().getStringExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION);
+        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR);getIntent().removeExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION);openLiveEditor(section==null?"clock":section);
     }
     private VolumeHud volumeHud;
     private int handledVolumeKey=-1;
@@ -1289,6 +1291,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onActivityResult(requestCode, resultCode, data);
         if(requestCode==LAUNCHER_SETTINGS_REQUEST&&resultCode==RESULT_OK&&data!=null&&data.getBooleanExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,false)){
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,true);
+            getIntent().putExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION,data.getStringExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION));
             root.post(this::openPendingLiveEditor);
         }
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK

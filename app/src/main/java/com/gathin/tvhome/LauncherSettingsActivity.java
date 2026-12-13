@@ -28,7 +28,23 @@ public final class LauncherSettingsActivity extends Activity {
 
     static final String EXTRA_REORDER = "com.gathin.tvhome.extra.REORDER_FROM_SETTINGS";
     static final String EXTRA_LIVE_EDITOR="com.gathin.tvhome.extra.LIVE_SCREEN_EDITOR";
+    static final String EXTRA_EDITOR_SECTION="com.gathin.tvhome.extra.EDITOR_SECTION";
     private SharedPreferences choices;
+    private final int[] navIds={R.id.settingsNav0,R.id.settingsNav1,R.id.settingsNav2,R.id.settingsNav3,R.id.settingsNav4,R.id.settingsNav5,R.id.settingsNav6};
+    private final int[] pageIds={R.id.settingsPage0,R.id.settingsPage1,R.id.settingsPage2,R.id.settingsPage3,R.id.settingsPage4,R.id.settingsPage5,R.id.settingsPage6};
+    private int category=0;
+    private void showCategory(int selected){
+        category=Math.max(0,Math.min(pageIds.length-1,selected));
+        for(int i=0;i<pageIds.length;i++){
+            findViewById(pageIds[i]).setVisibility(i==category?View.VISIBLE:View.GONE);
+            findViewById(navIds[i]).setSelected(i==category);
+        }
+        android.widget.ScrollView scroll=findViewById(R.id.settingsContentScroll);scroll.scrollTo(0,0);
+    }
+    private void editor(String section){
+        setResult(RESULT_OK,new Intent().putExtra(EXTRA_LIVE_EDITOR,true).putExtra(EXTRA_EDITOR_SECTION,section));finish();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("settings_category",category);}
     private final TextView[] columnChoices = new TextView[4];
     private final TextView[] rowChoices = new TextView[4];
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
@@ -198,9 +214,10 @@ public final class LauncherSettingsActivity extends Activity {
                             .setPositiveButton("Продолжить",(dd,n)->pickBackup(export,true)).setNegativeButton("Отмена",null).show();
                     }else pickBackup(i==0,false);
                 }).setNegativeButton("Назад",null).show());
-        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v -> {
-            setResult(RESULT_OK,new Intent().putExtra(EXTRA_LIVE_EDITOR,true));finish();
-        });
+        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v->editor("clock"));
+        findViewById(R.id.liveDockChoice).setOnClickListener(v->editor("dock"));
+        findViewById(R.id.liveWidgetsChoice).setOnClickListener(v->editor("widgets"));
+        findViewById(R.id.liveWallpaperChoice).setOnClickListener(v->editor("wallpaper"));
         findViewById(R.id.unvrslAdvancedSceneChoice).setOnClickListener(v->SceneSettings.open(this,()->changed()));
         findViewById(R.id.unvrslHubChoice).setOnClickListener(v ->
                 UnvrslHub.configure(this, () -> changed()));
@@ -209,7 +226,11 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
-        findViewById(R.id.unvrslSceneChoice).requestFocus();
+        for(int i=0;i<navIds.length;i++){
+            final int n=i;View nav=findViewById(navIds[i]);nav.setOnClickListener(v->showCategory(n));
+            nav.setOnFocusChangeListener((v,focused)->{if(focused)showCategory(n);});
+        }
+        showCategory(state==null?0:state.getInt("settings_category",0));findViewById(navIds[category]).requestFocus();
     }
 
     private void pickBackup(boolean export,boolean full){

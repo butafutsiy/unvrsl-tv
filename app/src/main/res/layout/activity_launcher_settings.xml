@@ -1,36 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/unvrsl_settings_background"
-    android:fillViewport="true">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:background="@drawable/unvrsl_settings_background" android:paddingStart="26dp" android:paddingEnd="26dp" android:paddingTop="22dp" android:paddingBottom="22dp">
+<LinearLayout android:layout_width="236dp" android:layout_height="match_parent" android:orientation="vertical" android:paddingEnd="14dp">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="UNVRSL TV" android:textColor="@color/unvrsl_secondary" android:textSize="12sp" android:letterSpacing=".12"/>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Настройки" android:textColor="#FFFFFFFF" android:textSize="27sp" android:fontFamily="sans-serif-medium" android:layout_marginBottom="14dp"/>
+<ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="false" android:scrollbars="none"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+<TextView android:id="@+id/settingsNav0" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Экран и часы" />
+<TextView android:id="@+id/settingsNav1" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Smart Dock" />
+<TextView android:id="@+id/settingsNav2" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Виджеты" />
+<TextView android:id="@+id/settingsNav3" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Обои и ожидание" />
+<TextView android:id="@+id/settingsNav4" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Подключения" />
+<TextView android:id="@+id/settingsNav5" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Производительность" />
+<TextView android:id="@+id/settingsNav6" style="@style/SettingsRow" android:layout_height="48dp" android:layout_marginBottom="5dp" android:text="Система" />
+</LinearLayout></ScrollView>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="OK · открыть раздел" android:textColor="@color/unvrsl_secondary" android:textSize="12sp"/>
+</LinearLayout>
+<View android:layout_width="1dp" android:layout_height="match_parent" android:background="#22FFFFFF"/>
+<ScrollView android:id="@+id/settingsContentScroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingStart="20dp" android:paddingEnd="4dp" android:fillViewport="true" android:scrollbars="none"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+<LinearLayout android:id="@+id/settingsPage0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="visible"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Экран и часы" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Композиция, часы, шрифты и оформление" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingStart="72dp"
-        android:paddingEnd="72dp"
-        android:paddingTop="38dp"
-        android:paddingBottom="38dp">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="UNVRSL TV"
-            android:textColor="@color/unvrsl_secondary"
-            android:letterSpacing="0.14"
-            android:textSize="13sp"
-            android:fontFamily="sans-serif-medium" />
-
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="@string/launcher_settings"
-            android:textColor="#FFFFFFFF" android:textSize="36sp" android:fontFamily="sans-serif-medium" />
-
-        <TextView style="@style/UnvrslSectionTitle" android:text="ОФОРМЛЕНИЕ" />
-
-        <TextView android:id="@+id/unvrslRatesChoice" style="@style/SettingsRow"
-            android:layout_marginTop="10dp" android:text="Курсы валют и криптовалют" />
+        
         <TextView android:id="@+id/unvrslCatalogChoice" style="@style/SettingsRow"
             android:layout_marginTop="10dp" android:text="Коллекция оформления" />
         <TextView
@@ -40,13 +28,27 @@
             android:text="Настройки экрана · живой предпросмотр" />
         <TextView android:id="@+id/unvrslAdvancedSceneChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Расширенное оформление" />
 
-        <TextView
-            android:id="@+id/unvrslHubChoice"
-            style="@style/SettingsRow"
-            android:layout_marginTop="10dp"
-            android:text="@string/unvrsl_hub_settings" />
+        
 
-        <TextView style="@style/UnvrslSectionTitle" android:text="ИЗБРАННОЕ И SMART DOCK" />
+        <TextView android:id="@+id/unvrslFontChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Импорт шрифта часов (TTF / OTF)" /><TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Формат часов"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/clockSystem" style="@style/SettingsColumnChoice" android:text="@string/clock_format_system" />
+            <TextView android:id="@+id/clock12" style="@style/SettingsColumnChoice" android:text="@string/clock_format_12" />
+            <TextView android:id="@+id/clock24" style="@style/SettingsColumnChoice" android:text="@string/clock_format_24" />
+        </LinearLayout></LinearLayout>
+<LinearLayout android:id="@+id/settingsPage1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Smart Dock" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Избранное, иконки, размеры, подписи" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/><TextView android:id="@+id/liveDockChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Настроить Dock с предпросмотром" />
         <TextView android:id="@+id/unvrslDockChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Внешний вид Smart Dock" />
 
         <TextView
@@ -116,28 +118,18 @@
             <TextView android:id="@+id/dock30" style="@style/SettingsColumnChoice" android:text="30%" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Формат часов"
-            android:textColor="#FFFFFFFF"
-            android:textSize="20sp" />
+        
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <TextView android:id="@+id/clockSystem" style="@style/SettingsColumnChoice" android:text="@string/clock_format_system" />
-            <TextView android:id="@+id/clock12" style="@style/SettingsColumnChoice" android:text="@string/clock_format_12" />
-            <TextView android:id="@+id/clock24" style="@style/SettingsColumnChoice" android:text="@string/clock_format_24" />
         </LinearLayout>
-
-        <TextView style="@style/UnvrslSectionTitle" android:text="ОБОИ И ЭКРАН ОЖИДАНИЯ" />
-        <TextView android:id="@+id/unvrslFontChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Импорт шрифта часов (TTF / OTF)" />
-        <TextView android:id="@+id/unvrslIdleChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Экран ожидания" />
+<LinearLayout android:id="@+id/settingsPage2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Виджеты" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Погода, заметки, валюты, профили" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/><TextView android:id="@+id/liveWidgetsChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Размещение и размеры · предпросмотр" /><TextView
+            android:id="@+id/unvrslHubChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="10dp"
+            android:text="@string/unvrsl_hub_settings" /><TextView android:id="@+id/unvrslRatesChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Курсы валют и криптовалют" /></LinearLayout>
+<LinearLayout android:id="@+id/settingsPage3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Обои и ожидание" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Фон, фотографии и экран ожидания" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/><TextView android:id="@+id/liveWallpaperChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Выбор обоев с предпросмотром" />
+        
+        
 
         <TextView
             android:id="@+id/wallpaperChoice"
@@ -150,7 +142,12 @@
             android:layout_marginTop="10dp"
             android:text="Добавить свои обои" />
 
-        <TextView style="@style/UnvrslSectionTitle" android:text="ПРОИЗВОДИТЕЛЬНОСТЬ" />
+        <TextView android:id="@+id/unvrslIdleChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Экран ожидания" /></LinearLayout>
+<LinearLayout android:id="@+id/settingsPage4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Подключения" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VPN, сеть, пульт и клавиатура" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/><TextView android:id="@+id/unvrslNetworkChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="VPN и сеть" /><TextView android:id="@+id/unvrslRemoteChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Кнопки пульта" /><TextView android:id="@+id/unvrslKeyboardChoice" style="@style/SettingsRow"
+            android:layout_marginTop="10dp" android:text="Клавиатура с телефона" /></LinearLayout>
+<LinearLayout android:id="@+id/settingsPage5" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Производительность" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Анимации, облегчённый режим и диагностика" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/>
 
         <TextView android:id="@+id/unvrslPerformanceChoice" style="@style/SettingsRow"
             android:layout_marginTop="10dp" android:text="Режим производительности" />
@@ -195,15 +192,13 @@
             android:textColor="@color/unvrsl_secondary"
             android:textSize="14sp" />
 
-        <TextView style="@style/UnvrslSectionTitle" android:text="УПРАВЛЕНИЕ И СИСТЕМА" />
+        </LinearLayout>
+<LinearLayout android:id="@+id/settingsPage6" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Система" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Обновления, перенос и восстановление" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/>
 
-        <TextView android:id="@+id/unvrslRemoteChoice" style="@style/SettingsRow"
-            android:layout_marginTop="10dp" android:text="Кнопки пульта" />
-        <TextView android:id="@+id/unvrslNetworkChoice" style="@style/SettingsRow"
-            android:layout_marginTop="10dp" android:text="VPN и сеть" />
+        
+        
 
-        <TextView android:id="@+id/unvrslKeyboardChoice" style="@style/SettingsRow"
-            android:layout_marginTop="10dp" android:text="Клавиатура с телефона" />
+        
         <TextView android:id="@+id/unvrslUpdateChoice" style="@style/SettingsRow"
             android:layout_marginTop="10dp" android:text="Обновление UNVRSL TV" />
         <TextView android:id="@+id/unvrslRecoveryChoice" style="@style/SettingsRow"
@@ -233,6 +228,5 @@
             android:id="@+id/tvSettingsChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="10dp"
-            android:text="@string/tv_settings" />
-    </LinearLayout>
-</ScrollView>
+            android:text="@string/tv_settings" /></LinearLayout>
+</LinearLayout></ScrollView></LinearLayout>

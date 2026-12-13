@@ -26,7 +26,8 @@ final class LiveScreenEditor {
     private final View.OnLayoutChangeListener resize=(v,l,t,r,b,ol,ot,or,ob)->fit();
     private boolean ended;
     private String category="clock";
-    LiveScreenEditor(MainActivity a,FrameLayout root,Runnable changed,Runnable closed){
+    LiveScreenEditor(MainActivity a,FrameLayout root,String section,Runnable changed,Runnable closed){
+        if(java.util.Arrays.asList("clock","widgets","dock","glass","wallpaper").contains(section))category=section;
         activity=a;home=root;parent=(FrameLayout)root.getParent();this.changed=changed;this.closed=closed;
         prefs=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
         oldDescendants=root.getDescendantFocusability();oldX=root.getTranslationX();oldY=root.getTranslationY();
@@ -87,7 +88,7 @@ final class LiveScreenEditor {
         header.addView(title,new LinearLayout.LayoutParams(0,dp(40),1));
         TextView done=button("Готово",this::close);header.addView(done,new LinearLayout.LayoutParams(dp(108),dp(40)));
         LinearLayout tabs=row(controls);
-        String[] ids={"clock","widgets","glass"},titles={"Часы","Виджеты","Стекло и Dock"};
+        String[] ids={"clock","widgets","dock","glass","wallpaper"},titles={"Часы","Виджеты","Dock","Стекло","Обои"};
         TextView active=null;
         for(int i=0;i<ids.length;i++){final String id=ids[i];TextView t=button(titles[i],()->{category=id;render();});t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))active=t;}
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
