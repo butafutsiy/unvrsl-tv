@@ -125,6 +125,11 @@ public final class LauncherSettingsActivity extends Activity {
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
+        findViewById(R.id.unvrslIdleChoice).setOnClickListener(v->IdleOptions.open(this,()->changed()));
+        findViewById(R.id.unvrslFontChoice).setOnClickListener(v->{
+            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            try{startActivityForResult(pick,815);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
+        });
         findViewById(R.id.unvrslImportWallpaper).setOnClickListener(v->{
             Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
             try{startActivityForResult(pick,812);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
@@ -230,6 +235,16 @@ public final class LauncherSettingsActivity extends Activity {
                     if(success&&!export){changed();recreate();}
                 });
             },"unvrsl-migration").start();return;
+        }
+        if(requestCode==815){
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+            android.net.Uri uri=data.getData();
+            new Thread(()->{
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new java.io.IOException();LocalClockFont.install(this,in);
+                    runOnUiThread(()->{if(isFinishing()||isDestroyed())return;choices.edit().putString("scene_font","custom").apply();changed();Toast.makeText(this,"Шрифт часов установлен",Toast.LENGTH_SHORT).show();});
+                }catch(Exception|OutOfMemoryError e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Нужен корректный TTF или OTF до 8 МБ",Toast.LENGTH_LONG).show();});}
+            },"unvrsl-font-import").start();return;
         }
         if(requestCode==812){
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importWallpaper(data.getData());

@@ -751,6 +751,7 @@ final class Config {
             animations=false;advancedEffects=false;cinematic=false;ambientGlow=false;appGlow=false;skyIntensity=0;
         }
         alwaysShowNames="always".equals(new DockOptions(ctx).names());
+        idleClockMinutes=IdleOptions.minutes(ctx,idleClockMinutes);
         // UNVRSL Home is a single favourite shelf, with the full catalogue always reachable.
         singleRow=true;dockRow=true;rowsBelow=0;fillDock=true;homeSettings=false;
         library=true;librarySelection=false;libraryOkOpens=true;showLibraryPill=true;tileMenu=true;

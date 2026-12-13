@@ -89,6 +89,8 @@ final class AppLibraryDialog {
     final PopupWindow popup;
     private final float density;
     private List<ResolveInfo> apps = new ArrayList<>();
+    private List<ResolveInfo> fullCatalogue=new ArrayList<>();
+    private String searchQuery="";
     private String selectedPackage;
     private int selectedPosition;
     private int selectedOffset;
@@ -291,7 +293,23 @@ final class AppLibraryDialog {
             int byLabel = collator.compare(label(a), label(b));
             return byLabel != 0 ? byLabel : pa.compareTo(pb);
         });
-        showCatalog();
+        fullCatalogue=new ArrayList<>(apps);applySearch();
+    }
+
+    private void applySearch(){
+        String q=searchQuery.trim().toLowerCase(java.util.Locale.ROOT);
+        apps=new ArrayList<>();
+        for(ResolveInfo app:fullCatalogue)if(q.isEmpty()||label(app).toLowerCase(java.util.Locale.ROOT).contains(q)||app.activityInfo.packageName.toLowerCase(java.util.Locale.ROOT).contains(q))apps.add(app);
+        totalApps=apps.size();showCatalog();
+    }
+    private void search(){
+        android.widget.EditText query=new android.widget.EditText(activity);
+        query.setSingleLine(true);query.setText(searchQuery);query.setSelectAllOnFocus(true);
+        query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        new android.app.AlertDialog.Builder(activity).setTitle("Поиск приложений").setView(query)
+            .setPositiveButton("Найти",(d,n)->{if(!closed){searchQuery=query.getText().toString().trim();selectedPosition=0;selectedOffset=0;selectedPackage=null;applySearch();}})
+            .setNeutralButton("Все",(d,n)->{if(!closed){searchQuery="";selectedPosition=0;selectedOffset=0;selectedPackage=null;applySearch();}})
+            .setNegativeButton("Отмена",null).show();
     }
 
     private String label(ResolveInfo app) {
@@ -371,6 +389,10 @@ final class AppLibraryDialog {
             header.addView(count, 0);
             count.setPadding(0, 0, dp(12), 0);
         }
+        TextView search=text(searchQuery.isEmpty()?"Поиск":"Поиск: "+searchQuery,14,Color.WHITE);
+        search.setGravity(Gravity.CENTER);search.setPadding(dp(12),0,dp(12),0);search.setMaxLines(1);search.setEllipsize(TextUtils.TruncateAt.END);
+        search.setMaxWidth(dp(160));search.setBackgroundResource(R.drawable.settings_choice_bg);search.setFocusable(true);search.setClickable(true);search.setOnClickListener(v->search());
+        header.addView(search,new LinearLayout.LayoutParams(-2,dp(40)));
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
         instructions = text(hint(false), 13, 0xBBFFFFFF);
         instructions.setSingleLine(true);
@@ -382,7 +404,7 @@ final class AppLibraryDialog {
             instructions.setVisibility(View.GONE);
             heading(activity.getString(R.string.library_empty));
             panel.setFocusableInTouchMode(true);
-            panel.requestFocus();
+            search.requestFocus();
             return;
         }
         shelf = new FrameLayout(activity);

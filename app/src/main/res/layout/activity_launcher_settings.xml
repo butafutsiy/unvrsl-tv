@@ -134,7 +134,9 @@
             <TextView android:id="@+id/clock24" style="@style/SettingsColumnChoice" android:text="@string/clock_format_24" />
         </LinearLayout>
 
-        <TextView style="@style/UnvrslSectionTitle" android:text="ОБОИ" />
+        <TextView style="@style/UnvrslSectionTitle" android:text="ОБОИ И ЭКРАН ОЖИДАНИЯ" />
+        <TextView android:id="@+id/unvrslFontChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Импорт шрифта часов (TTF / OTF)" />
+        <TextView android:id="@+id/unvrslIdleChoice" style="@style/SettingsRow" android:layout_marginTop="10dp" android:text="Экран ожидания" />
 
         <TextView
             android:id="@+id/wallpaperChoice"

@@ -52,7 +52,7 @@ final class SceneClock {
         clock=new DepthTextClock(a,root,settings);clock.setFormat12Hour("h:mm a");clock.setFormat24Hour("HH:mm");
         if("12".equals(format))clock.setFormat24Hour("h:mm a");
         if("24".equals(format))clock.setFormat12Hour("HH:mm");
-        clock.setTypeface(Typeface.create(settings.font(),Typeface.NORMAL));clock.setTextColor(Color.WHITE);
+        clock.setTypeface(LocalClockFont.face(activity,settings.font()));clock.setTextColor(Color.WHITE);
         clock.setIncludeFontPadding(false);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
         clock.setShadowLayer(5,0,2,0x66000000);
         date=new TextClock(a);date.setFormat12Hour("EEEE, d MMMM");date.setFormat24Hour("EEEE, d MMMM");date.setTextColor(0xffe6edf2);date.setTextSize(15);date.setGravity(Gravity.CENTER);
@@ -128,7 +128,7 @@ final class SceneClock {
         layer.setVisibility(custom||hasLeft||hasRight||bottom.getChildCount()>0?View.VISIBLE:View.GONE);
     }
     void refreshAppearance(){
-        clock.setTypeface(Typeface.create(settings.font(),Typeface.NORMAL));
+        clock.setTypeface(LocalClockFont.face(activity,settings.font()));
         handler.removeCallbacks(tick);clockBox.setTranslationX(0);clockBox.setTranslationY(0);
         render();
         if(running&&"oled".equals(settings.layout()))handler.postDelayed(tick,90000);

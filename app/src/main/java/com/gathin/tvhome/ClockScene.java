@@ -124,9 +124,10 @@ final class ClockScene {
             return;
         }
         // clock_glow false: plain black behind the clock (OLED); the clock itself still moves every minute.
-        glowOff = !cfg.clockGlow;
+        String mode=IdleOptions.mode(ctx);
+        glowOff = "oled".equals(mode)||"photo".equals(mode)||"theme".equals(mode)&&!cfg.clockGlow;
         if (glowOff) ambient.setBackground(null);
-        if (!cfg.clockWallpaper) return;
+        if(!"photo".equals(mode)&&(!"theme".equals(mode)||!cfg.clockWallpaper))return;
         // What Home plays, and Config puts the single wallpaper in it when a theme has no collection.
         // Reading cfg.wallpaper first held the screensaver on wallpaper.jpg while Home rotated.
         if (cfg.wallpapers.isEmpty()) {
