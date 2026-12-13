@@ -1758,6 +1758,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.setSavedOrder(Order.ranks(order,dockApps),Order.docked(order,dockApps));reloadTiles();restoreFocus();
     }
     void refreshUnvrslScene(){remoteAppearanceChanged();}
+    void previewControlCenter(boolean show){
+        if(liveEditor==null||unvrslHub==null)return;
+        if(show&&!unvrslHub.isOpen())unvrslHub.open(false);
+        else if(!show&&unvrslHub.isOpen())unvrslHub.close(false);
+    }
     java.util.List<File> liveWallpapers(){
         File dir=Config.dir(this);
         java.util.List<File> images=new java.util.ArrayList<>(WallpaperRotation.images(dir==null?null:new File(dir,"wallpapers")));
@@ -1797,7 +1802,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         liveDockState=next;
         // Recreate only tile views, not the launcher or wallpaper. Reuse adapter data and saved order.
         grid.stopScroll();grid.setAdapter(null);grid.getRecycledViewPool().clear();
-        adapter.refreshLiveOptions(Config.load(this));grid.setAdapter(adapter);
+        boolean artworkChanged=adapter.refreshLiveOptions(Config.load(this));grid.setAdapter(adapter);
+        if(artworkChanged)reloadTiles();
         if(liveDockGeometry!=null)liveDockGeometry.run();
         grid.invalidateItemDecorations();
         grid.post(()->{if(liveEditor==null)focusTile(lastFocused);});

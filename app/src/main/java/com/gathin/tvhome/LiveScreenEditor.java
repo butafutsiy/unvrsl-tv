@@ -24,7 +24,7 @@ final class LiveScreenEditor {
     private final float oldX,oldY,oldPivotX,oldPivotY,oldScaleX,oldScaleY;
     private final android.graphics.drawable.Drawable oldParentBackground;
     private final View.OnLayoutChangeListener resize=(v,l,t,r,b,ol,ot,or,ob)->fit();
-    private boolean ended;
+    private boolean ended,lowerPreview;
     private String category="clock";
     LiveScreenEditor(MainActivity a,FrameLayout root,String section,Runnable changed,Runnable closed){
         if(java.util.Arrays.asList("clock","widgets","dock","glass","wallpaper").contains(section))category=section;
@@ -93,7 +93,7 @@ final class LiveScreenEditor {
         LinearLayout tabs=row(controls);
         String[] ids={"clock","widgets","dock","glass","wallpaper"},titles={"Часы","Виджеты","Dock","Стекло","Обои"};
         TextView active=null;
-        for(int i=0;i<ids.length;i++){final String id=ids[i];TextView t=button(titles[i],()->{category=id;render();});t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))active=t;}
+        for(int i=0;i<ids.length;i++){final String id=ids[i];TextView t=button(titles[i],()->{if(!"widgets".equals(id)&&lowerPreview){lowerPreview=false;activity.previewControlCenter(false);}category=id;render();});t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))active=t;}
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);scroll.addView(body);
         controls.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -109,10 +109,18 @@ final class LiveScreenEditor {
             string(r2,"Формат",Config.CLOCK_FORMAT_KEY,new String[]{"system","12","24"},new String[]{"Системный","12 часов","24 часа"},()->prefs.getString(Config.CLOCK_FORMAT_KEY,"system"));
         }else if("widgets".equals(category)){
             HubData d=new HubData(activity);int p=d.profile();
+            LinearLayout previewRow=row(body);
+            add(previewRow,button(lowerPreview?"Показать главный экран":"Показать нижний экран",()->{
+                lowerPreview=!lowerPreview;activity.previewControlCenter(lowerPreview);render();
+            }));
+            String[] profiles={"Основной","Семейный","Личный"};
+            add(previewRow,button("Профиль · "+profiles[p],()->{d.profile((p+1)%3);changed.run();render();}));
             for(int i=0;i<ScenePolicy.KEYS.length;i++){
                 final String k=ScenePolicy.KEYS[i];LinearLayout r=row(body);
                 option(r,ScenePolicy.NAMES[i],()->ScenePolicy.PLACE_NAMES[SceneSettings.index(d.enabled(p,k)?d.place(p,k):"off",ScenePolicy.PLACES)],n->{
                     String v=cycle(ScenePolicy.PLACES,d.enabled(p,k)?d.place(p,k):"off",n);d.put(p,k+"_place",v);d.enabled(p,k,!"off".equals(v));
+                    boolean showLower="hub".equals(d.zone(p,k,scene.layout()));
+                    if(showLower!=lowerPreview){lowerPreview=showLower;activity.previewControlCenter(showLower);}
                 });
                 option(r,"Фон",()->ScenePolicy.STYLE_NAMES[SceneSettings.index(d.style(p,k),ScenePolicy.STYLES)],n->d.put(p,k+"_style",cycle(ScenePolicy.STYLES,d.style(p,k),n)));
                 option(r,"Размер",()->new String[]{"S","M","L"}[SceneSettings.index(d.size(p,k),HubData.SIZES)],n->d.put(p,k+"_size",cycle(HubData.SIZES,d.size(p,k),n)));
@@ -138,7 +146,7 @@ final class LiveScreenEditor {
         if(active!=null)active.requestFocus();else done.requestFocus();
     }
     void close(){
-        if(ended)return;ended=true;parent.removeOnLayoutChangeListener(resize);parent.removeView(overlay);
+        if(ended)return;ended=true;if(lowerPreview)activity.previewControlCenter(false);parent.removeOnLayoutChangeListener(resize);parent.removeView(overlay);
         home.setScaleX(oldScaleX);home.setScaleY(oldScaleY);home.setPivotX(oldPivotX);home.setPivotY(oldPivotY);
         home.setTranslationX(oldX);home.setTranslationY(oldY);home.setDescendantFocusability(oldDescendants);
         parent.setBackground(oldParentBackground);closed.run();

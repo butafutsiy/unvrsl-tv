@@ -227,10 +227,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final Set<String> iconTiles;
     private final List<Entry> items = new ArrayList<>();
 
-    void refreshLiveOptions(Config cfg){
+    boolean refreshLiveOptions(Config cfg){
         DockOptions dock=new DockOptions(ctx);unvrslTileScale=dock.scale();
         restNameAlpha="always".equals(dock.names())?.75f:0f;hideDockNames="hidden".equals(dock.names());
-        if(uniformTiles!=cfg.uniformTiles){uniformTiles=cfg.uniformTiles;reload(java.util.Collections.emptyList(),ctx.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),0));}
+        boolean artworkChanged=uniformTiles!=cfg.uniformTiles;
+        uniformTiles=cfg.uniformTiles;return artworkChanged;
     }
     AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
         this.ctx = ctx;

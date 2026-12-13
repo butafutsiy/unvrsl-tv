@@ -131,3 +131,5 @@ Control Center → Screen (or launcher settings → Screen) scales the actual Ho
 
 ## Alpha 36 — structured settings and expanded live preview
 Seven TV settings categories with a persistent left navigation and one relevant right panel. Existing preference handlers retained. Screen, Dock, widgets and wallpapers open the same real Home preview at their respective tabs. Bidirectional value controls, live clock format, glass intensity, Dock dimensions/inset/title mode/tile style and existing wallpaper cycling including no wallpaper. Existing file import, themes, performance and system actions remain separate, not simulated in Home. Device validation remains required; no changes to VPN logic or signing.
+
+Widget preview can switch between actual Home and Control Center; moving a widget to the lower page opens that preview automatically. Profile selection remains visible and artwork refresh preserves existing module cards through the normal reload path.
