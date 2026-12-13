@@ -257,6 +257,14 @@ final class UnvrslHub {
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
         }
         if(any){section(body,"Виджеты");body.addView(widgets);}
+        if("hub".equals(data.zone(profile,"spotify",new SceneSettings(activity).layout()))){
+            SpotifyWidget music=new SpotifyWidget(activity,true,158);
+            music.setTag("widget:spotify");music.setPadding(dp(16),dp(10),dp(16),dp(10));
+            String style=data.style(profile,"spotify");
+            if("glass".equals(style))music.setBackground(new AdaptiveGlass.Surface(music,root,new SceneSettings(activity).glass(),dp(22)));
+            else if("solid".equals(style))music.setBackground(bg(0xff29292e,0x24ffffff,dp(22),dp(1)));
+            LinearLayout.LayoutParams musicParams=new LinearLayout.LayoutParams(-1,dp(Math.max(144,Math.round(158*data.sizeFactor(profile,"spotify")))));musicParams.setMargins(dp(5),dp(5),dp(5),dp(5));body.addView(music,musicParams);
+        }
         section(body,"Настройки");
         LinearLayout controls=row();
         button(controls,"screen","Экран",R.drawable.hub_settings,false,()->{close(false);if(activity instanceof MainActivity)((MainActivity)activity).openLiveEditor();});
