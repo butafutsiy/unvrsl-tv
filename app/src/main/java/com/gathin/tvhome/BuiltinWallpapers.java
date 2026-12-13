@@ -9,7 +9,7 @@ import java.util.List;
 /** Packaged original landscapes. Extract compressed assets only; no decoding or network at startup. */
 final class BuiltinWallpapers {
     private static final String ASSETS="depth_wallpapers";
-    private static final String DIR="unvrsl-depth-v1";
+    private static final String DIR="unvrsl-depth-v2";
     private BuiltinWallpapers(){}
     static synchronized List<File> files(Context context){
         ArrayList<File> result=new ArrayList<>();
@@ -37,6 +37,14 @@ final class BuiltinWallpapers {
     }
     static boolean contains(Context c,File f){
         return f!=null&&new File(c.getFilesDir(),DIR).equals(f.getParentFile());
+    }
+    static void enableDepth(Context c,File f){
+        if(!contains(c,f))return;
+        android.content.SharedPreferences prefs=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean("scene_depth",true);
+        String layout=new SceneSettings(c).baseLayout();
+        if(!"cinema".equals(layout)&&!"horizon".equals(layout))edit.putString("scene_layout","horizon");
+        edit.apply();
     }
     static float[] line(Context c,File f){
         if(!contains(c,f))return null;
