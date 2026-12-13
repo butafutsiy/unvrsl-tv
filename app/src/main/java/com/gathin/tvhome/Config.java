@@ -750,6 +750,7 @@ final class Config {
             wallpapers.clear();wallpaper=null;wallpaperEnabled=false;moduleCards=false;
             animations=false;advancedEffects=false;cinematic=false;ambientGlow=false;appGlow=false;skyIntensity=0;
         }
+        alwaysShowNames="always".equals(new DockOptions(ctx).names());
         // UNVRSL Home is a single favourite shelf, with the full catalogue always reachable.
         singleRow=true;dockRow=true;rowsBelow=0;fillDock=true;homeSettings=false;
         library=true;librarySelection=false;libraryOkOpens=true;showLibraryPill=true;tileMenu=true;

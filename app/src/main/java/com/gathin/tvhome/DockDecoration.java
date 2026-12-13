@@ -92,6 +92,10 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         return Math.max(0f, Math.min(gap, roomPx));
     }
 
+    static int centerSpace(int inner,int cell,int count){
+        if(inner<=0||cell<=0||count<=0)return 0;
+        return (int)Math.max(0L,((long)inner-(long)cell*count)/2);
+    }
     @Override
     public void getItemOffsets(@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView parent,
                                @NonNull RecyclerView.State state) {
@@ -99,6 +103,14 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         if (pos >= 0 && (singleRow || pos < dockSize)) {
             outRect.top = (int) (6 * density);
             outRect.bottom = (int) (12 * density);
+            if(singleRow&&parent.getAdapter()!=null&&!state.isPreLayout()){
+                int inner=parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight();
+                int count=parent.getAdapter().getItemCount();
+                int spare=centerSpace(inner,Math.max(1,inner/dockSize),count);
+                boolean rtl=parent.getResources().getBoolean(R.bool.rtl_app_grid);
+                if(pos==0){if(rtl)outRect.right=spare;else outRect.left=spare;}
+                if(pos==count-1){if(rtl)outRect.left=spare;else outRect.right=spare;}
+            }
         }
     }
 
