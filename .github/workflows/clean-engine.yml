@@ -53,11 +53,11 @@ jobs:
             sleep $((attempt * 15))
           done
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha21-$mode.apk"
+          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha22-$mode.apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/*.apk
           (cd output && sha256sum *.apk > SHA256SUMS.txt)
           echo "Signing mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha21
+          name: UNVRSL-TV-2-alpha22
           path: output/

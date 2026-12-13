@@ -161,16 +161,14 @@ final class UnvrslHub {
             String saved=data.get(profile,key);
             String value=key.equals("notes")?(saved.isEmpty()?"Добавить заметку":saved):
                 key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Обновление…":saved):
-                (data.get(profile,"fx_optin").isEmpty()?"Включить курсы":saved.isEmpty()?"Обновление…":saved);
-            TextView detail=text(value,key.equals("weather")?25:18,Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
+                RateOptions.display(data,profile,false);
+            TextView detail=text(value,key.equals("weather")?25:key.equals("fx")?15:18,Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(detail);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(142),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));widgets.addView(tile,p);top.add(tile);
             tile.setTag("widget:"+key);visibleDetails.put(key,detail);
             tile.setOnClickListener(v->{
                 if(key.equals("notes")) edit(activity,"Заметка",data.get(profile,key),500,s->{data.put(profile,key,s);render();});
                 else if(key.equals("weather")) showForecast(profile);
-                else new AlertDialog.Builder(activity).setTitle("Курсы валют ЦБ РФ").setMessage(saved.isEmpty()?"Включить загрузку USD, EUR и CNY?":saved)
-                    .setPositiveButton("Обновить",(d,n)->{data.put(profile,"fx_optin","1");data.clear(profile,"fx");attempted.remove(profile+":fx:");render();})
-                    .setNeutralButton("Отключить",(d,n)->{data.put(profile,"fx_optin","");render();}).setNegativeButton("Назад",null).show();
+                else RateOptions.open(activity,data,profile,()->{attempted.remove(profile+":fx_fiat");attempted.remove(profile+":fx_crypto");render();});
             });
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
         }
@@ -206,6 +204,7 @@ final class UnvrslHub {
         if(previous==null||!previous.requestFocus())top.get(0).requestFocus();
     }
     private void refresh(int p,String key,int ticket,TextView detail){
+        if("fx".equals(key)){refreshRates(p,false);refreshRates(p,true);return;}
         String city=data.get(p,"city");
         if(key.equals("weather")&&city.isEmpty()||key.equals("fx")&&data.get(p,"fx_optin").isEmpty())return;
         if(data.fresh(p,key,key.equals("weather")?1800000L:21600000L))return;
@@ -219,7 +218,7 @@ final class UnvrslHub {
         IO.execute(()->{
             String result=null;
             HubData.Forecast forecast=null;
-            try{if(key.equals("weather")){forecast=HubData.weather(city);result=forecast.current;}else result=HubData.fx();}catch(Exception ignored){}
+            try{forecast=HubData.weather(city);result=forecast.current;}catch(Exception ignored){}
             final String value=result;
             final HubData.Forecast weather=forecast;
             activity.runOnUiThread(()->{
@@ -232,6 +231,23 @@ final class UnvrslHub {
                 if(current==null)return;
                 String old=data.get(p,key);
                 current.setText(value!=null?value:old.isEmpty()?"Нет данных · нажмите для настройки":old+"\nКэш · нет сети");
+            });
+        });
+    }
+    private void refreshRates(int p,boolean crypto){
+        if(data.get(p,"fx_optin").isEmpty()||!RateOptions.wants(data,p,crypto))return;
+        String key=crypto?"fx_crypto":"fx_fiat",request=p+":"+key;
+        if(data.fresh(p,key,crypto?RateOptions.CRYPTO_TTL:RateOptions.FIAT_TTL))return;
+        long now=android.os.SystemClock.elapsedRealtime();Long last=attempted.get(request);
+        if(last!=null&&now-last<60_000L||!pending.add(request))return;
+        attempted.put(request,now);
+        IO.execute(()->{
+            String result=null;try{result=crypto?HubData.cryptoRates():HubData.fiatRates();}catch(Exception ignored){}
+            final String value=result;activity.runOnUiThread(()->{
+                pending.remove(request);
+                if(data.get(p,"fx_optin").isEmpty())return;
+                if(value!=null)data.cache(p,key,value);
+                if(page!=null&&data.profile()==p){TextView v=visibleDetails.get("fx");if(v!=null)v.setText(RateOptions.display(data,p,false));}
             });
         });
     }

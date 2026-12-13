@@ -174,6 +174,7 @@ public final class LauncherSettingsActivity extends Activity {
         });
         findViewById(R.id.unvrslPerformanceChoice).setOnClickListener(v->PerformanceMode.open(this,()->changed()));
         findViewById(R.id.unvrslDiagnosticsChoice).setOnClickListener(v->PerformanceMode.diagnostics(this));
+        findViewById(R.id.unvrslRatesChoice).setOnClickListener(v->{HubData data=new HubData(this);RateOptions.open(this,data,data.profile(),()->changed());});
         findViewById(R.id.unvrslCatalogChoice).setOnClickListener(v->LookCatalog.open(this,()->changed()));
         findViewById(R.id.unvrslRecoveryChoice).setOnClickListener(v->startActivity(new Intent(this,RecoveryActivity.class)));
         findViewById(R.id.unvrslRemoteChoice).setOnClickListener(v->ShortcutSettings.open(this));

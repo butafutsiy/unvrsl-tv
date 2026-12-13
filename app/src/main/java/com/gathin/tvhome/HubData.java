@@ -30,14 +30,14 @@ final class HubData {
         return !(old instanceof Boolean)||((Boolean)old);
     }
     void enabled(int p, String k, boolean v) { prefs.edit().putBoolean(key(p,k+"_enabled"),v).apply(); }
-    String get(int p, String k) { Object v=prefs.getAll().get(key(p,k));return v instanceof String?(String)v:""; }
+    String get(int p, String k) { Object v=prefs.getAll().get(key(p,k));return v instanceof String?(String)v:"fx_optin".equals(k)?"1":""; }
     void put(int p, String k, String value) { prefs.edit().putString(key(p,k),value).apply(); }
     String place(int p,String k){return ScenePolicy.valid(get(p,k+"_place"),ScenePolicy.PLACES,"hub");}
     String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"bare");}
     String zone(int p,String k,String layout){return ScenePolicy.place(layout,place(p,k),enabled(p,k));}
     String summary(int p,String k){
+        if("fx".equals(k))return RateOptions.display(this,p,false);
         String saved=get(p,k);
-        if("fx".equals(k)&&get(p,"fx_optin").isEmpty())return "Включите курсы в настройках";
         if("weather".equals(k)&&get(p,"city").isEmpty())return "Выберите город";
         if(saved.isEmpty())return "notes".equals(k)?"Нет заметок":"Нет данных";
         if(!"notes".equals(k)&&!fresh(p,k,"weather".equals(k)?1800000L:21600000L))return saved+"\nКэш";
@@ -46,6 +46,7 @@ final class HubData {
     boolean fresh(int p, String k, long age) { long t=prefs.getLong(key(p,k+"_at"),0); long now=System.currentTimeMillis(); return t>0 && now>=t && now-t<age; }
     void cache(int p, String k, String value) { prefs.edit().putString(key(p,k),value).putLong(key(p,k+"_at"),System.currentTimeMillis()).apply(); }
     void city(int p, String value) { prefs.edit().putString(key(p,"city"),value).remove(key(p,"weather")).remove(key(p,"weather_at")).remove(key(p,"hours")).remove(key(p,"days")).apply(); }
+    void invalidate(int p,String k){prefs.edit().remove(key(p,k+"_at")).apply();}
     void clear(int p, String k) { prefs.edit().remove(key(p,k)).remove(key(p,k+"_at")).apply(); }
     private static HttpURLConnection connect(String address) throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
@@ -96,7 +97,7 @@ final class HubData {
         }
         return new Forecast(current,hours.toString().trim(),days.toString().trim());
     }
-    static String fx() throws Exception {
+    static String fiatRates() throws Exception {
         HttpURLConnection c=connect("https://www.cbr.ru/scripts/XML_daily.asp");
         Map<String,Double> values=new LinkedHashMap<>();
         String date="";
@@ -112,15 +113,28 @@ final class HubData {
                     else if("Nominal".equals(tag)) nominal=Integer.parseInt(parser.nextText().trim());
                     else if("Value".equals(tag)) value=parser.nextText();
                 } else if(event==XmlPullParser.END_TAG && "Valute".equals(parser.getName()) && nominal>0 && !value.isEmpty()){
-                    if("USD".equals(code)||"EUR".equals(code)||"CNY".equals(code)) values.put(code,Double.parseDouble(value.replace(',','.'))/nominal);
+                    if(java.util.Arrays.asList(RateOptions.FIAT).contains(code)) values.put(code,Double.parseDouble(value.replace(',','.'))/nominal);
                 }
             }
         } finally { c.disconnect(); }
-        StringBuilder text=new StringBuilder();
-        for(String code:new String[]{"USD","EUR","CNY"}) if(values.containsKey(code)){
-            if(text.length()>0)text.append("\n");text.append(code).append("  ").append(String.format(Locale.ROOT,"%.2f",values.get(code))).append(" ₽");
+        if(values.isEmpty())throw new java.io.IOException("No rates");
+        JSONObject out=new JSONObject().put("date",date);
+        for(Map.Entry<String,Double> e:values.entrySet())if(Double.isFinite(e.getValue())&&e.getValue()>0)out.put(e.getKey(),e.getValue());
+        return out.toString();
+    }
+    static String cryptoRates()throws Exception{
+        JSONObject response=json("https://api.kraken.com/0/public/Ticker?pair=XBTUSD,TONUSD,SOLUSD,ETHUSD,XRPUSD&assetVersion=1");
+        JSONArray errors=response.optJSONArray("error");
+        if(errors!=null&&errors.length()>0)throw new java.io.IOException("Ticker unavailable");
+        JSONObject result=response.getJSONObject("result"),out=new JSONObject();
+        for(String code:RateOptions.CRYPTO){
+            JSONObject ticker=result.optJSONObject(code+"/USD");
+            if(ticker==null)ticker=result.optJSONObject("BTC".equals(code)?"XXBTZUSD":"ETH".equals(code)?"XETHZUSD":"XRP".equals(code)?"XXRPZUSD":code+"USD");
+            if(ticker==null)continue;JSONArray last=ticker.optJSONArray("c");if(last==null)continue;
+            double v=last.optDouble(0,Double.NaN);if(Double.isFinite(v)&&v>0)out.put(code,v);
         }
-        if(text.length()==0)throw new java.io.IOException("No rates");
-        return text+"\nЦБ РФ · "+date;
+        if(out.length()==0)throw new java.io.IOException("No crypto rates");
+        out.put("date",new java.text.SimpleDateFormat("dd.MM HH:mm",Locale.ROOT).format(new java.util.Date()));
+        return out.toString();
     }
 }

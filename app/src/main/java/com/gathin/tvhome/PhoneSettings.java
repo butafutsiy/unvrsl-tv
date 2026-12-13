@@ -19,6 +19,7 @@ final class PhoneSettings {
         JSONObject result=new JSONObject().put("layout",s.baseLayout()).put("font",s.font()).put("size",s.size())
             .put("glass",s.glass()).put("position",s.position()).put("depth",s.depth()).put("profile",p)
             .put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
+        result.put("fxCodes",RateOptions.selected(d,p)).put("fxSummary",RateOptions.display(d,p,true));
         DockOptions dock=new DockOptions(context);
         result.put("dockShape",dock.shape()).put("dockSurface",dock.surface());
         JSONObject widgets=new JSONObject();
@@ -46,6 +47,7 @@ final class PhoneSettings {
         String dockShape=choice(o,"dockShape",DockOptions.SHAPES),dockSurface=choice(o,"dockSurface",DockOptions.SURFACES);
         boolean depth=flag(o,"depth"),fx=flag(o,"fx");
         String notes=text(o,"notes",500),city=text(o,"city",100);
+        String codes=text(o,"fxCodes",120);if(!RateOptions.valid(codes))throw new IllegalArgumentException("fxCodes");
         JSONObject widgets=o.getJSONObject("widgets");
         SharedPreferences.Editor a=appearance.edit(),h=panel.edit();
         a.putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size)
@@ -53,7 +55,7 @@ final class PhoneSettings {
         a.putString(DockOptions.SHAPE,dockShape).putString(DockOptions.SURFACE,dockSurface);
         HubData data=new HubData(context);
         h.putInt("profile",p).putString(data.key(p,"notes"),notes).putString(data.key(p,"city"),city)
-            .putString(data.key(p,"fx_optin"),fx?"1":"");
+            .putString(data.key(p,"fx_optin"),fx?"1":"").putString(data.key(p,"fx_codes"),codes);
         if(!city.equals(data.get(p,"city"))){
             for(String key:new String[]{"weather","weather_at","hours","days"})h.remove(data.key(p,key));
         }

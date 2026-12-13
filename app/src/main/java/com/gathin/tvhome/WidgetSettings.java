@@ -17,11 +17,11 @@ final class WidgetSettings {
     private static void editWidget(Activity a,HubData data,int p,int i,Runnable changed){
         String key=ScenePolicy.KEYS[i],name=ScenePolicy.NAMES[i];
         Runnable next=()->{changed.run();editWidget(a,data,p,i,changed);};
-        String[] rows={"Расположение","Фон","weather".equals(key)?"Выбрать город":"notes".equals(key)?"Редактировать текст":"Включить / выключить загрузку"};
+        String[] rows={"Расположение","Фон","weather".equals(key)?"Выбрать город":"notes".equals(key)?"Редактировать текст":"Выбрать валюты и загрузку"};
         new AlertDialog.Builder(a).setTitle(name).setItems(rows,(d,j)->{
             if(j==0)choose(a,"Расположение",ScenePolicy.PLACE_NAMES,ScenePolicy.PLACES,data.place(p,key),value->{data.put(p,key+"_place",value);data.enabled(p,key,!"off".equals(value));next.run();});
             else if(j==1)choose(a,"Фон",ScenePolicy.STYLE_NAMES,ScenePolicy.STYLES,data.style(p,key),value->{data.put(p,key+"_style",value);next.run();});
-            else if("fx".equals(key)){data.put(p,"fx_optin",data.get(p,"fx_optin").isEmpty()?"1":"");next.run();}
+            else if("fx".equals(key)){RateOptions.open(a,data,p,()->{changed.run();editWidget(a,data,p,i,changed);});}
             else{
                 boolean notes="notes".equals(key);
                 EditText text=new EditText(a);text.setSingleLine(!notes);text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(notes?500:100)});

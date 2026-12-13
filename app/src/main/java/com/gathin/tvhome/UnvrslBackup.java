@@ -32,6 +32,7 @@ final class UnvrslBackup {
         panel.put("profile",HubPolicy.profile(h.getInt("profile",0)));
         for(int p=0;p<3;p++){
             for(String k:WIDGETS){String key="p"+p+"_"+k;panel.put(key,data.enabled(p,k));panel.put(key+"_place",data.place(p,k));panel.put(key+"_style",data.style(p,k));}
+            panel.put("p"+p+"_fx_codes",RateOptions.selected(data,p));
             String key="p"+p+"_forecast";panel.put(key,"days".equals(h.getString(key,"hours"))?"days":"hours");
         }
         root.put("appearance",appearance).put("panel",panel);return root.toString(2);
@@ -91,6 +92,8 @@ final class UnvrslBackup {
                     if(!(value instanceof String)||!Arrays.asList(allowed).contains(value))throw new java.io.IOException(key+suffix);
                     h.putString(key+suffix,(String)value);
                 }}
+            String rates="p"+i+"_fx_codes";
+            if(p.has(rates)){Object value=p.get(rates);if(!(value instanceof String)||!RateOptions.valid((String)value))throw new java.io.IOException(rates);h.putString(rates,(String)value);}
             String key="p"+i+"_forecast",v=p.getString(key);if(!Arrays.asList("hours","days").contains(v))throw new java.io.IOException(key);h.putString(key,v);
         }
         // Validate every supported field before saving anything; unrelated preferences are preserved.
