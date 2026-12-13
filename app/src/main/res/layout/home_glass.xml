@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Theme "Glass": clock top right, a frosted dock bar of large icons. Sizes for a 960x540 dp screen. -->
+<!-- Borderless Glass home: clock scales to the remaining layout, hidden system panel. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -65,7 +65,7 @@
             <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
                 android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFFFF"
                 android:textSize="170sp" android:shadowColor="#55000000" android:shadowRadius="10"
-                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="32sp" android:autoSizeMaxTextSize="240sp" android:autoSizeStepGranularity="2sp"/>
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="24sp" android:autoSizeMaxTextSize="240sp" android:autoSizeStepGranularity="2sp"/>
             <include layout="@layout/part_weather_week" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"/>
         </LinearLayout>
     </LinearLayout>
@@ -112,7 +112,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:layout_marginBottom="102dp"
+        android:layout_marginBottom="112dp"
         android:background="@drawable/glass_label"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"

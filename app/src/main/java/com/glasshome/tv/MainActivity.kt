@@ -81,6 +81,7 @@ class MainActivity : Activity() {
     private val weatherTick = Runnable { refreshWeather() }
     private val fxLoader = Background.executor("unvrsl-home-fx")
     private var clockTone = 0f
+    private var consumeControlDown = false
     private var fxBusy = false
     private var fxAttempt = 0L
     private val localData by lazy { getSharedPreferences("unvrsl_tv", MODE_PRIVATE) }
@@ -197,6 +198,44 @@ class MainActivity : Activity() {
         overlays.onUnvrslDimChanged = { updateUnvrslDim() }
         overlays.onGlassSettingsChanged = ::applyGlassSettings
         overlays.onAppLibraryRequested = { overlays.openAppLibrary(items, ::open) }
+        if (theme == "glass") {
+            for ((id, key) in listOf(R.id.weather to "weather", R.id.glass_fx to "fx", R.id.glass_notes to "notes")) {
+                findViewById<TextView>(id).apply {
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener { overlays.openWidget(key) }
+                    setOnFocusChangeListener { view, hasFocus ->
+                        if (hasFocus) view.setBackgroundResource(R.drawable.glass_panel)
+                        else { view.tag = null; refreshGlassWidgets() }
+                    }
+                }
+            }
+        }
+        app.server.onRemoteCommand = { command ->
+            runOnUiThread {
+                if (!isDestroyed && HomeScreenState.inFront && hasWindowFocus()) {
+                    when (command) {
+                        "control" -> overlays.openUnvrslControls()
+                        "home" -> { overlays.close(); focusDock() }
+                        else -> {
+                            val code = when (command) {
+                                "up" -> KeyEvent.KEYCODE_DPAD_UP
+                                "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+                                "left" -> KeyEvent.KEYCODE_DPAD_LEFT
+                                "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+                                "ok" -> KeyEvent.KEYCODE_DPAD_CENTER
+                                "back" -> KeyEvent.KEYCODE_BACK
+                                else -> 0
+                            }
+                            if (code != 0) {
+                                dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                                dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // A batch of uploads arrives as many changes: refresh once, a moment after the last.
         app.server.onPhotosChanged = {
@@ -276,6 +315,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        consumeControlDown = false
         HomeScreenState.inFront = false
         app.updater.onNews = null
         handler.removeCallbacks(updateQuestion)
@@ -322,6 +362,7 @@ class MainActivity : Activity() {
         app.server.onIconsChanged = null
         app.server.onWeatherChanged = null
         app.server.onSettingsChanged = null
+        app.server.onRemoteCommand = null
         // The sign-in guard lives as long as the app: don't let it keep this
         // screen. A newer home screen may already have set its own.
         if (app.server.signInGuard.onCodeChanged === codeChanged) {
@@ -362,10 +403,16 @@ class MainActivity : Activity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             UnvrslToolsActivity.handleTvSettingsKey(this, event.keyCode)
         ) return true
-        if (theme == "glass" && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !overlays.isOpen &&
-            currentFocus?.parent == dock) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) overlays.openUnvrslControls()
-            return true
+        if (theme == "glass" && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (consumeControlDown) {
+                if (event.action == KeyEvent.ACTION_UP) consumeControlDown = false
+                return true
+            }
+            if (!overlays.isOpen && currentFocus?.parent == dock && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                consumeControlDown = true
+                overlays.openUnvrslControls()
+                return true
+            }
         }
         val color = buttonColor(event.keyCode)
         if (color != null) {
@@ -477,7 +524,7 @@ class MainActivity : Activity() {
         val layout = app.settings.glassLayout
         fun decorate(view: TextView, key: String) {
             val style = app.settings.glassStyle(key)
-            if (view.tag == style) return
+            if (view.hasFocus() || view.tag == style) return
             view.tag = style
             when (style) {
                 "glass" -> view.setBackgroundResource(R.drawable.glass_panel)
@@ -495,7 +542,7 @@ class MainActivity : Activity() {
         fun home(key: String) = layout != "minimal" && app.settings.glassPlace(key) == "home"
         val notes = (0..3).mapNotNull { localData.getString("note$it", "")?.trim()?.takeIf(String::isNotEmpty) }
             .ifEmpty { listOfNotNull(localData.getString("note", "")?.trim()?.takeIf(String::isNotEmpty)) }
-        setTextIfChanged(note, notes.joinToString("\n").take(360))
+        setTextIfChanged(note, notes.joinToString("\n").take(360).ifBlank { "Добавить заметку" })
         note.visibility = if (home("notes") && notes.isNotEmpty()) View.VISIBLE else View.GONE
         val fxRaw = localData.getString("fxData", "").orEmpty()
         setTextIfChanged(fx, if (fxRaw.isBlank()) "Курсы валют · нет данных" else
@@ -504,6 +551,10 @@ class MainActivity : Activity() {
         val weatherShown = home("weather") && app.weather.enabled && app.weather.cached() != null
         weatherView.visibility = if (weatherShown) View.VISIBLE else View.GONE
         weatherCaption.visibility = weatherView.visibility
+        if (weatherShown) {
+            val reading = app.weather.cached()
+            if (reading != null) setTextIfChanged(weatherCaption, app.weather.place()?.name?.substringBefore(",").orEmpty() + " · " + reading.description + if (!app.weather.isFresh()) " · кэш" else "")
+        }
         weatherWeek?.visibility = View.GONE
         val any = note.visibility == View.VISIBLE || fx.visibility == View.VISIBLE || weatherShown
         info.visibility = if (any) View.VISIBLE else View.GONE
@@ -524,7 +575,7 @@ class MainActivity : Activity() {
         size(info, if (vertical) -1 else 0, if (vertical) -2 else -1, if (vertical) 0f else 1f)
         size(clock, if (vertical) -1 else 0, if (vertical) 0 else -1, if (vertical) 1f else 2f)
         info.gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
-        val fxWanted = app.settings.glassPlace("fx") != "off"
+        val fxWanted = app.settings.glassPlace("fx") == "center" || home("fx")
         if (HomeScreenState.inFront && fxWanted && !fxBusy && !fxLoader.isShutdown &&
             System.currentTimeMillis() - localData.getLong("fxTime", 0) >= 6 * 60 * 60_000L &&
             (fxAttempt == 0L || SystemClock.elapsedRealtime() - fxAttempt >= 5 * 60_000L)) {
@@ -623,11 +674,12 @@ class MainActivity : Activity() {
         }
         handler.removeCallbacks(weatherTick)
         val weather = app.weather
-        if (!weather.enabled || weather.place() == null) {
+        if (!weather.enabled || weather.place() == null || (theme == "glass" && app.settings.glassPlace("weather") == "off")) {
             shownWeather = null
             weatherView.visibility = View.GONE
             weatherCorner?.visibility = View.GONE
             weatherWeek?.visibility = View.GONE
+            refreshGlassWidgets()
             showCaptionWithCredit()
             return
         }
@@ -645,7 +697,7 @@ class MainActivity : Activity() {
         weatherLoader.execute {
             val fresh = weather.fetch()
             runOnUiThread {
-                if (fresh != null && weather.enabled) {
+                if (!isDestroyed && fresh != null && weather.enabled) {
                     showWeather(fresh)
                 }
             }
