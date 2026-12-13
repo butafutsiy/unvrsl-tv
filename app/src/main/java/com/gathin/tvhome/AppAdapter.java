@@ -418,7 +418,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if(singleRow)row.getLayoutParams().width=Math.max(1,(parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight())/dockSize);
             View button = row.findViewById(R.id.btnLibrary);
             button.setOnClickListener(v -> listener.onLibraryRequested());
-            button.setOnFocusChangeListener((v, focused) -> { if (focused) listener.onLibraryFocused(); });
+            // Keep the footer focusable even while transparent, so the final RIGHT press reveals it.
+            button.setAlpha(0f);
+            button.setOnFocusChangeListener((v, focused) -> {
+                v.setAlpha(focused?1f:0f);
+                if(v.getParent() instanceof View)((View)v.getParent()).invalidate();
+                if (focused) listener.onLibraryFocused();
+                if(parent instanceof RecyclerView)((RecyclerView)parent).invalidate();
+            });
             button.setOnKeyListener((v, key, event) -> {
                 if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (key == KeyEvent.KEYCODE_DPAD_UP || singleRow&&key==(ctx.getResources().getBoolean(R.bool.rtl_app_grid)?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT)) listener.onLibraryUp();

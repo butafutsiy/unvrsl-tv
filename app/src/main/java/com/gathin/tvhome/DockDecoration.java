@@ -106,7 +106,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             if(singleRow&&parent.getAdapter()!=null&&!state.isPreLayout()){
                 int inner=parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight();
                 int count=parent.getAdapter().getItemCount();
-                int spare=centerSpace(inner,Math.max(1,inner/dockSize),count);
+                int visibleCount=parent.getAdapter() instanceof AppAdapter?Math.max(1,((AppAdapter)parent.getAdapter()).appCount()):count;
+                int spare=centerSpace(inner,Math.max(1,inner/dockSize),visibleCount);
                 boolean rtl=parent.getResources().getBoolean(R.bool.rtl_app_grid);
                 if(pos==0){if(rtl)outRect.right=spare;else outRect.left=spare;}
                 if(pos==count-1){if(rtl)outRect.left=spare;else outRect.right=spare;}
@@ -127,7 +128,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             RecyclerView.ViewHolder vh = parent.getChildViewHolder(child);
             View card = vh instanceof AppAdapter.Holder ? ((AppAdapter.Holder) vh).card : child.findViewById(R.id.card);
             if (card == null) card=child.findViewById(R.id.btnLibrary);
-            if (card == null||card.getWidth()<=0||card.getHeight()<=0) continue;
+            if (card == null||card.getWidth()<=0||card.getHeight()<=0||card.getVisibility()!=View.VISIBLE||card.getAlpha()==0f) continue;
             float l = child.getLeft() + card.getLeft();
             float t = child.getTop() + card.getTop() + child.getTranslationY();
             float r = l + card.getWidth();

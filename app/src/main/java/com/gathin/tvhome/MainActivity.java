@@ -1659,6 +1659,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if(ok){
                 getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE).edit()
                     .putString(Config.WALLPAPER_CHOICE_KEY,file.getName()).apply();
+                clearAppColour();
                 root.invalidate();
             }
             done.accept(ok);
@@ -1704,6 +1705,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);
         }
         if(unvrslDock!=null){unvrslDock.setGlassStrength(new SceneSettings(this).glass());unvrslDock.setOptions(new DockOptions(this));}
+        if(!allowAppColour())clearAppColour();
         if(grid!=null)grid.invalidate();
         if(unvrslHub!=null)unvrslHub.refreshAppearance();
         root.invalidate();
@@ -2134,9 +2136,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         glassTargetY = y;
         // Cinematic shelf: the highlight glows in the dock app's colour, plain white in the grid (and on the dock with
         // cinematic_white_focus). app_glow: every tile. In a single row every tile is the dock's kind.
-        boolean coloured = (appGlow || cinematic && !cinematicWhiteFocus && (singleRow || position < COLUMNS)) && !festive;
+        boolean coloured = allowAppColour() && (appGlow || cinematic && !cinematicWhiteFocus && (singleRow || position < COLUMNS)) && !festive;
         int accent = coloured ? adapter.ambientColorAt(position) : 0;
-        if ((cinematic || appGlow) && !festive && accent != glassAccent) {
+        if (!festive && accent != glassAccent) {
             glassAccent = accent;
             glass.setAccent(accent);
         }
@@ -2205,12 +2207,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- top shelf -------------------------------------------------------------------------------
 
+    private boolean allowAppColour(){
+        return (wallpaperPlayer==null||!wallpaperPlayer.hasWallpaper())&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode));
+    }
+    private void clearAppColour(){
+        stopAmbientAnimation();
+        ambient.animate().cancel();ambient.setAlpha(0f);
+        heroArt.animate().cancel();heroArt.setAlpha(0f);
+        glassAccent=0;glass.setAccent(0);
+    }
     private void showHero(int position, float dockTopInRoot) {
+        boolean colouredBackdrop=allowAppColour();
+        if(!colouredBackdrop)clearAppColour();
         String label = adapter.labelAt(position);
-        int color = adapter.ambientColorAt(position);
+        int color = colouredBackdrop ? adapter.ambientColorAt(position) : 0;
         float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
         boolean changed = !label.contentEquals(heroName.getText());
-        if (cinematic && heroArtAlpha > 0f) showHeroArt(position);
+        if (colouredBackdrop && cinematic && heroArtAlpha > 0f) showHeroArt(position);
 
         if (!animations || reducedMotion) {
             // Snap the shelf instead of sliding and fading it: each of those frames repaints the
@@ -2221,7 +2234,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             hero.setY(y);
             hero.setTranslationX(0f);
             hero.setAlpha(1f);
-            if (ambientGlow) {
+            if (colouredBackdrop && ambientGlow) {
                 setAmbient(color);
                 ambient.setAlpha(1f);
             }
@@ -2237,7 +2250,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             hero.setY(y);
             hero.setTranslationX(0f);
             hero.animate().alpha(1f).setDuration(260).start();
-            if (ambientGlow) {
+            if (colouredBackdrop && ambientGlow) {
                 setAmbient(color);
                 ambient.animate().alpha(1f).setDuration(600).start();
             }
@@ -2250,13 +2263,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 hero.setTranslationX(12 * density);
                 hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
             }).start();
-            if (ambientGlow && advancedEffects) {
+            if (colouredBackdrop && ambientGlow && advancedEffects) {
                 transitionAmbient(color);
-            } else if (ambientGlow && color != ambientColor && glowSnap) {
+            } else if (colouredBackdrop && ambientGlow && color != ambientColor && glowSnap) {
                 ambient.animate().cancel();
                 setAmbient(color);
                 ambient.setAlpha(1f);
-            } else if (ambientGlow && color != ambientColor) {
+            } else if (colouredBackdrop && ambientGlow && color != ambientColor) {
                 ambient.animate().alpha(0.35f).setDuration(200).withEndAction(() -> {
                     setAmbient(color);
                     ambient.animate().alpha(1f).setDuration(500).start();
@@ -2267,7 +2280,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // onPause cancels the fade-ins, and a second Home during one lands on the same tile, which starts none:
             // finish them, or the shelf and the glow stay dim until focus moves to another app.
             if (hero.getAlpha() < 1f) hero.animate().alpha(1f).setDuration(260).start();
-            if (ambientGlow && color == ambientColor && ambient.getAlpha() < 1f) {
+            if (colouredBackdrop && ambientGlow && color == ambientColor && ambient.getAlpha() < 1f) {
                 ambient.animate().alpha(1f).setDuration(600).start();
             }
         }

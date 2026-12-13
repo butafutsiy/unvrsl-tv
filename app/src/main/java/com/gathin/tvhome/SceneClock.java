@@ -55,16 +55,20 @@ final class SceneClock {
         clock.setTypeface(LocalClockFont.face(activity,settings.font()));clock.setTextColor(Color.WHITE);
         clock.setIncludeFontPadding(false);clock.setSingleLine(true);clock.setGravity(Gravity.CENTER);
         clock.setShadowLayer(5,0,2,0x66000000);
-        date=new TextClock(a);date.setFormat12Hour("EEEE, d MMMM");date.setFormat24Hour("EEEE, d MMMM");date.setTextColor(0xffe6edf2);date.setTextSize(15);date.setGravity(Gravity.CENTER);
+        date=new TextClock(a);date.setFormat12Hour("EEEE, d MMMM");date.setFormat24Hour("EEEE, d MMMM");date.setTextColor(0xffe6edf2);date.setTextSize(18);date.setGravity(Gravity.CENTER);
+        date.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));date.setLetterSpacing(.035f);date.setIncludeFontPadding(false);
+        clock.setLetterSpacing(-.045f);
         date.setSingleLine(true);date.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        clockBox.addView(date,new LinearLayout.LayoutParams(-1,-2));clockBox.addView(clock,new LinearLayout.LayoutParams(-1,-2));
+        clockBox.addView(date,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams timeParams=new LinearLayout.LayoutParams(-1,-2);timeParams.topMargin=dp(3);clockBox.addView(clock,timeParams);
+        LinearLayout.LayoutParams underParams=new LinearLayout.LayoutParams(-1,-2);underParams.topMargin=dp(8);clockBox.addView(bottom,underParams);
         float height=a.getResources().getConfiguration().screenHeightDp;
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp((int)(height*.48f)),Gravity.TOP);
         lp.setMargins(dp(52),dp((int)Math.max(54,height*.14f)),dp(52),0);
         // Added after the native layout; no touch or focus target overlays the app grid.
         root.addView(layer,lp);
         layer.addView(mainRow,new LinearLayout.LayoutParams(-1,0,1));
-        layer.addView(bottom,new LinearLayout.LayoutParams(-1,-2));
+        // Under-clock widgets stay inside the clock column, not in a separate full-width row.
         render();
     }
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
@@ -75,7 +79,7 @@ final class SceneClock {
         int i=SceneSettings.index(key,ScenePolicy.KEYS);
         t.setText(ScenePolicy.NAMES[i]+"\n"+data.summary(p,key));
         t.setTextColor(Color.WHITE);t.setTextSize((bottomRow?15:17)*data.sizeFactor(p,key));t.setIncludeFontPadding(false);
-        t.setMaxLines(bottomRow?3:4);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setMaxLines(bottomRow?4:4);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(13),dp(8),dp(13),dp(8));t.setShadowLayer(3,0,1,0x77000000);
         String style=data.style(p,key);
         if("glass".equals(style))t.setBackground(new AdaptiveGlass.Surface(t,root,settings.glass(),dp(18)));
@@ -87,6 +91,10 @@ final class SceneClock {
     }
     private void render(){
         mainRow.removeAllViews();bottom.removeAllViews();
+        if(bottom.getParent()!=clockBox){
+            if(bottom.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)bottom.getParent()).removeView(bottom);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);clockBox.addView(bottom,p);
+        }
         if(clockBox.getParent() instanceof LinearLayout)((LinearLayout)clockBox.getParent()).removeView(clockBox);
         int p=data.profile();String layout=settings.layout();renderedLayout=layout;
         boolean oled="oled".equals(layout);
@@ -107,7 +115,9 @@ final class SceneClock {
             float screen=activity.getResources().getConfiguration().screenWidthDp,height=activity.getResources().getConfiguration().screenHeightDp;
             int nominal="ambient".equals(layout)?48:"compact".equals(layout)?88:"oled".equals(layout)?78:layout.startsWith("studio")?110:145;
             float widthShare=hasLeft&&hasRight?.40f:hasLeft||hasRight?.58f:1f;
-            float size=Math.min(nominal*settings.size()/100f,Math.min(height*(bottom.getChildCount()>0?.20f:.29f),screen*widthShare*.19f));
+            float size=Math.min(nominal*settings.size()/100f,Math.min(height*(bottom.getChildCount()>0?.19f:.31f),screen*widthShare*.20f));
+            date.setTextSize(Math.max(14,Math.min(22,size*.17f)));
+            bottom.setGravity(Gravity.CENTER);
             clock.setTextSize(size);clockBox.setVisibility(timeValid?View.VISIBLE:View.INVISIBLE);
             // Put clock on the requested side; the occupied widget columns stay distinct.
             if("left".equals(anchor))mainRow.addView(clockBox,new LinearLayout.LayoutParams(0,-1,hasLeft||hasRight?1.5f:1));
@@ -119,9 +129,21 @@ final class SceneClock {
             else clockBox.setGravity(Gravity.CENTER);
             int align=!hasLeft&&!hasRight?("left".equals(anchor)?Gravity.LEFT:"right".equals(anchor)?Gravity.RIGHT:Gravity.CENTER):Gravity.CENTER;
             clock.setGravity(align);date.setGravity(align);
+            // The under-clock strip uses the same horizontal anchor as the clock.
+            if(!hasLeft&&!hasRight){
+                int maxWidth=dp((int)(screen*.68f));
+                LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)bottom.getLayoutParams();
+                p.width=Math.min(maxWidth,dp((int)(screen-104)));p.gravity=align;bottom.setLayoutParams(p);
+            }else{
+                LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)bottom.getLayoutParams();p.width=-1;p.gravity=Gravity.CENTER;bottom.setLayoutParams(p);
+            }
         }else{
             if(hasLeft)mainRow.addView(left,new LinearLayout.LayoutParams(0,-1,1));
-            mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
+            // Native header is separate; keep its widget strip centered rather than left aligned.
+            if(bottom.getChildCount()>0){
+                clockBox.removeView(bottom);
+                mainRow.addView(bottom,new LinearLayout.LayoutParams(0,-2,1.5f));
+            }else mainRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1));
             if(hasRight)mainRow.addView(right,new LinearLayout.LayoutParams(0,-1,1));
         }
         bottom.setVisibility(bottom.getChildCount()>0?View.VISIBLE:View.GONE);
