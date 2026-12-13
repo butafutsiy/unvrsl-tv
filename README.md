@@ -107,3 +107,6 @@ Weather, notes and currency default to the hidden bottom drawer on new installs;
 
 ### Vertical navigation
 The lower section is a second full-screen page, not a drawer or overlay card. Down from the app dock translates the home page upward by one viewport while the lower page enters from below at the same speed. Up from the first row or Back reverses the movement. Wallpaper stays fixed behind both pages. Other menus and fullscreen widget details retain their own navigation; closing or changing pages cancels stale transitions.
+
+### Shared menu design
+Native settings use a full-screen category grid and scrollable subpages, matching app library and lower control page. Shared typography, neutral surfaces, subtle outlines, high-contrast D-pad focus and dialog theme also apply to routed VPN, file, backup and utility dialogs. Phone settings and the legacy local remote page share neutral light/dark styling. System-owned Android settings and permission dialogs retain their platform appearance.

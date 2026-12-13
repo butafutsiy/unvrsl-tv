@@ -31,7 +31,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this)
-        webView.setBackgroundColor(Color.parseColor("#14181B"))
+        webView.setBackgroundColor(Color.parseColor("#14181F"))
         webView.settings.javaScriptEnabled = true
         webView.settings.userAgentString = webView.settings.userAgentString + " " + TV_MARKER
         webView.webViewClient = OnlyTheTvWebsite()

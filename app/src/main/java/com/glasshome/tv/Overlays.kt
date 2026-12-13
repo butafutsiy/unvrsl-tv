@@ -94,17 +94,63 @@ class Overlays(
 
     private fun settingsPage(title: String, back: (() -> Unit)?, vararg actions: Pair<String, () -> Unit>) {
         val panel = newPanel(title)
-        val width = minOf(460, activity.resources.configuration.screenWidthDp - 112).coerceAtLeast(235)
-        panel.minimumWidth = dp(width)
-        val body = LinearLayout(activity)
-        body.orientation = LinearLayout.VERTICAL
-        for ((label, action) in actions) addAction(body, label, action)
-        val scroll = ScrollView(activity)
-        scroll.isVerticalScrollBarEnabled = false
-        scroll.addView(body)
-        val room = (activity.resources.configuration.screenHeightDp - 130).coerceAtLeast(120)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(room, actions.size * 46))))
-        show(panel, Gravity.CENTER)
+        val isRoot = back == null
+        val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        if (isRoot) {
+            val descriptions = listOf("Виджеты и быстрые действия", "Композиция, Dock и виджеты",
+                "Фотографии и оформление", "Шрифт, время и прогноз", "Плитки и кнопки пульта",
+                "Сеть, VPN и мобильный доступ", "Данные и локальные файлы", "Обновления и диагностика")
+            val icons = listOf(R.drawable.cc_scenes, R.drawable.apps_grid, R.drawable.cc_scenes,
+                R.drawable.cc_scenes, R.drawable.apps_grid, R.drawable.cc_wifi, R.drawable.cc_phone, R.drawable.cc_settings)
+            val columns = if (activity.resources.configuration.screenWidthDp >= 700) 2 else 1
+            for ((rowIndex, entries) in actions.toList().chunked(columns).withIndex()) {
+                val row = LinearLayout(activity)
+                for ((column, entry) in entries.withIndex()) {
+                    val index = rowIndex * columns + column
+                    val tile = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(20), dp(12), dp(18), dp(12))
+                        setBackgroundResource(R.drawable.control_tile)
+                        isFocusable = true; isClickable = true
+                        contentDescription = entry.first
+                        setOnClickListener { entry.second() }
+                    }
+                    val label = newText(entry.first, 19f, 0xFFFFFFFF.toInt())
+                    label.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    val icon = activity.getDrawable(icons[index])?.mutate()
+                    icon?.setBounds(0, 0, dp(22), dp(22))
+                    label.setCompoundDrawablesRelative(icon, null, null, null)
+                    label.compoundDrawablePadding = dp(12)
+                    tile.addView(label)
+                    val sub = newText(descriptions[index], 14f, 0xBFFFFFFF.toInt())
+                    sub.setPadding(dp(34), dp(4), 0, 0)
+                    tile.addView(sub)
+                    row.addView(tile, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
+                        setMargins(dp(5), dp(5), dp(5), dp(5))
+                    })
+                }
+                repeat(columns - entries.size) { row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f)) }
+                body.addView(row)
+            }
+        } else {
+            for ((label, action) in actions) {
+                val item = addAction(body, label, action)
+                item.minHeight = dp(50)
+                item.gravity = Gravity.CENTER_VERTICAL
+                item.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
+            }
+        }
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = false
+            addView(body, FrameLayout.LayoutParams(-1, -2))
+        }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        show(panel, Gravity.CENTER, true)
+        panel.layoutParams = FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply {
+            setMargins(dp(32), dp(24), dp(32), dp(24))
+        }
         onBack = back
     }
 
@@ -314,14 +360,14 @@ class Overlays(
         tile.isFocusable = true
         tile.isClickable = true
         tile.contentDescription = item.label
-        tile.setBackgroundResource(R.drawable.menu_item)
+        tile.setBackgroundResource(R.drawable.control_tile)
         val icon = ImageView(activity)
         icon.setImageDrawable(item.banner ?: item.icon)
         icon.setBackgroundResource(R.drawable.tile_clip)
         icon.clipToOutline = true
         icon.scaleType = if (item.banner != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
         tile.addView(icon, LinearLayout.LayoutParams(-1, dp(67)).apply { setMargins(dp(8), dp(6), dp(8), 0) })
-        val label = newText(item.label, 14f, 0xffe6edf2.toInt())
+        val label = newText(item.label, 15f, 0xffe6edf2.toInt())
         label.gravity = Gravity.CENTER
         label.setSingleLine(true)
         label.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -433,7 +479,7 @@ class Overlays(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             clipToPadding = false
-            addView(panel, ScrollView.LayoutParams(-1, -2))
+            addView(panel, FrameLayout.LayoutParams(-1, -2))
         }
         val page = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -608,7 +654,17 @@ class Overlays(
                 onDockChanged()
             }
         }
-        show(panel, Gravity.START or Gravity.BOTTOM)
+        // Context menus can exceed the safe TV height; preserve every action.
+        val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false }
+        scroll.addView(panel, FrameLayout.LayoutParams(-1, -2))
+        val wrapper = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(scroll, LinearLayout.LayoutParams(-1, -1))
+        }
+        show(wrapper, Gravity.CENTER)
+        wrapper.layoutParams = FrameLayout.LayoutParams(
+            dp((activity.resources.configuration.screenWidthDp - 80).coerceIn(220, 520)),
+            dp((activity.resources.configuration.screenHeightDp - 56).coerceAtLeast(160)), Gravity.CENTER)
     }
 
     // ---------- update question ----------
@@ -730,7 +786,7 @@ class Overlays(
             }
         }
 
-        show(panel, Gravity.BOTTOM, matchWidth = true)
+        show(panel, Gravity.CENTER, matchWidth = true)
         val focusTarget = pinnedThumb ?: firstThumb
         focusTarget?.requestFocus()
     }
@@ -804,7 +860,7 @@ class Overlays(
         hint.setPadding(dp(8), dp(10), 0, 0)
         panel.addView(hint)
 
-        show(panel, Gravity.BOTTOM, matchWidth = true)
+        show(panel, Gravity.CENTER, matchWidth = true)
         currentTile?.requestFocus()
     }
 
@@ -906,7 +962,7 @@ class Overlays(
         }
 
         val address = newText(info.friendlyAddress.removePrefix("http://"), 24f, 0xFFFFFFFF.toInt())
-        address.typeface = activity.resources.getFont(R.font.instrument_serif_regular)
+        address.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         steps.addView(address)
         val ip = info.ipAddress
         if (ip != null) {
@@ -917,7 +973,7 @@ class Overlays(
         codeLabel.setPadding(0, dp(12), 0, 0)
         steps.addView(codeLabel)
         val code = newText(info.code, 24f, 0xFFFFFFFF.toInt())
-        code.typeface = activity.resources.getFont(R.font.instrument_serif_regular)
+        code.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         code.letterSpacing = 0.12f
         steps.addView(code)
         row.addView(steps)
@@ -972,10 +1028,14 @@ class Overlays(
         val panel = LinearLayout(activity)
         panel.orientation = LinearLayout.VERTICAL
         panel.setBackgroundResource(R.drawable.panel)
-        panel.setPadding(dp(20), dp(16), dp(20), dp(16))
-        val heading = newText(title, 26f, 0xFFFFFFFF.toInt())
+        panel.setPadding(dp(26), dp(20), dp(26), dp(20))
+        val eyebrow = newText("UNVRSL TV", 12f, 0x99FFFFFF.toInt())
+        eyebrow.letterSpacing = .13f
+        eyebrow.setPadding(dp(8), 0, 0, dp(5))
+        panel.addView(eyebrow)
+        val heading = newText(title, 28f, 0xFFFFFFFF.toInt())
         heading.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        heading.setPadding(dp(8), 0, 0, dp(8))
+        heading.setPadding(dp(8), 0, 0, dp(14))
         panel.addView(heading)
         return panel
     }
@@ -984,7 +1044,9 @@ class Overlays(
         val button = newText(label, 17f, 0)
         button.setTextColor(activity.resources.getColorStateList(R.color.menu_text, activity.theme))
         button.setBackgroundResource(R.drawable.menu_item)
-        button.setPadding(dp(12), dp(8), dp(12), dp(8))
+        button.setPadding(dp(16), dp(10), dp(16), dp(10))
+        button.gravity = Gravity.CENTER_VERTICAL
+        button.minHeight = dp(42)
         button.isFocusable = true
         button.isClickable = true
         button.setOnClickListener { action() }
@@ -1000,6 +1062,8 @@ class Overlays(
         val view = TextView(activity)
         view.text = text
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp)
+        view.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        view.includeFontPadding = false
         view.setTextColor(color)
         return view
     }

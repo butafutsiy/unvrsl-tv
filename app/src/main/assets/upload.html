@@ -292,6 +292,44 @@
   @media (prefers-reduced-motion: reduce) {
     .switch span, .switch span::after, .toast { transition: none; }
   }
+
+  /* UNVRSL TV shared interface tokens: neutral glass, consistent controls, native type. */
+  :root {
+    --display: system-ui, -apple-system, sans-serif;
+    --body: system-ui, -apple-system, sans-serif;
+    --radius: 20px; --radius-sm: 14px;
+    --ground: #f3f4f6; --surface: #ffffff; --raised: #e8ebef;
+    --ink: #171b22; --muted: #596372; --line: #d7dce3; --head: #171b22;
+    --pick: #252c36; --pick-ink: #ffffff; --ring: #566a82; --live: #24674d;
+    --key: none; --h2: 650 22px/1.2 var(--display);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #14181f; --surface: #21262e; --raised: #303740;
+      --ink: #f5f6f8; --muted: #b7c0ca; --line: #3a434f; --head: #ffffff;
+      --pick: #e9edf3; --pick-ink: #171b22; --ring: #e3e9f0; --live: #9cdbb5;
+      --key: none; --h2: 650 22px/1.2 var(--display);
+    }
+  }
+  :root[data-theme="dark"], body.tv {
+    --ground: #14181f; --surface: #21262e; --raised: #303740;
+    --ink: #f5f6f8; --muted: #b7c0ca; --line: #3a434f; --head: #ffffff;
+    --pick: #e9edf3; --pick-ink: #171b22; --ring: #e3e9f0; --live: #9cdbb5;
+    --key: none; --h2: 650 22px/1.2 var(--display);
+  }
+  h1 { font-size: 23px; font-weight: 750; letter-spacing: -.045em; }
+  h1::before {
+    background: #171b22 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23171b22'/%3E%3Ctext x='32' y='39' text-anchor='middle' font-family='sans-serif' font-size='20' font-weight='800' fill='white'%3EUTV%3C/text%3E%3C/svg%3E") center/cover;
+  }
+  .tabs { background: var(--ground); }
+  .tabs button[aria-selected="true"] { background: var(--raised); color: var(--ink); }
+  .tile, .quiet, .button, .dock-list, input, select { box-shadow: none; }
+  body.tv .shell { grid-template-columns: minmax(190px, 26%) minmax(0,1fr); gap: 0 28px; padding: 0 28px; }
+  body.tv .tabs button[aria-selected="true"] { background: var(--raised); color: var(--ink); }
+  body.tv :focus-visible, body.tv :focus { outline-width: 2px; outline-offset: 3px; }
+  body.tv .tile.focused { outline-width: 2px; }
+  body.tv .tile input:focus, body.tv .segments input:focus, body.tv .chips input:focus { outline: none; }
+
 </style>
 </head>
 <body>
