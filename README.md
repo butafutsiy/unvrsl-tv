@@ -42,3 +42,6 @@ Optional conservative landscape skyline clock occlusion (Cinema only), prepared 
 
 ## Alpha 8 — phone remote
 User-started local HTTP browser remote, private IPv4 Wi-Fi/Ethernet interface, random 128-bit session token in URL fragment, bounded request parser, exact Host/Origin checks and 30-minute expiry. Stops on leaving Home. Only launcher D-pad/OK/Back/Home/lower page commands, no accessibility injection or global volume/keyboard/APK installation. Use only a trusted LAN: HTTP is unencrypted. No automatic server at startup. Manual link pairing, not QR yet. Device integration test remains outstanding.
+
+## Alpha 9 — authenticated mobile design editor
+The optional LAN session now serves a separate mobile HTML asset with a native remote and editable scene, font, clock size/position, glass intensity, depth, active profile, widget zones/styles, city, notes and FX opt-in. The TV updates the current scene without rebuilding its app catalog. A schematic preview is not a screen mirror. Each POST is same-origin and authenticated, bounded to 8192 bytes and validated against explicit choices; only the currently active local session is accepted. No global input or background access. HTTP remains unencrypted; use a trusted network only. Physical-TV and phone browser tests remain required.

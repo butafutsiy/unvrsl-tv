@@ -17,8 +17,12 @@ import java.util.function.Consumer;
 final class PhoneRemote {
     private final Activity activity;
     private final Consumer<String> command;
+    private final Runnable appearanceChanged;
+    private final PhoneSettings settings;
     private volatile Session active;
-    PhoneRemote(Activity a,Consumer<String> command){activity=a;this.command=command;}
+    PhoneRemote(Activity a,Consumer<String> command,Runnable appearanceChanged){
+        activity=a;this.command=command;this.appearanceChanged=appearanceChanged;settings=new PhoneSettings(a);
+    }
     private static final class Session {
         final ServerSocket server; final String token; final long expires;
         Session(ServerSocket s,String t){server=s;token=t;expires=SystemClock.elapsedRealtime()+30*60_000L;}
@@ -94,20 +98,39 @@ final class PhoneRemote {
         }
         String expected=s.server.getInetAddress().getHostAddress()+":"+s.server.getLocalPort();
         if(!expected.equals(host)){reply(peer,403,"text/plain","Forbidden");return;}
-        if("GET".equals(req[0])&&"/".equals(req[1])){reply(peer,200,"text/html; charset=utf-8",PAGE);return;}
-        if(!"POST".equals(req[0])||!"/key".equals(req[1])||length<1||length>16||!s.valid()||active!=s
+        if("GET".equals(req[0])&&"/".equals(req[1])){
+            try(InputStream asset=activity.getAssets().open("unvrsl_remote.html");ByteArrayOutputStream page=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[4096];int n;while((n=asset.read(buffer))!=-1)page.write(buffer,0,n);
+                reply(peer,200,"text/html; charset=utf-8",new String(page.toByteArray(),StandardCharsets.UTF_8));
+            }return;
+        }
+        if(!"POST".equals(req[0])||!java.util.Arrays.asList("/key","/state","/settings","/profile").contains(req[1])||length<1||length>8192||!s.valid()||active!=s
                 ||!java.security.MessageDigest.isEqual(s.token.getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))
                 ||!origin.equals("http://"+expected)){reply(peer,403,"text/plain","Forbidden");return;}
         byte[] body=new byte[length];new DataInputStream(in).readFully(body);
-        String key=new String(body,StandardCharsets.UTF_8);
-        if(!java.util.Arrays.asList("up","down","left","right","ok","back","home","hub").contains(key)){reply(peer,400,"text/plain","Unknown key");return;}
-        activity.runOnUiThread(()->{if(active==s&&s.valid()&&!activity.isFinishing()&&activity.hasWindowFocus())command.accept(key);});
-        reply(peer,200,"text/plain","OK");
+        final String payload=new String(body,StandardCharsets.UTF_8),path=req[1];
+        java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
+            if(active!=s||!s.valid()||activity.isFinishing()||!activity.hasWindowFocus())throw new IllegalStateException("TV not ready");
+            if("/state".equals(path))return settings.state().toString();
+            if("/settings".equals(path)){
+                settings.apply(new org.json.JSONObject(payload));appearanceChanged.run();return settings.state().toString();
+            }
+            if("/profile".equals(path)){
+                org.json.JSONObject o=new org.json.JSONObject(payload);Object p=o.get("profile");
+                if(!(p instanceof Integer))throw new IllegalArgumentException("profile");
+                settings.selectProfile((Integer)p);appearanceChanged.run();return settings.state().toString();
+            }
+            if(!java.util.Arrays.asList("up","down","left","right","ok","back","home","hub").contains(payload))throw new IllegalArgumentException("key");
+            command.accept(payload);return "{\"ok\":true}";
+        });
+        activity.runOnUiThread(task);
+        try{reply(peer,200,"application/json; charset=utf-8",task.get(2,java.util.concurrent.TimeUnit.SECONDS));}
+        catch(java.util.concurrent.TimeoutException e){task.cancel(false);reply(peer,503,"text/plain","TV busy");}
+        catch(Exception e){task.cancel(false);reply(peer,400,"text/plain","Invalid command or TV not ready");}
     }
     private static void reply(Socket peer,int status,String type,String body)throws IOException{
         byte[] b=body.getBytes(StandardCharsets.UTF_8);
         String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
         OutputStream out=peer.getOutputStream();out.write(h.getBytes(StandardCharsets.UTF_8));out.write(b);out.flush();
     }
-    private static final String PAGE="<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>UNVRSL TV</title><style>body{background:#121820;color:#fff;font:18px system-ui;margin:0;padding:24px;text-align:center}h1{font-size:24px;letter-spacing:2px}.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:380px;margin:32px auto}button{background:#2c3947;color:#fff;border:1px solid #536474;border-radius:22px;font:inherit;min-height:76px;touch-action:manipulation}button:active{background:#5b7183}.wide{grid-column:span 3}small{color:#b4c1ce}</style><h1>UNVRSL TV</h1><small>Локальный пульт оболочки</small><div class='pad'><span></span><button data-key='up'>▲</button><span></span><button data-key='left'>◀</button><button data-key='ok'>OK</button><button data-key='right'>▶</button><span></span><button data-key='down'>▼</button><span></span><button data-key='back'>Назад</button><button data-key='home'>Домой</button><button data-key='hub'>Панель</button></div><p id='status'>Готово</p><script>const token=location.hash.slice(1),status=document.getElementById('status');let busy=false;document.querySelectorAll('button').forEach(b=>b.onclick=async()=>{if(busy)return;busy=true;try{const r=await fetch('/key',{method:'POST',headers:{'X-UNVRSL-Token':token},body:b.dataset.key});status.textContent=r.ok?'Команда отправлена':'Сеанс завершён или ссылка неверна'}catch(e){status.textContent='Нет связи с телевизором'}finally{busy=false}})</script></html>";
 }

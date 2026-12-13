@@ -149,7 +149,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             shaderBottom = rect.bottom;
         }
         if(lightGlass){
-            if(glassStrength<0)glassStrength=new SceneSettings(parent.getContext()).glass();
+            glassStrength=new SceneSettings(parent.getContext()).glass();
             View home=parent.getRootView().findViewById(R.id.root);
             frost.draw(c,parent,home,rect,radius,glassStrength);
         }

@@ -522,7 +522,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         coocaaSources = cfg.coocaaSources;
 
         root = findViewById(R.id.root);
-        phoneRemote = new PhoneRemote(this,this::remoteCommand);
+        phoneRemote = new PhoneRemote(this,this::remoteCommand,this::remoteAppearanceChanged);
         unvrslHub = new UnvrslHub(this, root, () -> focusTile(lastFocused),
                 () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST),
                 this::onLibraryRequested,phoneRemote::pair);
@@ -1599,6 +1599,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
+    private void remoteAppearanceChanged(){
+        if(sceneClock!=null){
+            sceneClock.refreshAppearance();
+            if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);
+        }
+        if(grid!=null)grid.invalidate();
+        if(unvrslHub!=null)unvrslHub.refreshAppearance();
+        root.invalidate();
+    }
+
     private void remoteCommand(String key){
         if(!resumed||!hasWindowFocus()||isFinishing())return;
         if("home".equals(key)){

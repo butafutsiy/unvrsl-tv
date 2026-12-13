@@ -106,6 +106,12 @@ final class UnvrslHub {
         }
         return false;
     }
+    void refreshAppearance(){
+        if(page==null||moving)return;
+        int strength=new SceneSettings(activity).glass();
+        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(strength<<24)|0x304255,(strength*170/100<<24)|0x182029}));
+        render();
+    }
     private void render(){
         if(page==null)return;
         page.removeAllViews();top.clear();final int profile=data.profile();final int ticket=++generation;

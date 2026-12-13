@@ -1,0 +1,68 @@
+package com.gathin.tvhome;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import java.util.Arrays;
+
+/** The phone receives only appearance settings and the active profile's editable widget content. */
+final class PhoneSettings {
+    private final Context context;
+    private final SharedPreferences appearance, panel;
+    PhoneSettings(Context c){
+        context=c;
+        appearance=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
+        panel=c.getSharedPreferences("unvrsl_hub",Context.MODE_PRIVATE);
+    }
+    JSONObject state() throws Exception {
+        SceneSettings s=new SceneSettings(context);HubData d=new HubData(context);int p=d.profile();
+        JSONObject result=new JSONObject().put("layout",s.layout()).put("font",s.font()).put("size",s.size())
+            .put("glass",s.glass()).put("position",s.position()).put("depth",s.depth()).put("profile",p)
+            .put("notes",d.get(p,"notes")).put("city",d.get(p,"city")).put("fx",!d.get(p,"fx_optin").isEmpty());
+        JSONObject widgets=new JSONObject();
+        for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)));
+        return result.put("widgets",widgets);
+    }
+    private static String choice(JSONObject o,String k,String[] allowed)throws Exception{
+        Object v=o.get(k);if(!(v instanceof String)||!Arrays.asList(allowed).contains(v))throw new IllegalArgumentException(k);return (String)v;
+    }
+    private static int number(JSONObject o,String k,int min,int max)throws Exception{
+        Object v=o.get(k);if(!(v instanceof Integer))throw new IllegalArgumentException(k);
+        int n=(Integer)v;if(n<min||n>max)throw new IllegalArgumentException(k);return n;
+    }
+    private static boolean flag(JSONObject o,String k)throws Exception{
+        Object v=o.get(k);if(!(v instanceof Boolean))throw new IllegalArgumentException(k);return (Boolean)v;
+    }
+    private static String text(JSONObject o,String k,int limit)throws Exception{
+        Object v=o.get(k);if(!(v instanceof String)||((String)v).length()>limit)throw new IllegalArgumentException(k);return ((String)v).trim();
+    }
+    void apply(JSONObject o)throws Exception{
+        String layout=choice(o,"layout",SceneSettings.IDS),font=choice(o,"font",SceneSettings.FONTS);
+        int size=number(o,"size",70,150),glass=number(o,"glass",0,100),p=number(o,"profile",0,2);
+        String position=choice(o,"position",new String[]{"auto","left","center","right"});
+        boolean depth=flag(o,"depth"),fx=flag(o,"fx");
+        String notes=text(o,"notes",500),city=text(o,"city",100);
+        JSONObject widgets=o.getJSONObject("widgets");
+        SharedPreferences.Editor a=appearance.edit(),h=panel.edit();
+        a.putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size)
+            .putInt("scene_glass",glass).putString("scene_position",position).putBoolean("scene_depth",depth);
+        HubData data=new HubData(context);
+        h.putInt("profile",p).putString(data.key(p,"notes"),notes).putString(data.key(p,"city"),city)
+            .putString(data.key(p,"fx_optin"),fx?"1":"");
+        if(!city.equals(data.get(p,"city"))){
+            for(String key:new String[]{"weather","weather_at","hours","days"})h.remove(data.key(p,key));
+        }
+        for(String key:ScenePolicy.KEYS){
+            JSONObject item=widgets.getJSONObject(key);
+            String place=choice(item,"place",ScenePolicy.PLACES),style=choice(item,"style",ScenePolicy.STYLES);
+            h.putString(data.key(p,key+"_place"),place).putBoolean(data.key(p,key+"_enabled"),!"off".equals(place))
+                .putString(data.key(p,key+"_style"),style);
+        }
+        // All fields validated before persisting either group. No arbitrary preference keys are accepted.
+        a.apply();h.apply();
+    }
+    void selectProfile(int profile){
+        if(profile<0||profile>2)throw new IllegalArgumentException("profile");
+        new HubData(context).profile(profile);
+    }
+}

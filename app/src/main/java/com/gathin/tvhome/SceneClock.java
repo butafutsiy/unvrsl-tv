@@ -117,6 +117,12 @@ final class SceneClock {
         bottom.setVisibility(bottom.getChildCount()>0?View.VISIBLE:View.GONE);
         layer.setVisibility(custom||hasLeft||hasRight||bottom.getChildCount()>0?View.VISIBLE:View.GONE);
     }
+    void refreshAppearance(){
+        clock.setTypeface(Typeface.create(settings.font(),Typeface.NORMAL));
+        handler.removeCallbacks(tick);clockBox.setTranslationX(0);clockBox.setTranslationY(0);
+        render();
+        if(running&&"oled".equals(settings.layout()))handler.postDelayed(tick,90000);
+    }
     boolean replacesHeader(){return !"native".equals(settings.layout());}
     void setTimeValid(boolean v){timeValid=v;clockBox.setVisibility(v?View.VISIBLE:View.INVISIBLE);}
     void start(){
