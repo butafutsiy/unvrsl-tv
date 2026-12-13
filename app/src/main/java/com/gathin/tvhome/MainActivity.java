@@ -1877,7 +1877,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private GlassDeck deck;
     private View deckFocus;
     private int deckDescendants;
-    void wallpaperInkChanged(){if(sceneClock!=null)sceneClock.updateGreeting();}
+    void wallpaperInkChanged(){
+        if(ambient!=null&&heroArt!=null&&glass!=null&&!allowAppColour())clearAppColour();
+        if(sceneClock!=null)sceneClock.updateGreeting();
+    }
     private void closeDeck(){
         if(deck==null)return;
         ((android.view.ViewGroup)deck.getParent()).removeView(deck);
@@ -2425,7 +2428,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int color = colouredBackdrop ? adapter.ambientColorAt(position) : 0;
         float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
         boolean changed = !label.contentEquals(heroName.getText());
-        if (colouredBackdrop && cinematic && heroArtAlpha > 0f) showHeroArt(position);
+        if (colouredBackdrop && cinematic && !singleRow && heroArtAlpha > 0f) showHeroArt(position);
+        else if(singleRow){heroArt.animate().cancel();heroArt.setAlpha(0f);}
 
         if (!animations || reducedMotion) {
             // Snap the shelf instead of sliding and fading it: each of those frames repaints the
@@ -2637,7 +2641,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bmp);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            if (cinematic) {
+            if(singleRow){
+                // Favorites Home: a restrained glow below the content, never a whole-screen app tint.
+                paint.setShader(new RadialGradient(w*.5f,h*.94f,w*.37f,
+                    new int[]{0x38FFFFFF,0x14FFFFFF,0x00FFFFFF},new float[]{0f,.45f,1f},Shader.TileMode.CLAMP));
+            } else if (cinematic) {
                 // Higher and stronger, from the corner away from the shelf's text: the app's colour floods
                 // the top of the screen over its artwork, and the scrim keeps the text side dark.
                 boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
@@ -2702,6 +2710,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * name above the dock does not show (every grid tile has its name underneath).
      */
     private void showGlowOnly(int position) {
+        if(!allowAppColour()){clearAppColour();return;}
         int color = adapter.ambientColorAt(position);
         stopAmbientAnimation();
         hero.animate().cancel();
@@ -3147,7 +3156,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (holder != null) {
             View button = holder.itemView.findViewById(R.id.btnLibrary);
             Rect visible = new Rect();
-            if (button.getGlobalVisibleRect(visible) && visible.height() >= button.getHeight()) {
+            if (button.getGlobalVisibleRect(visible) && visible.height() >= button.getHeight() && visible.width() >= button.getWidth()) {
                 if (button.requestFocus()) libraryFocusPending = false;
                 return;
             }
