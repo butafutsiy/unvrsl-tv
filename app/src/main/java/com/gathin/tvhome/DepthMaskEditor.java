@@ -14,6 +14,8 @@ import java.util.List;
 /** Five-point skyline editor, scoped to a wallpaper, not a general foreground segmentation tool. */
 final class DepthMaskEditor {
     private static final String STORE="unvrsl_depth_masks";
+    private static long revision;
+    static long revision(){return revision;}
     private DepthMaskEditor(){}
     static String key(File f){return f.getAbsolutePath()+"|"+f.length()+"|"+f.lastModified();}
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences(STORE,Context.MODE_PRIVATE);}
@@ -42,7 +44,7 @@ final class DepthMaskEditor {
         TextView note=new TextView(a);note.setText("Обрезается только нижняя часть часов Cinema. Слишком сильное перекрытие автоматически игнорируется.");note.setTextSize(13);body.addView(note);
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Настройка глубины").setView(body)
             .setPositiveButton("Сохранить",(d,n)->save(a,key,points,changed))
-            .setNeutralButton("Авто",(d,n)->{prefs(a).edit().remove(key).apply();changed.run();})
+            .setNeutralButton("Авто",(d,n)->{prefs(a).edit().remove(key).apply();revision++;changed.run();})
             .setNegativeButton("Отмена",null).create();
         preview.setOnKeyListener((v,code,event)->{
             if(code==KeyEvent.KEYCODE_DPAD_CENTER||code==KeyEvent.KEYCODE_ENTER){
@@ -62,12 +64,12 @@ final class DepthMaskEditor {
         dialog.show();preview.requestFocus();
     }
     private static void save(Activity a,String key,int[] values,Runnable changed){
-        prefs(a).edit().putString(key,DepthMaskPolicy.encode(values)).apply();
+        prefs(a).edit().putString(key,DepthMaskPolicy.encode(values)).apply();revision++;
         a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).edit().putBoolean("scene_depth",true).apply();
         changed.run();Toast.makeText(a,"Линия глубины сохранена",Toast.LENGTH_SHORT).show();
     }
     static void clear(Activity a,Runnable changed){
-        new AlertDialog.Builder(a).setTitle("Удалить все ручные линии глубины?").setPositiveButton("Удалить",(d,n)->{prefs(a).edit().clear().apply();changed.run();}).setNegativeButton("Отмена",null).show();
+        new AlertDialog.Builder(a).setTitle("Удалить все ручные линии глубины?").setPositiveButton("Удалить",(d,n)->{prefs(a).edit().clear().apply();revision++;changed.run();}).setNegativeButton("Отмена",null).show();
     }
     private static int dp(Context c,int n){return Math.round(c.getResources().getDisplayMetrics().density*n);}
     private static final class Preview extends View {

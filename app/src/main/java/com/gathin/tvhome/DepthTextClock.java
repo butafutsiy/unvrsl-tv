@@ -11,13 +11,20 @@ final class DepthTextClock extends TextClock {
     private final SceneSettings settings;
     private final int[] a=new int[2],b=new int[2];
     private final Path clip=new Path();
+    private Object cachedIdentity;
+    private float[] cachedManual;
+    private long cachedRevision=-1;
     DepthTextClock(Context c,View root,SceneSettings settings){super(c);this.root=root;this.settings=settings;}
     @Override protected void onDraw(Canvas canvas){
         Object tag=root.getTag(R.id.unvrsl_depth_line);
         if(!settings.depth()||!"cinema".equals(settings.layout())||getHeight()==0||root.getWidth()==0){super.onDraw(canvas);return;}
         Object identity=root.getTag(R.id.unvrsl_wallpaper_identity);
-        float[] manual=identity instanceof String?DepthMaskEditor.line(getContext(),(String)identity):null;
-        float[] line=manual!=null?manual:tag instanceof float[]?(float[])tag:null;
+        long revision=DepthMaskEditor.revision();
+        if(!java.util.Objects.equals(cachedIdentity,identity)||cachedRevision!=revision){
+            cachedIdentity=identity;cachedRevision=revision;
+            cachedManual=identity instanceof String?DepthMaskEditor.line(getContext(),(String)identity):null;
+        }
+        float[] line=cachedManual!=null?cachedManual:tag instanceof float[]?(float[])tag:null;
         if(line==null||line.length<2){super.onDraw(canvas);return;}
         root.getLocationOnScreen(a);getLocationOnScreen(b);
         float offsetX=a[0]-b[0],offsetY=a[1]-b[1];

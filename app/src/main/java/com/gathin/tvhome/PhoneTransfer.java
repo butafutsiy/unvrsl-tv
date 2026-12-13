@@ -22,9 +22,34 @@ import java.util.function.BooleanSupplier;
 final class PhoneTransfer {
     private static File inbox(Context c){return new File(c.getCacheDir(),"phone-inbox");}
     private static File pending(Context c,boolean apk){return new File(inbox(c),apk?"received.apk":"received.jpg");}
+    private static File reviewDir(Context c){return new File(c.getCacheDir(),"phone-review");}
+    private static File installerDir(Context c){return new File(c.getCacheDir(),"phone-install");}
+    private static void prune(File dir){
+        File[] files=dir.listFiles();if(files==null)return;
+        long cutoff=System.currentTimeMillis()-24*60*60_000L;
+        for(File f:files)if(f.isFile()&&f.lastModified()<cutoff)f.delete();
+    }
+    private static synchronized File snapshot(Context c,boolean apk)throws IOException{
+        File dir=reviewDir(c);if(!dir.exists()&&!dir.mkdirs())throw new IOException("Storage");
+        prune(dir);prune(installerDir(c));
+        File file=File.createTempFile("review-",apk?".apk":".jpg",dir);
+        try{Files.move(pending(c,apk).toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);return file;}
+        catch(IOException e){file.delete();throw e;}
+    }
+    private static synchronized void returnPending(Context c,File file,boolean apk){
+        if(!file.isFile())return;
+        try{
+            if(!pending(c,apk).exists())Files.move(file.toPath(),pending(c,apk).toPath());
+        }catch(IOException ignored){}
+        finally{file.delete();}
+    }
+    private static synchronized void publish(Context c,File file,boolean apk)throws IOException{
+        Files.move(file.toPath(),pending(c,apk).toPath(),StandardCopyOption.REPLACE_EXISTING);
+    }
     static void receive(Context c,InputStream input,int bytes,boolean apk,BooleanSupplier valid)throws Exception{
         if(!PhoneRequestRules.length(apk?"/upload-apk":"/upload-wallpaper",bytes))throw new IOException("Size");
         File dir=inbox(c);if(!dir.exists()&&!dir.mkdirs())throw new IOException("Storage");
+        if(dir.getUsableSpace()<bytes+40L*1024*1024)throw new IOException("Storage full");
         File raw=File.createTempFile("upload-",".tmp",dir),converted=null;
         try{
             long deadline=SystemClock.elapsedRealtime()+90_000L;
@@ -58,7 +83,7 @@ final class PhoneTransfer {
                 source=converted;
             }
             if(!valid.getAsBoolean()||SystemClock.elapsedRealtime()>deadline)throw new IOException("Session expired");
-            Files.move(source.toPath(),pending(c,apk).toPath(),StandardCopyOption.REPLACE_EXISTING);
+            publish(c,source,apk);
         }finally{raw.delete();if(converted!=null)converted.delete();}
     }
     static void show(Activity a){
@@ -66,14 +91,27 @@ final class PhoneTransfer {
         String[] rows={image.isFile()?"Обои · готовы к применению":"Обои · нет файла",apk.isFile()?"APK · готов к проверке":"APK · нет файла","Удалить полученные файлы"};
         new AlertDialog.Builder(a).setTitle("Файлы с телефона")
             .setItems(rows,(d,i)->{
-                if(i==0){if(!image.isFile()){message(a,"Сначала отправьте фото через мобильный редактор");return;}
-                    new AlertDialog.Builder(a).setTitle("Применить полученные обои?")
-                        .setMessage("Фото будет сохранено в библиотеке UNVRSL TV. После применения оболочка перезапустится, мобильный сеанс завершится.")
-                        .setPositiveButton("Применить",(dd,n)->applyWallpaper(a,image)).setNegativeButton("Отмена",null).show();
-                }else if(i==1){if(!apk.isFile()){message(a,"Сначала отправьте APK с телефона");return;}confirmApk(a,apk);}
+                if(i==0||i==1){
+                    try{
+                        File selected=snapshot(a,i==1);
+                        if(i==0)confirmWallpaper(a,selected);else confirmApk(a,selected);
+                    }catch(IOException e){message(a,"Сначала отправьте файл с телефона");}
+                }
                 else new AlertDialog.Builder(a).setTitle("Удалить полученные файлы?")
                     .setPositiveButton("Удалить",(dd,n)->{image.delete();apk.delete();show(a);}).setNegativeButton("Отмена",null).show();
             }).setNegativeButton("Назад",null).show();
+    }
+    private static void confirmWallpaper(Activity a,File file){
+        android.widget.ImageView image=new android.widget.ImageView(a);
+        BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=4;
+        Bitmap preview=null;try{preview=BitmapFactory.decodeFile(file.getPath(),options);}catch(RuntimeException|OutOfMemoryError ignored){}
+        if(preview!=null)image.setImageBitmap(preview);
+        image.setAdjustViewBounds(true);image.setMaxHeight(Math.round(220*a.getResources().getDisplayMetrics().density));
+        new AlertDialog.Builder(a).setTitle("Применить полученные обои?")
+            .setView(image).setMessage("Оболочка перезапустится, мобильный сеанс завершится.")
+            .setPositiveButton("Применить",(d,n)->applyWallpaper(a,file))
+            .setNegativeButton("Отмена",(d,n)->returnPending(a,file,false))
+            .setOnCancelListener(d->returnPending(a,file,false)).show();
     }
     private static void applyWallpaper(Activity a,File source){
         try{
@@ -83,27 +121,33 @@ final class PhoneTransfer {
             SharedPreferences p=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
             p.edit().putString(Config.WALLPAPER_CHOICE_KEY,target.getName()).putLong(Config.SETTINGS_REVISION_KEY,p.getLong(Config.SETTINGS_REVISION_KEY,0)+1).apply();
             a.recreate();
-        }catch(Exception e){message(a,"Не удалось сохранить обои");}
+        }catch(Exception e){returnPending(a,source,false);message(a,"Не удалось сохранить обои");}
     }
     private static void confirmApk(Activity a,File file){
         PackageInfo info=a.getPackageManager().getPackageArchiveInfo(file.getPath(),0);
-        if(info==null){message(a,"APK повреждён");return;}
+        if(info==null){file.delete();message(a,"APK повреждён");return;}
         new AlertDialog.Builder(a).setTitle("Установка приложения")
-            .setMessage(info.packageName+"\nВерсия: "+info.versionName+"\n\nУстанавливайте только APK из доверенного источника. Android проверит подпись и запросит подтверждение.")
+            .setMessage(info.packageName+"\nВерсия: "+info.versionName+"\nРазмер: "+String.format(java.util.Locale.ROOT,"%.1f МБ",file.length()/1048576.0)+"\n\nУстанавливайте только APK из доверенного источника. Android проверит подпись и запросит подтверждение.")
             .setPositiveButton("Открыть установщик",(d,n)->{
                 try{
                     if(!a.getPackageManager().canRequestPackageInstalls()){
+                        returnPending(a,file,true);
                         new AlertDialog.Builder(a).setTitle("Разрешение Android")
                             .setMessage("Разрешите установку из UNVRSL TV в системных настройках, затем повторно откройте этот файл.")
                             .setPositiveButton("Настройки",(dd,k)->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception e){message(a,"Настройки недоступны");}})
                             .setNegativeButton("Отмена",null).show();return;
                     }
-                    Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".phonefiles",file);
+                    File dir=installerDir(a);if(!dir.exists()&&!dir.mkdirs())throw new IOException("Storage");
+                    File approved=File.createTempFile("approved-",".apk",dir);
+                    try{Files.move(file.toPath(),approved.toPath(),StandardCopyOption.REPLACE_EXISTING);}
+                    catch(IOException e){approved.delete();throw e;}
+                    Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".phonefiles",approved);
                     Intent install=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     a.startActivity(install);
-                }catch(Exception e){message(a,"Системный установщик недоступен");}
-            }).setNegativeButton("Отмена",null).show();
+                }catch(Exception e){returnPending(a,file,true);message(a,"Системный установщик недоступен");}
+            }).setNegativeButton("Отмена",(d,n)->returnPending(a,file,true))
+            .setOnCancelListener(d->returnPending(a,file,true)).show();
     }
     private static void message(Activity a,String text){Toast.makeText(a,text,Toast.LENGTH_LONG).show();}
 }

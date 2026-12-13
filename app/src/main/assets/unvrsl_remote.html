@@ -5,7 +5,7 @@
 </style></head>
 <body><h1>UNVRSL TV</h1><p>Локальное управление · доверенная сеть</p><nav><button id="remoteTab">Пульт</button><button id="designTab">Дизайн</button><button id="refresh">Обновить</button></nav><p id="status">Подключение…</p>
 <section id="remote"><h2>Пульт</h2><div class="pad"><span></span><button data-key="up">▲</button><span></span><button data-key="left">◀</button><button data-key="ok">OK</button><button data-key="right">▶</button><span></span><button data-key="down">▼</button><span></span><button data-key="back">Назад</button><button data-key="home">Домой</button><button data-key="hub">Панель</button></div></section>
-<section id="design" class="hidden"><h2>Оформление</h2><div class="preview"><div class="clock" id="clock">13:50</div><div class="widgets left" id="left"></div><div class="widgets right" id="right"></div><div class="widgets bottom" id="bottom"></div><div class="dock" id="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p>Условная схема, не трансляция экрана ТВ.</p>
+<section id="design" class="hidden"><h2>Оформление</h2><div class="preview" id="designPreview"><div class="clock" id="clock">13:50</div><div class="widgets left" id="left"></div><div class="widgets right" id="right"></div><div class="widgets bottom" id="bottom"></div><div class="dock" id="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p>Условная схема, не трансляция экрана ТВ.</p>
 <label for="layout">Композиция</label><select id="layout"><option value="cinema">Cinema</option><option value="studio_left">Studio Left</option><option value="studio_right">Studio Right</option><option value="compact">Compact</option><option value="ambient">Ambient</option><option value="oled">OLED</option><option value="native">Классическая</option></select>
 <label for="font">Шрифт</label><select id="font"><option value="sans-serif-light">Light</option><option value="sans-serif">Modern</option><option value="sans-serif-medium">Medium</option><option value="sans-serif-condensed">Condensed</option><option value="serif">Serif</option><option value="monospace">Mono</option></select>
 <label for="size">Размер часов · <span id="sizeValue"></span>%</label><input id="size" type="range" min="70" max="150" step="5">
@@ -15,9 +15,9 @@
 <label for="profile">Профиль виджетов</label><select id="profile"><option value="0">Основной</option><option value="1">Семейный</option><option value="2">Личный</option></select>
 <div id="widgetSettings"></div><label for="city">Город для погоды</label><input id="city" type="text" maxlength="100"><label for="notes">Заметка</label><textarea id="notes" maxlength="500"></textarea><label><input id="fx" type="checkbox"> Загружать курсы ЦБ РФ</label><button class="primary" id="save">Применить на телевизоре</button>
 <fieldset><legend>Файлы на телевизор</legend>
-<label for="photoUpload">Обои · до 32 МБ</label><input id="photoUpload" type="file" accept="image/*"><button class="primary" id="sendPhoto">Отправить обои</button>
+<label for="photoUpload">Обои · до 32 МБ</label><input id="photoUpload" type="file" accept="image/*"><img id="photoPreview" class="hidden" alt="Предпросмотр выбранных обоев" style="width:100%;margin-top:12px;border-radius:12px;aspect-ratio:16/9;object-fit:cover"><button class="primary" id="sendPhoto">Отправить обои</button>
 <label for="apkUpload">APK · до 128 МБ</label><input id="apkUpload" type="file" accept=".apk,application/vnd.android.package-archive"><button class="primary" id="sendApk">Отправить APK</button>
-<p>После передачи откройте «Файлы с телефона» на нижнем экране ТВ и подтвердите действие. APK устанавливается только через Android.</p></fieldset>
+<progress id="transferProgress" class="hidden" max="100" value="0" style="width:100%;margin-top:12px"></progress><p>После передачи откройте «Файлы с телефона» на нижнем экране ТВ и подтвердите действие. APK устанавливается только через Android.</p></fieldset>
 </section>
 <script>
 const $=id=>document.getElementById(id),token=location.hash.slice(1),names={weather:"Погода",notes:"Заметки",fx:"Курсы валют"},places={auto:"По композиции",left:"Слева",right:"Справа",bottom:"Под часами",hub:"Нижний экран",off:"Скрыть"},styles={bare:"Без фона",glass:"Стекло",solid:"Плотный фон"};let busy=false,loaded=false;
@@ -33,13 +33,29 @@ function draw(){const layout=$("layout").value;let pos=$("position").value;if(po
 }
 function fill(s){["layout","font","position","size","glass","profile","notes","city"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{$(k+"Place").value=s.widgets[k].place;$(k+"Style").value=s.widgets[k].style});loaded=true;draw()}
 async function load(){fill(await request("/state",{}));status("Подключено")}
+let photoUrl="";
+$("photoUpload").onchange=()=>{
+ if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl="";
+ const file=$("photoUpload").files[0];$("photoPreview").classList.add("hidden");
+ $("designPreview").style.backgroundImage="";
+ if(!file||file.size>32*1024*1024)return;
+ photoUrl=URL.createObjectURL(file);$("photoPreview").src=photoUrl;$("photoPreview").classList.remove("hidden");
+ $("designPreview").style.backgroundImage="url("+photoUrl+")";$("designPreview").style.backgroundSize="cover";$("designPreview").style.backgroundPosition="center";
+};
 async function upload(id,path,max){
  const file=$(id).files[0];if(!file)throw Error("Выберите файл");if(file.size<1||file.size>max)throw Error("Файл слишком большой");
  if(!/^[a-f0-9]{32}$/.test(token))throw Error("Неверная ссылка");
- status("Передача…");
- const r=await fetch(path,{method:"POST",headers:{"X-UNVRSL-Token":token},body:file});
- if(!r.ok)throw Error("Не удалось передать файл");
- status("Файл получен. Подтвердите действие в меню «Файлы с телефона» на ТВ.");$(id).value="";
+ const progress=$("transferProgress");progress.value=0;progress.classList.remove("hidden");status("Передача…");
+ try{
+  await new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();xhr.open("POST",path);xhr.setRequestHeader("X-UNVRSL-Token",token);xhr.timeout=105000;
+   xhr.upload.onprogress=e=>{if(e.lengthComputable){progress.value=Math.round(e.loaded*100/e.total);status("Передача · "+progress.value+"%")}};
+   xhr.upload.onload=()=>status("Телевизор проверяет файл…");
+   xhr.onload=()=>xhr.status===200?resolve():reject(Error("Телевизор отклонил файл или сеанс закончился"));
+   xhr.onerror=()=>reject(Error("Нет связи с телевизором"));xhr.ontimeout=()=>reject(Error("Время передачи истекло"));xhr.onabort=()=>reject(Error("Передача отменена"));xhr.send(file);
+  });
+  progress.value=100;status("Файл получен. Подтвердите действие в меню «Файлы с телефона» на ТВ.");$(id).value="";
+ }finally{progress.classList.add("hidden")}
 }
 $("sendPhoto").onclick=()=>run(()=>upload("photoUpload","/upload-wallpaper",32*1024*1024));
 $("sendApk").onclick=()=>run(()=>upload("apkUpload","/upload-apk",128*1024*1024));

@@ -25,6 +25,11 @@ final class PhoneRemote {
     }
     private static final class Session {
         final ServerSocket server; final String token; final long expires;
+        volatile Socket peer;
+        void close(){
+            try{server.close();}catch(IOException ignored){}
+            Socket p=peer;if(p!=null)try{p.close();}catch(IOException ignored){}
+        }
         Session(ServerSocket s,String t){server=s;token=t;expires=SystemClock.elapsedRealtime()+30*60_000L;}
         boolean valid(){return !server.isClosed()&&SystemClock.elapsedRealtime()<expires;}
     }
@@ -72,7 +77,8 @@ final class PhoneRemote {
                 .setPositiveButton("Готово",null).setNeutralButton("Отключить",(d,n)->stop()).show();
         }catch(Exception e){stop();Toast.makeText(activity,"Не удалось открыть локальный пульт",Toast.LENGTH_LONG).show();}
     }
-    void stop(){Session s=active;active=null;if(s!=null)try{s.server.close();}catch(IOException ignored){}}
+    synchronized void stop(){Session s=active;active=null;if(s!=null)s.close();}
+    private synchronized void finishSession(Session s){if(active==s)active=null;s.close();}
     private static InetAddress localAddress()throws SocketException{
         Enumeration<NetworkInterface> all=NetworkInterface.getNetworkInterfaces();
         if(all==null)return null;
@@ -91,34 +97,41 @@ final class PhoneRemote {
         try{
             while(active==s&&s.valid()){
                 try(Socket peer=s.server.accept()){
+                    s.peer=peer;
+                    if(active!=s||!s.valid())continue;
                     peer.setSoTimeout(1500);
                     if(!peer.getInetAddress().isSiteLocalAddress())continue;
                     handle(s,peer);
-                }catch(SocketTimeoutException ignored){}catch(IOException ignored){}
+                }catch(SocketTimeoutException ignored){}catch(IOException ignored){}finally{s.peer=null;}
             }
-        }finally{try{s.server.close();}catch(IOException ignored){}if(active==s)active=null;}
+        }finally{finishSession(s);}
     }
-    private static String line(InputStream in)throws IOException{
+    private static String line(InputStream in,long deadline)throws IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         while(out.size()<2048){
+            if(SystemClock.elapsedRealtime()>deadline)throw new SocketTimeoutException("Header deadline");
             int c=in.read();if(c==-1)throw new EOFException();if(c=='\n')return out.toString("UTF-8").replace("\r","");
             out.write(c);
         }
         throw new IOException("Line too long");
     }
     private void handle(Session s,Socket peer)throws IOException{
-        InputStream in=new BufferedInputStream(peer.getInputStream());String[] req=line(in).split(" ");
+        long deadline=SystemClock.elapsedRealtime()+5000L;
+        InputStream in=new BufferedInputStream(peer.getInputStream());String[] req=line(in,deadline).split(" ");
         if(req.length!=3)return;
-        String auth="",origin="",host="";int length=0;
+        String auth="",origin="",host="";int length=0;boolean lengthSeen=false;
         for(int i=0;i<32;i++){
-            String h=line(in);if(h.isEmpty())break;if(i==31)return;
+            String h=line(in,deadline);if(h.isEmpty())break;if(i==31)return;
             int colon=h.indexOf(':');if(colon<1)return;
             String key=h.substring(0,colon).toLowerCase(Locale.ROOT),value=h.substring(colon+1).trim();
             if("x-unvrsl-token".equals(key))auth=value;
             if("origin".equals(key))origin=value;
             if("host".equals(key))host=value;
             if("transfer-encoding".equals(key))return;
-            if("content-length".equals(key)){try{length=Integer.parseInt(value);}catch(NumberFormatException e){return;}}
+            if("content-length".equals(key)){
+                if(lengthSeen)return;lengthSeen=true;
+                try{length=Integer.parseInt(value);}catch(NumberFormatException e){return;}
+            }
         }
         String expected=s.server.getInetAddress().getHostAddress()+":"+s.server.getLocalPort();
         if(!expected.equals(host)){reply(peer,403,"text/plain","Forbidden");return;}
@@ -162,7 +175,7 @@ final class PhoneRemote {
     }
     private static void reply(Socket peer,int status,String type,String body)throws IOException{
         byte[] b=body.getBytes(StandardCharsets.UTF_8);
-        String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
+        String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
         OutputStream out=peer.getOutputStream();out.write(h.getBytes(StandardCharsets.UTF_8));out.write(b);out.flush();
     }
 }
