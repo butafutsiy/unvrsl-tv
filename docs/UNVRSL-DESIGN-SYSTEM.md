@@ -24,3 +24,9 @@
 ## Release checks
 Android build, unit tests and release lint; mobile JS syntax validation; on-device D-pad focus traversal; 320/375/430px browser layout, light/dark mode, reduced motion; verify actual wallpaper depth and no lost settings.
 No claim of usability testing or performance statistics without device measurements.
+
+## OTA delivery policy
+- Publish each completed TV update to `clean-engine-2` after updating versionCode and versionName. No separate user confirmation is needed.
+- The production branch automatically publishes only a successful release build with the expected permanent signing certificate. A different APK must increase versionCode.
+- The optional Depth 2.0 artwork ZIP is independently validated when present; its absence must not prevent a code/UI release. The built-in legacy pack and ZIP import remain available.
+- Confirm OTA job success and the published manifest before describing an update as available on a television.

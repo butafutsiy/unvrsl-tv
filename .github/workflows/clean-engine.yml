@@ -69,7 +69,7 @@ jobs:
             sleep $((attempt * 15))
           done
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-2.0.0-alpha41-$mode.apk"
+          cp app/build/outputs/apk/release/app-release.apk "output/UNVRSL-TV-$mode.apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/*.apk
           if [[ "$mode" == SIGNED ]]; then
             actual=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs output/*.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
@@ -84,7 +84,7 @@ jobs:
           echo "Signing mode: $mode" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha41
+          name: UNVRSL-TV-2-build
           path: output/
   publish_ota:
     if: github.ref == 'refs/heads/clean-engine-2' && needs.build.outputs.signed == 'true' && ((github.event_name == 'push' && needs.build.outputs.ota_enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish_ota))
@@ -99,10 +99,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: UNVRSL-TV-2-alpha41
+          name: UNVRSL-TV-2-build
           path: output
-      - name: Require complete Depth 2.0 artwork for OTA
-        run: python3 scripts/check-depth-v2.py --require
+      - name: Validate optional Depth 2.0 artwork if bundled
+        run: python3 scripts/check-depth-v2.py
       - name: Publish signed update
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,7 +137,7 @@ jobs:
           old=json.load(open('previous-update.json'))
           new=json.load(open('unvrsl-update.json'))
           assert old['certificateSha256']==new['certificateSha256'], 'Existing channel uses another certificate'
-          assert old['versionCode']<=new['versionCode'], 'Refusing OTA downgrade'
+          assert old['versionCode']<new['versionCode'] or (old['versionCode']==new['versionCode'] and old['sha256']==new['sha256']), 'Bump versionCode before publishing a different APK'
           PY
           fi
           gh release upload unvrsl-tv-2-ota unvrsl-tv.apk --clobber
