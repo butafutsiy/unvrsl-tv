@@ -104,14 +104,14 @@ final class GlassDeck extends FrameLayout {
             LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(11),0,0,0);
             copy.addView(main);copy.addView(detail);box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         }else box.setContentDescription(title);
-        int radius=dp(small?17:34);
+        int radius=dp(small?18:22);
         GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xb94b4b50,0xc52c2c30});
         shade.setCornerRadius(radius);shade.setStroke(dp(1),0x36ffffff);
         android.graphics.drawable.Drawable surface=home==null?shade:new AdaptiveGlass.Surface(box,home,Math.max(55,new SceneSettings(host).glass()),radius);
-        box.setFocusable(true);box.setOnClickListener(v->run.run());box.setContentDescription(title);
+        box.setFocusable(true);box.setClickable(true);box.setOnClickListener(v->run.run());box.setContentDescription(title);
         stateGlyphs.put(detail,glyph);
         View.OnFocusChangeListener focus=(v,on)->{
-            GradientDrawable white=new GradientDrawable();white.setColor(0xfff6f9ff);white.setCornerRadius(radius);
+            GradientDrawable white=new GradientDrawable();white.setColor(0xfff5f5fa);white.setCornerRadius(radius);white.setStroke(dp(1),0xffd9d9e0);
             v.setBackground(on?white:surface);
             glyph.setColorFilter(on?0xff171719:detail.isActivated()?0xff93c5ff:0xffe6e6e9);
             main.setTextColor(on?0xff171719:Color.WHITE);detail.setTextColor(on?0xff4c4c51:0xffc7c7ce);

@@ -23,7 +23,7 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textColor">@color/unvrsl_secondary</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">0.08</item>
+        <item name="android:letterSpacing">0.035</item>
     </style>
 
     <!-- Frosted pill, tvOS style. -->
@@ -57,7 +57,7 @@
 
     <style name="SettingsRow">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_height">58dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:maxLines">2</item>
         <item name="android:gravity">center_vertical</item>

@@ -1,0 +1,17 @@
+# UNVRSL UI Kit – design system
+## Design decisions
+- Preserve the native Android Java/XML launcher and the local HTML remote. No React, Tailwind, remote CDN, external runtime or shader dependency.
+- Use graphite material (#111113 / #202024 / #2d2d32), neutral near-white focus, blue accent only for interaction, green for enabled switches.
+- Use 8dp spacing rhythm, 13–14dp control radius, 20–22dp cards, 26dp panels. TV and phone are intentionally scaled separately.
+- Separate default, focused, pressed, selected and disabled states. D-pad navigation must not require touch or long press for basic traversal.
+- Mobile controls use native form inputs; labeled switch roles, visible keyboard focus, 44px minimum navigation targets, reduced-motion and non-blur fallback.
+- Preview is not an authoritative screenshot. Preserve the existing actual-TV capture action.
+## Reference map
+- Apple HIG Materials and Focus: layered materials and directional focus, used as design guidance only (https://developer.apple.com/design/human-interface-guidelines/materials and https://developer.apple.com/design/human-interface-guidelines/focus-and-selection/).
+- Android TV design and focus system: directional navigation, distinct states, distance readability (https://developer.android.com/design/ui/tv/guides/styles/focus-system).
+- shadcn/ui: grouping settings into clear panels, semantic controls and component-state patterns (https://ui.shadcn.com/docs/components).
+- Uiverse: CSS control micro-interactions, implemented independently (https://uiverse.io/).
+- Other previously discussed references (LiquidGlass.js, Lucide, JetStream, CleanMyTV, Plume, Penpot kits): candidates for future review; no third-party source or assets copied by this commit.
+## Release checks
+Android build, unit tests and release lint; mobile JS syntax validation; on-device D-pad focus traversal; 320/375/430px browser layout, light/dark mode, reduced motion; verify actual wallpaper depth and no lost settings.
+No claim of usability testing or performance statistics without device measurements.
