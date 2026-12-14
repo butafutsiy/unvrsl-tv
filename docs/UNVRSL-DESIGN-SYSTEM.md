@@ -11,7 +11,7 @@
 - Android TV design and focus system: directional navigation, distinct states, distance readability (https://developer.android.com/design/ui/tv/guides/styles/focus-system).
 - shadcn/ui: grouping settings into clear panels, semantic controls and component-state patterns (https://ui.shadcn.com/docs/components).
 - Uiverse: CSS control micro-interactions, implemented independently (https://uiverse.io/).
-- Other previously discussed references (LiquidGlass.js, Lucide, JetStream, CleanMyTV, Plume, Penpot kits): candidates for future review; no third-party source or assets copied by this commit.
+- Lucide: five selected SVG icons adapted to native Android vectors. Full upstream license retained in app/src/main/assets/licenses/lucide.txt. Other references (LiquidGlass.js, JetStream, CleanMyTV, Plume, Penpot kits) remain candidates for future review; no source or assets from them copied.
 ## Release checks
 Android build, unit tests and release lint; mobile JS syntax validation; on-device D-pad focus traversal; 320/375/430px browser layout, light/dark mode, reduced motion; verify actual wallpaper depth and no lost settings.
 No claim of usability testing or performance statistics without device measurements.
