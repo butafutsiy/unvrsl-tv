@@ -28,7 +28,7 @@ final class AdaptiveGlass {
     }
     int readableTint(int strength){
         int tint=contrastTint(strength);
-        int minAlpha=Math.min(175,Math.max(58,brightness-60));
+        int minAlpha=Math.min(210,Math.max(82,brightness-35));
         return (Math.max(minAlpha,Color.alpha(tint))<<24)|(tint&0x00ffffff);
     }
     int contrastTint(int strength){
@@ -109,7 +109,7 @@ final class AdaptiveGlass {
             paint.setStyle(Paint.Style.FILL);paint.setShader(null);
             paint.setColor(frosted?glass.readableTint(strength*alpha/255):(Math.max(110,strength+55)*alpha/255<<24)|0x202024);
             canvas.drawRoundRect(rect,radius,radius,paint);
-            if(rect.height()>0&&strength>0&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))){
+            if(rect.height()>0&&strength>0&&root!=null&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_low_power))){
                 if(highlightTop!=rect.top||highlightBottom!=rect.bottom){
                     highlightTop=rect.top;highlightBottom=rect.bottom;
                     highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x34ffffff,0x05ffffff,0x11ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);

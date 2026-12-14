@@ -92,8 +92,9 @@ final class UnvrslHub {
     }
     private StateListDrawable card(View target){
         StateListDrawable d=new StateListDrawable();
-        d.addState(new int[]{android.R.attr.state_focused},activity.getDrawable(R.drawable.editor_focus));
-        d.addState(new int[]{android.R.attr.state_activated},bg(0xc7354e68,0x8093c5ff,dp(22),dp(1)));
+        d.addState(new int[]{android.R.attr.state_pressed},bg(0xffccccd4,0,dp(22),dp(1)));
+        d.addState(new int[]{android.R.attr.state_focused},bg(0xfff5f5fa,0,dp(22),dp(1)));
+        d.addState(new int[]{android.R.attr.state_activated},bg(0xc73a3a40,0x8093c5ff,dp(22),dp(1)));
         d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(22)));return d;
     }
     private TextView text(String s,int size,int color){
@@ -105,7 +106,7 @@ final class UnvrslHub {
     }
     private void section(LinearLayout body,String title){
         TextView t=text(title,13,0xffc4c4cc);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        t.setPadding(dp(6),dp(14),0,dp(5));body.addView(t);
+        t.setPadding(dp(6),dp(12),0,dp(6));body.addView(t);
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
     private void icon(TextView t,int res){
@@ -214,7 +215,7 @@ final class UnvrslHub {
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(30),dp(18),dp(30),dp(14));
         scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));page.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading=text("Центр управления",28,Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView heading=text("Центр управления",26,Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView profileLabel=text(PROFILES[profile]+"  ·  ↑ Домой",13,0xffc4c4cc);
         header.addView(profileLabel,new LinearLayout.LayoutParams(-2,-2));
@@ -259,8 +260,10 @@ final class UnvrslHub {
             });
             if(!key.equals("notes"))refresh(profile,key,ticket,detail);
         }
-        if(any){section(body,"Виджеты");body.addView(widgets);}
-        if("hub".equals(data.zone(profile,"spotify",new SceneSettings(activity).layout()))){
+        boolean spotifyVisible="hub".equals(data.zone(profile,"spotify",new SceneSettings(activity).layout()));
+        if(any||spotifyVisible)section(body,"Виджеты");
+        if(any)body.addView(widgets);
+        if(spotifyVisible){
             SpotifyWidget music=new SpotifyWidget(activity,true,158);
             music.setTag("widget:spotify");music.setPadding(dp(16),dp(10),dp(16),dp(10));
             String style=data.style(profile,"spotify");
