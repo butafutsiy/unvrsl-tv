@@ -16,7 +16,7 @@ final class LookCatalog {
     static void open(Activity a,Runnable changed){
         new AlertDialog.Builder(a).setTitle("Коллекция оформления")
             .setItems(NAMES,(dialog,i)->new AlertDialog.Builder(a).setTitle(NAMES[i])
-                .setMessage("Композиция: "+SceneSettings.NAMES[SceneSettings.index(LAYOUT[i],SceneSettings.IDS)]+"\nШрифт: "+SceneSettings.FONT_NAMES[SceneSettings.index(FONT[i],SceneSettings.FONTS)]+"\nСтекло: "+GLASS[i]+"%\nИконки: "+("uniform".equals(TILE[i])?"Единый стиль":"Баннеры приложений")+"\nОбои, виджеты и порядок приложений сохраняются. Автоматический сценарий отключится.")
+                .setMessage("Композиция: "+SceneSettings.NAMES[SceneSettings.index(LAYOUT[i],SceneSettings.IDS)]+"\nШрифт: "+SceneSettings.FONT_NAMES[SceneSettings.index(FONT[i],SceneSettings.FONTS)]+"\nСтекло: "+GLASS[i]+"%\nИконки: "+("uniform".equals(TILE[i])?"Единый стиль":"Баннеры приложений")+(i>=7?"\nВиджеты: погода и Spotify справа, заметки и курсы под часами. Обои, данные и порядок приложений сохраняются.":"\nОбои, виджеты и порядок приложений сохраняются.")+" Автоматический сценарий отключится.")
                 .setPositiveButton("Применить",(dd,n)->{apply(a,i);changed.run();}).setNegativeButton("Назад",null).show())
             .setNeutralButton("Мои оформления",(d,n)->PersonalLooks.open(a,changed))
             .setNegativeButton("Закрыть",null).show();
@@ -29,6 +29,7 @@ final class LookCatalog {
         edit.putString("scene_layout",LAYOUT[i]).putString("scene_font",FONT[i]).putInt("scene_size",SIZE[i])
             .putInt("scene_glass",GLASS[i]).putString("scene_position","auto").putString("scene_tile_style",TILE[i])
             .putString("scene_schedule","off").putBoolean("scene_depth",i==0||i>=6).apply();
+        if(i>=7){HubData data=new HubData(c);data.softGlassLayout(data.profile());}
     }
     static void tiles(Activity a,Runnable changed){
         SharedPreferences p=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);

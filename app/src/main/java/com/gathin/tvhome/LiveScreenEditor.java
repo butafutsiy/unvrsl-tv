@@ -281,8 +281,8 @@ final class LiveScreenEditor {
             add(r2,button("OLED Night",()->preset("oled","sans-serif-light",80,0,"soft",false)));
             add(r2,button("Studio Left",()->preset("studio_left","sans-serif",100,65,"rounded",false)));
             add(r2,button("Studio Right",()->preset("studio_right","sans-serif",100,65,"rounded",false)));
-            LinearLayout r3=row(body);add(r3,button("Soft Glass",()->preset("horizon","sans-serif-light",100,65,"rounded",true)));add(r3,button("Nothing Dot",()->preset("horizon","dot",100,65,"rounded",true)));
-            TextView note=text("Пресеты меняют оформление, но сохраняют обои, приложения и данные виджетов.",12);note.setTextColor(0xffb7b7bf);body.addView(note);
+            LinearLayout r3=row(body);add(r3,button("Soft Glass",()->glassPreset("sans-serif-light")));add(r3,button("Nothing Dot",()->glassPreset("dot")));
+            TextView note=text("Soft Glass и Nothing Dot также размещают четыре виджета. Обои, приложения и данные сохраняются.",12);note.setTextColor(0xffb7b7bf);body.addView(note);
         }else{
             LinearLayout r=row(body);number(r,"Стекло","scene_glass",new int[]{0,10,20,30,40,50,60,65,70,80,90,100},scene::glass);
             TextView note=text("Изменения интенсивности видны на Dock и стеклянных виджетах.",13);note.setTextColor(0xffc4c4cc);body.addView(note);
@@ -295,6 +295,9 @@ final class LiveScreenEditor {
         action.accept(()->{wallpaperBusy=false;if(!ended){scrollRestore=scroll.getScrollY();render();}});
     }
     void collectionChanged(){if(!ended&&"wallpaper".equals(category)){wallpaperThumbs.clear();scrollRestore=scroll.getScrollY();render();}}
+    private void glassPreset(String font){
+        commit(()->{prefs.edit().putString("scene_layout","horizon").putString("scene_font",font).putInt("scene_size",100).putInt("scene_glass",65).putString("scene_position","auto").putString(DockOptions.SHAPE,"rounded").putString(DockOptions.SURFACE,"glass").putString("scene_tile_style","uniform").putBoolean("scene_depth",true).apply();HubData data=new HubData(activity);data.softGlassLayout(data.profile());});render();
+    }
     private void preset(String layout,String font,int size,int glass,String shape,boolean depth){
         commit(()->prefs.edit().putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size).putInt("scene_glass",glass).putString("scene_position","auto").putString(DockOptions.SHAPE,shape).putString(DockOptions.SURFACE,"glass").putBoolean("scene_depth",depth).apply());
         render();

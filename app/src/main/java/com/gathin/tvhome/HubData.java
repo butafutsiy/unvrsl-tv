@@ -40,6 +40,14 @@ final class HubData {
         }
         edit.apply();
     }
+    void softGlassLayout(int p){
+        SharedPreferences.Editor edit=prefs.edit();
+        for(String k:ScenePolicy.KEYS){
+            String zone="weather".equals(k)||"spotify".equals(k)?"right":"bottom";
+            edit.putString(key(p,k+"_place"),zone).putString(key(p,k+"_style"),"glass").putBoolean(key(p,k+"_enabled"),true);
+        }
+        edit.apply();
+    }
     String place(int p,String k){return ScenePolicy.valid(get(p,k+"_place"),ScenePolicy.PLACES,"hub");}
     String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"spotify".equals(k)?"glass":"bare");}
     static final String[] SIZES={"small","medium","large"};

@@ -214,8 +214,8 @@ final class SceneClock {
             date.setShadowLayer(0,0,0,0);
             clock.setShadowLayer(5,0,2,0x66000000);
         }
-        clock.setTextScaleX(horizon?.76f:1f);
-        clock.setLetterSpacing(horizon?-.035f:-.045f);
+        clock.setTextScaleX(horizon&&!"dot".equals(settings.font())?.76f:1f);
+        clock.setLetterSpacing("dot".equals(settings.font())?.025f:horizon?-.035f:-.045f);
         int nominal=horizon?178:"ambient".equals(layout)?48:"compact".equals(layout)?88:"oled".equals(layout)?78:layout.startsWith("studio")?110:145;
         float cap=Math.min(nominal*settings.size()/100f,h*(n>0?.19f:horizon?.34f:.31f));
         android.text.TextPaint measure=new android.text.TextPaint(clock.getPaint());
