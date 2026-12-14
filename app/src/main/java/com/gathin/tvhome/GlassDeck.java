@@ -36,10 +36,13 @@ final class GlassDeck extends FrameLayout {
         body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
         body.setClipChildren(false);body.setClipToPadding(false);
         int h=getResources().getConfiguration().screenHeightDp;
-        height=Math.min(70,(h-54)/5);
-        LayoutParams params=new LayoutParams(dp(Math.min(440,getResources().getConfiguration().screenWidthDp-42)),-2,Gravity.END|Gravity.CENTER_VERTICAL);
+        height=Math.min(66,Math.max(34,(h-78)/5));
+        body.setPadding(dp(12),dp(13),dp(12),dp(12));
+        GradientDrawable shell=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xe5303034,0xe51a1a1e});shell.setCornerRadius(dp(28));shell.setStroke(dp(1),0x38ffffff);
+        body.setBackground(shell);body.setClickable(true);
+        LayoutParams params=new LayoutParams(dp(Math.min(424,getResources().getConfiguration().screenWidthDp-42)),-2,Gravity.END|Gravity.CENTER_VERTICAL);
         params.setMarginEnd(dp(24));addView(body,params);
-        TextView heading=label(19);heading.setText("Центр управления");heading.setTextColor(Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heading.setPadding(dp(6),0,0,dp(8));body.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+        TextView heading=label(19);heading.setText("Центр управления");heading.setTextColor(Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heading.setPadding(dp(8),dp(2),0,dp(10));body.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout row=row();
         connection=tile(row,R.drawable.hub_wifi,"Сеть",()->system(Settings.ACTION_WIFI_SETTINGS));
         first=row.getChildAt(0);
@@ -95,17 +98,17 @@ final class GlassDeck extends FrameLayout {
         control(row,icon,title,()->{close.run();action.run();},true);
     }
     private TextView control(LinearLayout row,int icon,String title,Runnable run,boolean small){
-        LinearLayout box=new LinearLayout(host);box.setGravity(small?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        LinearLayout box=new LinearLayout(host);if(small)box.setOrientation(LinearLayout.VERTICAL);box.setGravity(small?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         int pad=dp(small?0:14);box.setPadding(pad,0,pad,0);
         ImageView glyph=new ImageView(host);glyph.setImageResource(icon);
-        box.addView(glyph,new LinearLayout.LayoutParams(dp(23),dp(23)));
+        box.addView(glyph,new LinearLayout.LayoutParams(dp(small?20:23),dp(small?20:23)));
         TextView main=label(16),detail=label(13);main.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));main.setText(title);
         if(!small){
             LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(11),0,0,0);
             copy.addView(main);copy.addView(detail);box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-        }else box.setContentDescription(title);
-        int radius=dp(small?18:22);
-        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xb94b4b50,0xc52c2c30});
+        }else {main.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10);main.setGravity(Gravity.CENTER);main.setMaxLines(1);LinearLayout.LayoutParams name=new LinearLayout.LayoutParams(-1,-2);name.topMargin=dp(3);box.addView(main,name);box.setContentDescription(title);}
+        int radius=dp(small?14:18);
+        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x9947474e,0xb52c2c30});
         shade.setCornerRadius(radius);shade.setStroke(dp(1),0x36ffffff);
         android.graphics.drawable.Drawable surface=home==null?shade:new AdaptiveGlass.Surface(box,home,Math.max(55,new SceneSettings(host).glass()),radius);
         box.setFocusable(true);box.setClickable(true);box.setOnClickListener(v->run.run());box.setContentDescription(title);
@@ -117,7 +120,7 @@ final class GlassDeck extends FrameLayout {
             main.setTextColor(on?0xff171719:Color.WHITE);detail.setTextColor(on?0xff4c4c51:0xffc7c7ce);
         };
         focus.onFocusChange(box,false);box.setOnFocusChangeListener(focus);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(box,lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(box,lp);
         return detail;
     }
     private void system(String action){launch(SystemSettings.intent(host,action));}

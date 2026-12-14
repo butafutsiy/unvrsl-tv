@@ -100,7 +100,8 @@ final class AdaptiveGlass {
         private final RectF rect=new RectF();
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha=255;
-        private LinearGradient highlight;
+        private LinearGradient highlight,rim;
+        private final RectF edge=new RectF();
         private float highlightTop=Float.NaN,highlightBottom=Float.NaN;
         Surface(View target,View root,int strength,float radius){this.target=target;this.root=root;this.strength=strength;this.radius=radius;}
         @Override public void draw(@NonNull Canvas canvas){
@@ -112,13 +113,16 @@ final class AdaptiveGlass {
             if(rect.height()>0&&strength>0&&root!=null&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode))&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_low_power))){
                 if(highlightTop!=rect.top||highlightBottom!=rect.bottom){
                     highlightTop=rect.top;highlightBottom=rect.bottom;
-                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x34ffffff,0x05ffffff,0x11ffffff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP);
+                    highlight=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x42ffffff,0x03ffffff,0x16ffffff},new float[]{0f,.29f,1f},Shader.TileMode.CLAMP);
+                    rim=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x65ffffff,0x15ffffff,0x38ffffff},new float[]{0f,.55f,1f},Shader.TileMode.CLAMP);
                 }
                 paint.setColor(Color.WHITE);paint.setAlpha(alpha*strength/100);paint.setShader(highlight);
                 canvas.drawRoundRect(rect,radius,radius,paint);paint.setShader(null);
             }
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,target.getResources().getDisplayMetrics().density));paint.setColor(0x25ffffff);
-            canvas.drawRoundRect(rect,radius,radius,paint);
+            boolean decorative=root!=null&&strength>0&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_low_power))&&!Boolean.TRUE.equals(root.getTag(R.id.unvrsl_oled_mode));
+            if(decorative&&rim!=null){paint.setColor(Color.WHITE);paint.setAlpha(alpha*Math.max(30,strength)/100);paint.setShader(rim);}
+            edge.set(rect);float inset=paint.getStrokeWidth()/2f;edge.inset(inset,inset);canvas.drawRoundRect(edge,Math.max(0,radius-inset),Math.max(0,radius-inset),paint);paint.setShader(null);
         }
         @Override public void setAlpha(int a){alpha=a;invalidateSelf();}
         @Override public void setColorFilter(ColorFilter f){paint.setColorFilter(f);invalidateSelf();}
