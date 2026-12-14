@@ -250,7 +250,7 @@ final class UnvrslHub {
                 key.equals("weather")?(data.get(profile,"city").isEmpty()?"Выбрать город":saved.isEmpty()?"Нет данных":data.summary(profile,key)):
                 RateOptions.display(data,profile,false);
             TextView detail=text(value,Math.round((key.equals("weather")?22:key.equals("fx")?15:17)*data.sizeFactor(profile,key)),Color.WHITE);detail.setPadding(0,dp(8),0,0);detail.setMaxLines(5);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);detail.setAutoSizeTextTypeUniformWithConfiguration(12,Math.max(13,Math.round((key.equals("weather")?23:key.equals("fx")?16:18)*data.sizeFactor(profile,key))),1,android.util.TypedValue.COMPLEX_UNIT_DIP);
-            if("fx".equals(key))detail.setText(RateOptions.withSymbols(value));
+            if("fx".equals(key))detail.setText(RateOptions.styled(activity,value,15));
             detail.setDuplicateParentStateEnabled(true);ink(detail);tile.addView(detail,new LinearLayout.LayoutParams(-1,0,1));
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(158),(key.equals("fx")?1.35f:1f)*data.sizeFactor(profile,key));p.setMargins(dp(5),dp(5),dp(5),dp(5));widgets.addView(tile,p);
             tile.setTag("widget:"+key);visibleDetails.put(key,detail);
@@ -328,7 +328,7 @@ final class UnvrslHub {
                 pending.remove(request);
                 if(data.get(p,"fx_optin").isEmpty())return;
                 if(value!=null)data.cache(p,key,value);
-                if(page!=null&&data.profile()==p){TextView v=visibleDetails.get("fx");if(v!=null)v.setText(RateOptions.withSymbols(RateOptions.display(data,p,false)));}
+                if(page!=null&&data.profile()==p){TextView v=visibleDetails.get("fx");if(v!=null)v.setText(RateOptions.styled(activity,RateOptions.display(data,p,false),15));}
             });
         });
     }

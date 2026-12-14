@@ -156,6 +156,12 @@ final class PhoneRemote {
                 reply(peer,200,"text/html; charset=utf-8",new String(page.toByteArray(),StandardCharsets.UTF_8));
             }return;
         }
+        if("GET".equals(req[0])&&"/font/doto.ttf".equals(req[1])&&s.valid()&&active==s){
+            try(InputStream asset=activity.getAssets().open("fonts/Doto.ttf");ByteArrayOutputStream font=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];int n;while((n=asset.read(buffer))!=-1)font.write(buffer,0,n);
+                replyBytes(peer,200,"font/ttf",font.toByteArray());
+            }return;
+        }
         if(!"POST".equals(req[0])||!PhoneRequestRules.postPath(req[1])||!PhoneRequestRules.length(req[1],length)||!s.valid()||active!=s
                 ||!java.security.MessageDigest.isEqual(s.token.getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))
                 ||!PhoneRequestRules.origin(expected,host,origin)){reply(peer,403,"text/plain","Forbidden");return;}
@@ -379,8 +385,10 @@ final class PhoneRemote {
         catch(Exception e){task.cancel(false);reply(peer,400,"text/plain","Invalid command or TV not ready");}
     }
     private static void reply(Socket peer,int status,String type,String body)throws IOException{
-        byte[] b=body.getBytes(StandardCharsets.UTF_8);
-        String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
+        replyBytes(peer,status,type,body.getBytes(StandardCharsets.UTF_8));
+    }
+    private static void replyBytes(Socket peer,int status,String type,byte[] b)throws IOException{
+        String h="HTTP/1.1 "+status+(status==200?" OK":" Error")+"\r\nContent-Type: "+type+"\r\nContent-Length: "+b.length+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n";
         OutputStream out=peer.getOutputStream();out.write(h.getBytes(StandardCharsets.UTF_8));out.write(b);out.flush();
     }
 }

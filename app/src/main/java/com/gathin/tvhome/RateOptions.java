@@ -55,6 +55,15 @@ final class RateOptions {
         for(int i=0;i<CODES.length;i++)value=value.replaceAll("\\b"+CODES[i]+"(?= )",symbols[i]+" "+CODES[i]);
         return value;
     }
+    static CharSequence styled(android.content.Context context,String value,int size){
+        android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder(value);
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\b(USD|EUR|CNY|TON|BTC|SOL)(?= )").matcher(value);
+        int shift=0;while(m.find()){
+            int resource;switch(m.group()){case "USD":resource=R.drawable.rate_usd;break;case "EUR":resource=R.drawable.rate_eur;break;case "CNY":resource=R.drawable.rate_cny;break;case "TON":resource=R.drawable.rate_ton;break;case "BTC":resource=R.drawable.rate_btc;break;default:resource=R.drawable.rate_sol;}
+            android.graphics.drawable.Drawable icon=context.getDrawable(resource);if(icon==null)continue;int px=Math.round(size*context.getResources().getDisplayMetrics().density);icon.setBounds(0,0,px,px);
+            int at=m.start()+shift;out.insert(at,"  ");out.setSpan(new android.text.style.ImageSpan(icon,android.text.style.DynamicDrawableSpan.ALIGN_BASELINE),at,at+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);shift+=2;
+        }return out;
+    }
     private static JSONObject parse(String s){try{return new JSONObject(s);}catch(Exception e){return new JSONObject();}}
     static void choose(Activity a,HubData d,int p,Runnable changed){
         Set<String> selected=new LinkedHashSet<>(Arrays.asList(selected(d,p).split(",")));
@@ -69,7 +78,7 @@ final class RateOptions {
             .setNegativeButton("Отмена",null).show();
     }
     static void open(Activity a,HubData d,int p,Runnable changed){
-        new AlertDialog.Builder(a).setTitle("Курсы валют и криптовалют").setMessage(withSymbols(display(d,p,true)))
+        new AlertDialog.Builder(a).setTitle("Курсы валют и криптовалют").setMessage(styled(a,display(d,p,true),18))
             .setPositiveButton("Выбрать валюты",(dialog,n)->choose(a,d,p,changed))
             .setNeutralButton("Обновить",(dialog,n)->{
                 d.put(p,"fx_optin","1");d.invalidate(p,"fx_fiat");d.invalidate(p,"fx_crypto");changed.run();
