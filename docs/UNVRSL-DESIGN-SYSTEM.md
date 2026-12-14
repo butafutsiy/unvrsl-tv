@@ -12,6 +12,10 @@
 - shadcn/ui: grouping settings into clear panels, semantic controls and component-state patterns (https://ui.shadcn.com/docs/components).
 - Uiverse: CSS control micro-interactions, implemented independently (https://uiverse.io/).
 - Lucide: five selected SVG icons adapted to native Android vectors and matching mobile directional/media controls. Full upstream license retained in app/src/main/assets/licenses/lucide.txt. Other references (LiquidGlass.js, JetStream, CleanMyTV, Plume, Penpot kits) remain candidates for future review; no source or assets from them copied.
+## Native widget refinements
+- Forecast uses original outline vectors, section dividers, neutral panels and accessible weather descriptions. No emoji font dependency.
+- Spotify uses native local media-session state, elapsed/remaining duration and vector transport controls. No extra account integration.
+- Frosted surfaces preserve a stronger contrast floor on bright images and disable decorative highlights in low-power mode.
 ## Release checks
 Android build, unit tests and release lint; mobile JS syntax validation; on-device D-pad focus traversal; 320/375/430px browser layout, light/dark mode, reduced motion; verify actual wallpaper depth and no lost settings.
 No claim of usability testing or performance statistics without device measurements.

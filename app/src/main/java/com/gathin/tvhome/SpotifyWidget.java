@@ -36,9 +36,11 @@ public final class SpotifyWidget extends LinearLayout {
     private final ComponentName access;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final TextView track, artist, open, previous, play, next;
+    private final TextView elapsed, remaining;
+    private final LinearLayout timeRow;
     private final ImageView art;
     private final ProgressBar progress;
-        private boolean started, denied;
+    private boolean started, denied;
     private MediaController controller;
     private MediaMetadata displayed;
     private final Runnable tick=new Runnable(){public void run(){updateProgress();}};
@@ -54,26 +56,30 @@ public final class SpotifyWidget extends LinearLayout {
         manager=(MediaSessionManager)a.getSystemService(Context.MEDIA_SESSION_SERVICE);
         access=new ComponentName(a,AccessService.class);
         setOrientation(VERTICAL);setGravity(Gravity.CENTER_VERTICAL);
-        TextView header=text("Spotify",13,0xffe6e6e9);header.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView header=text("Spotify",12,0xffc4c4cc);header.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         addView(header,new LayoutParams(-1,-2));
         LinearLayout row=new LinearLayout(a);row.setGravity(Gravity.CENTER_VERTICAL);
         art=new ImageView(a);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        GradientDrawable cover=new GradientDrawable();cover.setColor(0x331db954);cover.setCornerRadius(dp(7));
+        GradientDrawable cover=new GradientDrawable();cover.setColor(0xff36363c);cover.setCornerRadius(dp(9));
         art.setBackground(cover);art.setClipToOutline(true);
         int edge=dp(interactive?48:Math.max(28,Math.min(42,height-30)));
         LayoutParams artParams=new LayoutParams(edge,edge);artParams.rightMargin=dp(8);row.addView(art,artParams);
         LinearLayout info=new LinearLayout(a);info.setOrientation(VERTICAL);
-        track=text("Нет воспроизведения",interactive?17:14,Color.WHITE);
+        track=text("Нет воспроизведения",interactive?16:14,Color.WHITE);
         track.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         artist=text("Откройте Spotify",12,0xffc7c7cc);
         info.addView(track);info.addView(artist);row.addView(info,new LayoutParams(0,-2,1));
         LayoutParams rowParams=new LayoutParams(-1,-2);rowParams.topMargin=dp(4);addView(row,rowParams);
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff1ed760));
+        progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff5f5fa));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33ffffff));
         LayoutParams progressParams=new LayoutParams(-1,dp(4));progressParams.topMargin=dp(4);addView(progress,progressParams);
-        previous=button("⏮","Предыдущий трек",()->command(0));
-        play=button("▶","Воспроизведение или пауза",()->command(1));
-        next=button("⏭","Следующий трек",()->command(2));
+        timeRow=new LinearLayout(a);timeRow.setGravity(Gravity.CENTER_VERTICAL);
+        elapsed=text("0:00",10,0xffc4c4cc);remaining=text("−0:00",10,0xffc4c4cc);remaining.setGravity(Gravity.END);
+        timeRow.addView(elapsed,new LayoutParams(0,-2,1));timeRow.addView(remaining,new LayoutParams(0,-2,1));
+        if(interactive)addView(timeRow,new LayoutParams(-1,-2));
+        previous=button("","Предыдущий трек",()->command(0));icon(previous,R.drawable.media_previous);
+        play=button("","Воспроизведение или пауза",()->command(1));icon(play,R.drawable.media_play);
+        next=button("","Следующий трек",()->command(2));icon(next,R.drawable.media_next);
         open=button("Открыть","Открыть Spotify",()->{if(denied)openAccess(a);else openSpotify(a);});
         if(interactive){
             LinearLayout buttons=new LinearLayout(a);buttons.setGravity(Gravity.CENTER_VERTICAL);
@@ -94,6 +100,12 @@ public final class SpotifyWidget extends LinearLayout {
         t.setBackgroundResource(R.drawable.rail_item);t.setTextColor(activity.getColorStateList(R.color.deck_ink));t.setFocusable(true);t.setClickable(true);
         t.setOnClickListener(v->click.run());return t;
     }
+    private void icon(TextView button,int id){
+        android.graphics.drawable.Drawable glyph=activity.getDrawable(id);
+        if(glyph==null)return;glyph=glyph.mutate();glyph.setBounds(0,0,dp(19),dp(19));
+        button.setCompoundDrawables(null,glyph,null,null);button.setCompoundDrawableTintList(activity.getColorStateList(R.color.deck_ink));
+    }
+    private static String time(long millis){long s=Math.max(0,millis/1000);return String.format(java.util.Locale.ROOT,"%d:%02d",s/60,s%60);}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(getWindowVisibility()==VISIBLE)start();}
     @Override protected void onDetachedFromWindow(){stop();super.onDetachedFromWindow();}
     @Override protected void onWindowVisibilityChanged(int visibility){
@@ -157,7 +169,7 @@ public final class SpotifyWidget extends LinearLayout {
         availability(previous,active&&(actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);
         availability(next,active&&(actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);
         availability(play,active&&(actions&(PlaybackState.ACTION_PLAY_PAUSE|(playing(s)?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY)))!=0);
-        play.setText(playing(s)?"Ⅱ":"▶");open.setText(denied?"Доступ":"Открыть");
+        icon(play,playing(s)?R.drawable.media_pause:R.drawable.media_play);play.setContentDescription(playing(s)?"Пауза":"Воспроизвести");open.setText(denied?"Доступ":"Открыть");
         open.setContentDescription(denied?"Разрешить доступ к медиа Spotify":"Открыть Spotify");
         updateProgress();
     }
@@ -165,13 +177,15 @@ public final class SpotifyWidget extends LinearLayout {
         handler.removeCallbacks(tick);
         MediaMetadata m=displayed;PlaybackState s=state();
         long duration=m==null?0:m.getLong(MediaMetadata.METADATA_KEY_DURATION);
-        if(duration<=0||s==null||s.getPosition()<0){progress.setVisibility(GONE);return;}
+        if(duration<=0||s==null||s.getPosition()<0){progress.setVisibility(GONE);timeRow.setVisibility(GONE);return;}
         double position=s.getPosition();
         if(playing(s)&&s.getLastPositionUpdateTime()>0){
             position+=Math.max(0,SystemClock.elapsedRealtime()-s.getLastPositionUpdateTime())*(double)s.getPlaybackSpeed();
         }
-        progress.setVisibility(VISIBLE);
-        progress.setProgress((int)Math.max(0,Math.min(1000,position/duration*1000)));
+        position=Math.max(0,Math.min(duration,position));
+        progress.setVisibility(VISIBLE);timeRow.setVisibility(VISIBLE);
+        elapsed.setText(time((long)position));remaining.setText("−"+time(duration-(long)position));
+        progress.setProgress((int)(position/duration*1000));
         if(started&&playing(s)&&getWindowVisibility()==VISIBLE)handler.postDelayed(tick,1000);
     }
     private void command(int action){
