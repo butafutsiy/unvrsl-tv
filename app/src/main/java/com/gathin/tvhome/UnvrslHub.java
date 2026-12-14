@@ -91,22 +91,18 @@ final class UnvrslHub {
         t.setCompoundDrawableTintList(activity.getColorStateList(R.color.deck_ink));
     }
     private StateListDrawable card(View target){
-        StateListDrawable d=new StateListDrawable();
-        d.addState(new int[]{android.R.attr.state_pressed},bg(0xffccccd4,0,dp(22),dp(1)));
-        d.addState(new int[]{android.R.attr.state_focused},bg(0xfff5f5fa,0,dp(22),dp(1)));
-        d.addState(new int[]{android.R.attr.state_activated},bg(0xc73a3a40,0x8093c5ff,dp(22),dp(1)));
-        d.addState(new int[]{},new AdaptiveGlass.Surface(target,root,new SceneSettings(activity).glass(),dp(22)));return d;
+        return TvGlass.card(target,root,20,new SceneSettings(activity).glass());
     }
     private TextView text(String s,int size,int color){
         TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
     }
     private GradientDrawable pageBackground(int strength){
-        int top=Math.max(105,Math.min(185,105+strength/2)),bottom=Math.max(160,Math.min(225,160+strength/2));
+        int top=Math.max(60,Math.min(145,60+strength/2)),bottom=Math.max(110,Math.min(190,110+strength/2));
         return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x242426,(bottom<<24)|0x101012});
     }
     private void section(LinearLayout body,String title){
         TextView t=text(title,13,0xffc4c4cc);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        t.setPadding(dp(6),dp(12),0,dp(6));body.addView(t);
+        t.setLetterSpacing(.035f);t.setPadding(dp(6),dp(14),0,dp(7));body.addView(t);
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
     private void icon(TextView t,int res){
@@ -122,7 +118,7 @@ final class UnvrslHub {
         t.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));
-        t.setPadding(dp(14),dp(8),dp(12),dp(8));icon(t,glyph);ink(t);
+        t.setPadding(dp(16),dp(8),dp(14),dp(8));icon(t,glyph);ink(t);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(quick?70:54),1);
         p.setMargins(dp(5),dp(5),dp(5),dp(5));row.addView(t,p);
         t.setTag("action:"+id);t.setOnClickListener(v->action.run());return t;
@@ -140,7 +136,7 @@ final class UnvrslHub {
                 case 6:close(false);library.run();break;
                 case 7:statusCenter();break;
                 case 8:
-                    SpotifyWidget music=new SpotifyWidget(activity,true,160);music.setPadding(dp(20),dp(16),dp(20),dp(12));
+                    SpotifyWidget music=new SpotifyWidget(activity,true,160);music.setPadding(dp(20),dp(16),dp(20),dp(12));music.setBackground(new AdaptiveGlass.Surface(music,root,new SceneSettings(activity).glass(),dp(22),0x42bd81));
                     new AlertDialog.Builder(activity).setTitle("Сейчас играет").setView(music).setNegativeButton("Закрыть",null).show();break;
             }
         }).setNegativeButton("Назад",null).show();
@@ -238,7 +234,8 @@ final class UnvrslHub {
             String style=data.style(profile,key);
             if(!"glass".equals(style)){
                 StateListDrawable surface=new StateListDrawable();
-                surface.addState(new int[]{android.R.attr.state_focused},activity.getDrawable(R.drawable.editor_focus));
+                surface.addState(new int[]{android.R.attr.state_pressed},TvGlass.surface(activity,20,TvGlass.PRESSED,TvGlass.PRESSED,0x70ffffff));
+                surface.addState(new int[]{android.R.attr.state_focused},TvGlass.surface(activity,20,0xfffcfcfe,0xffe6e6eb,0xe6ffffff));
                 surface.addState(new int[]{},bg("solid".equals(style)?0xff29292e:0x0018181b,0,dp(18),dp(1)));
                 tile.setBackground(surface);
             }

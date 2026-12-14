@@ -155,12 +155,12 @@ final class SceneClock {
         if(rates&&label.contains(" · "))label="Курсы · кэш";
         title.setText(label);
         title.setTextColor(0xffe5e5ea);title.setGravity(gravity);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setIncludeFontPadding(false);title.setShadowLayer(3,0,1,0x99000000);
+        title.setIncludeFontPadding(false);title.setShadowLayer(2,0,1,0x55000000);
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,Math.min(13,height*.19f));
         tile.addView(title,new LinearLayout.LayoutParams(under?-2:-1,-2));
         TextView body=new TextView(activity);
         body.setText(rates?RateOptions.styled(activity,summary,12):summary);body.setTextColor(Color.WHITE);
-        body.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:gravity);body.setIncludeFontPadding(false);body.setShadowLayer(3,0,1,0x88000000);
+        body.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:gravity);body.setIncludeFontPadding(false);body.setShadowLayer(2,0,1,0x55000000);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.setMaxLines(height<76?2:3);
         int max=Math.max(12,Math.round(("weather".equals(key)?21:"fx".equals(key)?15:17)*data.sizeFactor(p,key)));

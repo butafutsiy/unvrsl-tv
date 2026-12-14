@@ -30,3 +30,6 @@ No claim of usability testing or performance statistics without device measureme
 - The production branch automatically publishes only a successful release build with the expected permanent signing certificate. A different APK must increase versionCode.
 - The optional Depth 2.0 artwork ZIP is independently validated when present; its absence must not prevent a code/UI release. The built-in legacy pack and ZIP import remain available.
 - Confirm OTA job success and the published manifest before describing an update as available on a television.
+
+## Alpha43: native material consistency
+TvGlass defines shared native panel and focus surfaces; lower control screen, quick deck, forecast and app library use the same neutral glass hierarchy. Standard alert-dialog buttons and list states inherit the TV theme. Active connectivity is green, not a blue wash. System/vendor-owned settings are outside this theme. Wallpaper-aware sampling is used when a Home root is available; standalone windows use a matching translucent graphite material. No new runtime dependencies.

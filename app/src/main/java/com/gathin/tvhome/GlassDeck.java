@@ -38,8 +38,7 @@ final class GlassDeck extends FrameLayout {
         int h=getResources().getConfiguration().screenHeightDp;
         height=Math.min(66,Math.max(34,(h-78)/5));
         body.setPadding(dp(12),dp(13),dp(12),dp(12));
-        GradientDrawable shell=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xe5303034,0xe51a1a1e});shell.setCornerRadius(dp(28));shell.setStroke(dp(1),0x38ffffff);
-        body.setBackground(shell);body.setClickable(true);
+        body.setBackground(TvGlass.panel(body,home,26,Math.max(70,new SceneSettings(host).glass())));body.setClickable(true);
         LayoutParams params=new LayoutParams(dp(Math.min(424,getResources().getConfiguration().screenWidthDp-42)),-2,Gravity.END|Gravity.CENTER_VERTICAL);
         params.setMarginEnd(dp(24));addView(body,params);
         TextView heading=label(19);heading.setText("Центр управления");heading.setTextColor(Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heading.setPadding(dp(8),dp(2),0,dp(10));body.addView(heading,new LinearLayout.LayoutParams(-1,-2));
@@ -85,7 +84,7 @@ final class GlassDeck extends FrameLayout {
     private void setStatus(TextView detail,boolean active){
         detail.setActivated(active);
         ImageView glyph=stateGlyphs.get(detail);
-        if(glyph!=null){View box=(View)glyph.getParent();glyph.setColorFilter(box.hasFocus()?0xff171719:active?0xff93c5ff:0xffe6e6e9);}
+        if(glyph!=null){View box=(View)glyph.getParent();glyph.setColorFilter(box.hasFocus()?0xff171719:active?TvGlass.GREEN:0xffe6e6e9);}
     }
     private TextView label(int size){
         TextView t=new TextView(host);t.setSingleLine();t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -108,15 +107,13 @@ final class GlassDeck extends FrameLayout {
             copy.addView(main);copy.addView(detail);box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         }else if(height>=48){main.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10);main.setGravity(Gravity.CENTER);main.setMaxLines(1);LinearLayout.LayoutParams name=new LinearLayout.LayoutParams(-1,-2);name.topMargin=dp(3);box.addView(main,name);box.setContentDescription(title);}
         int radius=dp(small?14:18);
-        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x9947474e,0xb52c2c30});
-        shade.setCornerRadius(radius);shade.setStroke(dp(1),0x36ffffff);
-        android.graphics.drawable.Drawable surface=home==null?shade:new AdaptiveGlass.Surface(box,home,Math.max(55,new SceneSettings(host).glass()),radius);
+        android.graphics.drawable.Drawable surface=TvGlass.panel(box,home,small?14:18,Math.max(55,new SceneSettings(host).glass()));
         box.setFocusable(true);box.setClickable(true);box.setOnClickListener(v->run.run());box.setContentDescription(title);
         stateGlyphs.put(detail,glyph);
         View.OnFocusChangeListener focus=(v,on)->{
-            GradientDrawable white=new GradientDrawable();white.setColor(0xfff5f5fa);white.setCornerRadius(radius);white.setStroke(dp(1),0xffd9d9e0);
+            GradientDrawable white=TvGlass.surface(host,small?14:18,0xfffcfcfe,0xffe6e6eb,0xe6ffffff);
             v.setBackground(on?white:surface);
-            glyph.setColorFilter(on?0xff171719:detail.isActivated()?0xff93c5ff:0xffe6e6e9);
+            glyph.setColorFilter(on?0xff171719:detail.isActivated()?TvGlass.GREEN:0xffe6e6e9);
             main.setTextColor(on?0xff171719:Color.WHITE);detail.setTextColor(on?0xff4c4c51:0xffc7c7ce);
         };
         focus.onFocusChange(box,false);box.setOnFocusChangeListener(focus);

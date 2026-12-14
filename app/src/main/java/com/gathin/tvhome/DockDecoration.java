@@ -197,14 +197,14 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         boolean oled=home!=null&&Boolean.TRUE.equals(home.getTag(R.id.unvrsl_oled_mode));
         boolean frosted=!lowPower&&!oled&&frost.draw(c,parent,home,rect,radius,glassStrength);
         if(frosted){
-            shading.setColor(frost.contrastTint(glassStrength));c.drawRoundRect(rect,radius,radius,shading);
+            shading.setColor(frost.readableTint(glassStrength));c.drawRoundRect(rect,radius,radius,shading);
         }else{
             shading.setColor(oled?0xe5101012:0xb8212125);c.drawRoundRect(rect,radius,radius,shading);
         }
         if(!lowPower&&!oled&&glassStrength>0){
             if(sheenShader==null||sheenTop!=rect.top||sheenBottom!=rect.bottom){
                 sheenTop=rect.top;sheenBottom=rect.bottom;
-                sheenShader=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x38ffffff,0x08ffffff,0x02ffffff,0x17ffffff},new float[]{0f,.17f,.78f,1f},Shader.TileMode.CLAMP);
+                sheenShader=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x30ffffff,0x08ffffff,0x02ffffff,0x14ffffff},new float[]{0f,.17f,.78f,1f},Shader.TileMode.CLAMP);
             }
             sheen.setShader(sheenShader);sheen.setAlpha(glassStrength*255/100);c.drawRoundRect(rect,radius,radius,sheen);
             if(!Float.isNaN(focusX)){

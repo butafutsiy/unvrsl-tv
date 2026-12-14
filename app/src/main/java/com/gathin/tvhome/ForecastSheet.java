@@ -26,9 +26,9 @@ final class ForecastSheet extends FrameLayout {
         setBackgroundColor(0x28000000);setOnClickListener(v->close.run());
         LinearLayout glass=new LinearLayout(a);glass.setOrientation(LinearLayout.VERTICAL);
         glass.setClickable(true);
-        glass.setBackground(new AdaptiveGlass.Surface(glass,root,72,dp(26)));
+        glass.setBackground(TvGlass.panel(glass,root,26,72));
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x302a2a2e,0xb0101012});
+        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x162a2a2e,0x78101012});
         shade.setCornerRadius(dp(26));panel.setBackground(shade);
         panel.setPadding(dp(18),dp(14),dp(18),dp(12));glass.setPadding(0,0,0,0);
         glass.addView(panel,new LinearLayout.LayoutParams(-1,-2));
@@ -46,7 +46,7 @@ final class ForecastSheet extends FrameLayout {
     }
     private TextView button(String title,Runnable run){
         TextView t=text(title,14,Color.WHITE);t.setTextColor(host.getColorStateList(R.color.deck_ink));
-        t.setBackgroundResource(R.drawable.rail_item);t.setFocusable(true);t.setClickable(true);t.setOnClickListener(v->run.run());
+        t.setBackgroundResource(R.drawable.glass_segment);t.setFocusable(true);t.setClickable(true);t.setOnClickListener(v->run.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);lp.setMargins(dp(3),dp(2),dp(3),0);
         actions.addView(t,lp);return t;
     }
