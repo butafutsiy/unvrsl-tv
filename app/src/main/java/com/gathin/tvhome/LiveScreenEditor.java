@@ -40,7 +40,7 @@ final class LiveScreenEditor {
         overlay=new FrameLayout(a);
         overlay.setFocusable(false);
         controls=new LinearLayout(a);controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(18),dp(8),dp(18),dp(10));controls.setBackgroundResource(R.drawable.editor_tray);
+        controls.setPadding(dp(20),dp(10),dp(20),dp(10));controls.setBackgroundResource(R.drawable.editor_tray);
         tabs=new LinearLayout(a);tabs.setGravity(Gravity.CENTER_VERTICAL);
         previewLabel=text("Предпросмотр · изменения сразу на экране",12);
         previewLabel.setTextColor(0xffb7b7bf);previewLabel.setGravity(Gravity.CENTER);
@@ -149,12 +149,13 @@ final class LiveScreenEditor {
     private void option(LinearLayout row,String title,java.util.function.Supplier<String> value,Step step){
         LinearLayout cell=new LinearLayout(activity);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER_VERTICAL);
         cell.setPadding(dp(10),dp(5),dp(10),dp(5));cell.setBackgroundResource(R.drawable.rail_item);cell.setFocusable(true);cell.setClickable(true);
-        TextView label=text(title,11),current=text("",14);
+        TextView label=text(title,11),current=text("",15);
         label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);current.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         for(TextView t:new TextView[]{label,current}){
             t.setDuplicateParentStateEnabled(true);t.setTextColor(activity.getColorStateList(R.color.deck_ink));
             t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
+        label.setAlpha(.76f);
         cell.addView(label,new LinearLayout.LayoutParams(-1,0,1));
         cell.addView(current,new LinearLayout.LayoutParams(-1,0,1));
         Runnable update=()->{current.setText(value.get()+"  ›");cell.setContentDescription(title+", "+value.get());};
@@ -176,7 +177,7 @@ final class LiveScreenEditor {
         controls.removeAllViews();tabs.removeAllViews();entries.clear();
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);controls.addView(header);
         String[] ids={"clock","widgets","dock","glass","wallpaper","presets"},titles={"Часы","Виджеты","Dock","Стекло","Обои","Сцены"};
-        TextView title=text("Настройка экрана",19);title.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        TextView title=text("Настройка экрана",20);title.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(32),1));
         undo=button("Отменить",this::revert);undo.setContentDescription("Отменить последнее изменение оформления");
         header.addView(undo,new LinearLayout.LayoutParams(dp(86),dp(32)));updateUndo();

@@ -98,7 +98,7 @@ final class GlassDeck extends FrameLayout {
         control(row,icon,title,()->{close.run();action.run();},true);
     }
     private TextView control(LinearLayout row,int icon,String title,Runnable run,boolean small){
-        LinearLayout box=new LinearLayout(host);if(small)box.setOrientation(LinearLayout.VERTICAL);box.setGravity(small?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        LinearLayout box=new LinearLayout(host);if(small&&height>=48)box.setOrientation(LinearLayout.VERTICAL);box.setGravity(small?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         int pad=dp(small?0:14);box.setPadding(pad,0,pad,0);
         ImageView glyph=new ImageView(host);glyph.setImageResource(icon);
         box.addView(glyph,new LinearLayout.LayoutParams(dp(small?20:23),dp(small?20:23)));
@@ -106,7 +106,7 @@ final class GlassDeck extends FrameLayout {
         if(!small){
             LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(11),0,0,0);
             copy.addView(main);copy.addView(detail);box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-        }else {main.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10);main.setGravity(Gravity.CENTER);main.setMaxLines(1);LinearLayout.LayoutParams name=new LinearLayout.LayoutParams(-1,-2);name.topMargin=dp(3);box.addView(main,name);box.setContentDescription(title);}
+        }else if(height>=48){main.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10);main.setGravity(Gravity.CENTER);main.setMaxLines(1);LinearLayout.LayoutParams name=new LinearLayout.LayoutParams(-1,-2);name.topMargin=dp(3);box.addView(main,name);box.setContentDescription(title);}
         int radius=dp(small?14:18);
         GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x9947474e,0xb52c2c30});
         shade.setCornerRadius(radius);shade.setStroke(dp(1),0x36ffffff);

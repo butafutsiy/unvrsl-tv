@@ -16,6 +16,11 @@
 - Forecast uses original outline vectors, section dividers, neutral panels and accessible weather descriptions. No emoji font dependency.
 - Spotify uses native local media-session state, elapsed/remaining duration and vector transport controls. No extra account integration.
 - Frosted surfaces preserve a stronger contrast floor on bright images and disable decorative highlights in low-power mode.
+## TV refinement
+- Settings: transparent inactive navigation, persistent selected category, compact 52dp content rows and separate focus state.
+- Quick deck: contained neutral glass surface, labeled shortcuts (icons only at very short heights).
+- Dock: restrained neutral sheen and edge, unchanged application ordering and layout geometry.
+- All native effects have a low-power fallback; no per-frame blur or external dependency.
 ## Release checks
 Android build, unit tests and release lint; mobile JS syntax validation; on-device D-pad focus traversal; 320/375/430px browser layout, light/dark mode, reduced motion; verify actual wallpaper depth and no lost settings.
 No claim of usability testing or performance statistics without device measurements.

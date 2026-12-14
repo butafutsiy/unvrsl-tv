@@ -20,7 +20,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final float density;
     private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
+    private final RectF rect = new RectF(), rimRect = new RectF();
     private final AdaptiveGlass frost = new AdaptiveGlass();
     private int glassStrength=65;
     private String shape="soft",surface="glass";
@@ -28,7 +28,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final Paint sheen=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint focusLight=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix lightMatrix=new Matrix();
-    private final RadialGradient focusShader=new RadialGradient(0,0,1,new int[]{0x50ffffff,0x14ffffff,0x00ffffff},new float[]{0f,.45f,1f},Shader.TileMode.CLAMP);
+    private final RadialGradient focusShader=new RadialGradient(0,0,1,new int[]{0x29ffffff,0x0bffffff,0x00ffffff},new float[]{0f,.45f,1f},Shader.TileMode.CLAMP);
     private float focusX=Float.NaN;
     private LinearGradient sheenShader;
     private float sheenTop=Float.NaN,sheenBottom=Float.NaN;
@@ -151,13 +151,13 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             }
         }
         if (!any) return;
-        float pad = 14 * density;
+        float pad = 10 * density;
         // The band can only draw inside the grid, and the first and last dock tiles sit 12dp in from its
         // edges: a full 14dp at the sides sliced the rounded ends flat (#454). Keep the sides, with the
         // 1dp edge line, inside the grid; the top and bottom have room.
         // 22dp at the sides (the grid's 10dp padding makes room): a focused first or last tile grows about 7dp
         // outwards and still keeps about the band's top margin from its rounded end.
-        float sidePad = 22 * density;
+        float sidePad = 18 * density;
         float side = Math.max(0f, Math.min(sidePad, Math.min(rect.left, parent.getWidth() - rect.right) - density));
         float radius = AppAdapter.cornerRadius(cardWidth, density);
         if (evenPadding) {
@@ -171,7 +171,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         } else {
             // dock_even_padding off: the band as before, with its fixed 26 dp corners.
             rect.inset(singleRow ? -sidePad : -side, -pad);
-            radius = 26 * density;
+            radius = 24 * density;
         }
         if (singleRow) {
             // Tiles past the screen's edge: the band stops at the grid's edge with its rounded end instead of being
@@ -204,7 +204,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         if(!lowPower&&!oled&&glassStrength>0){
             if(sheenShader==null||sheenTop!=rect.top||sheenBottom!=rect.bottom){
                 sheenTop=rect.top;sheenBottom=rect.bottom;
-                sheenShader=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x55ffffff,0x10ffffff,0x04ffffff,0x25ffffff},new float[]{0f,.17f,.78f,1f},Shader.TileMode.CLAMP);
+                sheenShader=new LinearGradient(0,rect.top,0,rect.bottom,new int[]{0x38ffffff,0x08ffffff,0x02ffffff,0x17ffffff},new float[]{0f,.17f,.78f,1f},Shader.TileMode.CLAMP);
             }
             sheen.setShader(sheenShader);sheen.setAlpha(glassStrength*255/100);c.drawRoundRect(rect,radius,radius,sheen);
             if(!Float.isNaN(focusX)){
@@ -214,7 +214,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
                 c.drawRoundRect(rect,radius,radius,focusLight);
             }
         }
-        edge.setColor(oled?0x22ffffff:0x55ffffff);
-        c.drawRoundRect(rect, radius, radius, edge);
+        edge.setColor(oled?0x22ffffff:0x36ffffff);
+        rimRect.set(rect);rimRect.inset(density/2f,density/2f);
+        c.drawRoundRect(rimRect, Math.max(0,radius-density/2f), Math.max(0,radius-density/2f), edge);
     }
 }
