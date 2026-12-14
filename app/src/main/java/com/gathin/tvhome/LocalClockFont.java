@@ -7,11 +7,12 @@ import java.nio.file.StandardCopyOption;
 
 /** A single local, user-imported font. Never downloads fonts or accepts arbitrary filesystem paths. */
 final class LocalClockFont {
-    private static Typeface cached;
+    private static Typeface cached,dot;
     private static long modified=-1;
     private static File file(Context c){return new File(c.getFilesDir(),"unvrsl-clock-font.bin");}
     static boolean available(Context c){return file(c).isFile();}
     static synchronized Typeface face(Context c,String value){
+        if("dot".equals(value)){if(dot==null)try{dot=new Typeface.Builder(c.getAssets(),"fonts/Doto.ttf").setFontVariationSettings("'wght' 550, 'ROND' 100").build();}catch(RuntimeException ignored){}return dot!=null?dot:Typeface.MONOSPACE;}
         if(!"custom".equals(value))return Typeface.create(value,Typeface.NORMAL);
         File f=file(c);
         if(f.isFile())try{

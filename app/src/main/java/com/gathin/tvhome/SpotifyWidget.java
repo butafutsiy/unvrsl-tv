@@ -56,7 +56,8 @@ public final class SpotifyWidget extends LinearLayout {
         manager=(MediaSessionManager)a.getSystemService(Context.MEDIA_SESSION_SERVICE);
         access=new ComponentName(a,AccessService.class);
         setOrientation(VERTICAL);setGravity(Gravity.CENTER_VERTICAL);
-        TextView header=text("Spotify",12,0xffc4c4cc);header.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView header=text("Spotify",12,0xffb9e8ca);header.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        android.graphics.drawable.Drawable mark=a.getDrawable(R.drawable.spotify_mark);if(mark!=null){mark.setBounds(0,0,dp(15),dp(15));header.setCompoundDrawablesRelative(mark,null,null,null);header.setCompoundDrawablePadding(dp(5));}
         addView(header,new LayoutParams(-1,-2));
         LinearLayout row=new LinearLayout(a);row.setGravity(Gravity.CENTER_VERTICAL);
         art=new ImageView(a);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -71,7 +72,7 @@ public final class SpotifyWidget extends LinearLayout {
         info.addView(track);info.addView(artist);row.addView(info,new LayoutParams(0,-2,1));
         LayoutParams rowParams=new LayoutParams(-1,-2);rowParams.topMargin=dp(4);addView(row,rowParams);
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff5f5fa));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33ffffff));
+        progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff83dba9));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33ffffff));
         LayoutParams progressParams=new LayoutParams(-1,dp(4));progressParams.topMargin=dp(4);addView(progress,progressParams);
         timeRow=new LinearLayout(a);timeRow.setGravity(Gravity.CENTER_VERTICAL);
         elapsed=text("0:00",10,0xffc4c4cc);remaining=text("−0:00",10,0xffc4c4cc);remaining.setGravity(Gravity.END);

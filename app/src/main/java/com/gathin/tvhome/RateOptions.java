@@ -50,6 +50,11 @@ final class RateOptions {
         }else if(stale&&!compact)text.append("\nКэш / нет данных");
         return text.toString();
     }
+    static String withSymbols(String value){
+        String[] symbols={"🇺🇸","🇪🇺","🇨🇳","🇬🇧","🇯🇵","🇨🇭","🇭🇰","🇦🇪","🇰🇿","🇧🇾","🇹🇷","🇮🇳","◈","₿","≋","Ξ","✕"};
+        for(int i=0;i<CODES.length;i++)value=value.replaceAll("\\b"+CODES[i]+"(?= )",symbols[i]+" "+CODES[i]);
+        return value;
+    }
     private static JSONObject parse(String s){try{return new JSONObject(s);}catch(Exception e){return new JSONObject();}}
     static void choose(Activity a,HubData d,int p,Runnable changed){
         Set<String> selected=new LinkedHashSet<>(Arrays.asList(selected(d,p).split(",")));
@@ -64,7 +69,7 @@ final class RateOptions {
             .setNegativeButton("Отмена",null).show();
     }
     static void open(Activity a,HubData d,int p,Runnable changed){
-        new AlertDialog.Builder(a).setTitle("Курсы валют и криптовалют").setMessage(display(d,p,true))
+        new AlertDialog.Builder(a).setTitle("Курсы валют и криптовалют").setMessage(withSymbols(display(d,p,true)))
             .setPositiveButton("Выбрать валюты",(dialog,n)->choose(a,d,p,changed))
             .setNeutralButton("Обновить",(dialog,n)->{
                 d.put(p,"fx_optin","1");d.invalidate(p,"fx_fiat");d.invalidate(p,"fx_crypto");changed.run();

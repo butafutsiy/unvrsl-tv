@@ -8,8 +8,8 @@ import android.content.SharedPreferences;
 final class SceneSettings {
     static final String[] IDS={"native","cinema","studio_left","studio_right","compact","ambient","oled","horizon"};
     static final String[] NAMES={"Классический","Cinema","Studio Left","Studio Right","Compact","Ambient","OLED","Панорама"};
-    static final String[] FONTS={"sans-serif-light","sans-serif","sans-serif-medium","sans-serif-condensed","serif","monospace","custom"};
-    static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono","Свой шрифт"};
+    static final String[] FONTS={"sans-serif-light","sans-serif","sans-serif-medium","sans-serif-condensed","serif","monospace","custom","dot"};
+    static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono","Свой шрифт","Nothing Dot"};
     private final SharedPreferences p;
     private final SceneSchedule schedule;
     private final Context context;

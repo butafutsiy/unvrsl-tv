@@ -192,7 +192,7 @@ final class LiveScreenEditor {
                 }
                 if(!entries.isEmpty())entries.get(Math.min(index,entries.size()-1)).requestFocus();
             });
-            t.setSingleLine(true);t.setTextSize(13);t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
+            t.setSingleLine(true);t.setTextSize(13);t.setBackgroundResource(R.drawable.glass_segment);t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
         }
         controls.addView(tabs,new LinearLayout.LayoutParams(-1,dp(43)));
         previewLabel.setText(lowerPreview?"Центр управления · изменения сразу":"Главный экран · изменения сразу");
@@ -281,6 +281,7 @@ final class LiveScreenEditor {
             add(r2,button("OLED Night",()->preset("oled","sans-serif-light",80,0,"soft",false)));
             add(r2,button("Studio Left",()->preset("studio_left","sans-serif",100,65,"rounded",false)));
             add(r2,button("Studio Right",()->preset("studio_right","sans-serif",100,65,"rounded",false)));
+            LinearLayout r3=row(body);add(r3,button("Soft Glass",()->preset("horizon","sans-serif-light",100,65,"rounded",true)));add(r3,button("Nothing Dot",()->preset("horizon","dot",100,65,"rounded",true)));
             TextView note=text("Пресеты меняют оформление, но сохраняют обои, приложения и данные виджетов.",12);note.setTextColor(0xffb7b7bf);body.addView(note);
         }else{
             LinearLayout r=row(body);number(r,"Стекло","scene_glass",new int[]{0,10,20,30,40,50,60,65,70,80,90,100},scene::glass);

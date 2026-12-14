@@ -128,7 +128,7 @@ final class SceneClock {
         tile.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(10),dp(5),dp(10),dp(5));
         String style=data.style(p,key);
-        if("glass".equals(style))tile.setBackground(new AdaptiveGlass.Surface(tile,root,settings.glass(),dp(18)));
+        if("glass".equals(style))tile.setBackground(new AdaptiveGlass.Surface(tile,root,settings.glass(),dp(18),"spotify".equals(key)?0x42bd81:0));
         else if("solid".equals(style)){
             GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff303034,0xff202024});
             bg.setCornerRadius(dp(18));bg.setStroke(dp(1),0x2affffff);tile.setBackground(bg);
@@ -159,7 +159,7 @@ final class SceneClock {
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,Math.min(13,height*.19f));
         tile.addView(title,new LinearLayout.LayoutParams(under?-2:-1,-2));
         TextView body=new TextView(activity);
-        body.setText(summary);body.setTextColor(Color.WHITE);
+        body.setText(rates?RateOptions.withSymbols(summary):summary);body.setTextColor(Color.WHITE);
         body.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:gravity);body.setIncludeFontPadding(false);body.setShadowLayer(3,0,1,0x88000000);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.setMaxLines(height<76?2:3);

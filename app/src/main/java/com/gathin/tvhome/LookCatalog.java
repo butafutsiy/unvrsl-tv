@@ -7,11 +7,11 @@ import android.content.SharedPreferences;
 
 /** Built-in looks are small preference presets, not downloaded executable themes. */
 final class LookCatalog {
-    private static final String[] NAMES={"Cinema Glass","Studio Frost","Studio Clean","Compact Grid","Ambient Quiet","OLED Night","Панорама"};
-    private static final String[] LAYOUT={"cinema","studio_left","studio_right","compact","ambient","oled","horizon"};
-    private static final String[] FONT={"sans-serif-light","sans-serif","sans-serif-light","sans-serif-medium","sans-serif-light","monospace","sans-serif-condensed"};
-    private static final int[] SIZE={115,100,100,85,85,100,100},GLASS={65,80,40,50,25,0,75};
-    private static final String[] TILE={"banner","uniform","uniform","uniform","banner","uniform","uniform"};
+    private static final String[] NAMES={"Cinema Glass","Studio Frost","Studio Clean","Compact Grid","Ambient Quiet","OLED Night","Панорама","Soft Glass","Nothing Dot"};
+    private static final String[] LAYOUT={"cinema","studio_left","studio_right","compact","ambient","oled","horizon","horizon","horizon"};
+    private static final String[] FONT={"sans-serif-light","sans-serif","sans-serif-light","sans-serif-medium","sans-serif-light","monospace","sans-serif-condensed","sans-serif-light","dot"};
+    private static final int[] SIZE={115,100,100,85,85,100,100,100,100},GLASS={65,80,40,50,25,0,75,65,65};
+    private static final String[] TILE={"banner","uniform","uniform","uniform","banner","uniform","uniform","uniform","uniform"};
     private LookCatalog(){}
     static void open(Activity a,Runnable changed){
         new AlertDialog.Builder(a).setTitle("Коллекция оформления")
@@ -28,7 +28,7 @@ final class LookCatalog {
         if("horizon".equals(LAYOUT[i]))edit.putString(DockOptions.SHAPE,"rounded").putString(DockOptions.SURFACE,"glass");
         edit.putString("scene_layout",LAYOUT[i]).putString("scene_font",FONT[i]).putInt("scene_size",SIZE[i])
             .putInt("scene_glass",GLASS[i]).putString("scene_position","auto").putString("scene_tile_style",TILE[i])
-            .putString("scene_schedule","off").putBoolean("scene_depth",i==0||i==6).apply();
+            .putString("scene_schedule","off").putBoolean("scene_depth",i==0||i>=6).apply();
     }
     static void tiles(Activity a,Runnable changed){
         SharedPreferences p=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
