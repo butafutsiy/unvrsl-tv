@@ -35,6 +35,9 @@ jobs:
         run: |
           python3 scripts/check-depth-wallpapers.py
           python3 scripts/check-depth-v2.py
+      - name: Validate mobile remote JavaScript
+        run: |
+          python3 scripts/check-remote-ui.py
       - name: Unit tests and optimized APK
         id: build_apk
         shell: bash
