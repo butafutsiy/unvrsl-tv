@@ -51,14 +51,14 @@ final class PhoneRemote {
     void pair(){
         Session existing=active;
         if(existing!=null&&existing.valid()){
-            new AlertDialog.Builder(activity).setTitle("Мобильный пульт подключён")
+            new Design.Dialog(activity).setTitle("Мобильный пульт подключён")
                 .setMessage("Сеанс активен. Можно завершить его или создать новую ссылку.")
                 .setPositiveButton("Новая ссылка",(d,n)->{stop();start(existing.keepPaired);})
                 .setNeutralButton("Завершить сеанс",(d,n)->stop())
                 .setNegativeButton("Назад",null).show();return;
         }
         stop();
-        new AlertDialog.Builder(activity).setTitle("Пульт с телефона")
+        new Design.Dialog(activity).setTitle("Пульт с телефона")
             .setMessage("Телефон и ТВ должны быть в доверенной локальной сети. HTTP без шифрования. Ссылка действует 30 минут. При сохранении сеанса связь сохраняется, пока Android не закроет UNVRSL TV; вне оболочки доступны только громкость, VPN и статус.")
             .setPositiveButton("Подключить",(d,n)->start(true)).setNeutralButton("Только на главном",(d,n)->start(false)).setNegativeButton("Отмена",null).show();
     }
@@ -88,7 +88,7 @@ final class PhoneRemote {
             android.widget.TextView label=new android.widget.TextView(activity);
             label.setText("Отсканируйте QR-код камерой телефона. Затем нажмите «Готово».\n\n"+address);
             label.setTextSize(15);label.setPadding(0,pad,0,0);box.addView(label,new android.widget.LinearLayout.LayoutParams(-1,-2));
-            new AlertDialog.Builder(activity).setTitle("Подключение телефона").setView(box)
+            new Design.Dialog(activity).setTitle("Подключение телефона").setView(box)
                 .setPositiveButton("Готово",null).setNeutralButton("Отключить",(d,n)->stop()).show();
         }catch(Exception e){stop();Toast.makeText(activity,"Не удалось открыть локальный пульт",Toast.LENGTH_LONG).show();}
     }

@@ -21,6 +21,7 @@ final class UnvrslBackup {
         for(String k:INTS)if(s.contains(k))appearance.put(k,s.getInt(k,0));
         if(s.contains(Config.CLOCK_FORMAT_KEY))appearance.put(Config.CLOCK_FORMAT_KEY,s.getString(Config.CLOCK_FORMAT_KEY,"system"));
         SceneSettings scene=new SceneSettings(c);
+        for(int i=0;i<Design.KEYS.length;i++)appearance.put(Design.KEYS[i],Design.value(s,i));
         appearance.put("scene_layout",scene.baseLayout()).put("scene_font",scene.font()).put("scene_size",scene.size()).put("scene_glass",scene.glass()).put("scene_position",scene.position());
         appearance.put("scene_schedule",new SceneSchedule(c).mode())
             .put("scene_night",new SceneSchedule(c).nightLayout())
@@ -52,6 +53,13 @@ final class UnvrslBackup {
         if(root.getInt("schema")!=1)throw new java.io.IOException("Schema");
         JSONObject a=root.getJSONObject("appearance"),p=root.getJSONObject("panel");
         SharedPreferences.Editor s=settings(c).edit(),h=hub(c).edit();
+        for(int i=0;i<Design.KEYS.length;i++){
+            String k=Design.KEYS[i];
+            if(!a.has(k))continue;
+            Object v=a.get(k);
+            if(!(v instanceof String)||!Arrays.asList(Design.VALUES[i]).contains(v))throw new java.io.IOException(k);
+            s.putString(k,(String)v);
+        }
         for(String k:BOOLS)if(a.has(k)){Object v=a.get(k);if(!(v instanceof Boolean))throw new java.io.IOException(k);s.putBoolean(k,(Boolean)v);}
         for(String k:INTS)if(a.has(k)){Object v=a.get(k);if(!(v instanceof Integer)||!validInt(k,(Integer)v))throw new java.io.IOException(k);s.putInt(k,(Integer)v);}
         if(a.has(Config.CLOCK_FORMAT_KEY)){String v=a.getString(Config.CLOCK_FORMAT_KEY);if(!Arrays.asList("system","12","24").contains(v))throw new java.io.IOException("clock");s.putString(Config.CLOCK_FORMAT_KEY,v);}

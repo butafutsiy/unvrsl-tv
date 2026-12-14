@@ -38,15 +38,15 @@ final class ShortcutSettings {
             Object value=p.getAll().get(key);String action=value instanceof String?(String)value:"";
             int i=java.util.Arrays.asList(ACTIONS).indexOf(action);names.add(label+" · "+(i>=0?LABELS[i]:action.startsWith("app:")?action.substring(4):"Не назначено"));
         }
-        new AlertDialog.Builder(a).setTitle("Кнопки пульта").setItems(names.toArray(new String[0]),(d,i)->{
+        new Design.Dialog(a).setTitle("Кнопки пульта").setItems(names.toArray(new String[0]),(d,i)->{
             if(i==0)capture(a);
             else{String key=keys.get(i-1);choose(a,key);}
-        }).setNeutralButton("Сбросить",(d,i)->new AlertDialog.Builder(a).setTitle("Сбросить все назначения?")
+        }).setNeutralButton("Сбросить",(d,i)->new Design.Dialog(a).setTitle("Сбросить все назначения?")
             .setPositiveButton("Сбросить",(dd,n)->{p.edit().clear().apply();open(a);}).setNegativeButton("Отмена",null).show())
             .setNegativeButton("Назад",null).show();
     }
     private static void capture(Activity a){
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Нажмите дополнительную кнопку")
+        AlertDialog dialog=new Design.Dialog(a).setTitle("Нажмите дополнительную кнопку")
             .setMessage("Цветная или специальная кнопка приложения. Стрелки, OK, Home, Back, питание и громкость не переназначаются. Работает только в UNVRSL TV.")
             .setNegativeButton("Отмена",null).create();
         dialog.setOnKeyListener((d,code,event)->{
@@ -61,7 +61,7 @@ final class ShortcutSettings {
         ArrayList<String> labels=new ArrayList<>(java.util.Arrays.asList(LABELS));
         ArrayList<String> targets=new ArrayList<>(java.util.Arrays.asList(ACTIONS));
         labels.add("Открыть приложение");targets.add("pick_app");
-        new AlertDialog.Builder(a).setTitle("Действие кнопки").setItems(labels.toArray(new String[0]),(d,i)->{
+        new Design.Dialog(a).setTitle("Действие кнопки").setItems(labels.toArray(new String[0]),(d,i)->{
             String value=targets.get(i);if("pick_app".equals(value))chooseApp(a,key);else save(a,key,value);
         }).setNegativeButton("Назад",(d,i)->open(a)).show();
     }
@@ -75,7 +75,7 @@ final class ShortcutSettings {
         }
         ArrayList<Map.Entry<String,String>> sorted=new ArrayList<>(apps.entrySet());sorted.sort((x,y)->x.getValue().compareToIgnoreCase(y.getValue()));
         String[] names=new String[sorted.size()];for(int i=0;i<names.length;i++)names[i]=sorted.get(i).getValue();
-        new AlertDialog.Builder(a).setTitle("Приложение").setItems(names,(d,i)->save(a,key,"app:"+sorted.get(i).getKey())).setNegativeButton("Назад",null).show();
+        new Design.Dialog(a).setTitle("Приложение").setItems(names,(d,i)->save(a,key,"app:"+sorted.get(i).getKey())).setNegativeButton("Назад",null).show();
     }
     private static void save(Activity a,String key,String value){
         SharedPreferences.Editor e=a.getSharedPreferences(STORE,Context.MODE_PRIVATE).edit();

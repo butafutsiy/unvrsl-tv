@@ -38,9 +38,9 @@ final class VolumeHud {
             panel=new LinearLayout(context);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(13),dp(20),dp(13));
             panel.setFocusable(false);panel.setClickable(false);
             panel.setBackground(new AdaptiveGlass.Surface(panel,root,Math.max(75,new SceneSettings(context).glass()),dp(22)));
-            label=new TextView(context);label.setTextColor(0xfff7f7fa);label.setTextSize(15);label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+            label=new TextView(context);label.setTextColor(new Design(context).text);label.setTextSize(15);label.setTypeface(new Design(context).face);
             panel.addView(label,new LinearLayout.LayoutParams(-1,-2));
-            bar=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff7f7fa));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff64646c));
+            bar=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(new Design(context).accent));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff64646c));
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(9));p.topMargin=dp(8);panel.addView(bar,p);
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.RIGHT);lp.setMargins(0,dp(22),dp(28),0);
             root.addView(panel,lp);

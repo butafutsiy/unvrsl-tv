@@ -28,14 +28,14 @@ final class PerformanceMode {
     static void frame(long start){firstFrame=Math.max(0,SystemClock.elapsedRealtime()-start);}
     static void open(Activity a,Runnable changed){
         String[] keys={"normal","auto","light"},names={"Стандартный","Авто (по классу памяти Android)","Облегчённый"};
-        new AlertDialog.Builder(a).setTitle("Режим производительности")
+        new Design.Dialog(a).setTitle("Режим производительности")
             .setSingleChoiceItems(names,SceneSettings.index(mode(a),keys),(d,i)->{
                 a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE).edit().putString(KEY,keys[i]).apply();
                 d.dismiss();changed.run();
             }).setNegativeButton("Отмена",null).show();
     }
     static void diagnostics(Activity a){
-        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Диагностика UNVRSL TV").setMessage("Считываю память…").setNegativeButton("Закрыть",null).create();loading.show();
+        AlertDialog loading=new Design.Dialog(a).setTitle("Диагностика UNVRSL TV").setMessage("Считываю память…").setNegativeButton("Закрыть",null).create();loading.show();
         new Thread(()->{
             ActivityManager m=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);
             ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();if(m!=null)m.getMemoryInfo(info);

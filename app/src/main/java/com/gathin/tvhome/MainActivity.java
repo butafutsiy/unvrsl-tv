@@ -148,7 +148,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private UnvrslHub unvrslHub;
     private LiveScreenEditor liveEditor;
     boolean screenEditorOpen(){return liveEditor!=null;}
-    void openLiveEditor(){openLiveEditor("clock");}
+    void openLiveEditor(){openLiveEditor("presets");}
     void openLiveEditor(String section){
         if(liveEditor!=null||!resumed||!hasWindowFocus()||!tilesReady||reordering||openPopup!=null||cardPrompt!=null||!(root.getParent() instanceof FrameLayout))return;
         if(StartupGuard.active(this)){Toast.makeText(this,"Сначала выйдите из безопасного режима",Toast.LENGTH_SHORT).show();return;}
@@ -164,7 +164,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void openPendingLiveEditor(){
         if(!getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR,false)||!tilesReady||!resumed||!hasWindowFocus())return;
         String section=getIntent().getStringExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION);
-        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR);getIntent().removeExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION);openLiveEditor(section==null?"clock":section);
+        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_LIVE_EDITOR);getIntent().removeExtra(LauncherSettingsActivity.EXTRA_EDITOR_SECTION);openLiveEditor(section==null?"presets":section);
     }
     private VolumeHud volumeHud;
     private int handledVolumeKey=-1;
@@ -235,6 +235,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String heroArtKey;
     /** The focus glow's colour while the cinematic shelf tints it, 0 for plain white glass. */
     private int glassAccent;
+    private Design design;
     private int ambientColor = -1;
     private ValueAnimator ambientAnimator;
     /** config.xml glow_snap: the glow takes a new colour in one frame instead of the dip-and-fade. */
@@ -533,6 +534,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onCreate(Bundle savedInstanceState) {
         final long unvrslStart=android.os.SystemClock.elapsedRealtime();
         super.onCreate(savedInstanceState);
+        design=new Design(this);
         startupGuard=StartupGuard.begin(this);
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
@@ -610,7 +612,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         sky.setIntensity(cfg.skyIntensity);
         glass = findViewById(R.id.glass);
         glass.setStyle(cfg.glassStyle);
-        if (festive) glass.setAccent(festival.accentColor());
+        glass.setAccent(festive?festival.accentColor():design.accent);
         ambient = findViewById(R.id.ambient);
         // The glow is one bitmap, so its alpha can be applied while drawing it. Otherwise every frame of
         // a fade renders it into a full-screen offscreen buffer first.
@@ -638,8 +640,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // A compact title over the actual focused tile replaces the old oversized cinematic name.
         hero.setVisibility(View.GONE);
         focusedAppName=new TextView(this);
-        focusedAppName.setTextColor(0xfff7f7fa);focusedAppName.setTextSize(46);
-        focusedAppName.setTypeface(android.graphics.Typeface.create("sans-serif-light",android.graphics.Typeface.NORMAL));
+        focusedAppName.setTextColor(design.text);focusedAppName.setTextSize(46);
+        focusedAppName.setTypeface(design.face);
         focusedAppName.setLetterSpacing(-.025f);focusedAppName.setIncludeFontPadding(false);
         focusedAppName.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);focusedAppName.setSingleLine(true);
         focusedAppName.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -797,7 +799,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (dockRow) {
             unvrslDock=new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
                 singleRow, cfg.dockBandAll);
-            unvrslDock.setGlassStrength(new SceneSettings(this).glass());
+            unvrslDock.setDesign(design);unvrslDock.setGlassStrength(new SceneSettings(this).glass());
             unvrslDock.setOptions(new DockOptions(this));
             unvrslDock.setLowPower(PerformanceMode.low(this));
             grid.addItemDecoration(unvrslDock);
@@ -1866,11 +1868,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.post(()->{if(liveEditor==null)focusTile(lastFocused);});
     }
     private void remoteAppearanceChanged(){
+        design=new Design(this);
+        if(focusedAppName!=null){focusedAppName.setTextColor(design.text);focusedAppName.setTypeface(design.face);}
+        if(glass!=null&&!festive){glassAccent=design.accent;glass.setAccent(glassAccent);}
         if(sceneClock!=null){
             sceneClock.refreshAppearance();
             if(clockBlock!=null)clockBlock.setAlpha(sceneClock.replacesHeader()?0f:1f);
         }
-        if(unvrslDock!=null){unvrslDock.setGlassStrength(new SceneSettings(this).glass());unvrslDock.setOptions(new DockOptions(this));}
+        if(unvrslDock!=null){unvrslDock.setDesign(design);unvrslDock.setGlassStrength(new SceneSettings(this).glass());unvrslDock.setOptions(new DockOptions(this));}
         if(liveEditor!=null)refreshLiveDock();
         if(!allowAppColour())clearAppColour();
         if(grid!=null)grid.invalidate();
@@ -2178,7 +2183,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         reordering = false;
         dimOthers();   // drop() ran while reordering was still on; restore full brightness now the mode is off
         adapter.setReordering(false);
-        glass.setAccent(festive ? festival.accentColor() : 0);
+        glass.setAccent(festive ? festival.accentColor() : design.accent);
         btnReorder.setActivated(false);
         List<String> keys = adapter.movableKeys();
         List<String> before = orderAtStart;
@@ -2356,10 +2361,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         glassCardRect.set(r);
         glassTargetX = x;
         glassTargetY = y;
-        // Cinematic shelf: the highlight glows in the dock app's colour, plain white in the grid (and on the dock with
-        // cinematic_white_focus). app_glow: every tile. In a single row every tile is the dock's kind.
-        boolean coloured = allowAppColour() && (appGlow || cinematic && !cinematicWhiteFocus && (singleRow || position < COLUMNS)) && !festive;
-        int accent = coloured ? adapter.ambientColorAt(position) : 0;
+        int accent = design.accent;
         if (!festive && accent != glassAccent) {
             glassAccent = accent;
             glass.setAccent(accent);
@@ -2437,7 +2439,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         stopAmbientAnimation();
         ambient.animate().cancel();ambient.setAlpha(0f);
         heroArt.animate().cancel();heroArt.setAlpha(0f);
-        glassAccent=0;glass.setAccent(0);
+        glassAccent=design.accent;glass.setAccent(glassAccent);
     }
     private void showHero(int position, float dockTopInRoot) {
         boolean colouredBackdrop=allowAppColour();

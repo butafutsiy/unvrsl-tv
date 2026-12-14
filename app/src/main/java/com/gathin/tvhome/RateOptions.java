@@ -68,7 +68,7 @@ final class RateOptions {
     static void choose(Activity a,HubData d,int p,Runnable changed){
         Set<String> selected=new LinkedHashSet<>(Arrays.asList(selected(d,p).split(",")));
         boolean[] checks=new boolean[CODES.length];for(int i=0;i<checks.length;i++)checks[i]=selected.contains(CODES[i]);
-        new AlertDialog.Builder(a).setTitle("Какие курсы показывать")
+        new Design.Dialog(a).setTitle("Какие курсы показывать")
             .setMultiChoiceItems(LABELS,checks,(dialog,i,on)->{if(on)selected.add(CODES[i]);else selected.remove(CODES[i]);})
             .setPositiveButton("Сохранить",(dialog,n)->{
                 if(selected.isEmpty()){Toast.makeText(a,"Выберите хотя бы одну валюту или выключите виджет",Toast.LENGTH_LONG).show();return;}
@@ -78,7 +78,7 @@ final class RateOptions {
             .setNegativeButton("Отмена",null).show();
     }
     static void open(Activity a,HubData d,int p,Runnable changed){
-        new AlertDialog.Builder(a).setTitle("Курсы валют и криптовалют").setMessage(styled(a,display(d,p,true),18))
+        new Design.Dialog(a).setTitle("Курсы валют и криптовалют").setMessage(styled(a,display(d,p,true),18))
             .setPositiveButton("Выбрать валюты",(dialog,n)->choose(a,d,p,changed))
             .setNeutralButton("Обновить",(dialog,n)->{
                 d.put(p,"fx_optin","1");d.invalidate(p,"fx_fiat");d.invalidate(p,"fx_crypto");changed.run();

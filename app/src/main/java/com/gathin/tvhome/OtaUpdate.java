@@ -66,7 +66,7 @@ final class OtaUpdate {
     private static android.content.SharedPreferences prefs(Activity a){return a.getSharedPreferences("unvrsl_ota",android.content.Context.MODE_PRIVATE);}
     static void menu(Activity a){
         android.content.SharedPreferences p=prefs(a);boolean enabled=p.getBoolean("auto",true);
-        new AlertDialog.Builder(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
+        new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
             if(i==0)open(a);else{p.edit().putBoolean("auto",!enabled).apply();menu(a);}
         }).setNegativeButton("Закрыть",null).show();
     }
@@ -98,7 +98,7 @@ final class OtaUpdate {
         }catch(Exception e){return "";}
     }
     @SuppressWarnings("deprecation") static void open(Activity a){
-        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Обновление UNVRSL TV").setMessage("Проверка канала GitHub…").setNegativeButton("Закрыть",null).create();loading.show();
+        AlertDialog loading=new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setMessage("Проверка канала GitHub…").setNegativeButton("Закрыть",null).create();loading.show();
         WORK.execute(()->{
             try{
                 PackageInfo installed=a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNATURES);
@@ -107,7 +107,7 @@ final class OtaUpdate {
                 String problem=!a.getPackageName().equals(r.pkg)?"Этот APK предназначен для другого пакета":r.code<=installed.versionCode?"Установлена актуальная версия":!cert(installed).equals(r.signer)?"Ключ подписи установленной версии отличается. Требуется однократная ручная установка официальной подписанной сборки.":"";
                 a.runOnUiThread(()->{
                     if(a.isFinishing()||a.isDestroyed()||!loading.isShowing())return;loading.dismiss();
-                    AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Обновление UNVRSL TV").setMessage("Установлено: "+installed.versionName+"\nДоступно: "+r.version+(problem.isEmpty()?"\n\nНастройки сохраняются при обновлении с тем же ключом.": "\n\n"+problem)).setNegativeButton("Закрыть",null);
+                    AlertDialog.Builder b=new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setMessage("Установлено: "+installed.versionName+"\nДоступно: "+r.version+(problem.isEmpty()?"\n\nНастройки сохраняются при обновлении с тем же ключом.": "\n\n"+problem)).setNegativeButton("Закрыть",null);
                     if(problem.isEmpty())b.setPositiveButton("Скачать и установить",(dialog,n)->download(a,r));b.show();
                 });
             }catch(Exception e){failure(a,loading,e);}
@@ -115,11 +115,11 @@ final class OtaUpdate {
     }
     @SuppressWarnings("deprecation") private static void download(Activity a,Release r){
         if(!a.getPackageManager().canRequestPackageInstalls()){
-            new AlertDialog.Builder(a).setTitle("Разрешение на обновление").setMessage("Разрешите установку приложений из UNVRSL TV, затем повторите проверку обновлений.")
+            new Design.Dialog(a).setTitle("Разрешение на обновление").setMessage("Разрешите установку приложений из UNVRSL TV, затем повторите проверку обновлений.")
                 .setPositiveButton("Настройки",(d,n)->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception e){Toast.makeText(a,"Настройки недоступны",Toast.LENGTH_SHORT).show();}})
                 .setNegativeButton("Отмена",null).show();return;
         }
-        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Загрузка обновления").setMessage("Скачивание и проверка APK…").setNegativeButton("Закрыть",null).create();loading.show();
+        AlertDialog loading=new Design.Dialog(a).setTitle("Загрузка обновления").setMessage("Скачивание и проверка APK…").setNegativeButton("Закрыть",null).create();loading.show();
         WORK.execute(()->{
             File temp=null;
             try{
@@ -146,6 +146,6 @@ final class OtaUpdate {
         });
     }
     private static void failure(Activity a,AlertDialog d,Exception e){
-        a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed()&&d.isShowing()){d.dismiss();new AlertDialog.Builder(a).setTitle("Обновление недоступно").setMessage(e.getMessage()==null?"Ошибка загрузки":e.getMessage()).setPositiveButton("Закрыть",null).show();}});
+        a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed()&&d.isShowing()){d.dismiss();new Design.Dialog(a).setTitle("Обновление недоступно").setMessage(e.getMessage()==null?"Ошибка загрузки":e.getMessage()).setPositiveButton("Закрыть",null).show();}});
     }
 }

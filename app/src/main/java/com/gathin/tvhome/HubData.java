@@ -40,16 +40,16 @@ final class HubData {
         }
         edit.apply();
     }
-    void softGlassLayout(int p){
+    void arrange(int p,LayoutPlan plan){
         SharedPreferences.Editor edit=prefs.edit();
         for(String k:ScenePolicy.KEYS){
-            String zone="weather".equals(k)||"spotify".equals(k)?"right":"bottom";
-            edit.putString(key(p,k+"_place"),zone).putString(key(p,k+"_style"),"glass").putBoolean(key(p,k+"_enabled"),true);
+            if(!enabled(p,k)||"off".equals(place(p,k)))continue;
+            edit.putString(key(p,k+"_place"),plan.zone(k)).putString(key(p,k+"_style"),"glass");
         }
         edit.apply();
     }
     String place(int p,String k){return ScenePolicy.valid(get(p,k+"_place"),ScenePolicy.PLACES,"hub");}
-    String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"spotify".equals(k)?"glass":"bare");}
+    String style(int p,String k){return ScenePolicy.valid(get(p,k+"_style"),ScenePolicy.STYLES,"glass");}
     static final String[] SIZES={"small","medium","large"};
     String size(int p,String k){return ScenePolicy.valid(get(p,k+"_size"),SIZES,"medium");}
     float sizeFactor(int p,String k){return "small".equals(size(p,k))?.85f:"large".equals(size(p,k))?1.18f:1f;}

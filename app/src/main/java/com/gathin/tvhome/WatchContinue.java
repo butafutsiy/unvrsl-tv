@@ -20,11 +20,11 @@ final class WatchContinue {
     }
     static void show(Activity a,Runnable leave){
         if(a.checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED){
-            new AlertDialog.Builder(a).setTitle("Продолжить просмотр")
+            new Design.Dialog(a).setTitle("Продолжить просмотр")
                 .setMessage("Эта прошивка не предоставила доступ к списку Android TV Watch Next. Недавние приложения доступны отдельно.")
                 .setPositiveButton("Понятно",null).show();return;
         }
-        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Продолжить просмотр").setMessage("Загрузка списка…").setNegativeButton("Отмена",null).create();
+        AlertDialog loading=new Design.Dialog(a).setTitle("Продолжить просмотр").setMessage("Загрузка списка…").setNegativeButton("Отмена",null).create();
         loading.show();
         WORK.execute(()->{
             List<Item> rows=load(a);
@@ -32,7 +32,7 @@ final class WatchContinue {
                 if(a.isFinishing()||a.isDestroyed()||!loading.isShowing())return;
                 loading.dismiss();
                 if(rows.isEmpty()){
-                    new AlertDialog.Builder(a).setTitle("Продолжить просмотр").setMessage("Нет доступных записей. Не все приложения публикуют прогресс, а некоторые прошивки ограничивают список.").setPositiveButton("Закрыть",null).show();return;
+                    new Design.Dialog(a).setTitle("Продолжить просмотр").setMessage("Нет доступных записей. Не все приложения публикуют прогресс, а некоторые прошивки ограничивают список.").setPositiveButton("Закрыть",null).show();return;
                 }
                 List<String> labels=new ArrayList<>();
                 for(Item row:rows){
@@ -40,7 +40,7 @@ final class WatchContinue {
                     int progress=WatchContinuePolicy.progress(row.position,row.duration);
                     labels.add(row.title+" · "+app+(progress>=0?" · "+progress+"%":""));
                 }
-                new AlertDialog.Builder(a).setTitle("Продолжить просмотр").setItems(labels.toArray(new String[0]),(d,n)->open(a,rows.get(n),leave)).setNegativeButton("Назад",null).show();
+                new Design.Dialog(a).setTitle("Продолжить просмотр").setItems(labels.toArray(new String[0]),(d,n)->open(a,rows.get(n),leave)).setNegativeButton("Назад",null).show();
             });
         });
     }

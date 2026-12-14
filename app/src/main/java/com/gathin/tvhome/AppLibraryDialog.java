@@ -165,7 +165,7 @@ final class AppLibraryDialog {
         panel.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(8), dp(12), dp(12));
-        panel.setBackgroundResource(R.drawable.glass_panel);
+        panel.setBackground(TvGlass.panel(panel,null,24,80));
         View decor = activity.getWindow().getDecorView();
         catalogWidth = Math.min(dp(800), Math.max(dp(200), decor.getWidth() - dp(64)));
         int width = catalogWidth;
@@ -391,7 +391,7 @@ final class AppLibraryDialog {
         }
         TextView search=text(searchQuery.isEmpty()?"Поиск":"Поиск: "+searchQuery,14,Color.WHITE);
         search.setGravity(Gravity.CENTER);search.setPadding(dp(12),0,dp(12),0);search.setMaxLines(1);search.setEllipsize(TextUtils.TruncateAt.END);
-        search.setMaxWidth(dp(160));search.setBackgroundResource(R.drawable.rail_item);search.setTextColor(activity.getColorStateList(R.color.deck_ink));search.setFocusable(true);search.setClickable(true);search.setOnClickListener(v->search());
+        search.setMaxWidth(dp(160));search.setBackgroundResource(R.drawable.rail_item);search.setTextColor(new Design(activity).ink());search.setFocusable(true);search.setClickable(true);search.setOnClickListener(v->search());
         header.addView(search,new LinearLayout.LayoutParams(-2,dp(40)));
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
         instructions = text(hint(false), 13, 0xBBFFFFFF);
@@ -622,7 +622,7 @@ final class AppLibraryDialog {
         view.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
         view.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         view.setTextSize(size);
-        view.setTextColor(color);
+        view.setTypeface(new Design(activity).face);view.setTextColor(color==Color.WHITE?new Design(activity).text:color);
         view.setTypeface(UiFont.get(activity, R.string.font_medium));
         view.setLetterSpacing(0.01f);
         view.setIncludeFontPadding(false);

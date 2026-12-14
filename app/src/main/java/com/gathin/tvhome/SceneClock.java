@@ -124,13 +124,14 @@ final class SceneClock {
     private void schedule(){handler.removeCallbacks(redraw);handler.post(redraw);}
     private LinearLayout zone(){LinearLayout z=new LinearLayout(activity);z.setOrientation(LinearLayout.VERTICAL);z.setGravity(Gravity.CENTER_VERTICAL);return z;}
     private LinearLayout widget(String key,int p,boolean under,int height){
+        Design theme=new Design(activity);
         LinearLayout tile=zone();
         tile.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(10),dp(5),dp(10),dp(5));
         String style=data.style(p,key);
-        if("glass".equals(style))tile.setBackground(new AdaptiveGlass.Surface(tile,root,settings.glass(),dp(18),"spotify".equals(key)?0x42bd81:0));
+        if("glass".equals(style))tile.setBackground(new AdaptiveGlass.Surface(tile,root,settings.glass(),dp(18)));
         else if("solid".equals(style)){
-            GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff303034,0xff202024});
+            GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff000000|theme.tint,0xff19191e});
             bg.setCornerRadius(dp(18));bg.setStroke(dp(1),0x2affffff);tile.setBackground(bg);
         }
         if("spotify".equals(key)){
@@ -139,12 +140,12 @@ final class SceneClock {
         }
         int gravity=under?Gravity.CENTER:Gravity.START|Gravity.CENTER_VERTICAL;
         TextView title=new TextView(activity);
-        title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        title.setTypeface(theme.face);
         if(height>=82){
             int icon="weather".equals(key)?R.drawable.hub_weather:"notes".equals(key)?R.drawable.hub_note:R.drawable.hub_rates;
             android.graphics.drawable.Drawable glyph=activity.getDrawable(icon);
             if(glyph!=null){
-                glyph.setBounds(0,0,dp(16),dp(16));title.setCompoundDrawablesRelative(glyph,null,null,null);
+                glyph.mutate().setTint(theme.accent);glyph.setBounds(0,0,dp(16),dp(16));title.setCompoundDrawablesRelative(glyph,null,null,null);
                 title.setCompoundDrawablePadding(dp(5));
             }
         }
@@ -159,7 +160,7 @@ final class SceneClock {
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,Math.min(13,height*.19f));
         tile.addView(title,new LinearLayout.LayoutParams(under?-2:-1,-2));
         TextView body=new TextView(activity);
-        body.setText(rates?RateOptions.styled(activity,summary,12):summary);body.setTextColor(Color.WHITE);
+        body.setText(rates?RateOptions.styled(activity,summary,12):summary);body.setTypeface(theme.face);body.setTextColor(theme.text);
         body.setGravity(under?Gravity.TOP|Gravity.CENTER_HORIZONTAL:gravity);body.setIncludeFontPadding(false);body.setShadowLayer(2,0,1,0x55000000);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.setMaxLines(height<76?2:3);
@@ -170,11 +171,15 @@ final class SceneClock {
         return tile;
     }
     private void render(){
+        Design design=new Design(activity);
+        date.setTypeface(design.face);
+        greeting.setTypeface(design.face);
+        weatherBrief.setTypeface(design.face);
         mainRow.removeAllViews();bottom.removeAllViews();
         int p=data.profile();String layout=settings.layout();renderedLayout=layout;
         boolean oled="oled".equals(layout);
         oledBackground.setVisibility(oled?View.VISIBLE:View.GONE);root.setTag(R.id.unvrsl_oled_mode,oled);
-        clock.setTextColor(oled?0xffb0b0b0:Color.WHITE);date.setTextColor(oled?0xff8a8a8a:0xffe6edf2);
+        clock.setTextColor(oled?0xffb0b0b0:design.text);date.setTextColor(oled?0xff8a8a8a:0xffe6edf2);
         LinearLayout left=zone(),right=zone();
         int l=0,r=0,n=0;
         for(String key:ScenePolicy.KEYS){
@@ -259,7 +264,7 @@ final class SceneClock {
         if(!"oled".equals(settings.layout())&&!horizon){
             Integer curated=BuiltinWallpapers.clockColor(activity,root.getTag(R.id.unvrsl_wallpaper_identity));
             if(curated!=null){clock.setTextColor(curated);date.setTextColor(curated);clock.setShadowLayer(3,0,1,Color.luminance(curated)<.25f?0x24ffffff:0x66000000);}
-            else{clock.setTextColor(Color.WHITE);date.setTextColor(0xffe6edf2);clock.setShadowLayer(5,0,2,0x66000000);}
+            else{clock.setTextColor(new Design(activity).text);date.setTextColor(0xffe6edf2);clock.setShadowLayer(5,0,2,0x66000000);}
         }
         if(clock instanceof DepthTextClock)((DepthTextClock)clock).alignStack(clockBox,bottom);
     }

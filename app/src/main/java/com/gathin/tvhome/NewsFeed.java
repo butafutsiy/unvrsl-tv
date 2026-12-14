@@ -48,10 +48,10 @@ final class NewsFeed {
         fetch(a,id);
     }
     private static void choose(Activity a){
-        new AlertDialog.Builder(a).setTitle("Источник RSS").setSingleChoiceItems(NAMES,Arrays.asList(IDS).indexOf(selected(a)),(d,i)->{select(a,IDS[i]);d.dismiss();open(a);}).setNegativeButton("Отмена",null).show();
+        new Design.Dialog(a).setTitle("Источник RSS").setSingleChoiceItems(NAMES,Arrays.asList(IDS).indexOf(selected(a)),(d,i)->{select(a,IDS[i]);d.dismiss();open(a);}).setNegativeButton("Отмена",null).show();
     }
     private static void fetch(Activity a,String id){
-        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Новости RSS").setMessage("Загрузка заголовков…").setNegativeButton("Отмена",null).create();loading.show();
+        AlertDialog loading=new Design.Dialog(a).setTitle("Новости RSS").setMessage("Загрузка заголовков…").setNegativeButton("Отмена",null).create();loading.show();
         IO.execute(()->{
             boolean ok=false;
             try{
@@ -101,11 +101,11 @@ final class NewsFeed {
         JSONArray items;try{items=new JSONArray(prefs(a).getString(id+"_data","[]"));}catch(Exception e){items=new JSONArray();}
         final JSONArray feed=items;String[] labels=new String[feed.length()];
         for(int i=0;i<labels.length;i++)labels[i]=feed.optJSONObject(i).optString("title");
-        AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(NAMES[Arrays.asList(IDS).indexOf(id)]+(stale?" · кэш":""));
+        AlertDialog.Builder b=new Design.Dialog(a).setTitle(NAMES[Arrays.asList(IDS).indexOf(id)]+(stale?" · кэш":""));
         if(labels.length==0)b.setMessage("Источник пока недоступен. Выберите другой или повторите загрузку.");
         else b.setItems(labels,(d,i)->{
             String url=feed.optJSONObject(i).optString("url");if(!linkAllowed(url,id))return;
-            new AlertDialog.Builder(a).setTitle(labels[i]).setMessage(url)
+            new Design.Dialog(a).setTitle(labels[i]).setMessage(url)
                 .setPositiveButton("Открыть источник",(dd,n)->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){android.widget.Toast.makeText(a,"Браузер недоступен",android.widget.Toast.LENGTH_SHORT).show();}})
                 .setNegativeButton("Назад",(dd,n)->showCache(a,id,stale)).show();
         });

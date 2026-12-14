@@ -22,6 +22,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF(), rimRect = new RectF();
     private final AdaptiveGlass frost = new AdaptiveGlass();
+    private Design design;
+    void setDesign(Design value){design=value;}
+    private int tint(int color){return design==null?color:design.shade(color);}
     private int glassStrength=65;
     private String shape="soft",surface="glass";
     private final Paint shading=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -183,7 +186,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         if(rect.width()<=0||rect.height()<=0)return;
         radius=DockOptions.radius(shape,radius,rect.height(),density);
         if("solid".equals(surface)){
-            shading.setColor(0xe629292e);c.drawRoundRect(rect,radius,radius,shading);
+            shading.setColor(tint(0xe629292e));c.drawRoundRect(rect,radius,radius,shading);
             c.drawRoundRect(rect,radius,radius,edge);return;
         }
         if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
@@ -197,9 +200,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         boolean oled=home!=null&&Boolean.TRUE.equals(home.getTag(R.id.unvrsl_oled_mode));
         boolean frosted=!lowPower&&!oled&&frost.draw(c,parent,home,rect,radius,glassStrength);
         if(frosted){
-            shading.setColor(frost.readableTint(glassStrength));c.drawRoundRect(rect,radius,radius,shading);
+            shading.setColor(tint(frost.readableTint(glassStrength)));c.drawRoundRect(rect,radius,radius,shading);
         }else{
-            shading.setColor(oled?0xe5101012:0xb8212125);c.drawRoundRect(rect,radius,radius,shading);
+            shading.setColor(oled?0xe5101012:tint(0xb8212125));c.drawRoundRect(rect,radius,radius,shading);
         }
         if(!lowPower&&!oled&&glassStrength>0){
             if(sheenShader==null||sheenTop!=rect.top||sheenBottom!=rect.bottom){
@@ -214,7 +217,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
                 c.drawRoundRect(rect,radius,radius,focusLight);
             }
         }
-        edge.setColor(oled?0x22ffffff:0x36ffffff);
+        edge.setColor(oled||design==null?0x22ffffff:0x54000000|(design.accent&0xffffff));
         rimRect.set(rect);rimRect.inset(density/2f,density/2f);
         c.drawRoundRect(rimRect, Math.max(0,radius-density/2f), Math.max(0,radius-density/2f), edge);
     }

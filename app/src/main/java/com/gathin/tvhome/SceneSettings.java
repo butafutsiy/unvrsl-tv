@@ -8,6 +8,13 @@ import android.content.SharedPreferences;
 final class SceneSettings {
     static final String[] IDS={"native","cinema","studio_left","studio_right","compact","ambient","oled","horizon"};
     static final String[] NAMES={"Классический","Cinema","Studio Left","Studio Right","Compact","Ambient","OLED","Панорама"};
+    static final String[] CLOCK_IDS={"horizon","cinema","compact","oled","native"};
+    static final String[] CLOCK_NAMES={"С приветствием","Крупные","Компактные","OLED","Системные"};
+    String clockMode(){
+        String mode=baseLayout();
+        if(mode.startsWith("studio"))return "cinema";
+        return "ambient".equals(mode)?"compact":mode;
+    }
     static final String[] FONTS={"sans-serif-light","sans-serif","sans-serif-medium","sans-serif-condensed","serif","monospace","custom","dot"};
     static final String[] FONT_NAMES={"Light","Modern","Medium","Condensed","Serif","Mono","Свой шрифт","Nothing Dot"};
     private final SharedPreferences p;
@@ -24,9 +31,9 @@ final class SceneSettings {
     String position(){String v=p.getString("scene_position","auto");return java.util.Arrays.asList("auto","left","center","right").contains(v)?v:"auto";}
     static void open(Activity a,Runnable changed){
         SceneSettings s=new SceneSettings(a);
-        String[] rows={"Композиция · "+NAMES[index(s.baseLayout(),IDS)],"Шрифт · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Прозрачность стекла · "+s.glass()+"%","Положение часов · "+new String[]{"Авто","Слева","По центру","Справа"}[index(s.position(),new String[]{"auto","left","center","right"})],"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление","Коллекция оформления","Вид иконок","Ручная линия глубины","Сброс ручных линий","Конструктор Dock","Мои оформления"};
-        new AlertDialog.Builder(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
-            if(i==0)s.choose(a,"Композиция",NAMES,IDS,"scene_layout",s.baseLayout(),changed);
+        String[] rows={"Вид часов · "+CLOCK_NAMES[index(s.clockMode(),CLOCK_IDS)],"Шрифт часов · "+FONT_NAMES[index(s.font(),FONTS)],"Размер часов · "+s.size()+"%","Интенсивность стекла · "+s.glass()+"%","Положение часов · "+new String[]{"Авто","Слева","По центру","Справа"}[index(s.position(),new String[]{"auto","left","center","right"})],"Виджеты · расположение и стиль","Глубина часов · "+(s.depth()?"Вкл":"Выкл"),"Автоматическое оформление","Макеты виджетов","Вид иконок","Ручная линия глубины","Сброс ручных линий","Конструктор Dock","Мои оформления"};
+        new Design.Dialog(a).setTitle("Оформление UNVRSL TV").setItems(rows,(dialog,i)->{
+            if(i==0)s.choose(a,"Вид часов",CLOCK_NAMES,CLOCK_IDS,"scene_layout",s.clockMode(),changed);
             else if(i==1)s.choose(a,"Шрифт часов",FONT_NAMES,FONTS,"scene_font",s.font(),changed);
             else if(i==2)s.number(a,"Размер часов","scene_size",new int[]{70,85,100,115,130,150},s.size(),changed);
             else if(i==3)s.number(a,"Интенсивность стекла","scene_glass",new int[]{0,25,50,65,80,100},s.glass(),changed);
@@ -43,10 +50,10 @@ final class SceneSettings {
         }).setNegativeButton("Готово",null).show();
     }
     private void choose(Activity a,String title,String[] names,String[] values,String key,String current,Runnable changed){
-        new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(names,index(current,values),(d,i)->{p.edit().putString(key,values[i]).apply();changed.run();d.dismiss();open(a,changed);}).setNegativeButton("Назад",null).show();
+        new Design.Dialog(a).setTitle(title).setSingleChoiceItems(names,index(current,values),(d,i)->{p.edit().putString(key,values[i]).apply();changed.run();d.dismiss();open(a,changed);}).setNegativeButton("Назад",null).show();
     }
     private void number(Activity a,String title,String key,int[] values,int current,Runnable changed){
         String[] labels=new String[values.length];int selected=-1;for(int i=0;i<values.length;i++){labels[i]=values[i]+"%";if(values[i]==current)selected=i;}
-        new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(labels,selected,(d,i)->{p.edit().putInt(key,values[i]).apply();changed.run();d.dismiss();open(a,changed);}).setNegativeButton("Назад",null).show();
+        new Design.Dialog(a).setTitle(title).setSingleChoiceItems(labels,selected,(d,i)->{p.edit().putInt(key,values[i]).apply();changed.run();d.dismiss();open(a,changed);}).setNegativeButton("Назад",null).show();
     }
 }

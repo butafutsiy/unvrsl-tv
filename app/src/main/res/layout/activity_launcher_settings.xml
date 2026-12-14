@@ -19,10 +19,10 @@
 <LinearLayout android:id="@+id/settingsPage0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="visible"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Вид и сцены" android:textColor="#FFFFFFFF" android:textSize="29sp" android:fontFamily="sans-serif-medium"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Композиция, часы, шрифты и оформление" android:textSize="14sp" android:textColor="@color/unvrsl_secondary" android:layout_marginTop="7dp" android:layout_marginBottom="9dp"/>
 
         
-        <TextView android:id="@+id/horizonChoice" style="@style/SettingsRow" android:layout_marginTop="6dp" android:text="Панорама · крупные часы и стеклянная панель"/>
+        <TextView android:id="@+id/horizonChoice" style="@style/SettingsRow" android:layout_marginTop="6dp" android:text="Стекло, цвета и шрифт меню"/>
         <TextView android:id="@+id/greetingChoice" style="@style/SettingsRow" android:layout_marginTop="8dp" android:text="Имя для приветствия"/>
         <TextView android:id="@+id/unvrslCatalogChoice" style="@style/SettingsRow"
-            android:layout_marginTop="6dp" android:text="Коллекция оформления" />
+            android:layout_marginTop="6dp" android:text="Расположение виджетов · 4 макета" />
         <TextView
             android:id="@+id/unvrslSceneChoice"
             style="@style/SettingsRow"

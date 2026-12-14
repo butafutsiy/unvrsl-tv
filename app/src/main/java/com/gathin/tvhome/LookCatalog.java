@@ -7,35 +7,46 @@ import android.content.SharedPreferences;
 
 /** Built-in looks are small preference presets, not downloaded executable themes. */
 final class LookCatalog {
-    private static final String[] NAMES={"Cinema Glass","Studio Frost","Studio Clean","Compact Grid","Ambient Quiet","OLED Night","Панорама","Soft Glass","Nothing Dot"};
-    private static final String[] LAYOUT={"cinema","studio_left","studio_right","compact","ambient","oled","horizon","horizon","horizon"};
-    private static final String[] FONT={"sans-serif-light","sans-serif","sans-serif-light","sans-serif-medium","sans-serif-light","monospace","sans-serif-condensed","sans-serif-light","dot"};
-    private static final int[] SIZE={115,100,100,85,85,100,100,100,100},GLASS={65,80,40,50,25,0,75,65,65};
-    private static final String[] TILE={"banner","uniform","uniform","uniform","banner","uniform","uniform","uniform","uniform"};
     private LookCatalog(){}
     static void open(Activity a,Runnable changed){
-        new AlertDialog.Builder(a).setTitle("Коллекция оформления")
-            .setItems(NAMES,(dialog,i)->new AlertDialog.Builder(a).setTitle(NAMES[i])
-                .setMessage("Композиция: "+SceneSettings.NAMES[SceneSettings.index(LAYOUT[i],SceneSettings.IDS)]+"\nШрифт: "+SceneSettings.FONT_NAMES[SceneSettings.index(FONT[i],SceneSettings.FONTS)]+"\nСтекло: "+GLASS[i]+"%\nИконки: "+("uniform".equals(TILE[i])?"Единый стиль":"Баннеры приложений")+(i>=7?"\nВиджеты: погода и Spotify справа, заметки и курсы под часами. Обои, данные и порядок приложений сохраняются.":"\nОбои, виджеты и порядок приложений сохраняются.")+" Автоматический сценарий отключится.")
-                .setPositiveButton("Применить",(dd,n)->{apply(a,i);changed.run();}).setNegativeButton("Назад",null).show())
+        LayoutPlan[] plans=LayoutPlan.values();
+        String[] names=new String[plans.length];
+        for(int i=0;i<plans.length;i++)names[i]=plans[i].name;
+        new Design.Dialog(a).setTitle("Расположение виджетов")
+            .setItems(names,(dialog,i)->new Design.Dialog(a).setTitle(names[i])
+                .setMessage(plans[i].description+" Отключённые виджеты останутся скрытыми. Расписание сцен выключится.")
+                .setPositiveButton("Применить",(dd,n)->{apply(a,plans[i]);changed.run();}).setNegativeButton("Назад",null).show())
             .setNeutralButton("Мои оформления",(d,n)->PersonalLooks.open(a,changed))
             .setNegativeButton("Закрыть",null).show();
     }
-    static void apply(Context c,int i){
-        if(i<0||i>=NAMES.length)throw new IllegalArgumentException("Look");
-        SharedPreferences p=c.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
-        SharedPreferences.Editor edit=p.edit();
-        if("horizon".equals(LAYOUT[i]))edit.putString(DockOptions.SHAPE,"rounded").putString(DockOptions.SURFACE,"glass");
-        edit.putString("scene_layout",LAYOUT[i]).putString("scene_font",FONT[i]).putInt("scene_size",SIZE[i])
-            .putInt("scene_glass",GLASS[i]).putString("scene_position","auto").putString("scene_tile_style",TILE[i])
-            .putString("scene_schedule","off").putBoolean("scene_depth",i==0||i>=6).apply();
-        if(i>=7){HubData data=new HubData(c);data.softGlassLayout(data.profile());}
+    static void apply(Context c,LayoutPlan plan){
+        c.getSharedPreferences(Config.SETTINGS_NAME,0).edit()
+            .putString("scene_layout",plan.layout).putString("scene_position","auto")
+            .putString("scene_schedule","off").apply();
+        HubData data=new HubData(c);
+        data.arrange(data.profile(),plan);
+    }
+    static void colors(Activity a,Runnable changed){
+        SharedPreferences p=a.getSharedPreferences(Config.SETTINGS_NAME,0);
+        String[] rows=new String[Design.KEYS.length];
+        for(int i=0;i<rows.length;i++){
+            int current=SceneSettings.index(Design.value(p,i),Design.VALUES[i]);
+            rows[i]=Design.TITLES[i]+" · "+Design.LABELS[i][current];
+        }
+        new Design.Dialog(a).setTitle("Стекло, цвета и шрифт").setItems(rows,(dialog,i)->{
+            int current=SceneSettings.index(Design.value(p,i),Design.VALUES[i]);
+            new Design.Dialog(a).setTitle(Design.TITLES[i])
+                .setSingleChoiceItems(Design.LABELS[i],current,(d,n)->{
+                    p.edit().putString(Design.KEYS[i],Design.VALUES[i][n]).apply();
+                    d.dismiss();changed.run();colors(a,changed);
+                }).setNegativeButton("Назад",(d,n)->colors(a,changed)).show();
+        }).setNegativeButton("Готово",null).show();
     }
     static void tiles(Activity a,Runnable changed){
         SharedPreferences p=a.getSharedPreferences(Config.SETTINGS_NAME,Context.MODE_PRIVATE);
-        String[] keys={"theme","banner","uniform","uniform"};
+        String[] keys={"theme","banner","uniform"};
         String[] labels={"По теме","Баннеры приложений","Единые карточки с иконками"};
-        new AlertDialog.Builder(a).setTitle("Вид иконок приложений")
+        new Design.Dialog(a).setTitle("Вид иконок приложений")
             .setSingleChoiceItems(labels,SceneSettings.index(p.getString("scene_tile_style","theme"),keys),(d,i)->{
                 p.edit().putString("scene_tile_style",keys[i]).apply();d.dismiss();changed.run();
             }).setNegativeButton("Отмена",null).show();

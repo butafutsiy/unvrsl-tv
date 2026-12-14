@@ -28,7 +28,7 @@ final class LiveScreenEditor {
     private final android.graphics.drawable.Drawable oldParentBackground;
     private final View.OnLayoutChangeListener resize=(v,l,t,r,b,ol,ot,or,ob)->fit();
     private boolean ended,lowerPreview,wallpaperBusy;
-    private String category="clock";
+    private String category="presets";
     LiveScreenEditor(MainActivity a,FrameLayout root,String section,Runnable changed,Runnable closed){
         if(java.util.Arrays.asList("clock","widgets","dock","glass","wallpaper","presets").contains(section))category=section;
         activity=a;home=root;parent=(FrameLayout)root.getParent();this.changed=changed;this.closed=closed;
@@ -40,7 +40,7 @@ final class LiveScreenEditor {
         overlay=new FrameLayout(a);
         overlay.setFocusable(false);
         controls=new LinearLayout(a);controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(20),dp(10),dp(20),dp(10));controls.setBackgroundResource(R.drawable.editor_tray);
+        controls.setPadding(dp(20),dp(10),dp(20),dp(10));controls.setBackground(TvGlass.panel(controls,null,22,80));
         tabs=new LinearLayout(a);tabs.setGravity(Gravity.CENTER_VERTICAL);
         previewLabel=text("Предпросмотр · изменения сразу на экране",12);
         previewLabel.setTextColor(0xffb7b7bf);previewLabel.setGravity(Gravity.CENTER);
@@ -68,6 +68,8 @@ final class LiveScreenEditor {
         for(String key:new String[]{"scene_layout","scene_font","scene_size","scene_position","scene_depth",
                 Config.CLOCK_FORMAT_KEY,DockOptions.SCALE,DockOptions.SHAPE,DockOptions.SURFACE,DockOptions.INSET,
                 DockOptions.NAMES,"scene_tile_style","scene_glass"})values.put(key,main.get(key));
+        for(String key:Design.KEYS)values.put(key,main.get(key));
+        values.put("scene_schedule",main.get("scene_schedule"));
         java.util.Map<String,?> hub=activity.getSharedPreferences("unvrsl_hub",0).getAll();
         values.put("hub/profile",hub.get("profile"));
         for(int p=0;p<3;p++)for(String widget:ScenePolicy.KEYS)for(String suffix:new String[]{"_enabled","_place","_size","_style"}){
@@ -121,13 +123,13 @@ final class LiveScreenEditor {
     }
     private TextView text(String value,int sp){
         TextView t=new TextView(activity);t.setText(value);t.setTextSize(sp);t.setTextColor(Color.WHITE);
-        t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setTypeface(new Design(activity).face);
         return t;
     }
     private TextView button(String value,Runnable action){
         TextView t=text(value,14);t.setPadding(dp(6),0,dp(6),0);t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setBackgroundResource(R.drawable.rail_item);t.setTextColor(activity.getColorStateList(R.color.deck_ink));
+        t.setBackground(new Design(activity).row(activity,14));t.setTextColor(new Design(activity).ink());
         t.setFocusable(true);t.setOnClickListener(v->action.run());return t;
     }
     private void add(LinearLayout row,View v){
@@ -148,18 +150,24 @@ final class LiveScreenEditor {
     private interface Step {void move(int delta);}
     private void option(LinearLayout row,String title,java.util.function.Supplier<String> value,Step step){
         LinearLayout cell=new LinearLayout(activity);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER_VERTICAL);
-        cell.setPadding(dp(10),dp(5),dp(10),dp(5));cell.setBackgroundResource(R.drawable.rail_item);cell.setFocusable(true);cell.setClickable(true);
+        cell.setPadding(dp(10),dp(5),dp(10),dp(5));cell.setBackground(new Design(activity).row(activity,14));cell.setFocusable(true);cell.setClickable(true);
         TextView label=text(title,11),current=text("",15);
         label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);current.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         for(TextView t:new TextView[]{label,current}){
-            t.setDuplicateParentStateEnabled(true);t.setTextColor(activity.getColorStateList(R.color.deck_ink));
+            t.setDuplicateParentStateEnabled(true);t.setTextColor(new Design(activity).ink());
             t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         label.setAlpha(.76f);
         cell.addView(label,new LinearLayout.LayoutParams(-1,0,1));
         cell.addView(current,new LinearLayout.LayoutParams(-1,0,1));
         Runnable update=()->{current.setText(value.get()+"  ›");cell.setContentDescription(title+", "+value.get());};
-        Step apply=delta->{commit(()->step.move(delta));update.run();};
+        Step apply=delta->{
+            commit(()->step.move(delta));
+            if("presets".equals(category)){
+                controls.setBackground(TvGlass.panel(controls,null,22,80));
+                scrollRestore=scroll.getScrollY();render();
+            }else update.run();
+        };
         cell.setOnClickListener(v->apply.move(1));
         // DPAD arrows navigate the grid; OK changes the value, long OK changes it backwards.
         cell.setOnLongClickListener(v->{apply.move(-1);return true;});
@@ -176,7 +184,7 @@ final class LiveScreenEditor {
         int previousScroll=scrollRestore;scrollRestore=0;
         controls.removeAllViews();tabs.removeAllViews();entries.clear();
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);controls.addView(header);
-        String[] ids={"clock","widgets","dock","glass","wallpaper","presets"},titles={"Часы","Виджеты","Dock","Стекло","Обои","Сцены"};
+        String[] ids={"presets","clock","widgets","dock","glass","wallpaper"},titles={"Макеты","Часы","Виджеты","Dock","Стекло","Обои"};
         TextView title=text("Настройка экрана",20);title.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(32),1));
         undo=button("Отменить",this::revert);undo.setContentDescription("Отменить последнее изменение оформления");
@@ -192,7 +200,7 @@ final class LiveScreenEditor {
                 }
                 if(!entries.isEmpty())entries.get(Math.min(index,entries.size()-1)).requestFocus();
             });
-            t.setSingleLine(true);t.setTextSize(13);t.setBackgroundResource(R.drawable.glass_segment);t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
+            t.setSingleLine(true);t.setTextSize(13);t.setSelected(id.equals(category));add(tabs,t);if(id.equals(category))currentTab=t;
         }
         controls.addView(tabs,new LinearLayout.LayoutParams(-1,dp(43)));
         previewLabel.setText(lowerPreview?"Центр управления · изменения сразу":"Главный экран · изменения сразу");
@@ -202,7 +210,7 @@ final class LiveScreenEditor {
         SceneSettings scene=new SceneSettings(activity);
         if("clock".equals(category)){
             LinearLayout r=row(body);
-            string(r,"Композиция","scene_layout",SceneSettings.IDS,SceneSettings.NAMES,scene::baseLayout);
+            string(r,"Вид часов","scene_layout",SceneSettings.CLOCK_IDS,SceneSettings.CLOCK_NAMES,scene::clockMode);
             string(r,"Шрифт","scene_font",SceneSettings.FONTS,SceneSettings.FONT_NAMES,scene::font);
             number(r,"Размер","scene_size",new int[]{70,85,100,115,130,150},scene::size);
             LinearLayout r2=row(body);
@@ -258,7 +266,7 @@ final class LiveScreenEditor {
                 android.graphics.Bitmap image=wallpaperThumbs.get(file.getName());
                 if(image==null){android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inSampleSize=8;image=android.graphics.BitmapFactory.decodeFile(file.getPath(),options);if(image!=null)wallpaperThumbs.put(file.getName(),image);}
                 thumb.setImageBitmap(image);thumb.setBackgroundResource(R.drawable.editor_thumb);thumb.setClipToOutline(true);tile.addView(thumb,new LinearLayout.LayoutParams(-1,0,1));
-                TextView label=text(BuiltinWallpapers.label(activity,file).replace(" · Depth",""),11);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setDuplicateParentStateEnabled(true);label.setTextColor(activity.getColorStateList(R.color.deck_ink));tile.addView(label,new LinearLayout.LayoutParams(-1,dp(22)));
+                TextView label=text(BuiltinWallpapers.label(activity,file).replace(" · Depth",""),11);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setDuplicateParentStateEnabled(true);label.setTextColor(new Design(activity).ink());tile.addView(label,new LinearLayout.LayoutParams(-1,dp(22)));
                 tile.setContentDescription(BuiltinWallpapers.label(activity,file)+(file.equals(current)?", выбрано":""));tile.setOnClickListener(v->wallpaperAction(doneAction->activity.liveWallpaperSelect(file,doneAction)));
                 add(gallery,tile);tile.getLayoutParams().height=dp(101);
             }
@@ -274,15 +282,29 @@ final class LiveScreenEditor {
             string(r2,"Карточки","scene_tile_style",new String[]{"theme","banner","uniform"},new String[]{"По теме","Баннеры","Иконки"},()->prefs.getString("scene_tile_style","theme"));
         }else if("presets".equals(category)){
             LinearLayout r=row(body);
-            add(r,button("Clean",()->preset("cinema","sans-serif-light",100,60,"soft",false)));
-            add(r,button("Panorama",()->preset("horizon","sans-serif-condensed",100,75,"rounded",true)));
-            add(r,button("Minimal",()->preset("compact","sans-serif-light",85,40,"capsule",false)));
-            LinearLayout r2=row(body);
-            add(r2,button("OLED Night",()->preset("oled","sans-serif-light",80,0,"soft",false)));
-            add(r2,button("Studio Left",()->preset("studio_left","sans-serif",100,65,"rounded",false)));
-            add(r2,button("Studio Right",()->preset("studio_right","sans-serif",100,65,"rounded",false)));
-            LinearLayout r3=row(body);add(r3,button("Soft Glass",()->glassPreset("sans-serif-light")));add(r3,button("Nothing Dot",()->glassPreset("dot")));
-            TextView note=text("Soft Glass и Nothing Dot также размещают четыре виджета. Обои, приложения и данные сохраняются.",12);note.setTextColor(0xffb7b7bf);body.addView(note);
+            Design theme=new Design(activity);
+            TextView note=text("",12);
+            for(LayoutPlan plan:LayoutPlan.values()){
+                TextView choice=button(plan.name,()->{commit(()->LookCatalog.apply(activity,plan));render();});
+                PlanIcon icon=new PlanIcon(plan,theme.accent);
+                icon.setBounds(0,0,dp(54),dp(30));
+                choice.setCompoundDrawables(null,icon,null,null);
+                choice.setCompoundDrawablePadding(dp(3));
+                choice.setContentDescription(plan.name+". "+plan.description);
+                add(r,choice);
+                choice.getLayoutParams().height=dp(63);
+                int slot=entries.size()-1;
+                choice.setOnFocusChangeListener((v,focused)->{
+                    if(focused){index=slot;note.setText(plan.description+" Расписание отключится.");}
+                });
+            }
+            note.setText("Макет применяется к активным виджетам и отключает расписание.");
+            body.addView(note);
+            LinearLayout palette=row(body);
+            for(int i=0;i<Design.KEYS.length;i++){
+                final int k=i;
+                string(palette,Design.TITLES[k],Design.KEYS[k],Design.VALUES[k],Design.LABELS[k],()->Design.value(prefs,k));
+            }
         }else{
             LinearLayout r=row(body);number(r,"Стекло","scene_glass",new int[]{0,10,20,30,40,50,60,65,70,80,90,100},scene::glass);
             TextView note=text("Изменения интенсивности видны на Dock и стеклянных виджетах.",13);note.setTextColor(0xffc4c4cc);body.addView(note);
@@ -295,13 +317,6 @@ final class LiveScreenEditor {
         action.accept(()->{wallpaperBusy=false;if(!ended){scrollRestore=scroll.getScrollY();render();}});
     }
     void collectionChanged(){if(!ended&&"wallpaper".equals(category)){wallpaperThumbs.clear();scrollRestore=scroll.getScrollY();render();}}
-    private void glassPreset(String font){
-        commit(()->{prefs.edit().putString("scene_layout","horizon").putString("scene_font",font).putInt("scene_size",100).putInt("scene_glass",65).putString("scene_position","auto").putString(DockOptions.SHAPE,"rounded").putString(DockOptions.SURFACE,"glass").putString("scene_tile_style","uniform").putBoolean("scene_depth",true).apply();HubData data=new HubData(activity);data.softGlassLayout(data.profile());});render();
-    }
-    private void preset(String layout,String font,int size,int glass,String shape,boolean depth){
-        commit(()->prefs.edit().putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size).putInt("scene_glass",glass).putString("scene_position","auto").putString(DockOptions.SHAPE,shape).putString(DockOptions.SURFACE,"glass").putBoolean("scene_depth",depth).apply());
-        render();
-    }
     void close(){
         if(ended)return;ended=true;if(lowerPreview)activity.previewControlCenter(false);parent.removeOnLayoutChangeListener(resize);parent.removeView(overlay);
         home.setScaleX(oldScaleX);home.setScaleY(oldScaleY);home.setPivotX(oldPivotX);home.setPivotY(oldPivotY);

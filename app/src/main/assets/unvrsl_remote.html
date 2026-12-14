@@ -50,9 +50,10 @@ section{margin-top:14px;border:1px solid var(--line);border-radius:26px;backgrou
 .deckKeys button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:54px;padding:8px 4px;font-size:14px;border-radius:28px;background:linear-gradient(150deg,#ffffff12,#ffffff08)}
 .deckKeys svg{width:21px;height:21px;fill:none;stroke:var(--accent);stroke-width:1.6}
 #hello{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap;margin-bottom:1px}
-#panorama{width:100%;text-align:left;background:linear-gradient(135deg,#48484d,#252528);color:white;padding:14px 18px;font-size:17px;font-weight:600;border-radius:19px}
-#panorama span{display:block;color:#d8d8dd;font-size:13px;font-weight:400;margin-top:3px}
-#panorama.current{box-shadow:inset 0 0 0 2px #a5d6ff}
+#plans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#plans button{min-width:0;padding:13px 5px;border:1px solid var(--line);border-radius:16px}
+#plans button.current{box-shadow:inset 0 0 0 2px var(--accent)}
+
 .pad button{border-radius:24px}
 .pad button[data-key=ok]{background:var(--action);color:var(--action-text);font-weight:650}
 .pad button:nth-child(n+10){font-size:14px;min-height:48px;padding:6px;overflow-wrap:anywhere}
@@ -150,7 +151,6 @@ nav,#design .savebar{border:1px solid var(--line);box-shadow:inset 0 1px 0 var(-
 #designNav,.segments{background:var(--material);border:1px solid var(--line)}
 #designNav button.active,.segments button.active{background:linear-gradient(160deg,var(--active),var(--surface));color:var(--ink);background:var(--active);box-shadow:inset 0 1px 0 #ffffff66,0 2px 6px #0002}
 #designPreview .widgets span{border:1px solid #ffffff27;box-shadow:inset 0 1px 0 #ffffff16}
-#designPreview .widgets [data-move=spotify]{background:linear-gradient(145deg,#ffffff12,#42bd8125);border-color:#83dba966}
 #fxChoices label{font-size:12px;gap:3px}
 </style></head>
 <body><header><h1>UNVRSL TV</h1><p id="connection">Проверка связи…</p></header><nav aria-label="Основные разделы"><button id="remoteTab" class="active" aria-pressed="true" aria-controls="remote">Пульт</button><button id="designTab" aria-pressed="false" aria-controls="design">Дизайн</button><button id="appsTab" aria-pressed="false" aria-controls="apps">Приложения</button></nav><p id="status" role="status"></p>
@@ -158,10 +158,15 @@ nav,#design .savebar{border:1px solid var(--line);box-shadow:inset 0 1px 0 var(-
 <section id="apps" class="hidden"><h2>Приложения</h2><div class="segments"><button id="browseApps" class="active" aria-pressed="true">Все</button><button id="sortApps" aria-pressed="false">Избранное</button></div><div id="catalog"><p>Звезда добавляет приложение на главный экран или убирает его оттуда.</p><input id="appSearch" type="text" aria-label="Найти приложение" placeholder="Поиск по названию"><button class="primary" id="reloadApps">Обновить список</button><div id="appList" style="display:grid;gap:8px;margin-top:12px"></div></div><fieldset id="appOrder" class="hidden"><p>Стрелками задайте порядок приложений на ТВ.</p><button id="loadOrder">Загрузить порядок</button><div id="orderList"></div><button class="primary" id="saveOrder" disabled>Сохранить порядок</button></fieldset></section>
 <section id="design" class="hidden"><div class="editHead"><h2>Оформление</h2><button id="undoDesign" aria-label="Отменить правку">↶</button><button id="redoDesign" aria-label="Повторить">↷</button></div><div class="preview" id="designPreview"><div class="clock" id="clock" data-move="clock"><small id="hello"></small><small id="previewDate">Воскресенье, 13 декабря</small><span id="previewTime">13:50</span><div class="widgets bottom" id="bottom"></div></div><div class="widgets left" id="left"></div><div class="widgets right" id="right"></div><div class="dock" id="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><p id="actualLayout">Черновик оформления</p><details><summary>Перемещение и снимок ТВ</summary><p>Перетащите часы или виджет на макете. Чтобы добавить виджет, перетащите его название на экран.</p><div id="moveTray" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0"></div><button id="tvPreview">Показать текущие обои ТВ</button><button id="actualScreen" style="margin-top:8px">Показать реальный экран ТВ</button><img id="screenImage" class="hidden" alt="Снимок текущего экрана оболочки" style="width:100%;margin-top:8px;border-radius:12px"><p id="screenNote" class="hidden">Снимок экрана в момент запроса. Для обновления нажмите кнопку ещё раз.</p>
 <button id="reloadDesign" style="width:100%;margin-top:8px">Обновить настройки</button></details><div class="subnav" id="designNav" role="group" aria-label="Разделы оформления"><button data-panel="screen">Экран</button><button data-panel="dockPanel">Dock</button><button data-panel="widgetsPanel">Виджеты</button><button data-panel="todoPanel">Списки</button><button data-panel="schedulePanel">День / ночь</button><button data-panel="systemPanel">Система</button><button data-panel="filesPanel">Обои / APK</button></div><div id="screen" class="designPanel">
-<button id="panorama">Панорама<span>Крупные часы · стекло · единые иконки</span></button>
-<label for="layout">Композиция</label><select id="layout"><option value="horizon">Панорама</option><option value="cinema">Cinema</option><option value="studio_left">Studio Left</option><option value="studio_right">Studio Right</option><option value="compact">Compact</option><option value="ambient">Ambient</option><option value="oled">OLED</option><option value="native">Классическая</option></select>
+<div id="plans" aria-label="Расположение виджетов"></div>
+<small>Макет переместит активные виджеты и отключит расписание сцен после сохранения.</small>
+<label for="ui_surface">Материал</label><select id="ui_surface"><option value="mist">Мягкое стекло</option><option value="smoke">Графит</option><option value="warm">Бронза</option><option value="night">Ночной матовый</option></select>
+<label for="ui_accent">Акцент</label><select id="ui_accent"><option value="ice">Лёд</option><option value="mint">Мята</option><option value="peach">Персик</option><option value="iris">Сирень</option><option value="rose">Роза</option><option value="snow">Белый</option></select>
+<label for="ui_text">Цвет текста</label><select id="ui_text"><option value="snow">Белый</option><option value="ivory">Слоновая кость</option><option value="cool">Холодный</option></select>
+<label for="ui_font">Шрифт меню</label><select id="ui_font"><option value="sans-serif">Обычный</option><option value="sans-serif-medium">Средний</option><option value="sans-serif-condensed">Узкий</option><option value="serif">С засечками</option><option value="monospace">Моно</option></select>
+<label for="layout">Вид часов</label><select id="layout"><option value="horizon">С приветствием</option><option value="cinema">Крупные</option><option value="compact">Компактные</option><option value="oled">OLED</option><option value="native">Системные</option><option hidden value="studio_left">Крупные справа</option><option hidden value="studio_right">Крупные слева</option><option hidden value="ambient">Ночные</option></select>
 <div id="nameRow"><label for="greetingName">Имя в приветствии · активный профиль</label><input id="greetingName" maxlength="32" type="text" placeholder="Без имени"></div>
-<label for="font">Шрифт</label><select id="font"><option value="sans-serif-light">Light</option><option value="sans-serif">Modern</option><option value="sans-serif-medium">Medium</option><option value="sans-serif-condensed">Condensed</option><option value="serif">Serif</option><option value="monospace">Mono</option><option value="custom">Свой шрифт (импорт на ТВ)</option><option value="dot">Nothing Dot</option></select>
+<label for="font">Шрифт часов</label><select id="font"><option value="sans-serif-light">Light</option><option value="sans-serif">Modern</option><option value="sans-serif-medium">Medium</option><option value="sans-serif-condensed">Condensed</option><option value="serif">Serif</option><option value="monospace">Mono</option><option value="custom">Свой шрифт (импорт на ТВ)</option><option value="dot">Nothing Dot</option></select>
 <label for="size">Размер часов · <span id="sizeValue"></span>%</label><input id="size" type="range" min="70" max="150" step="5">
 <label for="glass">Интенсивность стекла · <span id="glassValue"></span>%</label><input id="glass" type="range" min="0" max="100" step="5">
 <label for="position">Положение часов</label><select id="position"><option value="auto">По композиции</option><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select>
@@ -267,7 +272,15 @@ function draw(){
  $("previewTime").style.maxWidth=panorama?"131.57%":"100%";
  $("hello").style.display=panorama?"block":"none";
  $("nameRow").hidden=!panorama;
- $("panorama").classList.toggle("current",panorama);
+ const accent=({ice:"#a4daff",mint:"#98e8c7",peach:"#ffbf91",iris:"#cbbaff",rose:"#ffb6cd",snow:"#f9f9ff"})[$("ui_accent").value];
+ const material=({mist:"#27334290",smoke:"#232428ba",warm:"#412f29a4",night:"#101115f4"})[$("ui_surface").value];
+ preview.style.color=({snow:"#fafbff",ivory:"#fff1dd",cool:"#daeaff"})[$("ui_text").value];
+ $("dock").style.boxShadow="inset 0 0 0 1px "+accent+"88";
+ for(const b of $("plans").children){
+   const plan=b.plan;
+   const selected=plan.layout===layout&&$("position").value==="auto"&&Object.keys(names).every(k=>$(k+"Place").value==="off"||plan.zones[k]===$(k+"Place").value);
+   b.classList.toggle("current",selected);b.setAttribute("aria-pressed",String(selected));
+ }
  $("hello").style.fontSize=$("previewDate").style.fontSize;
  $("hello").textContent=(hour<5||hour>=23?"Доброй ночи":hour<12?"Доброе утро":hour<18?"Добрый день":"Добрый вечер")+(name?", "+name:"");
  $("previewDate").textContent=date.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"});
@@ -288,6 +301,10 @@ function draw(){
    }
    for(const k of keys){
      const x=document.createElement("span");if(z!=="bottom")x.style.maxHeight=134*scale+"px";x.dataset.move=k;x.className=$(k+"Style").value;
+     if(x.className==="glass")x.style.background="linear-gradient(145deg,#ffffff22,transparent),"+material;
+     x.style.borderColor=accent+"55";x.style.color=preview.style.color;
+     x.style.fontFamily=({"sans-serif-medium":"system-ui","sans-serif-condensed":"Arial Narrow, sans-serif"})[$("ui_font").value]||$("ui_font").value;
+     x.style.fontWeight=$("ui_font").value==="sans-serif-medium"?500:400;
      x.style.fontSize=Math.max(6,({small:13,medium:16,large:19}[$(k+"Size").value]||16)*scale)+"px";
      const label=document.createElement("b"),detail=document.createElement("em");
      label.textContent=names[k];
@@ -302,7 +319,7 @@ rateCodes.forEach(code=>{const label=document.createElement("label"),box=documen
 let activeProfile=0,savedDraft="",tvWidth=960,tvHeight=540,system12=false;
 function dirty(){return loaded&&savedDraft!==JSON.stringify(snapshotDraft())}
 let savedCity="",weatherBrief="",tvOffset=0;
-function fill(s){tvOffset=s.tvTime?Date.parse(s.tvTime)-Date.now():0;savedCity=s.city;weatherBrief=s.weatherBrief||"";$("greetingName").value=s.greetingName||"";tvWidth=s.widthDp||960;tvHeight=s.heightDp||540;system12=!!s.system12;activeProfile=s.profile;$("actualLayout").textContent="На ТВ: "+($("layout").querySelector('option[value="'+s.effectiveLayout+'"]')?.textContent||s.effectiveLayout)+" · часы: "+({left:"слева",right:"справа",center:"по центру"}[s.effectivePosition]||s.effectivePosition)+"";["layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface","dockScale","columns","clockFormat","tileStyle","performance","schedule","nightLayout","dockInset","dockNames"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{const w=s.widgets[k]||{place:"off",style:"glass",size:"medium"};$(k+"Place").value=w.place;$(k+"Style").value=w.style;$(k+"Size").value=w.size||"medium"});const selected=new Set(s.fxCodes.split(","));document.querySelectorAll("[data-rate]").forEach(b=>b.checked=selected.has(b.value));$("fxSummary").textContent=s.fxSummary;$("dayAt").value=minuteText(s.dayAt);$("nightAt").value=minuteText(s.nightAt);connection(s.connection);restartHint(s.restartRequired);loaded=true;draw();resetHistory();savedDraft=JSON.stringify(snapshotDraft());syncSave();$("saveStatus").textContent=""}
+function fill(s){renderPlans(s.plans||[]);tvOffset=s.tvTime?Date.parse(s.tvTime)-Date.now():0;savedCity=s.city;weatherBrief=s.weatherBrief||"";$("greetingName").value=s.greetingName||"";tvWidth=s.widthDp||960;tvHeight=s.heightDp||540;system12=!!s.system12;activeProfile=s.profile;$("actualLayout").textContent="На ТВ: "+($("layout").querySelector('option[value="'+s.effectiveLayout+'"]')?.textContent||s.effectiveLayout)+" · часы: "+({left:"слева",right:"справа",center:"по центру"}[s.effectivePosition]||s.effectivePosition)+"";["ui_surface","ui_accent","ui_text","ui_font","layout","font","position","size","glass","profile","notes","city","dockShape","dockSurface","dockScale","columns","clockFormat","tileStyle","performance","schedule","nightLayout","dockInset","dockNames"].forEach(k=>$(k).value=s[k]);["depth","fx"].forEach(k=>$(k).checked=s[k]);Object.keys(names).forEach(k=>{const w=s.widgets[k]||{place:"off",style:"glass",size:"medium"};$(k+"Place").value=w.place;$(k+"Style").value=w.style;$(k+"Size").value=w.size||"medium"});const selected=new Set(s.fxCodes.split(","));document.querySelectorAll("[data-rate]").forEach(b=>b.checked=selected.has(b.value));$("fxSummary").textContent=s.fxSummary;$("dayAt").value=minuteText(s.dayAt);$("nightAt").value=minuteText(s.nightAt);connection(s.connection);restartHint(s.restartRequired);loaded=true;draw();resetHistory();savedDraft=JSON.stringify(snapshotDraft());syncSave();$("saveStatus").textContent=""}
 async function load(){fill(await request("/state",{}));status("Настройки загружены")}
 let photoUrl="",tvPhotoUrl="",screenUrl="";
 async function actualScreen(){
@@ -576,12 +593,23 @@ function resetHistory(){draftHistory.length=0;future.length=0;draftHistory.push(
 function remember(){if(!loaded)return;const s=snapshotDraft();if(JSON.stringify(s)===JSON.stringify(draftHistory[draftHistory.length-1]))return;draftHistory.push(s);if(draftHistory.length>30)draftHistory.shift();future.length=0;historyButtons()}
 $("undoDesign").onclick=()=>{if(draftHistory.length<2)return;future.push(draftHistory.pop());restoreDraft(draftHistory[draftHistory.length-1])};
 $("redoDesign").onclick=()=>{if(!future.length)return;const s=future.pop();draftHistory.push(s);restoreDraft(s)};
-$("panorama").onclick=()=>{
- if(!loaded||busy)return;
- for(const [k,v] of Object.entries({layout:"horizon",font:"sans-serif-condensed",position:"auto",size:100,glass:75,tileStyle:"uniform",dockShape:"rounded",dockSurface:"glass",schedule:"off"}))$(k).value=v;
- $("depth").checked=true;draw();remember();$("saveStatus").textContent="Панорама · расписание сцен выключено в черновике";
- $("designPreview").scrollIntoView({block:"center"});
-};
+function renderPlans(plans){
+ const box=$("plans");box.replaceChildren();
+ for(const plan of plans){
+  const button=document.createElement("button");button.type="button";button.textContent=plan.name;button.plan=plan;
+  button.onclick=()=>{
+   if(!loaded||busy)return;
+   $("layout").value=plan.layout;$("position").value="auto";$("schedule").value="off";
+   for(const k of Object.keys(names)){
+    if($(k+"Place").value==="off")continue;
+    $(k+"Place").value=plan.zones[k];$(k+"Style").value="glass";
+   }
+   draw();remember();syncSave();$("saveStatus").textContent=plan.name+" · черновик";
+   $("designPreview").scrollIntoView({block:"center"});
+  };
+  box.append(button);
+ }
+}
 $("allUnder").onclick=()=>{
  if(!loaded||busy)return;
  Object.keys(names).forEach(k=>{if(k!=="spotify"||$(k+"Place").value!=="off")$(k+"Place").value="bottom"});
@@ -602,6 +630,6 @@ function finishMove(e){if(!moving||moving.id!==e.pointerId)return;const k=moving
 }
 $("designPreview").addEventListener("pointerdown",beginMove);$("designPreview").addEventListener("pointerup",finishMove);$("designPreview").addEventListener("pointercancel",()=>moving=null);
 Object.entries(names).forEach(([k,n])=>{const b=document.createElement("button");b.type="button";b.dataset.move=k;b.textContent=n;b.onclick=()=>designPanel("widgetsPanel");b.addEventListener("pointerdown",beginMove);b.addEventListener("pointerup",finishMove);b.addEventListener("pointercancel",()=>moving=null);$("moveTray").append(b)});
-$("design").addEventListener("input",e=>{if(e.target.closest("#todoPanel"))return;draw();syncSave();$("saveStatus").textContent=dirty()?"Есть несохранённые изменения":""});$("design").addEventListener("change",remember);$("save").onclick=()=>run(async()=>{if(!loaded||!dirty())return;const s={widgets:{},greetingName:$("greetingName").value.trim()};["layout","font","position","notes","city","dockShape","dockSurface","clockFormat","tileStyle","performance","schedule","nightLayout","dockNames"].forEach(k=>s[k]=$(k).value);["size","glass","profile","dockScale","columns","dockInset"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value,size:$(k+"Size").value});s.dayAt=minuteValue("dayAt");s.nightAt=minuteValue("nightAt");if(s.schedule==="fixed"&&s.dayAt===s.nightAt)throw Error("Начало дня и ночи должно отличаться");s.fxCodes=Array.from(document.querySelectorAll("[data-rate]:checked")).map(b=>b.value).join(",");if(!s.fxCodes)throw Error("Выберите хотя бы одну валюту");const updated=await request("/settings",s);fill(updated);status(updated.restartRequired?"Сохранено · часть настроек требует перезапуска":"Оформление применено");if(!updated.restartRequired){await new Promise(r=>setTimeout(r,250));try{await actualScreen()}catch(e){status("Оформление применено. Снимок пока недоступен.")}}});window.addEventListener("beforeunload",e=>{if(dirty()||todoDirty||orderDirty()){e.preventDefault();e.returnValue=""}});
+$("design").addEventListener("input",e=>{if(e.target.closest("#todoPanel"))return;draw();syncSave();$("saveStatus").textContent=dirty()?"Есть несохранённые изменения":""});$("design").addEventListener("change",remember);$("save").onclick=()=>run(async()=>{if(!loaded||!dirty())return;const s={widgets:{},greetingName:$("greetingName").value.trim()};["ui_surface","ui_accent","ui_text","ui_font","layout","font","position","notes","city","dockShape","dockSurface","clockFormat","tileStyle","performance","schedule","nightLayout","dockNames"].forEach(k=>s[k]=$(k).value);["size","glass","profile","dockScale","columns","dockInset"].forEach(k=>s[k]=Number($(k).value));["depth","fx"].forEach(k=>s[k]=$(k).checked);Object.keys(names).forEach(k=>s.widgets[k]={place:$(k+"Place").value,style:$(k+"Style").value,size:$(k+"Size").value});s.dayAt=minuteValue("dayAt");s.nightAt=minuteValue("nightAt");if(s.schedule==="fixed"&&s.dayAt===s.nightAt)throw Error("Начало дня и ночи должно отличаться");s.fxCodes=Array.from(document.querySelectorAll("[data-rate]:checked")).map(b=>b.value).join(",");if(!s.fxCodes)throw Error("Выберите хотя бы одну валюту");const updated=await request("/settings",s);fill(updated);status(updated.restartRequired?"Сохранено · часть настроек требует перезапуска":"Оформление применено");if(!updated.restartRequired){await new Promise(r=>setTimeout(r,250));try{await actualScreen()}catch(e){status("Оформление применено. Снимок пока недоступен.")}}});window.addEventListener("beforeunload",e=>{if(dirty()||todoDirty||orderDirty()){e.preventDefault();e.returnValue=""}});
 run(async()=>{await load();await vpnStatus()});
 </script></body></html>

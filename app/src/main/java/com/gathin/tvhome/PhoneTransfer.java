@@ -98,7 +98,7 @@ final class PhoneTransfer {
     static void show(Activity a){
         File image=pending(a,false),apk=pending(a,true);
         String[] rows={image.isFile()?"Обои · готовы к применению":"Обои · нет файла",apk.isFile()?"APK · готов к проверке":"APK · нет файла","Удалить полученные файлы"};
-        new AlertDialog.Builder(a).setTitle("Файлы с телефона")
+        new Design.Dialog(a).setTitle("Файлы с телефона")
             .setItems(rows,(d,i)->{
                 if(i==0||i==1){
                     try{
@@ -106,7 +106,7 @@ final class PhoneTransfer {
                         if(i==0)confirmWallpaper(a,selected);else confirmApk(a,selected);
                     }catch(IOException e){message(a,"Сначала отправьте файл с телефона");}
                 }
-                else new AlertDialog.Builder(a).setTitle("Удалить полученные файлы?")
+                else new Design.Dialog(a).setTitle("Удалить полученные файлы?")
                     .setPositiveButton("Удалить",(dd,n)->{image.delete();apk.delete();show(a);}).setNegativeButton("Отмена",null).show();
             }).setNegativeButton("Назад",null).show();
     }
@@ -116,7 +116,7 @@ final class PhoneTransfer {
         Bitmap preview=null;try{preview=BitmapFactory.decodeFile(file.getPath(),options);}catch(RuntimeException|OutOfMemoryError ignored){}
         if(preview!=null)image.setImageBitmap(preview);
         image.setAdjustViewBounds(true);image.setMaxHeight(Math.round(220*a.getResources().getDisplayMetrics().density));
-        new AlertDialog.Builder(a).setTitle("Применить полученные обои?")
+        new Design.Dialog(a).setTitle("Применить полученные обои?")
             .setView(image).setMessage("Оболочка перезапустится, мобильный сеанс завершится.")
             .setPositiveButton("Применить",(d,n)->applyWallpaper(a,file))
             .setNegativeButton("Отмена",(d,n)->returnPending(a,file,false))
@@ -135,13 +135,13 @@ final class PhoneTransfer {
     private static void confirmApk(Activity a,File file){
         PackageInfo info=a.getPackageManager().getPackageArchiveInfo(file.getPath(),0);
         if(info==null){file.delete();message(a,"APK повреждён");return;}
-        new AlertDialog.Builder(a).setTitle("Установка приложения")
+        new Design.Dialog(a).setTitle("Установка приложения")
             .setMessage(info.packageName+"\nВерсия: "+info.versionName+"\nРазмер: "+String.format(java.util.Locale.ROOT,"%.1f МБ",file.length()/1048576.0)+"\n\nУстанавливайте только APK из доверенного источника. Android проверит подпись и запросит подтверждение.")
             .setPositiveButton("Открыть установщик",(d,n)->{
                 try{
                     if(!a.getPackageManager().canRequestPackageInstalls()){
                         returnPending(a,file,true);
-                        new AlertDialog.Builder(a).setTitle("Разрешение Android")
+                        new Design.Dialog(a).setTitle("Разрешение Android")
                             .setMessage("Разрешите установку из UNVRSL TV в системных настройках, затем повторно откройте этот файл.")
                             .setPositiveButton("Настройки",(dd,k)->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception e){message(a,"Настройки недоступны");}})
                             .setNegativeButton("Отмена",null).show();return;

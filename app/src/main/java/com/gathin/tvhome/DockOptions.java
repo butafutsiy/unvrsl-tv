@@ -26,28 +26,28 @@ final class DockOptions {
     }
     static void open(Activity a,Runnable changed){
         DockOptions s=new DockOptions(a);
-        new AlertDialog.Builder(a).setTitle("Конструктор Dock")
+        new Design.Dialog(a).setTitle("Конструктор Dock")
             .setItems(new String[]{"Размер карточек · "+s.scale()+"%","Форма панели · "+labelShape(s.shape()),"Подложка · "+labelSurface(s.surface()),"Отступ снизу · "+s.inset()+" dp","Названия приложений · "+s.names()},(d,i)->{
                 if(i==3){
                     int[] values={0,8,16,24,32};String[] labels={"Стандартный","8 dp","16 dp","24 dp","32 dp"};
-                    new AlertDialog.Builder(a).setTitle("Дополнительный отступ снизу").setSingleChoiceItems(labels,java.util.Arrays.asList(0,8,16,24,32).indexOf(s.inset()),(dd,n)->{
+                    new Design.Dialog(a).setTitle("Дополнительный отступ снизу").setSingleChoiceItems(labels,java.util.Arrays.asList(0,8,16,24,32).indexOf(s.inset()),(dd,n)->{
                         s.p.edit().putInt(INSET,values[n]).apply();dd.dismiss();changed.run();open(a,changed);
                     }).setNegativeButton("Назад",null).show();return;
                 }
                 if(i==4){
-                    new AlertDialog.Builder(a).setTitle("Названия приложений").setSingleChoiceItems(new String[]{"Только выбранное","Всегда","Скрыть подписи"},SceneSettings.index(s.names(),NAME_MODES),(dd,n)->{
+                    new Design.Dialog(a).setTitle("Названия приложений").setSingleChoiceItems(new String[]{"Только выбранное","Всегда","Скрыть подписи"},SceneSettings.index(s.names(),NAME_MODES),(dd,n)->{
                         s.p.edit().putString(NAMES,NAME_MODES[n]).apply();dd.dismiss();changed.run();open(a,changed);
                     }).setNegativeButton("Назад",null).show();return;
                 }
                 if(i==0){
                     int[] values={70,80,90,100};String[] labels={"70%","80%","90%","100%"};
-                    new AlertDialog.Builder(a).setTitle("Размер и интервалы").setSingleChoiceItems(labels,java.util.Arrays.asList(70,80,90,100).indexOf(s.scale()),(dd,n)->{
+                    new Design.Dialog(a).setTitle("Размер и интервалы").setSingleChoiceItems(labels,java.util.Arrays.asList(70,80,90,100).indexOf(s.scale()),(dd,n)->{
                         s.p.edit().putInt(SCALE,values[n]).apply();dd.dismiss();changed.run();open(a,changed);
                     }).setNegativeButton("Назад",null).show();
                 }else{
                     String[] keys=i==1?SHAPES:SURFACES;
                     String[] labels=i==1?new String[]{"Мягкая","Скруглённая","Капсула"}:new String[]{"Стекло","Плотная","Без подложки"};
-                    new AlertDialog.Builder(a).setTitle(i==1?"Форма панели":"Подложка").setSingleChoiceItems(labels,SceneSettings.index(i==1?s.shape():s.surface(),keys),(dd,n)->{
+                    new Design.Dialog(a).setTitle(i==1?"Форма панели":"Подложка").setSingleChoiceItems(labels,SceneSettings.index(i==1?s.shape():s.surface(),keys),(dd,n)->{
                         s.p.edit().putString(i==1?SHAPE:SURFACE,keys[n]).apply();dd.dismiss();changed.run();open(a,changed);
                     }).setNegativeButton("Назад",null).show();
                 }

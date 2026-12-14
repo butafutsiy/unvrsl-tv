@@ -36,12 +36,12 @@ final class SceneSchedule {
     static void open(Activity a,Runnable changed){
         SceneSchedule s=new SceneSchedule(a);
         String[] modes={"off","fixed","sun"},labels={"Выключено","По расписанию","По восходу и закату"};
-        new AlertDialog.Builder(a).setTitle("Автоматическое оформление")
+        new Design.Dialog(a).setTitle("Автоматическое оформление")
             .setItems(new String[]{"Режим · "+labels[SceneSettings.index(s.mode(),modes)],"Ночной экран · "+s.nightLayout(),"Начало дня · "+format(s.p.getInt("scene_day_at",420)),"Начало ночи · "+format(s.p.getInt("scene_night_at",1320))},(d,i)->{
-                if(i==0)new AlertDialog.Builder(a).setTitle("Режим (без координат: 07:00 / 18:30)").setSingleChoiceItems(labels,SceneSettings.index(s.mode(),modes),(dd,n)->{
+                if(i==0)new Design.Dialog(a).setTitle("Режим (без координат: 07:00 / 18:30)").setSingleChoiceItems(labels,SceneSettings.index(s.mode(),modes),(dd,n)->{
                     s.p.edit().putString("scene_schedule",modes[n]).apply();dd.dismiss();changed.run();open(a,changed);
                 }).setNegativeButton("Отмена",null).show();
-                else if(i==1)new AlertDialog.Builder(a).setTitle("Ночной экран").setItems(new String[]{"Ambient","OLED"},(dd,n)->{
+                else if(i==1)new Design.Dialog(a).setTitle("Ночной экран").setItems(new String[]{"Ambient","OLED"},(dd,n)->{
                     s.p.edit().putString("scene_night",n==0?"ambient":"oled").apply();changed.run();open(a,changed);
                 }).setNegativeButton("Отмена",null).show();
                 else{String key=i==2?"scene_day_at":"scene_night_at";int time=s.p.getInt(key,i==2?420:1320);

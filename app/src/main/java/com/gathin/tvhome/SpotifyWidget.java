@@ -56,7 +56,7 @@ public final class SpotifyWidget extends LinearLayout {
         manager=(MediaSessionManager)a.getSystemService(Context.MEDIA_SESSION_SERVICE);
         access=new ComponentName(a,AccessService.class);
         setOrientation(VERTICAL);setGravity(Gravity.CENTER_VERTICAL);
-        TextView header=text("Spotify",12,0xffb9e8ca);header.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView header=text("Spotify",12,new Design(activity).accent);header.setTypeface(new Design(activity).face);
         android.graphics.drawable.Drawable mark=a.getDrawable(R.drawable.spotify_mark);if(mark!=null){mark.setBounds(0,0,dp(15),dp(15));header.setCompoundDrawablesRelative(mark,null,null,null);header.setCompoundDrawablePadding(dp(5));}
         addView(header,new LayoutParams(-1,-2));
         LinearLayout row=new LinearLayout(a);row.setGravity(Gravity.CENTER_VERTICAL);
@@ -67,7 +67,7 @@ public final class SpotifyWidget extends LinearLayout {
         LayoutParams artParams=new LayoutParams(edge,edge);artParams.rightMargin=dp(8);row.addView(art,artParams);
         LinearLayout info=new LinearLayout(a);info.setOrientation(VERTICAL);
         track=text("Нет воспроизведения",interactive?16:14,Color.WHITE);
-        track.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        track.setTypeface(new Design(activity).face);
         artist=text("Откройте Spotify",12,0xffc7c7cc);
         info.addView(track);info.addView(artist);row.addView(info,new LayoutParams(0,-2,1));
         LayoutParams rowParams=new LayoutParams(-1,-2);rowParams.topMargin=dp(4);addView(row,rowParams);
@@ -93,18 +93,18 @@ public final class SpotifyWidget extends LinearLayout {
 
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int sp,int color){
-        TextView t=new TextView(activity);t.setText(value);t.setTextSize(sp);t.setTextColor(color);
+        TextView t=new TextView(activity);t.setText(value);t.setTextSize(sp);t.setTypeface(new Design(activity).face);t.setTextColor(color==Color.WHITE?new Design(activity).text:color);
         t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);t.setIncludeFontPadding(false);return t;
     }
     private TextView button(String title,String description,Runnable click){
         TextView t=text(title,13,Color.WHITE);t.setGravity(Gravity.CENTER);t.setContentDescription(description);
-        t.setBackgroundResource(R.drawable.rail_item);t.setTextColor(activity.getColorStateList(R.color.deck_ink));t.setFocusable(true);t.setClickable(true);
+        t.setBackground(new Design(activity).row(activity,14));t.setTextColor(new Design(activity).ink());t.setFocusable(true);t.setClickable(true);
         t.setOnClickListener(v->click.run());return t;
     }
     private void icon(TextView button,int id){
         android.graphics.drawable.Drawable glyph=activity.getDrawable(id);
         if(glyph==null)return;glyph=glyph.mutate();glyph.setBounds(0,0,dp(19),dp(19));
-        button.setCompoundDrawables(null,glyph,null,null);button.setCompoundDrawableTintList(activity.getColorStateList(R.color.deck_ink));
+        button.setCompoundDrawables(null,glyph,null,null);button.setCompoundDrawableTintList(new Design(activity).ink());
     }
     private static String time(long millis){long s=Math.max(0,millis/1000);return String.format(java.util.Locale.ROOT,"%d:%02d",s/60,s%60);}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(getWindowVisibility()==VISIBLE)start();}

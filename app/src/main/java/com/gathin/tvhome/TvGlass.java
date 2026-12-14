@@ -18,14 +18,14 @@ final class TvGlass {
     }
     static Drawable panel(View target,View root,int radius,int strength){
         if(root!=null)return new AdaptiveGlass.Surface(target,root,strength,dp(target.getContext(),radius));
-        return surface(target.getContext(),radius,0xf238383e,0xf2222227,0x38ffffff);
+        return surface(target.getContext(),radius,0xf2000000|new Design(target.getContext()).tint,0xf217181c,0x38ffffff);
     }
     static StateListDrawable card(View target,View root,int radius,int strength){
         Context c=target.getContext();StateListDrawable d=new StateListDrawable();
         d.addState(new int[]{-android.R.attr.state_enabled},surface(c,radius,0x16ffffff,0x08ffffff,0x12ffffff));
         d.addState(new int[]{android.R.attr.state_pressed},surface(c,radius,PRESSED,PRESSED,0x70ffffff));
-        d.addState(new int[]{android.R.attr.state_focused},surface(c,radius,0xfffcfcfe,0xffe6e6eb,0xe6ffffff));
-        d.addState(new int[]{android.R.attr.state_activated},surface(c,radius,0xe546494b,0xe52b3030,0x7083dba9));
+        d.addState(new int[]{android.R.attr.state_focused},new Design(c).focus(c,radius));
+        d.addState(new int[]{android.R.attr.state_activated},surface(c,radius,0xe546494b,0xe52b3030,new Design(c).accent));
         d.addState(new int[]{},panel(target,root,radius,strength));
         return d;
     }

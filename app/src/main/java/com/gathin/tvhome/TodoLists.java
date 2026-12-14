@@ -73,13 +73,13 @@ final class TodoLists {
             for(int j=0;j<items.length();j++)if(items.optJSONObject(j).optBoolean("done"))done++;
             titles[i+1]=list.optString("title")+" · "+done+"/"+items.length();
         }
-        new AlertDialog.Builder(a).setTitle("Заметки и списки").setItems(titles,(dialog,i)->{
+        new Design.Dialog(a).setTitle("Заметки и списки").setItems(titles,(dialog,i)->{
             if(i==0){
                 android.widget.EditText edit=new android.widget.EditText(a);edit.setMinLines(3);edit.setText(d.get(p,"notes"));
                 edit.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
-                new AlertDialog.Builder(a).setTitle("Заметка").setView(edit).setPositiveButton("Сохранить",(dd,n)->{d.put(p,"notes",edit.getText().toString());changed.run();}).setNegativeButton("Отмена",null).show();
+                new Design.Dialog(a).setTitle("Заметка").setView(edit).setPositiveButton("Сохранить",(dd,n)->{d.put(p,"notes",edit.getText().toString());changed.run();}).setNegativeButton("Отмена",null).show();
             }else check(a,d,p,i-1,changed);
-        }).setNeutralButton("Как добавить",(dialog,i)->new AlertDialog.Builder(a).setTitle("Редактор списков")
+        }).setNeutralButton("Как добавить",(dialog,i)->new Design.Dialog(a).setTitle("Редактор списков")
             .setMessage("Откройте веб-пульт UNVRSL TV на телефоне, затем Дизайн → Списки. Там можно создавать, переименовывать и удалять списки и задачи. На ТВ отмечайте выполнение.").setPositiveButton("Готово",null).show()).setNegativeButton("Назад",null).show();
     }
     private static void check(Activity a,HubData d,int p,int index,Runnable changed){
@@ -87,7 +87,7 @@ final class TodoLists {
         JSONArray items=list.optJSONArray("items");String[] names=new String[items.length()];boolean[] checked=new boolean[items.length()];
         for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);names[i]=item.optString("text");checked[i]=item.optBoolean("done");}
         final String expected;try{expected=revision(lists);}catch(Exception e){return;}
-        new AlertDialog.Builder(a).setTitle(list.optString("title")).setMultiChoiceItems(names,checked,(dialog,i,value)->checked[i]=value)
+        new Design.Dialog(a).setTitle(list.optString("title")).setMultiChoiceItems(names,checked,(dialog,i,value)->checked[i]=value)
             .setPositiveButton("Сохранить",(dialog,n)->{
                 try{
                     if(!expected.equals(revision(load(d,p))))throw new IllegalStateException("Changed");

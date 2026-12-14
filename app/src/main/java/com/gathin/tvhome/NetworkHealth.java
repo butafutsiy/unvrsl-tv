@@ -42,9 +42,9 @@ final class NetworkHealth {
             +"\n\nЗапрос выполняется от UNVRSL TV. Другие приложения могут использовать иной маршрут. Время HTTPS не является ping.";
     }
     static void open(Activity a){
-        new AlertDialog.Builder(a).setTitle("Диагностика сети").setMessage("Проверить интернет и внешний IP через api.ipify.org? Сервис получит IP текущего соединения.")
+        new Design.Dialog(a).setTitle("Диагностика сети").setMessage("Проверить интернет и внешний IP через api.ipify.org? Сервис получит IP текущего соединения.")
             .setPositiveButton("Проверить",(d,n)->{
-                AlertDialog loading=new AlertDialog.Builder(a).setTitle("Диагностика").setMessage("Проверка…").setNegativeButton("Закрыть",null).create();loading.show();
+                AlertDialog loading=new Design.Dialog(a).setTitle("Диагностика").setMessage("Проверка…").setNegativeButton("Закрыть",null).create();loading.show();
                 new Thread(()->{
                     String message;try{message=describe(check(a));}catch(Exception e){message="Сеть недоступна";}
                     String finalMessage=message;a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed()&&loading.isShowing())loading.setMessage(finalMessage);});

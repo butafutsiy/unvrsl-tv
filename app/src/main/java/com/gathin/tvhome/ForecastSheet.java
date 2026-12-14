@@ -40,13 +40,13 @@ final class ForecastSheet extends FrameLayout {
         retry=button("Обновить",reload);button("Готово",close);
     }
     private TextView text(String value,int size,int color){
-        TextView t=new TextView(host);t.setGravity(Gravity.CENTER);t.setTextColor(color);t.setText(value);
+        TextView t=new TextView(host);t.setGravity(Gravity.CENTER);t.setTypeface(new Design(host).face);t.setTextColor(color==Color.WHITE?new Design(host).text:color);t.setText(value);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,dp(size));t.setIncludeFontPadding(false);
-        t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));t.setSingleLine();t.setEllipsize(android.text.TextUtils.TruncateAt.END);return t;
+        t.setTypeface(new Design(host).face);t.setSingleLine();t.setEllipsize(android.text.TextUtils.TruncateAt.END);return t;
     }
     private TextView button(String title,Runnable run){
-        TextView t=text(title,14,Color.WHITE);t.setTextColor(host.getColorStateList(R.color.deck_ink));
-        t.setBackgroundResource(R.drawable.glass_segment);t.setFocusable(true);t.setClickable(true);t.setOnClickListener(v->run.run());
+        TextView t=text(title,14,Color.WHITE);t.setTextColor(new Design(host).ink());
+        t.setBackground(new Design(host).row(host,14));t.setFocusable(true);t.setClickable(true);t.setOnClickListener(v->run.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);lp.setMargins(dp(3),dp(2),dp(3),0);
         actions.addView(t,lp);return t;
     }

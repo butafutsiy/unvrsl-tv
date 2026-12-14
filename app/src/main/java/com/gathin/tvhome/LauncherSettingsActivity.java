@@ -94,6 +94,7 @@ public final class LauncherSettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_launcher_settings);
+        applyDesign();
         choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
         Config config = Config.load(this);
         View reorderChoice = findViewById(R.id.reorderChoice);
@@ -175,7 +176,7 @@ public final class LauncherSettingsActivity extends Activity {
             try{startActivityForResult(pick,815);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
         });
         findViewById(R.id.unvrslImportWallpaper).setOnClickListener(v->{
-            new AlertDialog.Builder(this).setTitle("Добавление обоев").setItems(new String[]{"Изображение","UNVRSL Depth 2.0 · ZIP"},(d,i)->{
+            new Design.Dialog(this).setTitle("Добавление обоев").setItems(new String[]{"Изображение","UNVRSL Depth 2.0 · ZIP"},(d,i)->{
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(i==0?"image/*":"application/zip");
                 try{startActivityForResult(pick,i==0?812:816);}catch(ActivityNotFoundException e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_SHORT).show();}
             }).setNegativeButton("Отмена",null).show();
@@ -194,7 +195,7 @@ public final class LauncherSettingsActivity extends Activity {
             if (advancedEffects) {
                 setAdvanced(false);
             } else {
-                new AlertDialog.Builder(this)
+                new Design.Dialog(this)
                         .setTitle(R.string.advanced_effects)
                         .setMessage(R.string.advanced_effects_warning)
                         .setPositiveButton(R.string.enable, (dialog, which) -> setAdvanced(true))
@@ -239,31 +240,28 @@ public final class LauncherSettingsActivity extends Activity {
             android.widget.EditText field=new android.widget.EditText(this);
             field.setSingleLine();field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
             field.setText(hubData.get(p,"greetingName"));
-            new AlertDialog.Builder(this).setTitle("Приветствие в «Панораме»").setView(field)
+            new Design.Dialog(this).setTitle("Приветствие в «Панораме»").setView(field)
                 .setPositiveButton("Сохранить",(d,n)->{hubData.put(p,"greetingName",field.getText().toString().trim());greetingLabel.run();changed();})
                 .setNegativeButton("Отмена",null).show();
         });
-        findViewById(R.id.horizonChoice).setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("Панорама").setMessage("Крупные часы слева, приветствие и единые иконки. Обои и виджеты сохранятся. Расписание сцен отключится.")
-            .setPositiveButton("Применить",(d,n)->{LookCatalog.apply(this,6);changed();})
-            .setNegativeButton("Отмена",null).show());
+        findViewById(R.id.horizonChoice).setOnClickListener(v->LookCatalog.colors(this,()->{changed();applyDesign();}));
         findViewById(R.id.unvrslCatalogChoice).setOnClickListener(v->LookCatalog.open(this,()->changed()));
         findViewById(R.id.unvrslUpdateChoice).setOnClickListener(v->OtaUpdate.menu(this));
         findViewById(R.id.unvrslKeyboardChoice).setOnClickListener(v->PhoneKeyboard.setup(this));
         findViewById(R.id.unvrslRecoveryChoice).setOnClickListener(v->startActivity(new Intent(this,RecoveryActivity.class)));
         findViewById(R.id.unvrslRemoteChoice).setOnClickListener(v->ShortcutSettings.open(this));
         findViewById(R.id.unvrslNetworkChoice).setOnClickListener(v->new HubNetwork(this).open(()->{},()->{}));
-        findViewById(R.id.unvrslBackupChoice).setOnClickListener(v -> new AlertDialog.Builder(this)
+        findViewById(R.id.unvrslBackupChoice).setOnClickListener(v -> new Design.Dialog(this)
                 .setTitle("Резервное копирование")
                 .setItems(new String[]{"Экспорт оформления JSON","Импорт оформления JSON","Копия для переноса ZIP","Восстановить из ZIP"},(d,i)-> {
                     if(i>=2){
                         boolean export=i==2;
-                        new AlertDialog.Builder(this).setTitle(export?"Создать копию для переноса?":"Восстановить пользовательские данные?")
+                        new Design.Dialog(this).setTitle(export?"Создать копию для переноса?":"Восстановить пользовательские данные?")
                             .setMessage(export?"ZIP содержит заметки, города, избранное, порядок приложений, локальные обои и оформления. Храните его в безопасном месте. VPN-ключи, токены и APK не включены.":"Настройки, заметки и избранное будут заменены данными копии. Локальные обои будут добавлены без перезаписи существующих файлов.")
                             .setPositiveButton("Продолжить",(dd,n)->pickBackup(export,true)).setNegativeButton("Отмена",null).show();
                     }else pickBackup(i==0,false);
                 }).setNegativeButton("Назад",null).show());
-        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v->editor("clock"));
+        findViewById(R.id.unvrslSceneChoice).setOnClickListener(v->editor("presets"));
         findViewById(R.id.liveDockChoice).setOnClickListener(v->editor("dock"));
         findViewById(R.id.liveWidgetsChoice).setOnClickListener(v->editor("widgets"));
         findViewById(R.id.liveWallpaperChoice).setOnClickListener(v->editor("wallpaper"));
@@ -298,7 +296,7 @@ public final class LauncherSettingsActivity extends Activity {
         if(requestCode==813||requestCode==814){
             if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
             android.net.Uri uri=data.getData();boolean export=requestCode==813;
-            AlertDialog progress=new AlertDialog.Builder(this).setTitle(export?"Создание копии":"Восстановление").setMessage("Обработка данных…").setCancelable(false).create();progress.show();
+            AlertDialog progress=new Design.Dialog(this).setTitle(export?"Создание копии":"Восстановление").setMessage("Обработка данных…").setCancelable(false).create();progress.show();
             new Thread(()->{
                 boolean ok=false;
                 try{
@@ -409,7 +407,7 @@ public final class LauncherSettingsActivity extends Activity {
         String current = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
         int checked = "none".equals(current) ? images.size()
                 : indexOf(images, current);
-        new AlertDialog.Builder(this)
+        new Design.Dialog(this)
                 .setTitle(R.string.wallpaper_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -454,7 +452,7 @@ public final class LauncherSettingsActivity extends Activity {
             labels[i + 1] = apps.get(i)[0];
             if (apps.get(i)[1].equals(current)) checked = i + 1;
         }
-        new AlertDialog.Builder(this)
+        new Design.Dialog(this)
                 .setTitle(R.string.open_on_start_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -493,6 +491,15 @@ public final class LauncherSettingsActivity extends Activity {
      * A choice was saved. Home rebuilds when it next resumes because the change count moved, whether these
      * settings are left with Back or with the remote's Home button (which cancels the activity result).
      */
+    private void applyDesign(){
+        Design theme=new Design(this);
+        android.view.View root=((android.view.ViewGroup)findViewById(android.R.id.content)).getChildAt(0);
+        root.setBackground(new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            new int[]{0xff000000|theme.tint,0xff141519,0xff0f1014}));
+        theme.style(root,true);
+    }
+
     private void changed() {
         setResult(RESULT_OK);
         choices.edit().putLong(Config.SETTINGS_REVISION_KEY,

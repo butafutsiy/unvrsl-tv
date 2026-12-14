@@ -80,7 +80,7 @@ final class HubNetwork {
     }
     private void wireguard(Runnable changed){
         android.widget.EditText edit=new android.widget.EditText(activity);edit.setSingleLine(true);edit.setText(prefs.getString("vpn_tunnel",""));
-        new AlertDialog.Builder(activity).setTitle("Имя туннеля WireGuard").setMessage("Введите точное имя туннеля. Разрешите удалённое управление в WireGuard.").setView(edit)
+        new Design.Dialog(activity).setTitle("Имя туннеля WireGuard").setMessage("Введите точное имя туннеля. Разрешите удалённое управление в WireGuard.").setView(edit)
             .setPositiveButton("Сохранить",(d,i)->{
                 String name=edit.getText().toString().trim();
                 if(!QuickVpn.tunnel(name)){Toast.makeText(activity,"Некорректное имя туннеля",Toast.LENGTH_SHORT).show();return;}
@@ -103,14 +103,14 @@ final class HubNetwork {
         final Intent selected=client;
         String[] actions=QuickVpn.WG.equals(pkg)?new String[]{"Выбрать клиент","Имя туннеля / разрешение WireGuard","Открыть клиент","Настройки VPN Android","Smart VPN · приложения"}:
             new String[]{"Выбрать клиент","Открыть клиент","Настройки VPN Android","Smart VPN · приложения"};
-        new AlertDialog.Builder(activity).setTitle("VPN и сеть · "+label)
+        new Design.Dialog(activity).setTitle("VPN и сеть · "+label)
             .setItems(actions,(d,k)->{
                 if(k==0)choose(changed);
                 else if(QuickVpn.WG.equals(pkg)&&k==1)wireguard(changed);
                 else if(k==actions.length-1)SmartVpn.open(activity);
                 else if(k==actions.length-3)go(selected==null?new Intent(Settings.ACTION_VPN_SETTINGS):selected,leave);
                 else go(new Intent(Settings.ACTION_VPN_SETTINGS),leave);
-            }).setNeutralButton("Статус",(d,k)->new AlertDialog.Builder(activity).setTitle(state.vpnText()).setMessage(state.internet()+"\n"+(quickCommand()!=null?"Быстрое переключение доступно":"Быстрое переключение недоступно")+"\nПервое подключение и разрешение выполняются в VPN-клиенте.").setPositiveButton("OK",null).show())
+            }).setNeutralButton("Статус",(d,k)->new Design.Dialog(activity).setTitle(state.vpnText()).setMessage(state.internet()+"\n"+(quickCommand()!=null?"Быстрое переключение доступно":"Быстрое переключение недоступно")+"\nПервое подключение и разрешение выполняются в VPN-клиенте.").setPositiveButton("OK",null).show())
             .setPositiveButton("Диагностика",(d,k)->NetworkHealth.open(activity))
             .setNegativeButton("Назад",null).show();
     }
@@ -130,7 +130,7 @@ final class HubNetwork {
         sorted.sort((a,b)->a.getValue().compareToIgnoreCase(b.getValue()));
         String[] names=new String[sorted.size()+1];names[0]="Без выбранного клиента";
         for(int i=0;i<sorted.size();i++)names[i+1]=sorted.get(i).getValue()+(QuickVpn.kind(sorted.get(i).getKey()).isEmpty()?"":" · быстрый VPN");
-        new AlertDialog.Builder(activity).setTitle("Выберите установленный VPN-клиент").setItems(names,(d,i)->{
+        new Design.Dialog(activity).setTitle("Выберите установленный VPN-клиент").setItems(names,(d,i)->{
             String pkg=i==0?"":sorted.get(i-1).getKey();prefs.edit().putString("vpn_package",pkg).apply();changed.run();
             if(QuickVpn.WG.equals(pkg))wireguard(changed);
         }).setNegativeButton("Отмена",null).show();

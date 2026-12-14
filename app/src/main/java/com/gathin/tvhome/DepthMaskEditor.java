@@ -25,7 +25,7 @@ final class DepthMaskEditor {
         if(files.isEmpty()&&cfg.wallpaper!=null)files.add(cfg.wallpaper);
         if(files.isEmpty()){Toast.makeText(a,"Сначала выберите обои",Toast.LENGTH_SHORT).show();return;}
         String[] labels=new String[files.size()];for(int i=0;i<labels.length;i++)labels[i]=files.get(i).getName();
-        new AlertDialog.Builder(a).setTitle("Ручная глубина · выберите обои").setItems(labels,(d,i)->edit(a,files.get(i),changed)).setNegativeButton("Назад",null).show();
+        new Design.Dialog(a).setTitle("Ручная глубина · выберите обои").setItems(labels,(d,i)->edit(a,files.get(i),changed)).setNegativeButton("Назад",null).show();
     }
     private static void edit(Activity a,File file,Runnable changed){
         BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(file.getPath(),o);
@@ -42,7 +42,7 @@ final class DepthMaskEditor {
         TextView help=new TextView(a);help.setText("← / → выберите точку · ↑ / ↓ меняйте высоту. OK сохраняет. Линия отделяет передний план.");help.setTextSize(15);body.addView(help);
         Preview preview=new Preview(a,previewImage,points);body.addView(preview,new LinearLayout.LayoutParams(-1,dp(a,230)));
         TextView note=new TextView(a);note.setText("Обрезается только нижняя часть часов Cinema. Слишком сильное перекрытие автоматически игнорируется.");note.setTextSize(13);body.addView(note);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Настройка глубины").setView(body)
+        AlertDialog dialog=new Design.Dialog(a).setTitle("Настройка глубины").setView(body)
             .setPositiveButton("Сохранить",(d,n)->save(a,key,points,changed))
             .setNeutralButton("Авто",(d,n)->{prefs(a).edit().remove(key).apply();revision++;changed.run();})
             .setNegativeButton("Отмена",null).create();
@@ -69,7 +69,7 @@ final class DepthMaskEditor {
         changed.run();Toast.makeText(a,"Линия глубины сохранена",Toast.LENGTH_SHORT).show();
     }
     static void clear(Activity a,Runnable changed){
-        new AlertDialog.Builder(a).setTitle("Удалить все ручные линии глубины?").setPositiveButton("Удалить",(d,n)->{prefs(a).edit().clear().apply();revision++;changed.run();}).setNegativeButton("Отмена",null).show();
+        new Design.Dialog(a).setTitle("Удалить все ручные линии глубины?").setPositiveButton("Удалить",(d,n)->{prefs(a).edit().clear().apply();revision++;changed.run();}).setNegativeButton("Отмена",null).show();
     }
     private static int dp(Context c,int n){return Math.round(c.getResources().getDisplayMetrics().density*n);}
     private static final class Preview extends View {

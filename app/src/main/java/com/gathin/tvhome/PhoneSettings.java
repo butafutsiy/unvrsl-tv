@@ -37,6 +37,14 @@ final class PhoneSettings {
             .put("schedule",new SceneSchedule(context).mode()).put("nightLayout",new SceneSchedule(context).nightLayout())
             .put("dayAt",appearance.getInt("scene_day_at",420)).put("nightAt",appearance.getInt("scene_night_at",1320))
             .put("restartRequired",restartPending);
+        for(int i=0;i<Design.KEYS.length;i++)result.put(Design.KEYS[i],Design.value(appearance,i));
+        org.json.JSONArray plans=new org.json.JSONArray();
+        for(LayoutPlan plan:LayoutPlan.values()){
+            JSONObject zones=new JSONObject();
+            for(String key:ScenePolicy.KEYS)zones.put(key,plan.zone(key));
+            plans.put(new JSONObject().put("name",plan.name).put("layout",plan.layout).put("zones",zones));
+        }
+        result.put("plans",plans);
         JSONObject widgets=new JSONObject();
         for(String key:ScenePolicy.KEYS)widgets.put(key,new JSONObject().put("place",d.enabled(p,key)?d.place(p,key):"off").put("style",d.style(p,key)).put("effectivePlace",d.zone(p,key,s.layout())).put("size",d.size(p,key)));
         return result.put("widgets",widgets);
@@ -78,6 +86,10 @@ final class PhoneSettings {
         String codes=text(o,"fxCodes",120);if(!RateOptions.valid(codes))throw new IllegalArgumentException("fxCodes");
         JSONObject widgets=o.getJSONObject("widgets");
         SharedPreferences.Editor a=appearance.edit(),h=panel.edit();
+        for(int i=0;i<Design.KEYS.length;i++){
+            String key=Design.KEYS[i];
+            if(o.has(key))a.putString(key,choice(o,key,Design.VALUES[i]));
+        }
         a.putString("scene_layout",layout).putString("scene_font",font).putInt("scene_size",size)
             .putInt("scene_glass",glass).putString("scene_position",position).putBoolean("scene_depth",depth);
         a.putString(DockOptions.SHAPE,dockShape).putString(DockOptions.SURFACE,dockSurface)

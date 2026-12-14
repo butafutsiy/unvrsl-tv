@@ -38,7 +38,7 @@ final class SmartVpn {
         if(!net.requestUp()){
             fallback(a,permit,launch,"Не удалось отправить команду VPN или проверить состояние сети.");return;
         }
-        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Smart VPN")
+        AlertDialog loading=new Design.Dialog(a).setTitle("Smart VPN")
             .setMessage("Проверяю подключение перед запуском. Приложение ещё не открыто.")
             .setNegativeButton("Отмена",null).create();loading.show();
         Handler handler=new Handler(Looper.getMainLooper());long deadline=SystemClock.elapsedRealtime()+10000;
@@ -52,14 +52,14 @@ final class SmartVpn {
     }
     private static void fallback(Activity a,BooleanSupplier permit,Runnable launch,String message){
         if(a.isFinishing()||a.isDestroyed()||!permit.getAsBoolean())return;
-        new AlertDialog.Builder(a).setTitle("VPN не подтверждён")
+        new Design.Dialog(a).setTitle("VPN не подтверждён")
             .setMessage(message+"\nОткрыть без проверки или отменить? Маршрут другого приложения зависит от настроек VPN-клиента.")
             .setPositiveButton("Открыть без проверки",(d,n)->{if(permit.getAsBoolean()&&!a.isFinishing()&&!a.isDestroyed())launch.run();})
             .setNegativeButton("Отмена",null).show();
     }
     static void open(Activity a){
         HubNetwork net=new HubNetwork(a);String client=net.selected();
-        if(client.isEmpty()){new AlertDialog.Builder(a).setTitle("Smart VPN").setMessage("Сначала выберите VPN-клиент в разделе VPN и сеть.").setPositiveButton("Закрыть",null).show();return;}
+        if(client.isEmpty()){new Design.Dialog(a).setTitle("Smart VPN").setMessage("Сначала выберите VPN-клиент в разделе VPN и сеть.").setPositiveButton("Закрыть",null).show();return;}
         PackageManager pm=a.getPackageManager();Map<String,String> labels=new TreeMap<>();Set<String> blocked=new HashSet<>();blocked.add(a.getPackageName());blocked.add(client);
         for(ResolveInfo ri:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0))if(ri.activityInfo!=null)blocked.add(ri.activityInfo.packageName);
         for(String category:new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER}){
@@ -72,7 +72,7 @@ final class SmartVpn {
         final List<Map.Entry<String,String>> options=rows;Set<String> next=selected(a);
         String[] names=new String[rows.size()];boolean[] checked=new boolean[rows.size()];
         for(int i=0;i<rows.size();i++){names[i]=rows.get(i).getValue();checked[i]=next.contains(rows.get(i).getKey());}
-        new AlertDialog.Builder(a).setTitle("Smart VPN · перед запуском")
+        new Design.Dialog(a).setTitle("Smart VPN · перед запуском")
             .setMultiChoiceItems(names,checked,(d,i,on)->{String pkg=options.get(i).getKey();if(on)next.add(pkg);else next.remove(pkg);})
             .setPositiveButton("Сохранить",(d,n)->{next.retainAll(labels.keySet());prefs(a).edit().putStringSet("apps",next).apply();})
             .setNeutralButton("Сбросить",(d,n)->prefs(a).edit().remove("apps").apply()).setNegativeButton("Отмена",null).show();

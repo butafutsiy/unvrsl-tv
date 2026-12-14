@@ -41,7 +41,7 @@ final class GlassDeck extends FrameLayout {
         body.setBackground(TvGlass.panel(body,home,26,Math.max(70,new SceneSettings(host).glass())));body.setClickable(true);
         LayoutParams params=new LayoutParams(dp(Math.min(424,getResources().getConfiguration().screenWidthDp-42)),-2,Gravity.END|Gravity.CENTER_VERTICAL);
         params.setMarginEnd(dp(24));addView(body,params);
-        TextView heading=label(19);heading.setText("Центр управления");heading.setTextColor(Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heading.setPadding(dp(8),dp(2),0,dp(10));body.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+        TextView heading=label(19);heading.setText("Центр управления");heading.setTextColor(Color.WHITE);heading.setTypeface(new Design(host).face);heading.setPadding(dp(8),dp(2),0,dp(10));body.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout row=row();
         connection=tile(row,R.drawable.hub_wifi,"Сеть",()->system(Settings.ACTION_WIFI_SETTINGS));
         first=row.getChildAt(0);
@@ -84,10 +84,10 @@ final class GlassDeck extends FrameLayout {
     private void setStatus(TextView detail,boolean active){
         detail.setActivated(active);
         ImageView glyph=stateGlyphs.get(detail);
-        if(glyph!=null){View box=(View)glyph.getParent();glyph.setColorFilter(box.hasFocus()?0xff171719:active?TvGlass.GREEN:0xffe6e6e9);}
+        if(glyph!=null){View box=(View)glyph.getParent();glyph.setColorFilter(box.hasFocus()?0xff171719:active?new Design(host).accent:0xffe6e6e9);}
     }
     private TextView label(int size){
-        TextView t=new TextView(host);t.setSingleLine();t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView t=new TextView(host);t.setTypeface(new Design(host).face);t.setSingleLine();t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,size);t.setIncludeFontPadding(false);return t;
     }
     private TextView tile(LinearLayout row,int icon,String title,Runnable run){
@@ -101,7 +101,7 @@ final class GlassDeck extends FrameLayout {
         int pad=dp(small?0:14);box.setPadding(pad,0,pad,0);
         ImageView glyph=new ImageView(host);glyph.setImageResource(icon);
         box.addView(glyph,new LinearLayout.LayoutParams(dp(small?20:23),dp(small?20:23)));
-        TextView main=label(16),detail=label(13);main.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));main.setText(title);
+        TextView main=label(16),detail=label(13);main.setTypeface(new Design(host).face);main.setText(title);
         if(!small){
             LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(11),0,0,0);
             copy.addView(main);copy.addView(detail);box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
@@ -111,10 +111,10 @@ final class GlassDeck extends FrameLayout {
         box.setFocusable(true);box.setClickable(true);box.setOnClickListener(v->run.run());box.setContentDescription(title);
         stateGlyphs.put(detail,glyph);
         View.OnFocusChangeListener focus=(v,on)->{
-            GradientDrawable white=TvGlass.surface(host,small?14:18,0xfffcfcfe,0xffe6e6eb,0xe6ffffff);
+            GradientDrawable white=new Design(host).focus(host,small?14:18);
             v.setBackground(on?white:surface);
-            glyph.setColorFilter(on?0xff171719:detail.isActivated()?TvGlass.GREEN:0xffe6e6e9);
-            main.setTextColor(on?0xff171719:Color.WHITE);detail.setTextColor(on?0xff4c4c51:0xffc7c7ce);
+            glyph.setColorFilter(on?0xff171719:detail.isActivated()?new Design(host).accent:0xffe6e6e9);
+            main.setTextColor(on?0xff171719:new Design(host).text);detail.setTextColor(on?0xff4c4c51:0xffc7c7ce);
         };
         focus.onFocusChange(box,false);box.setOnFocusChangeListener(focus);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(box,lp);

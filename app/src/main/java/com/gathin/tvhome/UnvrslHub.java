@@ -87,21 +87,21 @@ final class UnvrslHub {
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);if(stroke!=0)d.setStroke(px,stroke);return d;
     }
     private void ink(TextView t){
-        t.setTextColor(activity.getColorStateList(R.color.deck_ink));
-        t.setCompoundDrawableTintList(activity.getColorStateList(R.color.deck_ink));
+        t.setTextColor(new Design(activity).ink());
+        t.setCompoundDrawableTintList(new Design(activity).ink());
     }
     private StateListDrawable card(View target){
         return TvGlass.card(target,root,20,new SceneSettings(activity).glass());
     }
     private TextView text(String s,int size,int color){
-        TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);t.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));return t;
+        TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTypeface(new Design(activity).face);t.setTextColor(color==Color.WHITE?new Design(activity).text:color);t.setIncludeFontPadding(false);t.setTypeface(new Design(activity).face);return t;
     }
     private GradientDrawable pageBackground(int strength){
         int top=Math.max(60,Math.min(145,60+strength/2)),bottom=Math.max(110,Math.min(190,110+strength/2));
         return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(top<<24)|0x242426,(bottom<<24)|0x101012});
     }
     private void section(LinearLayout body,String title){
-        TextView t=text(title,13,0xffc4c4cc);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView t=text(title,13,0xffc4c4cc);t.setTypeface(new Design(activity).face);
         t.setLetterSpacing(.035f);t.setPadding(dp(6),dp(14),0,dp(7));body.addView(t);
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
@@ -114,7 +114,7 @@ final class UnvrslHub {
     }
     private TextView button(LinearLayout row,String id,String label,int glyph,boolean quick,Runnable action){
         TextView t=text(label,quick?15:16,Color.WHITE);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        t.setTypeface(new Design(activity).face);
         t.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setFocusable(true);t.setClickable(true);t.setBackground(card(t));
@@ -125,7 +125,7 @@ final class UnvrslHub {
     }
     private void more(){
         String[] items={"Продолжить просмотр","Недавние приложения","Новости RSS","Полученные обои и APK","Виджеты","Профиль: "+PROFILES[data.profile()],"Все приложения","Состояние и уведомления","Spotify"};
-        new AlertDialog.Builder(activity).setTitle("Дополнительно").setItems(items,(d,i)->{
+        new Design.Dialog(activity).setTitle("Дополнительно").setItems(items,(d,i)->{
             switch(i){
                 case 0:WatchContinue.show(activity,()->close(false));break;
                 case 1:RecentHistory.show(activity,()->close(false));break;
@@ -136,8 +136,8 @@ final class UnvrslHub {
                 case 6:close(false);library.run();break;
                 case 7:statusCenter();break;
                 case 8:
-                    SpotifyWidget music=new SpotifyWidget(activity,true,160);music.setPadding(dp(20),dp(16),dp(20),dp(12));music.setBackground(new AdaptiveGlass.Surface(music,root,new SceneSettings(activity).glass(),dp(22),0x42bd81));
-                    new AlertDialog.Builder(activity).setTitle("Сейчас играет").setView(music).setNegativeButton("Закрыть",null).show();break;
+                    SpotifyWidget music=new SpotifyWidget(activity,true,160);music.setPadding(dp(20),dp(16),dp(20),dp(12));music.setBackground(new AdaptiveGlass.Surface(music,root,new SceneSettings(activity).glass(),dp(22)));
+                    new Design.Dialog(activity).setTitle("Сейчас играет").setView(music).setNegativeButton("Закрыть",null).show();break;
             }
         }).setNegativeButton("Назад",null).show();
     }
@@ -146,7 +146,7 @@ final class UnvrslHub {
         String message=state.internet()+"\n"+state.vpnText()+"\n"+(update.isEmpty()?"Нет подтверждённых новых обновлений":"Доступно обновление "+update)
             +"\n"+(StartupGuard.active(activity)?"Безопасный режим активен":"Обычный режим")
             +"\n\nПоказываются только события UNVRSL TV, не уведомления других приложений.";
-        new AlertDialog.Builder(activity).setTitle("Состояние и уведомления").setMessage(message)
+        new Design.Dialog(activity).setTitle("Состояние и уведомления").setMessage(message)
             .setPositiveButton("Обновления",(d,n)->OtaUpdate.menu(activity))
             .setNeutralButton("Диагностика сети",(d,n)->NetworkHealth.open(activity))
             .setNegativeButton("Закрыть",null).show();
@@ -211,7 +211,7 @@ final class UnvrslHub {
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(30),dp(18),dp(30),dp(14));
         scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));page.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading=text("Центр управления",26,Color.WHITE);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView heading=text("Центр управления",26,Color.WHITE);heading.setTypeface(new Design(activity).face);
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView profileLabel=text(PROFILES[profile]+"  ·  ↑ Домой",13,0xffc4c4cc);
         header.addView(profileLabel,new LinearLayout.LayoutParams(-2,-2));
@@ -235,7 +235,7 @@ final class UnvrslHub {
             if(!"glass".equals(style)){
                 StateListDrawable surface=new StateListDrawable();
                 surface.addState(new int[]{android.R.attr.state_pressed},TvGlass.surface(activity,20,TvGlass.PRESSED,TvGlass.PRESSED,0x70ffffff));
-                surface.addState(new int[]{android.R.attr.state_focused},TvGlass.surface(activity,20,0xfffcfcfe,0xffe6e6eb,0xe6ffffff));
+                surface.addState(new int[]{android.R.attr.state_focused},new Design(activity).focus(activity,20));
                 surface.addState(new int[]{},bg("solid".equals(style)?0xff29292e:0x0018181b,0,dp(18),dp(1)));
                 tile.setBackground(surface);
             }
@@ -265,7 +265,7 @@ final class UnvrslHub {
             SpotifyWidget music=new SpotifyWidget(activity,true,158);
             music.setTag("widget:spotify");music.setPadding(dp(16),dp(10),dp(16),dp(10));
             String style=data.style(profile,"spotify");
-            if("glass".equals(style))music.setBackground(new AdaptiveGlass.Surface(music,root,new SceneSettings(activity).glass(),dp(22),0x42bd81));
+            if("glass".equals(style))music.setBackground(new AdaptiveGlass.Surface(music,root,new SceneSettings(activity).glass(),dp(22)));
             else if("solid".equals(style))music.setBackground(bg(0xff29292e,0x24ffffff,dp(22),dp(1)));
             LinearLayout.LayoutParams musicParams=new LinearLayout.LayoutParams(-1,dp(Math.max(144,Math.round(158*data.sizeFactor(profile,"spotify")))));musicParams.setMargins(dp(5),dp(5),dp(5),dp(5));body.addView(music,musicParams);
         }
@@ -369,11 +369,11 @@ final class UnvrslHub {
     private void system(String action){close(false);try{activity.startActivity(new Intent(action));}catch(Exception e){Toast.makeText(activity,"Недоступно на этом ТВ",Toast.LENGTH_SHORT).show();}}
     static void chooseProfile(Activity a,Runnable changed){
         HubData data=new HubData(a);
-        new AlertDialog.Builder(a).setTitle("Профиль нижнего экрана").setSingleChoiceItems(PROFILES,data.profile(),(d,i)->{data.profile(i);d.dismiss();changed.run();}).setNegativeButton("Назад",null).show();
+        new Design.Dialog(a).setTitle("Профиль нижнего экрана").setSingleChoiceItems(PROFILES,data.profile(),(d,i)->{data.profile(i);d.dismiss();changed.run();}).setNegativeButton("Назад",null).show();
     }
     static void configure(Activity a,Runnable changed){WidgetSettings.open(a,changed);}
     private static void edit(Activity a,String label,String value,int max,java.util.function.Consumer<String> save){
         EditText input=new EditText(a);input.setText(value);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});input.setSingleLine(max<=100);if(max>100)input.setMinLines(3);
-        new AlertDialog.Builder(a).setTitle(label).setView(input).setPositiveButton("Сохранить",(d,n)->save.accept(input.getText().toString().trim())).setNegativeButton("Отмена",null).show();
+        new Design.Dialog(a).setTitle(label).setView(input).setPositiveButton("Сохранить",(d,n)->save.accept(input.getText().toString().trim())).setNegativeButton("Отмена",null).show();
     }
 }

@@ -25,7 +25,7 @@ final class RecentHistory {
     }
     static void show(Activity a,Runnable leave){
         if(!prefs(a).getBoolean("enabled",false)){
-            new AlertDialog.Builder(a).setTitle("Недавние приложения")
+            new Design.Dialog(a).setTitle("Недавние приложения")
                 .setMessage("Сохранять до 20 приложений, открытых через UNVRSL TV? История остаётся на телевизоре.")
                 .setPositiveButton("Включить",(d,n)->{prefs(a).edit().putBoolean("enabled",true).apply();show(a,leave);})
                 .setNegativeButton("Отмена",null).show();return;
@@ -41,7 +41,7 @@ final class RecentHistory {
             try{labels.add(pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString());packages.add(pkg);}catch(Exception ignored){}
             if(packages.size()==8)break;
         }
-        AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Недавние приложения");
+        AlertDialog.Builder b=new Design.Dialog(a).setTitle("Недавние приложения");
         if(packages.isEmpty())b.setMessage("История пока пуста. Откройте приложение с главного экрана.");
         else b.setItems(labels.toArray(new String[0]),(d,n)->{
             String pkg=packages.get(n);Intent i=pm.getLeanbackLaunchIntentForPackage(pkg);if(i==null)i=pm.getLaunchIntentForPackage(pkg);
