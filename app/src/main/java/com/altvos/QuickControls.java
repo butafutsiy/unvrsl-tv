@@ -1,0 +1,271 @@
+package com.altvos;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.NotificationManager;
+import android.bluetooth.BluetoothAdapter;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.net.wifi.ScanResult;
+import android.net.wifi.WifiManager;
+import android.net.wifi.WifiNetworkSuggestion;
+import android.os.Build;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
+import android.widget.EditText;
+import android.widget.Toast;
+import com.altvos.DeviceSettings.Row;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+
+final class QuickControls {
+    static final int ADD = 82;
+    private final LauncherActivity host;
+    private volatile String status = "";
+    private volatile String query = "";
+    private volatile String target = "";
+    private final ArrayList<Row> menu = new ArrayList<>();
+
+    QuickControls(LauncherActivity host) { this.host = host; }
+
+    private boolean granted(String key) {
+        return host.checkSelfPermission(key) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void add(String title, String value, String action) {
+        menu.add(new Row(title, value, action));
+    }
+
+    private void section(String title, int id) { add(title, "", "q:" + id); }
+
+    Row[] rows(int id, DeviceSettings settings) {
+        menu.clear();
+        try {
+            switch (id) {
+                case 2:
+                    for (Row r : settings.list("look")) if (r.action.equals("toggle:photo")) menu.add(r);
+                    for (Row r : settings.list("accounts")) menu.add(r);
+                    break;
+                case 3:
+                    add("Меню питания", PowerMenuService.ready() ? "Готово" : "Настроить", "q:3");
+                    add("Служба питания", PowerMenuService.ready() ? "Вкл." : "Выкл.", Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                    break;
+                case 4: networks(); break;
+                case 5:
+                    NotificationManager n = host.getSystemService(NotificationManager.class);
+                    int filter = n.getCurrentInterruptionFilter();
+                    String mode = filter == 1 ? "Выкл." : filter == 2 ? "Приоритет" :
+                            filter == 3 ? "Тишина" : filter == 4 ? "Будильники" : "Неизвестно";
+                    add("Не беспокоить", mode, "");
+                    if (n.isNotificationPolicyAccessGranted()) {
+                        add("Приоритетные", "", "q:priority");
+                        add("Снять ограничение altvOS", "", "q:normal");
+                    } else add("Разрешить управление", "", Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                    section("Правила Android", id);
+                    break;
+                case 6:
+                    for (Row r : settings.list("media")) if (r.label.equals("Громкость")) {
+                        add("Громкость   − / +", r.value, r.action);
+                    }
+                    section("Параметры звука", id);
+                    for (AudioDeviceInfo d : host.getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+                        add("Выход", d.getProductName().toString(), "");
+                    break;
+                case 7:
+                    for (Row r : settings.list("sleep")) menu.add(r);
+                    break;
+                case 8:
+                    for (Row r : settings.list("remotes")) menu.add(r);
+                    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+                    if (adapter != null) {
+                        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_CONNECT))
+                            add("Показать сопряжённые", "", "q:bluetooth");
+                        else if (adapter.isEnabled()) {
+                            for (android.bluetooth.BluetoothDevice d : adapter.getBondedDevices())
+                                add("Сопряжено", d.getName()==null ? "Bluetooth" : d.getName(), "q:8");
+                        } else add("Bluetooth", "Выкл.", "q:8");
+                    }
+                    break;
+                case 9:
+                    for (Row r : settings.list("access")) menu.add(r);
+                    AccessibilityManager manager = host.getSystemService(AccessibilityManager.class);
+                    for (android.accessibilityservice.AccessibilityServiceInfo service :
+                            manager.getEnabledAccessibilityServiceList(-1))
+                        add(service.getResolveInfo().loadLabel(host.getPackageManager()).toString(), "Вкл.", "q:9");
+                    break;
+                case 10:
+                    if (host.hasParentalControls()) section("Родительский контроль", id);
+                    add("Защита устройства", host.getSystemService(android.app.KeyguardManager.class).isDeviceSecure()
+                            ? "Настроена" : "Нет блокировки", Settings.ACTION_SECURITY_SETTINGS);
+                    add("Конфиденциальность", "", Settings.ACTION_PRIVACY_SETTINGS);
+                    break;
+                case 11:
+                    String term = query;
+                    add("Найти приложение", term, "q:search");
+                    section("Поиск Android", id);
+                    if (!term.isEmpty()) {
+                        for (LauncherActivity.AppEntry a : host.installedApps())
+                            if (a.info != null && a.title.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT)))
+                                add(a.title, "", "q:launch:" + a.packageName);
+                        if (menu.size()==2) add("Совпадений нет", "", "");
+                    }
+                    break;
+            }
+        } catch (RuntimeException unavailable) { add("Нет доступа к данным", "", ""); }
+        if (menu.isEmpty()) section("Открыть в Android", id);
+        return menu.toArray(new Row[0]);
+    }
+
+    private WifiManager wifi() { return host.getApplicationContext().getSystemService(WifiManager.class); }
+
+    private void networks() {
+        WifiManager wifi = wifi();
+        String name = host.network();
+        if (!target.isEmpty() && target.equals(name)) { status = "Подключено"; target = ""; }
+        add("Подключение", host.connection(), "");
+        if (!status.isEmpty()) add(status, "", "");
+        section("Настроить Wi-Fi в Android", 4);
+        if (wifi == null || !wifi.isWifiEnabled()) { add("Wi-Fi", "Выкл.", "q:4"); return; }
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            add("Разрешить поиск сетей", "", "q:location");
+            add("Разрешения altvOS", "", "app:" + host.getPackageName());
+            return;
+        }
+        if (Build.VERSION.SDK_INT>=28 && !host.getSystemService(LocationManager.class).isLocationEnabled()) {
+            add("Включить геолокацию", "", Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            return;
+        }
+        add("Обновить список", "", "q:scan");
+        ArrayList<ScanResult> scans = new ArrayList<>(wifi.getScanResults());
+        scans.sort((a,b) -> Integer.compare(b.level,a.level));
+        HashSet<String> seen = new HashSet<>();
+        for (ScanResult scan : scans) {
+            String ssid = scan.SSID;
+            if (ssid == null || ssid.isEmpty()) continue;
+            String caps = scan.capabilities;
+            String type = caps.contains("PSK") ? "psk" : caps.contains("SAE") ? "sae" :
+                    caps.matches(".*(WEP|EAP|OWE|WAPI|RSN|WPA).*") ? "system" : "open";
+            if (!seen.add(type+":"+ssid)) continue;
+            add(ssid, (ssid.equals(name) ? "В сети " : type.equals("open") ? "Открытая " : "") +
+                    scan.level + " дБм", Build.VERSION.SDK_INT < 30 || type.equals("system") ? "q:4" : "q:join:"+type+":"+ssid);
+        }
+        if (seen.isEmpty()) add("Нет видимых сетей", "", "");
+    }
+
+    boolean apply(String action) {
+        try {
+            switch (action) {
+                case "location":
+                    host.runOnUiThread(() -> host.requestPermissions(new String[]{
+                            Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},80));
+                    return true;
+                case "bluetooth":
+                    host.runOnUiThread(() -> host.requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},81));
+                    return true;
+                case "scan":
+                    status = wifi().startScan() ? "Поиск запрошен" : "Последние результаты Android";
+                    return true;
+                case "priority": case "normal":
+                    host.getSystemService(NotificationManager.class).setInterruptionFilter(
+                            action.equals("normal") ? NotificationManager.INTERRUPTION_FILTER_ALL :
+                                    NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                    return true;
+                case "search":
+                    host.runOnUiThread(() -> editor(null,null));
+                    return true;
+                default:
+                    if (action.startsWith("join:")) {
+                        String[] parts = action.split(":",3);
+                        host.runOnUiThread(() -> editor(parts[1],parts[2]));
+                        return true;
+                    }
+                    if (action.startsWith("launch:")) {
+                        for (LauncherActivity.AppEntry a : host.installedApps()) {
+                            if (a.info!=null && a.packageName.equals(action.substring(7))) {
+                                host.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(a.category)
+                                        .setClassName(a.packageName,a.activityName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                                return true;
+                            }
+                        }
+                        return false;
+                    }
+                    return host.control(Integer.parseInt(action));
+            }
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    private void hideKeyboard(EditText field) {
+        if (field.getWindowToken()!=null)
+            host.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(field.getWindowToken(),0);
+    }
+
+    private void editor(String type, String ssid) {
+        if (host.isFinishing() || host.isDestroyed()) return;
+        boolean search = type==null;
+        boolean open = "open".equals(type);
+        EditText text = new EditText(host);
+        text.setInputType(InputType.TYPE_CLASS_TEXT | (search ? 0 : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+        text.setSaveEnabled(false);
+        text.setSingleLine(true);
+        text.setImeOptions(search ? android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                : android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        if (search) { text.setText(query); text.selectAll(); }
+        AlertDialog.Builder builder = new AlertDialog.Builder(host)
+                .setTitle(search ? "Найти приложение" : ssid)
+                .setNegativeButton("Отмена", (dialog,which) -> hideKeyboard(text))
+                .setOnCancelListener(dialog -> hideKeyboard(text))
+                .setPositiveButton(search ? "Найти" : "Продолжить", (dialog,which) -> {
+                    hideKeyboard(text);
+                    if (search) query = text.getText().toString().trim();
+                    else if (Build.VERSION.SDK_INT>=30) join(type,ssid,text.getText().toString());
+                });
+        if (open) builder.setMessage("Добавить открытую сеть Wi-Fi?");
+        else builder.setView(text);
+        AlertDialog dialog = builder.show();
+        if (!open) {
+            text.setOnEditorActionListener((v, action, key) -> {
+                if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                        && action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                return true;
+            });
+            text.requestFocus();
+            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
+    }
+
+    private void join(String type,String ssid,String password) {
+        try {
+            WifiNetworkSuggestion.Builder b = new WifiNetworkSuggestion.Builder().setSsid(ssid);
+            if ("psk".equals(type)) b.setWpa2Passphrase(password);
+            else if ("sae".equals(type)) b.setWpa3Passphrase(password);
+            ArrayList<WifiNetworkSuggestion> list = new ArrayList<>();
+            list.add(b.build());
+            target = ssid;
+            host.startActivityForResult(new Intent(Settings.ACTION_WIFI_ADD_NETWORKS)
+                    .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST,list),ADD);
+        } catch (IllegalArgumentException bad) {
+            Toast.makeText(host,"Проверьте параметры сети",Toast.LENGTH_LONG).show();
+        } catch (RuntimeException unavailable) {
+            status = "Подключите сеть через Android";
+        }
+    }
+
+    void result(int result, Intent data) {
+        ArrayList<Integer> codes = data==null ? null : data.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST);
+        if (result != Activity.RESULT_OK) { target = ""; status = "Добавление отменено"; }
+        else if (codes==null || codes.isEmpty()) status = "Проверьте подключение";
+        else if (codes.get(0)==Settings.ADD_WIFI_RESULT_SUCCESS) status = "Сеть сохранена";
+        else if (codes.get(0)==Settings.ADD_WIFI_RESULT_ALREADY_EXISTS) status = "Уже сохранена";
+        else status = "Не удалось добавить сеть";
+    }
+}

@@ -1,0 +1,123 @@
+name: Android APKs
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag (leave empty for debug APKs)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Set up Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+      - name: Set up Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Test update policy
+        run: |
+          javac -d "$RUNNER_TEMP" app/src/main/java/com/altvos/UpdatePolicy.java scripts/UpdatePolicyTest.java
+          java -ea -cp "$RUNNER_TEMP" com.altvos.UpdatePolicyTest
+      - name: Test wallpaper policy
+        run: |
+          javac -d "$RUNNER_TEMP" app/src/main/java/com/altvos/WallpaperPolicy.java scripts/WallpaperPolicyTest.java
+          java -ea -cp "$RUNNER_TEMP" com.altvos.WallpaperPolicyTest
+      - name: Test launcher navigation
+        run: cargo test --locked
+      - name: Build universal and per-ABI APKs
+        run: gradle --no-daemon -PallApks=true :app:assembleDebug
+      - name: Check APK architectures
+        run: python3 scripts/check_apks.py app/build/outputs/apk/debug
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: altvos-apks
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Build unsigned release APKs
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.ref == 'refs/heads/main' && startsWith(inputs.release_tag, 'v'))
+        run: gradle --no-daemon -PallApks=true :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.ref == 'refs/heads/main' && startsWith(inputs.release_tag, 'v'))
+        with:
+          name: unsigned-release
+          path: app/build/outputs/apk/release/*-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.ref == 'refs/heads/main' && startsWith(inputs.release_tag, 'v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-release
+          path: unsigned
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Prepare Android signing tools
+        run: sdkmanager 'build-tools;35.0.0'
+      - name: Sign and verify APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ALTVOS_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ALTVOS_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALTVOS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ALTVOS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}$ ]]
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          umask 077
+          key="$RUNNER_TEMP/altvos.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          mkdir signed
+          for apk in unsigned/*-release-unsigned.apk; do
+            name=$(basename "$apk" -unsigned.apk)
+            output="signed/$name.apk"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -F "package: name='com.altvos'" "$RUNNER_TEMP/badging" | grep -F "versionName='${RELEASE_TAG#v}'"
+            "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$output" "$apk"
+            "$tools/apksigner" verify "$output"
+          done
+      - name: Check signed APK architectures
+        run: python3 scripts/check_apks.py signed --release
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$RELEASE_TAG" signed/*.apk --verify-tag --draft --generate-notes --title "altvOS $RELEASE_TAG"

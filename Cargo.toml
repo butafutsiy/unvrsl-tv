@@ -1,0 +1,29 @@
+[package]
+name = "altvos"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+glow = "0.17"
+libc = "0.2"
+i-slint-renderer-skia = { version = "=1.16.1", default-features = false }
+jni = "0.21.1"
+slint = { version = "=1.16.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
+
+[build-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+slint-build = "=1.16.1"
+
+[profile.release]
+strip = "debuginfo"
+
+
+[patch.crates-io]
+# Slint 1.16.1 keeps the old Skia surface until the next InitWindow.
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }
+# Share raster assets and tune the Ganesh resource budget for TV.
+i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia" }

@@ -1,0 +1,4 @@
+<resources>
+    <string name="power_label">altvOS · Меню питания</string>
+    <string name="power_description">Открывает системное меню питания только по нажатию «Выключить» в altvOS. Служба не запрашивает содержимое экрана и не отслеживает действия.</string>
+</resources>

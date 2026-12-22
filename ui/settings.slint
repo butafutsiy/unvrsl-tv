@@ -1,0 +1,90 @@
+export struct SettingRow { label: string, value: string, action: string }
+
+export component Preferences inherits Rectangle {
+    in property <length> u;
+    in property <string> title;
+    in property <string> section;
+    in property <[SettingRow]> rows;
+    in property <int> selected;
+    callback choose(int);
+    background: @linear-gradient(165deg, #193443, #152832 56%, #161a1e);
+    TouchArea {}
+    property <float> slide: section=="root" ? 0 : 1;
+    animate slide { duration:165ms; easing:ease-out; }
+    Rectangle {background:@radial-gradient(circle, #25858c36, #0000);}
+    Text {
+        text:root.title; y:root.u*0.52; width:root.width; horizontal-alignment:center;
+        font-size:root.u*0.46; font-weight:700; color:#ffffff86;
+    }
+    property <string> category: section=="root" ? rows[selected].action : "page:" + section;
+    Rectangle {
+        width:root.u*4.48;height:self.width; x:root.u*2.15; y:root.u*2.02;
+        border-radius:root.u*1.03; background:#e2ebef55;
+        border-width:1px; border-color:#ffffff13;
+        if root.category=="page:general" || root.category=="page:about": Text {
+            text:"altvOS";font-weight:800;font-size:root.u*0.87;letter-spacing:-root.u*0.048;
+            horizontal-alignment:center; vertical-alignment:center;color:#182b36;
+        }
+        if root.category=="page:system": Image {
+            source:@image-url("gear.png"); width:root.u*3.1; height:self.width;
+        }
+        if root.category!="page:general" && root.category!="page:system" && root.category!="page:about": Path {
+            width:root.u*2.42;height:self.width;
+            x:(parent.width - self.width)/2; y:(parent.height - self.height)/2;
+            viewbox-width:24;viewbox-height:24;
+            stroke:#182b36;stroke-width:root.u*0.15;fill:transparent;
+            commands:root.category=="page:accounts" ? "M7 8A5 5 0 1 1 17 8A5 5 0 1 1 7 8 M3 22C3 12 21 12 21 22"
+                :root.category=="page:media" ? "M2 4H22V18H2Z M8 21H16 M10 8L15 11L10 14Z"
+                :root.category=="page:wall" ? "M2 4H22V20H2Z M2 17L9 10L14 15L17 12L22 17 M16 8A1 1 0 1 1 18 8A1 1 0 1 1 16 8"
+                :root.category=="page:look" ? "M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2 M12 2V22 M15 3V21 M18 5V19"
+                :root.category=="page:sleep" ? "M10 3A9 9 0 1 0 21 15Q9 17 10 3Z"
+                :root.category=="page:notifications" ? "M4 17Q6 14 6 9A6 6 0 0 1 18 9Q18 14 20 17Z M10 20Q12 23 14 20"
+                :root.category=="page:remotes" ? "M10 2H14Q17 2 17 5V19Q17 22 14 22H10Q7 22 7 19V5Q7 2 10 2Z M9 8A3 3 0 1 1 15 8A3 3 0 1 1 9 8 M10 14H11 M13 14H14 M10 17H11 M13 17H14"
+                :root.category=="page:access" ? "M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12 M12 5V7 M6 9Q12 11 18 9 M12 10V13L9 18 M12 13L15 18"
+                :root.category=="page:apps" ? "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z"
+                :root.category=="page:network" ? "M1 8Q12 -1 23 8 M5 12Q12 6 19 12 M8 16Q12 13 16 16 M11 20H13"
+                : "M3 15L6 4H18L21 15V20H3Z M3 15H21 M16 17.5H18";
+        }
+    }
+    if root.rows[root.selected].action=="volume": Text {
+        x:root.u*0.4;y:root.u*6.9;width:root.u*8;
+        text:"Громкость меняется стрелками влево и вправо";
+        color:#fffb;horizontal-alignment:center;font-size:root.u*0.235;
+    }
+    Rectangle {
+        x:root.u*(8.74 + root.slide*0.13);y:root.u*1.50;width:root.u*6.73;height:root.u*7.38;clip:true;
+        property <int> first: max(0,min(root.rows.length - 11, root.selected - 7));
+        for row[i] in root.rows: Rectangle {
+            property <bool> current:i==root.selected;
+            width:root.u*(self.current ? 6.67 : 6.48);
+            height:root.u*(self.current ? 0.605 : 0.55);
+            x:(parent.width - self.width)/2;
+            y:root.u*(0.39 + (i - parent.first)*0.665) - self.height/2;
+            animate y, width, height {duration:125ms;easing:ease-out;}
+            border-radius:self.height/2;
+            background:self.current ? #f8fafb : #ffffff1e;
+            property <color> ink:self.current ? #14232b : #f1f5f7;
+            property <bool> arrow:(row.action!="" && row.value=="") || row.action=="page:sleep"
+                || row.action=="sleepSettings" || row.action=="timeout:restore";
+            Text {
+                x:root.u*0.26;y:0px;width:parent.width - root.u*0.68 - value.width;
+                height:parent.height;vertical-alignment:center;
+                text:row.label;color:parent.ink;font-size:root.u*0.307;
+                font-weight:parent.current ? 600 : 500;overflow:elide;
+            }
+            value := Text {
+                width:min(root.u*3.4,self.preferred-width);height:parent.height;
+                x:parent.width - self.width - root.u*(parent.arrow ? 0.57 : 0.26); y:0px;
+                text:row.value; horizontal-alignment:right;vertical-alignment:center;
+                color:parent.current ? #394f5b : #ffffff99;font-size:root.u*0.272;overflow:elide;
+            }
+            if self.arrow: Path {
+                x:parent.width - root.u*0.42;y:(parent.height - self.height)/2;
+                width:root.u*0.136;height:root.u*0.245;
+                viewbox-width:10;viewbox-height:18;commands:"M1 1L9 9L1 17";
+                stroke:parent.current ? #40535e : #ffffff68;stroke-width:root.u*0.032;
+            }
+            TouchArea {clicked=>{root.choose(i);}}
+        }
+    }
+}

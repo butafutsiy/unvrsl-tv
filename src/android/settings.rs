@@ -1,0 +1,174 @@
+use super::*;
+
+pub(super) const PACKAGE: &str = "com.altvos.settings";
+
+struct Page {
+    id: String,
+    title: String,
+    selected: i32,
+}
+
+#[derive(Default)]
+pub(super) struct Settings {
+    stack: Vec<Page>,
+}
+
+impl Android {
+    fn settings_rows(&self, page: &str) -> JniResult<Vec<SettingRow>> {
+        self.call(|env, activity| {
+            let page = env.new_string(page)?;
+            let array = env
+                .call_method(
+                    activity,
+                    "settingsRows",
+                    "(Ljava/lang/String;)[Lcom/altvos/DeviceSettings$Row;",
+                    &[JValue::Object(&page)],
+                )?
+                .l()?;
+            let array = JObjectArray::from(array);
+            (0..env.get_array_length(&array)?)
+                .map(|i| {
+                    env.with_local_frame(10, |env| {
+                        let row = env.get_object_array_element(&array, i)?;
+                        Ok(SettingRow {
+                            label: string_field(env, &row, "label")?.into(),
+                            value: string_field(env, &row, "value")?.into(),
+                            action: string_field(env, &row, "action")?.into(),
+                        })
+                    })
+                })
+                .collect()
+        })
+    }
+
+    pub(super) fn preferences(&self, ui: &Launcher) {
+        let flags = self
+            .call(|env, a| env.call_method(a, "settingsFlags", "()I", &[])?.i())
+            .unwrap_or(31);
+        ui.set_custom_wall(flags & 32 != 0);
+        ui.set_wall_dim(((flags >> 6) & 7) as f32 * 0.1);
+        ui.set_check_wall(true);
+        ui.window().request_redraw();
+        ui.set_enable_shelf(flags & 1 != 0);
+        ui.set_enable_glass(flags & 2 != 0);
+        ui.set_enable_zoom(flags & 4 != 0);
+        ui.set_enable_clock(flags & 8 != 0);
+        ui.set_enable_youtube(flags & 16 != 0);
+    }
+}
+
+impl State {
+    pub(super) fn refresh_quick(&self, ui: &Launcher) {
+        if ui.get_quick() < 0 {
+            return;
+        }
+        let rows = self
+            .android
+            .settings_rows(&format!("quick{}", ui.get_quick()))
+            .unwrap_or_default();
+        let old = ui.get_quick_rows().row_data(ui.get_quick_index() as usize);
+        let index = old
+            .and_then(|r| {
+                rows.iter()
+                    .position(|v| !r.action.is_empty() && v.action == r.action)
+            })
+            .map_or(ui.get_quick_index(), |v| v as i32);
+        ui.set_quick_index(index.clamp(0, rows.len().saturating_sub(1) as i32));
+        ui.set_quick_rows(ModelRc::new(VecModel::from(rows)));
+        ui.set_network(
+            self.android
+                .caption("connection")
+                .unwrap_or_default()
+                .into(),
+        );
+    }
+
+    pub(super) fn open_settings(&mut self, ui: &Launcher) {
+        ui.set_panel(-1);
+        self.settings.stack = vec![Page {
+            id: "root".into(),
+            title: "Настройки".into(),
+            selected: 0,
+        }];
+        self.show_page(ui, 0);
+    }
+
+    pub(super) fn show_page(&self, ui: &Launcher, selected: i32) {
+        let Some(page) = self.settings.stack.last() else {
+            return;
+        };
+        match self.android.settings_rows(&page.id) {
+            Ok(rows) if !rows.is_empty() => {
+                let last = rows.len() as i32 - 1;
+                ui.set_settings_title(page.title.as_str().into());
+                ui.set_section(
+                    self.settings
+                        .stack
+                        .get(1)
+                        .map_or("root", |p| p.id.as_str())
+                        .into(),
+                );
+                ui.set_settings_rows(ModelRc::new(VecModel::from(rows)));
+                ui.set_setting_index(selected.clamp(0, last));
+            }
+            _ => ui.set_message("Не удалось получить настройки Android".into()),
+        }
+    }
+
+    pub(super) fn setting(&mut self, ui: &Launcher, index: i32, direction: i32) {
+        ui.set_message("".into());
+        if index < 0 {
+            self.settings.stack.pop();
+            if let Some(page) = self.settings.stack.last() {
+                self.show_page(ui, page.selected);
+            } else {
+                ui.set_settings_title("".into());
+                ui.set_settings_rows(ModelRc::default());
+                self.prepare_shelf(ui);
+                self.sync_focus_inner(ui, true);
+            }
+            return;
+        }
+        let Some(row) = ui.get_settings_rows().row_data(index as usize) else {
+            return;
+        };
+        if let Some(id) = row.action.strip_prefix("page:") {
+            if let Some(page) = self.settings.stack.last_mut() {
+                page.selected = index;
+            }
+            self.settings.stack.push(Page {
+                id: id.into(),
+                title: row.label.to_string(),
+                selected: 0,
+            });
+            self.show_page(ui, 0);
+        } else if !row.action.is_empty() {
+            let ok = self
+                .android
+                .call(|env, a| {
+                    let action = env.new_string(row.action.as_str())?;
+                    env.call_method(
+                        a,
+                        "settingsApply",
+                        "(Ljava/lang/String;I)Z",
+                        &[JValue::Object(&action), JValue::Int(direction)],
+                    )?
+                    .z()
+                })
+                .unwrap_or(false);
+            if !ok {
+                ui.set_message("Действие недоступно на этом устройстве".into());
+            } else if row.action.starts_with("toggle:")
+                || row.action.starts_with("wall:")
+                || row.action.starts_with("timeout:")
+                || (row.action == "volume" && direction != 0)
+            {
+                self.android.preferences(ui);
+                if row.action == "toggle:photo" {
+                    self.android.avatar(ui);
+                }
+                self.show_page(ui, index);
+            }
+        }
+    }
+}
