@@ -77,7 +77,7 @@ def main():
     require(report['baseline']['code']==63 and report['baseline']['sha256']==BASE,'Not exact stock Alpha44')
     if NEW:require(report['candidate']['code']>63,'Non-increasing versionCode')
     require(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1','Refusing to run on a real TV')
-    require(not shell('pm','path',PKG),'Refusing to overwrite existing app or data; fresh emulator required')
+    require(('package:'+PKG) not in shell('pm','list','packages',PKG).splitlines(),'Refusing to overwrite existing app or data; fresh emulator required')
     require('Success' in run('adb','install',OLD).decode(),'Original install failed')
     shell('cmd','package','set-home-activity',HOME)
     launchhome();shot('01-baseline-home')
