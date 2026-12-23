@@ -31,13 +31,19 @@ final class UpdatePolicy {
         return false;
     }
 
-    static String select(Set<String> names, String[] supported) {
+    static String select(Set<String> names, String[] supported, String version) {
         for (String abi : supported) {
-            String name = "app-" + abi + "-release.apk";
+            String name = "altvOS-" + abi + "-" + version + "-release.apk";
             if (names.contains(name)) return name;
         }
-        String universal = "app-universal-release.apk";
-        return names.contains(universal) ? universal : null;
+        String universal = "altvOS-universal-" + version + "-release.apk";
+        if (names.contains(universal)) return universal;
+        for (String abi : supported) {
+            String legacy = "app-" + abi + "-release.apk";
+            if (names.contains(legacy)) return legacy;
+        }
+        String legacyUniversal = "app-universal-release.apk";
+        return names.contains(legacyUniversal) ? legacyUniversal : null;
     }
 
     static <T> boolean sameSigners(T[] a, T[] b) {

@@ -18,8 +18,8 @@ android {
         applicationId = "com.altvos"
         minSdk = minimumAndroidApi
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     splits {
@@ -33,6 +33,15 @@ android {
 
     sourceSets.named("main") {
         jniLibs.srcDir(rustLibraries)
+    }
+
+    applicationVariants.all {
+        outputs.all {
+            val apk = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            val architecture = apk.getFilter(com.android.build.OutputFile.ABI) ?: "universal"
+            val suffix = if (buildType.name == "release") "-unsigned" else ""
+            apk.outputFileName = "altvOS-${architecture}-${versionName}-${buildType.name}${suffix}.apk"
+        }
     }
 }
 

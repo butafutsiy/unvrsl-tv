@@ -20,13 +20,20 @@ public final class UpdatePolicyTest {
         for (String invalid : List.of("v0.3.0-beta", "0.3", "0.03.0", "../0.3.0", "99999999999.0.0"))
             rejected(() -> UpdatePolicy.version(invalid));
 
-        String arm = "app-armeabi-v7a-release.apk", arm64 = "app-arm64-v8a-release.apk";
-        String all = "app-universal-release.apk";
+        String arm = "altvOS-armeabi-v7a-0.2.0-release.apk", arm64 = "altvOS-arm64-v8a-0.2.0-release.apk";
+        String all = "altvOS-universal-0.2.0-release.apk";
         String[] tv = {"armeabi-v7a"};
-        assert arm.equals(UpdatePolicy.select(Set.of(arm, all, arm64), tv));
-        assert arm64.equals(UpdatePolicy.select(Set.of(arm, arm64), new String[]{"arm64-v8a", "armeabi-v7a"}));
-        assert all.equals(UpdatePolicy.select(Set.of(arm64, all), tv));
-        assert UpdatePolicy.select(Set.of(arm64, "app-armeabi-v7a-debug.apk"), tv) == null;
+        assert arm.equals(UpdatePolicy.select(Set.of(arm, all, arm64), tv, "0.2.0"));
+        assert arm64.equals(UpdatePolicy.select(Set.of(arm, arm64), new String[]{"arm64-v8a", "armeabi-v7a"}, "0.2.0"));
+        assert all.equals(UpdatePolicy.select(Set.of(arm64, all), tv, "0.2.0"));
+        assert UpdatePolicy.select(Set.of(arm64, "altvOS-armeabi-v7a-0.2.0-debug.apk"), tv, "0.2.0") == null;
+        String legacy = "app-universal-release.apk";
+        String legacyArm = "app-armeabi-v7a-release.apk";
+        assert arm.equals(UpdatePolicy.select(Set.of(arm, all, legacy), tv, "0.2.0"));
+        assert all.equals(UpdatePolicy.select(Set.of(all, legacy), tv, "0.2.0"));
+        assert legacyArm.equals(UpdatePolicy.select(Set.of(legacyArm, legacy), tv, "0.2.0"));
+        assert legacy.equals(UpdatePolicy.select(Set.of(legacy), tv, "0.2.0"));
+        assert UpdatePolicy.select(Set.of(arm, all), tv, "0.2.1") == null;
 
         assert UpdatePolicy.sameSigners(new String[]{"a","b"}, new String[]{"b","a"});
         assert !UpdatePolicy.sameSigners(new String[]{"a"}, new String[]{"b"});

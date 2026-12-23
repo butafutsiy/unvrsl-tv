@@ -34,7 +34,7 @@ final class GithubRelease {
             if ("uploaded".equals(asset.optString("state")))
                 sizes.put(asset.getString("name"), asset.getLong("size"));
         }
-        String name = UpdatePolicy.select(sizes.keySet(), Build.SUPPORTED_ABIS);
+        String name = UpdatePolicy.select(sizes.keySet(), Build.SUPPORTED_ABIS, version);
         size = name == null ? 0 : sizes.get(name);
         url = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + name;
     }

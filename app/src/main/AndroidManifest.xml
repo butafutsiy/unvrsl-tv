@@ -45,7 +45,8 @@
 
     <application
         android:banner="@drawable/tv_banner"
-        android:icon="@drawable/launcher_icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="altvOS"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <service android:name=".UpdateJob" android:permission="android.permission.BIND_JOB_SERVICE"

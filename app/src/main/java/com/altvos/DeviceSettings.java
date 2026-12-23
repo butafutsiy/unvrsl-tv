@@ -334,6 +334,7 @@ final class DeviceSettings {
             case "system":
                 page("Об этом устройстве", "about");
                 add("Проверить обновления", "altvOS", "update");
+                add("Автопроверка обновлений altvOS", on(UpdateJob.enabled(host)), "toggle:autoUpdates");
                 system("Обновление системы", "android.settings.SYSTEM_UPDATE_SETTINGS");
                 system("Безопасность", Settings.ACTION_SECURITY_SETTINGS);
                 system("Настройки SlimBOX", "vendor");
@@ -358,6 +359,8 @@ final class DeviceSettings {
             if (action.startsWith("wall:")) return host.walls.apply(action.substring(5), direction);
             if (action.equals("update")) {
                 host.runOnUiThread(host.updates::check);
+            } else if (action.equals("toggle:autoUpdates")) {
+                UpdateJob.setEnabled(host, !UpdateJob.enabled(host));
             } else if (action.startsWith("toggle:")) {
                 String key = action.substring(7);
                 if (key.equals("photo")) {

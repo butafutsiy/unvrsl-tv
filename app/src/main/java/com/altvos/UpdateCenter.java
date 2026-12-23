@@ -25,7 +25,7 @@ final class UpdateCenter {
     void resume() {
         active = true;
         if (prefs == null) {
-            prefs = host.getSharedPreferences("updates", Activity.MODE_PRIVATE);
+            prefs = UpdateJob.preferences(host);
             UpdateJob.schedule(host);
             // A successful installation restarts the process before the activity result.
             if (prefs.getLong("installedAt", 0) != installedAt()) {
@@ -62,7 +62,7 @@ final class UpdateCenter {
     }
 
     private void offerPending() {
-        if (!active || worker != null || installing || awaitingAccess != null
+        if (!active || !UpdateJob.enabled(host) || worker != null || installing || awaitingAccess != null
                 || (dialog != null && dialog.isShowing())) return;
         String json = prefs.getString("pending", null);
         if (json == null) return;
