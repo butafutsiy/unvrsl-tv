@@ -24,7 +24,12 @@ def info(p):
     sign=run(BT/'apksigner','verify','--verbose','--print-certs',p).decode()
     certs=re.findall(r'^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})$',sign,re.M)
     require(m and m[1]==PKG and certs==[CERT],f'Wrong package or signer on {p.name}')
-    return dict(package=m[1],code=int(m[2]),name=m[3],signer=certs[0],sha256=hash_(p))
+    size=p.stat().st_size
+    require(0<size<=20*1024*1024,'APK outside original Alpha44 OTA size limit')
+    sdk=re.search(r"^sdkVersion:'(\d+)'",bad,re.M)
+    native=re.search(r"^native-code:\s*(.*)$",bad,re.M)
+    require(sdk,'Missing minSdkVersion')
+    return dict(package=m[1],code=int(m[2]),name=m[3],signer=certs[0],sha256=hash_(p),size=size,minSdk=int(sdk[1]),abis=sorted(re.findall(r"'([^']+)'",native[1])) if native else [])
 def key(k):shell('input','keyevent',k);time.sleep(.35)
 def tree():
     for _ in range(4):
@@ -75,7 +80,11 @@ def old_notes():
 def main():
     report={'baseline':info(OLD),'candidate':info(NEW) if NEW else None}
     require(report['baseline']['code']==63 and report['baseline']['sha256']==BASE,'Not exact stock Alpha44')
-    if NEW:require(report['candidate']['code']>63,'Non-increasing versionCode')
+    if NEW:
+        old,new=report['baseline'],report['candidate']
+        require(new['code']>old['code'],'Non-increasing versionCode')
+        require(new['minSdk']<=old['minSdk'],'Drops Android versions accepted by original APK')
+        require(not new['abis'] or (old['abis'] and set(old['abis']).issubset(new['abis'])),'Drops CPU architectures')
     require(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1','Refusing to run on a real TV')
     require(('package:'+PKG) not in shell('pm','list','packages',PKG).splitlines(),'Refusing to overwrite existing app or data; fresh emulator required')
     require('Success' in run('adb','install',OLD).decode(),'Original install failed')
@@ -103,9 +112,12 @@ def main():
         launchhome();shot('03-after-home')
         t=tree();welcome=lookup(t,('Get started','Начать'))
         if welcome is not None:hit(welcome)
+        shot('03b-atelier-home')
         tap('Notes','Заметки');verify_ui_note(seed);shot('04-upgraded-profile-note')
         shell('am','force-stop',PKG);launchhome()
         tap('Notes','Заметки');verify_ui_note(seed);shot('05-cold-restart-note')
+        tap('Settings','Настройки');shot('05b-atelier-settings')
+        tap('System','Система');shot('05c-atelier-system')
         r=shell('am','start','-W','-n',RECOVERY)
         require('Status: ok' in r and 'Error' not in r,'Recovery launch failed')
         shot('06-recovery')

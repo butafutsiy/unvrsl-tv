@@ -1,0 +1,46 @@
+name: Test the exact signed Alpha candidate over stock Alpha44
+on:
+  push:
+    branches: [ota/alpha45-atelier-verify]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  in_place:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact signed candidate from its verified source build and the official Alpha44
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ec83e294aced7facb9a2ea80a3145426c8723865
+          RUN_ID: '51355122082'
+          SOURCE_WORKFLOW: '.github/workflows/clean-engine.yml'
+          ARTIFACT: 'UNVRSL-TV-2-build'
+        run: |
+          set -euo pipefail
+          mkdir -p qa-input evidence
+          for i in {1..60}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > meta.json
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg w "$SOURCE_WORKFLOW" '.head_sha==$sha and .head_branch=="ota/alpha45-atelier" and .head_repository.full_name==$repo and .path==$w' meta.json >/dev/null
+            if [[ "$(jq -r .status meta.json)" == completed ]]; then break; fi
+            sleep 10
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' meta.json >/dev/null
+          jq '{id,head_branch,head_sha,path,html_url}' meta.json > evidence/source.json
+          gh run download "$RUN_ID" -n "$ARTIFACT" -D qa-input
+          (cd qa-input && sha256sum --strict -c SHA256SUMS.txt)
+          cp qa-input/UNVRSL-TV-SIGNED.apk "$RUNNER_TEMP/candidate.apk"
+          cp qa-input/SHA256SUMS.txt evidence/signed-build-sha256.txt
+          gh release download unvrsl-tv-2-ota --pattern unvrsl-tv.apk --output "$RUNNER_TEMP/alpha44.apk"
+      - name: Verify two real signed APKs and test installed state on Android
+        run: bash scripts/qa-fresh-alpha-emulator.sh "$RUNNER_TEMP/alpha44.apk" "$RUNNER_TEMP/candidate.apk" evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alpha44-to-Atelier-upgrade-evidence
+          path: evidence
+          retention-days: 7
