@@ -1,0 +1,42 @@
+"""Instrument a disposable Android emulator via adb (no third-party test code). Never clears data."""
+import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+from pathlib import Path
+out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+adb=[os.environ.get("ADB","adb")]+(["-s",os.environ["ANDROID_SERIAL"]] if os.getenv("ANDROID_SERIAL") else [])
+pkg="com.unvrsl.tv.atelier"
+def run(*a,timeout=60):return subprocess.check_output(adb+list(a),timeout=timeout)
+def shell(*a):return run("shell",*a)
+def key(k):shell("input","keyevent",str(k));time.sleep(.4)
+def tree():
+    for _ in range(5):
+        shell("uiautomator","dump","/data/local/tmp/atelier-qa-window.xml")
+        data=run("exec-out","cat","/data/local/tmp/atelier-qa-window.xml")
+        i,j=data.find(b"<?xml"),data.rfind(b"</hierarchy>")
+        if 0<=i<j:return ET.fromstring(data[i:j+12])
+        time.sleep(1)
+    raise RuntimeError("no Android UI tree")
+def find(names,focused=False):
+    for n in tree().iter("node"):
+        if (n.get("text") in names or n.get("content-desc") in names) and (not focused or n.get("focused")=="true"):return n
+    raise AssertionError(f"Missing control {names}; requested focus={focused}")
+def tap(*names):
+    n=find(names);l,t,r,b=map(int,re.findall(r'\d+',n.get("bounds")));shell("input","tap",str((l+r)//2),str((t+b)//2));time.sleep(.4)
+def shot(name):
+    data=run("exec-out","screencap","-p");assert data.startswith(b"\x89PNG");(out/(name+".png")).write_bytes(data)
+    (out/(name+".xml")).write_bytes(ET.tostring(tree(),encoding="utf-8"))
+def launch():
+    result=shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",pkg).decode()
+    if "Error" in result or "Exception" in result:raise AssertionError(result)
+    time.sleep(1.0)
+launch()
+find(("Get started","Начать"),True);shot("01-welcome");key("DPAD_CENTER")
+find(("Browse apps","К приложениям"),True);shot("02-home")
+tap("Settings","Настройки");find(("Appearance","Оформление"),True)
+key("DPAD_RIGHT");find(("Palette, Slate","Палитра, Сланец"),True);shot("03-settings-focus")
+key("DPAD_CENTER");find(("Palette, Amber","Палитра, Янтарь"),True)
+key("BACK");find(("Appearance","Оформление"),True)
+key("DPAD_DOWN");find(("Applications","Приложения"),True)
+key("DPAD_RIGHT");find(("Installed apps, Open","Установленные приложения, Открыть"),True)
+key("DPAD_DOWN");key("DPAD_CENTER");find(("Quick access","Быстрый доступ"));key("BACK");find(("Pin apps to Home, Choose","Закрепить на главной, Выбрать"),True)
+key("BACK");key("BACK");find(("Browse apps","К приложениям"));shot("04-home-amber")
+shell("am","force-stop",pkg);launch();find(("Browse apps","К приложениям"));print("PASS: real TV launch intent, onboarding, Home, categories, DPAD transitions, palette, pin navigation, Back, repeat launch",flush=True)
