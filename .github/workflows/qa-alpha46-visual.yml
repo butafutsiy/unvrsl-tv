@@ -1,0 +1,56 @@
+name: Test the exact signed Alpha candidate and tvOS focus, VPN and Recovery on Android
+on:
+  push:
+    branches: [qa/alpha46-visual-from44]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  in_place:
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [direct, from45]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact signed candidate from its verified source build and the official Alpha44
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: 1d5daa2a56c866a6ed47a71de3a40d6165f80445
+          RUN_ID: '51360762094'
+          SOURCE_WORKFLOW: '.github/workflows/clean-engine.yml'
+          ARTIFACT: 'UNVRSL-TV-2-build'
+        run: |
+          set -euo pipefail
+          mkdir -p qa-input evidence
+          for i in {1..60}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > meta.json
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg w "$SOURCE_WORKFLOW" '.head_sha==$sha and .head_branch=="ota/alpha46-atelier" and .head_repository.full_name==$repo and .path==$w' meta.json >/dev/null
+            if [[ "$(jq -r .status meta.json)" == completed ]]; then break; fi
+            sleep 10
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' meta.json >/dev/null
+          jq '{id,head_branch,head_sha,path,html_url}' meta.json > evidence/source.json
+          gh run download "$RUN_ID" -n "$ARTIFACT" -D qa-input
+          (cd qa-input && sha256sum --strict -c SHA256SUMS.txt)
+          echo "c072b6b9f6bd16b4b4269c2dd668a358b9fc59c4826f54d39bc6382654b5b745  qa-input/UNVRSL-TV-SIGNED.apk" | sha256sum --strict -c -
+          cp qa-input/UNVRSL-TV-SIGNED.apk "$RUNNER_TEMP/candidate.apk"
+          cp qa-input/SHA256SUMS.txt evidence/signed-build-sha256.txt
+          gh release download unvrsl-tv-2-ota --pattern unvrsl-tv.apk --output "$RUNNER_TEMP/alpha44.apk"
+          if [[ "${{ matrix.path }}" == from45 ]]; then
+            gh run download 51357357954 -n "$ARTIFACT" -D prev
+            echo "3a9aa29e215200f767c6e0097b3f3792f97bccb434bf0724218f8008ecd8c628  prev/UNVRSL-TV-SIGNED.apk" | sha256sum --strict -c -
+            echo "QA_MIDDLE=$PWD/prev/UNVRSL-TV-SIGNED.apk" >> "$GITHUB_ENV"
+          fi
+      - name: Verify two real signed APKs and test installed state on Android
+        run: bash scripts/qa-fresh-alpha-emulator.sh "$RUNNER_TEMP/alpha44.apk" "$RUNNER_TEMP/candidate.apk" evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alpha46-verified-${{ matrix.path }}
+          path: evidence
+          retention-days: 7

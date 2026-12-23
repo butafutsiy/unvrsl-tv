@@ -105,6 +105,12 @@ def main():
     verify_ui_note(seed);shot('02-baseline-saved-note')
     report['before']=identity(63);report['seed']=seed
     if NEW:
+        middle=os.environ.get('QA_MIDDLE')
+        if middle:
+            mid=info(Path(middle));require(mid['code']==64 and mid['sha256']=='3a9aa29e215200f767c6e0097b3f3792f97bccb434bf0724218f8008ecd8c628','Not trusted Alpha45')
+            require('Success' in run('adb','install','-r',middle).decode(),'Alpha45 intermediate install failed')
+            require(identity(64)==report['before'],'Alpha45 identity changed');report['intermediate']=mid
+        require(report['candidate']['code']==65 and report['candidate']['sha256']=='c072b6b9f6bd16b4b4269c2dd668a358b9fc59c4826f54d39bc6382654b5b745','Not exact Alpha46')
         require('Success' in run('adb','install','-r',NEW).decode(),'In-place install failed')
         report['after']=identity(report['candidate']['code'])
         require(report['after']==report['before'],'Original UID, installation time or HOME did not survive update')
@@ -112,7 +118,27 @@ def main():
         launchhome();shot('03-after-home')
         t=tree();welcome=lookup(t,('Get started','Начать'))
         if welcome is not None:hit(welcome)
-        shot('03b-atelier-home')
+        # Navigate only with an actual DPAD. Reset onto a known app row via the Home tab.
+        tap('Home','Главная')
+        key('DPAD_UP')
+        key('DPAD_RIGHT');key('DPAD_RIGHT');key('DPAD_RIGHT')
+        def focus_has(*wanted):
+            t=tree(); fs=[n for n in t.iter('node') if n.get('focused')=='true']
+            vals=[x for n in fs for x in labels(n)]
+            require(any(s.lower() in v.lower() for s in wanted for v in vals),f'Focus not {wanted}: {vals}')
+        focus_has('VPN')
+        shot('07-vpn-focused')
+        key('DPAD_CENTER')
+        require(any('VPN-клиент' in l for l in labels(tree())),'Short OK did not show real VPN client choice')
+        shot('08-vpn-short')
+        key('BACK');focus_has('VPN')
+        shell('input','keyevent','--longpress','KEYCODE_DPAD_CENTER');time.sleep(.8)
+        require(any('VPN и сеть' in l for l in labels(tree())),'Holding OK did not open network options')
+        shot('09-vpn-long')
+        key('BACK');focus_has('VPN');key('DPAD_DOWN');focus_has('Network','Сеть')
+        key('DPAD_LEFT');focus_has('Rates','Курсы');key('DPAD_LEFT');focus_has('Weather','Погода');key('DPAD_LEFT');focus_has('Notes','Заметки')
+        key('DPAD_UP');t=tree();f=[n for n in t.iter('node') if n.get('focused')=='true'];require(bool(f),'No shelf focus');require(any('Applications'==l or 'Приложения'==l for l in labels(t)),'App shelf missing')
+        time.sleep(1.3);shot('03b-atelier-home');report['remote']={'headerVPN':True,'shortOK':'client chooser','longOK':'VPN options','tools':'Network, Rates, Weather, Notes','shelf':True}
         tap('Notes','Заметки');verify_ui_note(seed);shot('04-upgraded-profile-note')
         shell('am','force-stop',PKG);launchhome()
         tap('Notes','Заметки');verify_ui_note(seed);shot('05-cold-restart-note')
@@ -125,7 +151,9 @@ def main():
         shot('05c-atelier-system')
         r=shell('am','start','-W','-n',RECOVERY)
         require('Status: ok' in r and 'Error' not in r,'Recovery launch failed')
-        shot('06-recovery')
+        require(any('Восстановление' in s for s in labels(tree())),'No recovery title')
+        time.sleep(1.6);shot('06-recovery')
+        key('DPAD_DOWN');time.sleep(.6);shot('06b-recovery-focus')
     (OUT/'result.json').write_text(json.dumps(report,indent=2))
     print('PASS: '+('signed in-place Android update preserved HOME+UID+install time, existing theme and note through cold restart, Recovery launches' if NEW else 'verified official Alpha44 and created synthetic note in original UI'),flush=True)
 if __name__=='__main__':
