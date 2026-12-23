@@ -41,7 +41,7 @@ public abstract class AtelierActivity extends Activity {
         if(!wanted(this))return;
         if(canvas!=null){legacy.setVisibility(View.INVISIBLE);canvas.setVisibility(View.VISIBLE);render();return;}
         legacy=original;parent=findViewById(android.R.id.content);
-        getWindow().getDecorView().setSystemUiVisibility(5894);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN);
         pref=getSharedPreferences("atelier",MODE_PRIVATE);desk=new AtelierDesk(this);if(b!=null)desk.which=AtelierState.limit(b.getInt("tool"),0,3);
         ru="ru".equals(Locale.getDefault().getLanguage()); still=pref.getBoolean("still",Config.load(this).reducedMotion);
         tone=AtelierState.limit(pref.getInt("tone",0),0,2); state=new AtelierState(pref.getBoolean("started",false));
@@ -83,11 +83,11 @@ public abstract class AtelierActivity extends Activity {
         View focus=targets.get(restore);if(focus==null){String def=state.screen==Screen.WELCOME?"enter":state.screen==Screen.HOME?"primary":state.screen==Screen.APPS?"tabApps":state.screen==Screen.DESK?"deskMain":"cat"+state.group;focus=targets.get(def);}
         if(focus!=null)focus.requestFocus();
     }
-    LinearLayout col(){LinearLayout v=new LinearLayout(this);v.setOrientation(1);v.setClipChildren(false);v.setClipToPadding(false);return v;}
-    LinearLayout row(){LinearLayout v=col();v.setOrientation(0);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
+    LinearLayout col(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setClipChildren(false);v.setClipToPadding(false);return v;}
+    LinearLayout row(){LinearLayout v=col();v.setOrientation(LinearLayout.HORIZONTAL);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
     LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:u(w),h<0?h:u(h));}
-    void space(LinearLayout v,int n){v.addView(new Space(this),v.getOrientation()==0?lp(n,1):lp(1,n));}
-    void flex(LinearLayout v){v.addView(new Space(this),new LinearLayout.LayoutParams(v.getOrientation()==0?0:1,v.getOrientation()==0?1:0,1));}
+    void space(LinearLayout v,int n){v.addView(new Space(this),v.getOrientation()==LinearLayout.HORIZONTAL?lp(n,1):lp(1,n));}
+    void flex(LinearLayout v){v.addView(new Space(this),new LinearLayout.LayoutParams(v.getOrientation()==LinearLayout.HORIZONTAL?0:1,v.getOrientation()==LinearLayout.HORIZONTAL?1:0,1));}
     TextView txt(String str,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(str);v.setTextColor(color);v.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(size));v.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));v.setIncludeFontPadding(false);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
     GradientDrawable bg(int color,int r,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(u(r));if(stroke!=0)d.setStroke(Math.max(1,u(1.3f)),stroke);return d;}
     void focusStyle(View v,TextView label,boolean on,boolean selected){

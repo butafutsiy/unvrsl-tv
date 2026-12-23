@@ -65,6 +65,7 @@ jobs:
               break
             fi
             cat "$RUNNER_TEMP/build.log"
+            if [[ -f app/build/reports/lint-results-release.xml ]]; then python3 -c 'import xml.etree.ElementTree as ET; print("\n".join(i.get("id","")+": "+i.get("message","")+" @ "+i.find("location").get("file","") for i in ET.parse("app/build/reports/lint-results-release.xml").getroot().findall("issue") if i.get("severity") in ("Error","Fatal") and i.find("location") is not None))'; fi
             if [[ "$attempt" == 3 ]] || ! grep -Eq '429|Too Many Requests|Connection reset|Read timed out' "$RUNNER_TEMP/build.log"; then exit 1; fi
             sleep $((attempt * 15))
           done
