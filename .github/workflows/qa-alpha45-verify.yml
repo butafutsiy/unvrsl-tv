@@ -16,8 +16,8 @@ jobs:
       - name: Fetch exact signed candidate from its verified source build and the official Alpha44
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ec83e294aced7facb9a2ea80a3145426c8723865
-          RUN_ID: '51355122082'
+          SOURCE_SHA: fdabd5953e0ed25ae957ff2b2db3f9a075105d50
+          RUN_ID: '51355734206'
           SOURCE_WORKFLOW: '.github/workflows/clean-engine.yml'
           ARTIFACT: 'UNVRSL-TV-2-build'
         run: |
