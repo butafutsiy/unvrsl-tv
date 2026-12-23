@@ -1,86 +1,216 @@
-# UNVRSL TV 0.7.0
+# tvOS Launcher (`v2.5.0`)
 
-Лаунчер для Android TV и Google TV с Android 8 и новее. Главный экран использует движок Glass Home с полноэкранными фотографиями и четырьмя темами. В теме «Glass» часы расположены по центру, а компактная панель показывает приложения, кнопку настроек и кнопку «Все приложения». Долгое нажатие OK открывает меню плитки.
+> 🇹🇷 **Türkçe dokümantasyon ve kurulum rehberi için:** **[README_TR.md (Türkçe)](README_TR.md)**  
+> 📦 **Download Latest APK (`v2.5.0`):** **[GitHub Releases](https://github.com/techgenius1/tvOS-Launcher/releases/latest)**
 
-Шестерёнка открывает общие настройки Glass Home и UNVRSL. С пульта можно сменить тему, обои, шрифт и формат часов, вид прогноза и режим фото. В том же меню доступны центр управления, Smart VPN, виджеты, заметки, управление с телефона, резервные копии, файлы и диагностика. Расширенные настройки дока, альбомов и города открываются из соответствующих разделов. Правила Smart VPN действуют при запуске с панели и из каталога.
+![tvOS Launcher Header](screenshots_en/Header_EN.jpg)
 
-Стабильный идентификатор приложения — `com.unvrsl.tv`. Для установки рядом на том же ТВ соберите `./gradlew -PtvPreview assembleDebug`. Для проверки используйте `./gradlew testDebugUnitTest lintDebug` и `bash tests/check.sh`. Предпросмотр получает отдельный идентификатор и отдельные данные приложения.
+A fast, lightweight, tvOS 26 & macOS–inspired home screen for Android TV & Google TV — built in pure Java with zero third-party runtime dependencies (**~7.0 MB APK with 20 full languages, `0.0%` background CPU, baked Liquid Glass rendering**). Designed to stay smooth from **Android 6.0 (API 23)** to **Android 14+** even on 1 GB RAM TV boxes while bringing a **resizable Multi-Row Liquid Glass Dock (`50%–150%`, `1–3 rows`) + tvOS 26 Clear Liquid Glass Classic Dock**, **App Lock & Profile PIN Lock (with Boot Lock & Liquid Glass Keypad)**, a **Home Quick Settings Notifications Panel with 1×4 Media Controls**, a **System-Wide All Apps Overlay**, a **macOS 26–inspired Applications Popup**, a **Native Liquid Glass Universal Search & Overlay Search**, rotating **Night Scenes** with **Custom Foreground Depth Cutouts** and **Big Glass Clock or Small Header Clock**, **12 Interactive Home Dashboard Widgets** (including **Memory Cleanup**, **Now in Cinemas**, **Notes & Calendar**, **Bible Verse of the Day**, **Prayer Times**, **Football**, **Cricket**, **Live News**), **Custom Wallpapers (`Single/Multi, Folder Shuffle & Reddit Wallpapers` with Max Resolution option)**, a **Built-In Lock Screen / Idle Screensaver**, an **App Icon Changer & Interactive Icon Editor**, **Automatic GitHub App Updates**, a **built-in PC-free CleanYourTV Debloater**, **Dual-Mode Local ADB (Secure Mode & Android 11+ ADB Wi-Fi TLS/SPAKE2)**, **Recent Apps Switcher (synced with custom names, icons & RAM cleaner)**, **multi-tap (`1x / 2x / 3x`) ScanCode Button Mapper**, and a **1-Click Windows TV Installer**.
 
-Исходник дизайна и движка — [Glass Home for Android TV](https://github.com/MikeKiselyov/glass-home-android), коммит `ce9abfa5e0a4eef451c581a9f07143d92d049c1b`. Лицензия MIT и сведения о фотографиях, шрифтах и других ресурсах доступны в [LICENSE](LICENSE) и [CREDITS.md](CREDITS.md). [Исходная документация Glass Home](GLASS-HOME.md) описывает оригинальный проект и его вспомогательные скрипты.
+---
 
-## Публикация в GitHub
+## ✨ Highlights & Features
 
-Репозиторий, OTA и Live Config используют `butafutsiy/unvrsl-tv`. Для подписанной сборки настройте ключ и Actions secrets по инструкции ниже. Тег `v0.7.0` запускает публикацию `UNVRSL-TV-8.apk` при наличии ключа подписи. Телевизор принимает обновление поверх установленной версии при совпадении сертификатов.
+- **Native Liquid Glass Universal Search & Home Screen Search Shortcut**
+  - Redesigned **Search** in a centered macOS 26–style Liquid Glass modal matching the *Other Apps* UI, complete with voice dictation and keyboard support.
+  - Filters **Movies & TV** results to your actually installed streaming apps and active region, plus **Search in Apps** quick launchers and **In-App Results** from installed TV apps' search providers.
+  - Toggleable **Search shortcut** button next to the Weather & Control Panel buttons on the Home Screen (**Settings → Home Dashboard / Quick & Home**).
 
-## Smart Control Update (0.6.0)
+- **Home Dashboard (12 Interactive & Customizable Widgets)**
+  - Displays a horizontally scrollable row of Liquid Glass widget tiles with native Liquid Glass detail popups (**Hold OK** on any widget to **Move** or **Disable** directly from the Home Screen, and zero-flash Home button handling):
+    - 🧠 **Memory Cleanup**: Live circular usage gauge (`%` ring, used/total memory) with one-tap background app cleanup synchronized with Recent Apps.
+    - 🎥 **Now in Cinemas**: Current cinema releases with posters, IMDb ratings, and built-in full-screen trailer playback.
+    - 📝 **Notes & Calendar**: Quick TV notes and local / iCal / device Calendar events (with **Vietnamese Lunar Calendar** support when `vi` is active).
+    - 📖 **Bible Verse of the Day**: Daily curated verse widget inside the Home Dashboard widgets row with daily midnight/resume refresh (disabled by default alongside Prayer Times; toggleable in Settings).
+    - 🕌 **Prayer Times**: Daily schedule (Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha), live countdown, 10 calculation methods, and **Country/City selector** or **Sync with Weather location** (disabled by default; enable in Setup or Settings).
+    - ⚽ **Interactive Football Matches**: Upcoming and live fixtures across global leagues and competitions with dual team logos and D-Pad browsing.
+    - 🎬 **Most Watched (Çok İzlenenler)**: Popular and trending movies and TV series across streaming platforms synced with your UI language or custom countries.
+    - ⛅ **Weather**: Current temperature, condition, location name, and today's & tomorrow's forecast.
+    - 🏏 **Live Cricket Scores**: Real-time international and league cricket match scores and updates.
+    - 📰 **Live News**: Curated breaking headlines and top news stories with a **Country selector** (including Vietnam `VN:vi` edition, auto-synced with UI language by default).
+    - 🍿 **Top Movies & Series**: Highest-rated trending movies and series recommendations.
+  - Fully available and configurable on both **Night Scenes** and **Classic Appearance**.
 
-- Центр управления (`≡` в шапке): VPN, системные Wi-Fi/Bluetooth/экран/настройки TCL, громкость медиа, затемнение именно оболочки, сценарии, производительность, сеть, файлы и телефон. Таймер сна открывает общие настройки ТВ; прямой API таймера и HDMI не реализован. Не меняет системную яркость и не отключает штатный лаунчер. Физическая шестерёнка сохранена.
-- Smart VPN: долгое OK на приложении → требовать VPN. При доступном прямом API запускает выбранный клиент и ожидает обнаружения VPN до 15 секунд; открывает приложение только при наблюдаемом переходе и совпадении эвристической сессии, если лаунчер ещё активен. Если клиент требует внешний экран или разрешение, вернитесь и повторите запуск. Для неидентифицированного активного VPN или клиента без API предусмотрен явный выбор, запуск без проверки требует отдельного подтверждения. Не kill switch, не гарантия трафика через VPN; системный Always-on/блокировка без VPN настраиваются отдельно. В безопасном режиме правила не обходятся автоматически.
-- Сценарии: Cinema (тёмный экран без виджетов), Morning (виджеты сверху, тема Forest), Night (OLED и Turbo), Gaming (минимум виджетов, тема Night Sky). Вручную или опционально по локальному времени: 06–10 Morning, 16–19 Gaming, 19–22 Cinema, 22–06 Night; с 10 до 16 выбранный обычный режим. Расписание пока фиксировано, по умолчанию выключено. Оформление применяется поверх обычных настроек, не затирая их. Не управляет HDMI/режимом матрицы. Активный Turbo может подавлять Morning-виджеты.
-- Конструктор ТВ и мобильной панели: видимость, порядок, полная/половинная ширина 10 типов виджетов, размер плиток, положение блока относительно приложений, часы, недавние. Не произвольное перетаскивание по пикселям. Каталог тем: встроенные и Live Config; баннеры, обычные иконки и монограммы. Live Config дополнительно поддерживает optional `iconStyle` 0–2. Сторонние пакеты иконок пока не импортируются.
-- RSS (до 5 заголовков, HTTPS, кэш 30 мин), сеть (тип, локальный IP, DNS, системная оценка полосы, статус validated), система (RAM, диск, uptime). RSS ограничен 256 КБ, DTD и редиректы запрещены, частные адреса предварительно отбрасываются; не является полноценным SSRF-прокси, не передаёт cookies или авторизацию. Не выполняет тест скорости или проверку утечек VPN. Отключённые сетевые виджеты не запрашиваются автоматически.
-- Телефон: QR + одноразовый PIN из 6 цифр, пять неудачных попыток закрывают сессию, один браузер получает случайную HttpOnly/SameSite cookie. Действует 15 минут; после сканирования и ввода PIN нажмите физическим пультом «Продолжить на ТВ». Управление через отдельную страницу «Пульт и передача APK»; команды стрелок, OK, Back, Home, громкости, VPN и центра управления. Текст отправляется в отдельное поле UNVRSL или в буфер Android; пароли/буфер ТВ не читаются. Навигация действует только в активном лаунчере и поддерживаемых диалогах. После ухода из Activity сессия закрывается. Для глобального управления сторонними приложениями понадобился бы отдельный разрешённый механизм (например IME/системная интеграция), не реализован. HTTP без TLS: только доверенная локальная сеть, не пробрасывать порт, не вводить секреты. Повторное открытие пункта «Управление с телефона» позволяет отозвать сессию.
-- Передача APK: одна multipart-загрузка, потоково на диск с лимитом 128 МиБ на запрос, максимум 5 входящих файлов/256 МиБ в постоянной папке. Временный файл проверяется Android PackageManager и переносится в inbox. В меню «Файлы» выбрать файл, проверить package name и версию, подтвердить установку. Штатный установщик Android проверяет пакет; нужен разрешённый источник установки. Передача не означает установку. Поддерживаются одиночные APK, не APKM/XAPK/split. Удаление входящего файла требует подтверждения. Файловый менеджер через системный выбор папки/USB (SAF), просмотр до 200 объектов на уровень, открытие через доступное приложение или импорт APK. Без произвольного доступа ко всему диску; наличие SAF зависит от прошивки.
-- Безопасный режим: ручной запуск или после двух незавершённых стартов (эвристика, принудительное завершение тоже может считаться сбоем). Фиксированный фон, Turbo, без автоматического OTA/Live Config, сетевых виджетов и мобильного сервера. Настройки не удаляются, выход вручную в меню «Безопасный режим», доступ к штатному Home сохранён. Это восстановление лаунчера, не системный recovery и не автоматический откат APK.
-- Исходные оптимизации и VPN-клиенты v0.5.1 сохранены. Новые поля оформления/виджетов включены в JSON backup; правила Smart VPN, ключи, сессии и разрешения не импортируются. Никаких фоновых сервисов для новых функций. Все новые Android-интеграции требуют проверки на реальном ТВ.
+- **App Lock, Profile PIN & Post-Boot Lock (Liquid Glass Keypad)**
+  - **App Lock (`Settings → Apps → App Lock`)**: Set a 4-digit PIN and protect individual apps across Home, Classic Grid, Dock, Recent Apps, All Apps Overlay, Search, and Notifications.
+  - **Profile PIN & Boot Lock**: Optional 4-digit PIN per user profile during Initial Setup or in **Settings → People**. Profiles with a PIN require unlocking after boot/reboot and when switching profiles across both Classic and Night Scenes (without re-prompting during normal use or after sleep), rendered on a blurred **Liquid Glass** TV number keypad.
 
-## VPN: компактный переключатель в верхней панели
+- **Dual Appearance Modes (`Night Scenes` & `Classic`) + Multi-Row Dock**
+  - **Night Scenes**: Layered foreground/background depth scenes (*Night*, *Golden Hour*, *Waterline*, *Fog*, *Rainforest Dawn*) or custom wallpapers (including **Custom Foreground PNG Depth Cutouts**) with a giant glass clock (*iPhone Duo*, *iPhone Rounded*, *Tall Glass*) or optional **Small Clock**, personalized greeting, date, live weather, and a dynamically resizing **Liquid Glass Dock (`50%` to `150%`, `1 to 3 rows`)** with smooth squircle icons.
+  - **macOS 26 Applications Popup (`Other Apps`), System-Wide All Apps Overlay & Hidden Apps Vault**: Centered frosted-glass Applications modal (also assignable to any remote button via **Button Mapper** as a transparent/blurry **All Apps Overlay** showing all non-hidden apps). Hold **OK** on any app to **Rename**, **Change app icon**, **Move**, **Move to Other Apps**, or **Hide**.
+  - **Classic Appearance (tvOS 26 Clear Liquid Glass Dock)**: Crisp `15dp` rounded app tiles, `24dp` spacing, concentric `29dp` translucent optical Liquid Glass dock with specular rim, optional **Compact Square Dock** layout, **Big Clock** with `Left / Center / Right` alignment, and dynamic clock positioning.
 
-- Короткое OK: переключение выбранного клиента при доступном API; долгое OK: выбор клиента, настройка профиля, открытие клиента, системные настройки VPN, скрытие плитки. Шестерёнка TCL не изменена.
-- Happ, v2rayNG, v2rayTun и V2Box: адресный widget broadcast при наличии экспортированного receiver. v2rayNG подтверждён исходным кодом; для закрытых клиентов доступность зависит от версии. Не гарантируется запуск без подтверждения VPN в Android.
-- WireGuard: точное имя импортированного туннеля, включить Allow remote control apps в WireGuard, дать UNVRSL TV разрешение CONTROL_TUNNELS. Используются официальные SET_TUNNEL_UP/DOWN.
-- OpenVPN for Android: точное имя профиля; OpenVPN Connect (3.3.2+): Profile ID. Используются официальные внешние Activity; клиент может открыться поверх лаунчера, запросить разрешение или авторизацию.
-- Hiddify, AmneziaVPN, NekoBox, Karing, Clash, Surfshark, NordVPN, Proton VPN, ExpressVPN: быстрый запуск при установленном известном пакете; прямой переключатель не заявлен. Не все перечисленные клиенты доступны на каждом ТВ.
-- Статус показывает VPN-сети, видимые приложению через Android ConnectivityManager, а не подтверждение маршрута до сервера, шифрования, владельца или отсутствия утечек. Split tunneling, proxy-only, системные ограничения и VPN вне видимости могут дать другой результат. При неизвестном статусе или активном туннеле, который не связан с текущей сессией лаунчера, открывается клиент; чужой VPN автоматически не отключается. Связь с сессией эвристическая, не проверка владельца. При недоступном API открывается клиент. Таймаут 15 секунд при активном лаунчере; если пользователь находится в клиенте, статус проверяется после возврата. Без root, ADB, фонового VPN-сервиса и сетевых проб. Профили хранятся локально; ключи и пароли не запрашиваются.
-- После сборки на ТВ проверить каждый установленный клиент: первый запуск и разрешение Android, включение и выключение, возврат из клиента, конфликт с уже активным VPN, недоступный профиль, Always-on VPN, split tunneling и исчезновение плитки. При проблемах открыть VPN-клиент вручную.
+- **Expanded Custom Wallpaper Engine (`1–60 Min Intervals` & Max Resolution Option)**
+  - **Single & Multi-Wallpaper**: Unlimited wallpaper selection from internal storage or USB drives, custom foreground PNG cutouts, and an optional **Max Native Resolution** mode (`Settings → Appearance & Scenes`) for local and Reddit wallpapers.
+  - **Folder Shuffle & Reddit Wallpapers**: Cycle through folders or high-res subreddits with `1–60 minute` intervals and instant "Next Wallpaper" skip.
 
-Документация: https://github.com/2dust/v2rayNG ; https://github.com/WireGuard/wireguard-android ; https://ics-openvpn.blinkt.de/FAQ.html ; https://openvpn.net/connect-docs/how-to-use-tasker/ . Совместимость Happ/v2rayTun/V2Box: https://habr.com/ru/articles/1023352/ .
+- **Universal Continue Watching (Enabled by Default)**
+  - Enabled out-of-the-box for installed media apps (YouTube, SmartTube, Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Stremio, Nuvio, Lampa, and TV channels) via `TvContract` EPG / Watch Next / Preview channels, `MediaSessionManager`, and notifications, with dock-linked filtering and Stremio/Nuvio popups.
 
-## Что нового
+- **Standalone TV Inputs Overlay Panel & Input Manager (`Settings → Control Panel → Inputs`)**
+  - Instant input switching overlay with glass UI styling, assignable via Button Mapper or accessible from the Control Panel and Home Dock.
+  - **Input Manager**: Hide unused TV/HDMI inputs or assign custom names/labels to any input directly from Settings.
 
-- Сохранённый каталог приложений открывается до фонового сканирования PackageManager. Изменения пакетов отслеживаются системными событиями. На первом запуске каталог формируется в фоне. Иконки: постоянные PNG (до 180 файлов, до 256 пикселей по длинной стороне), ограниченный RAM-кэш 8 МБ, дедупликация фоновых запросов, версия пакета в ключе кэша. Обои читаются вне UI-потока. При возврате из приложения каталог не сканируется заново без события изменения пакета.
-- Отдельное обновление списка приложений и области виджетов. Изменения оформления и структуры экрана всё ещё требуют полной перерисовки; обновление погоды/курсов меняет текст соответствующего виджета. Плитки создаются сразу, виртуализация не реализована.
-- Turbo: статический фон, без виджетов и недавних приложений; при наличии избранного остальное доступно через список. Balanced: виджеты и редкая анимация градиента. Ultra: более частая анимация градиента. Adaptive (по умолчанию): выбор Turbo/Balanced по RAM и бюджету Java heap; при 8 медленных кадрах (>50 мс) за окно из 24 кадров переключается на Turbo до нового запуска или ручного выбора режима. Это не гарантия 60 FPS.
-- QR-код локального адреса мобильной панели (ZXing core), загрузка JPEG/PNG до 8 МБ вместе с multipart-заголовками, уменьшение фото до 1920×1080 и сохранение на ТВ. Отдельная форма загрузки, сначала сохраните остальные поля. HEIC и видео не поддерживаются.
-- Папки: долгое OK на приложении → «Назначить папку», введите название. Пустое имя удаляет приложение из папки. Сортировка вручную, по названию или по числу запусков из UNVRSL TV; запуски из иных лаунчеров не учитываются.
-- Резервное копирование JSON через системный выбор файлов: оформление, обои, заметки, события, задачи, виджеты, избранное, папки, скрытые приложения, порядок и счётчики использования. Импорт заменяет существующие пользовательские настройки; сохраните текущую копию перед импортом. Ключи подписи, сетевые кэши, адрес OTA и разрешения не импортируются. Наличие системного выбора файлов зависит от прошивки. Файл не зашифрован.
-- Live Config: `live-config.json` из публичного GitHub-репозитория, указанного в разделе «Обновления». Автопроверка каталога раз в 6 часов при открытом лаунчере, ручная проверка и кэш последней успешной версии. После загрузки пользователь выбирает тему вручную. Разрешены только предустановленный фон, акцент, затемнение, размер плиток; новый код, новые типы виджетов и разрешения требуют APK.
-- Диагностика: модель/Android, первый кадр Activity, время сканирования каталога, количество приложений, свободная RAM, Java heap, RAM-кэш иконок, среднее время кадра и число кадров >50 мс, код кнопки и результат запроса открытия системных настроек. Это измерения процесса лаунчера, а не всего ТВ.
-- Сохранена штатная кнопка «⚙ ТВ»; обработка 176 и опционально 83 для TCL. Если открыть настройки не удалось, событие не поглощается лаунчером/опциональным accessibility-сервисом. Фирменное быстрое меню и доставка события зависят от прошивки.
+- **Caffeine Mode (`Settings → Advanced`)**
+  - Denies Android's idle mode and prevents Android TV's automatic Ambient Mode / screensaver from turning on, keeping your TV awake during long sessions or presentations.
 
-## Прежние возможности
+- **Universal Glass Control Panel (`Quick Settings`), Notifications Panel & 1×4 Media Controls**
+  - Accessible from the home screen or over **any running app** via Button Mapper with selectable **Blurry** or **Transparent** background modes, vertically centered layout, and top-row `UP` wrap-around to the bottom row.
+  - **Notifications Panel (Home Quick Settings)**: View and manage active TV notifications on the left side of Quick Settings, press **Left** again on a focused notification to swipe-delete it, or click the header settings icon to **Hide Apps from Notifications**.
+  - **1×4 Media Controls Widget**: Automatically appears below Weather in both Home and Overlay Control Panels during active playback with album art, track info, and Play/Pause-first focus navigation (`|<`, `||`, `>|`). Both Notifications and Media Controls can be toggled in **Settings → Control Panel**.
+  - Authentic **Apple TV UI Sound Effects**, **Circular Memory Tile** (tap to clean RAM, hold for Recent Apps), **Configurable Power Tile**, **Extended Weather Panel**, **Inputs**, **Button Mapper**, **Settings**, and **Search**.
 
-Четыре заметки, восемь задач с галочками, шесть датированных событий, обратный отсчёт, мировые часы, настраиваемый порядок/ширина виджетов, локальный редактор телефона, погода Open-Meteo (Иркутск по умолчанию, кэш 30 мин), курсы Frankfurter v2 (до 6 пар, дата курса, кэш 6 часов), свои фотографии, живой градиент, OLED-тема, часы-заставка DreamService, избранное и скрытие приложений, быстрые системные настройки, OTA. Виджеты погоды и валют используют интернет только при активном лаунчере и включённом виджете. Наличие RUB и иных пар зависит от провайдера; при ошибке отображается кэш или отсутствие данных. Ставки справочные, не потоковые котировки. Источники: https://open-meteo.com/ и https://frankfurter.dev/.
+- **Recent Apps Switcher Overlay & RAM Cleaner**
+  - Open from any app via a mapped remote button or by holding the **RAM** tile in the Control Panel.
+  - Displays live memory usage (`RAM used / total`), synchronized custom app names and custom app icons, smooth stacked-deck cards, **DPAD UP** to close individual apps, **Close All**, and foreground app protection when cleaning memory over another app.
 
-## Телефон
+- **Multi-Tap Remote Button Mapper, ScanCode Discrimination & 3-Mode Volume Button Hold Fix**
+  - Accessibility Service available after user unlock that intercepts remote buttons with independent actions for **Single Tap (1x)**, **Double Tap (2x)**, and **Triple Tap (3x)**, plus **Send Key Code**. Keep Alive can reconnect an enabled service that has failed to bind.
+  - **Hardware ScanCode Support & Bluetooth Remote Safety**: Distinguishes buttons that share the same Android keyCode (such as Philips TV *Sources* `scanCode 757` and *Settings* `scanCode 641` on keyCode `#602`) while passing standard gamepad controller buttons and keyboard D-Pad hold inputs through untouched without blocking Bluetooth TV remotes.
+  - **Fix Home Button & Instant Boot Priority**: Intercepts Home key presses and launches tvOS Launcher after boot/unlock, without waiting for the OEM launcher.
+  - **Universal Volume Button Hold Fix**:
+    - **Mode 1 (Standard — Default)**: Smooth volume repeat (`320ms` delay, `85ms` repeat) and instant stopping (`<= 45ms`) on Android 9–14 TVs.
+    - **Mode 2 (HY320 / Projector)**: Binder dump watcher with IR pulse-burst handling tailored for Magcubic HY320 and Android 9–12 projectors.
+    - **Mode 3 (Onn TV Box)**: Optimized repeat speed and instant release handling specifically tuned for Onn Google TV streaming boxes.
 
-Одна доверенная Wi-Fi/LAN-сеть → «Управление с телефона» → QR или ссылка → PIN с экрана → «Продолжить на ТВ». Для заметок используйте панель, для пульта и APK – ссылку внизу панели. Сессия закрывается при уходе из лаунчера или через 15 минут. HTTP не шифруется. При изоляции клиентов Wi-Fi связь невозможна. Постоянное подключение в сторонних приложениях не реализовано.
+- **CleanYourTV (Beta) — Built-In PC-Free Android TV Debloater & Uninstaller Helper (`Settings → Advanced`)**
+  - Downloads the latest **[CleanYourTV](https://github.com/Gathin23/cleanyourtv)** release archive on demand into `Download/cleanyourtv`, extracts TV debloat profiles with a live progress popup, and lets you clean up unneeded model files after selecting your TV to keep storage usage minimal.
+  - **Smart OEM Model Detection & ADB Package Similarity Scanner**: Automatically identifies exact or similar models from hardware properties or scans installed vendor packages.
+  - **One-Tap Stock Launcher Disabler & Manual Debloater**: Disable stock launchers (*Google TV Home / LauncherX, Android TV Home / Leanback, TCL, Philips, Xiaomi, Sony, Amlogic/Droidlogic*) with safety confirmations and one-tap restore.
+  - **Safe Uninstall Helper**: Dedicated **Uninstall tvOS Launcher** option in Advanced Settings that offers to restore debloated apps and re-enable OEM launchers, revokes special permissions cleanly, and opens the system uninstall screen.
 
-## Сборка и постоянная подпись
+- **Settings Backup & Restore (`Settings → System / About / Quick & Home`)**
+  - Full backup of launcher preferences, dock order, custom app names, custom icons, button remapping, and scene settings to `Download/tvos-launcher-settings.json`.
 
-Java 17, Android SDK 34, build-tools 34.0.0, Gradle 8.9, Android Gradle Plugin 8.5.2. ZXing core 3.5.3 загружается из Maven Central.
+- **App Icon Changer & Interactive Icon Editor (`JPG / PNG / ICO`)**
+  - Hold **OK** on any app to pick any `.jpg`, `.jpeg`, `.png`, or Windows `.ico` file from internal storage or USB drives with a built-in 14-color rounded-square **App Icon Editor** (live preview, auto edge-color sampling, zoom, and pan).
 
-Для теста: `bash tests/check.sh && gradle --no-daemon assembleDebug lintDebug`. APK: `app/build/outputs/apk/debug/app-debug.apk`. Не начинайте постоянную OTA-цепочку с одноразового debug-ключа.
+- **Automatic & Manual GitHub Updates (`Settings → Updates`)**
+  - Downloads updates into `Download/tvOSLauncherUpdates` without re-downloading existing files, installs silently via Local ADB (`pm install -r`) in Persistent ADB Mode or via the system PackageInstaller in Secure Mode, and automatically cleans up the update folder on first launch after updating.
 
-Для первого стабильного релиза создайте постоянный ключ на доверенном компьютере (не передавайте пароль в чат и не добавляйте ключ в Git):
+- **Dual-Mode Secure Local ADB Setup (with Dynamic Port Discovery & ADB Wi-Fi TLS/SPAKE2)**
+  - Automatically scans and connects to your TV's local ADB port (`5555`, `5070`, `adb.tcp.port`) OR pairs natively over **Android 11–14+ Wireless Debugging (ADB Wi-Fi)** using BoringSSL TLS 1.3 + SPAKE2 with guided on-screen pairing.
+  - **Secure Mode (Default & Recommended)**: Grants permissions once and immediately closes network ADB (`adb_enabled = 0`).
+  - **Persistent ADB Mode**: Keeps network ADB open for runtime debloating, Recent Apps management, and silent background auto-updates.
 
-```sh
-keytool -genkeypair -v -keystore unvrsl-release.jks -alias unvrsl-tv -keyalg RSA -keysize 3072 -validity 10000
+- **Languages (Full RTL Support for Hebrew & Arabic)**
+  - Localized in **English, Turkish, Azerbaijani (Azərbaycan dili), Swedish, Hindi, Spanish, French, German, Italian, Russian, Polish, Portuguese, Brazilian Portuguese (Português do Brasil), Arabic, Japanese, Chinese, Korean (한국어), Hebrew (עברית), and Vietnamese (Tiếng Việt)** with right-to-left UI mirroring for both Hebrew and Arabic.
+
+- **Multi-User Profiles & Live Weather**
+  - Up to 3 profiles, each with its own app order, hidden apps, and Continue Watching list, plus a free 5-day weather forecast via Open-Meteo, MET Norway, or wttr.in (no API key required).
+
+- **Ultra-Lightweight, Fast & Legacy Android TV Ready (Android 6.0 – Android 14+)**
+  - Pure Android SDK Java — no Gradle, no Kotlin runtime, no AndroidX bloat. Baked Liquid Glass surfaces, lazy Classic view creation, in-place widget refreshes, zero-flash Home presses, and full compatibility from **Android 6.0 (API 23)** up to **Android 14+** TV firmwares.
+
+---
+
+## 📸 Screenshots
+
+### Home Screen, Control Panel & Recent Apps Switcher
+
+| Night Scenes Home & macOS Glass Dock | Glass Control Panel Overlay |
+| :---: | :---: |
+| ![Home Screen](screenshots_en/Home.png) | ![Control Panel](screenshots_en/controlpanel.png) |
+
+| Recent Apps Switcher & RAM Cleaner |
+| :---: |
+| ![Recent Apps Switcher](screenshots_en/Recent%20apps.png) |
+
+---
+
+### First-Time Setup Assistant
+
+| 1. Welcome & Language Selection | 2. Profile & Avatar Setup |
+| :---: | :---: |
+| ![Welcome](screenshots_en/Welcome.png) | ![Profile Setup](screenshots_en/User.png) |
+
+| 3. Appearance Mode (`Night Scenes` / `Classic`) | 4. Weather & Location |
+| :---: | :---: |
+| ![Appearance Setup](screenshots_en/Apperance.png) | ![Weather Setup](screenshots_en/Weather.png) |
+
+| 5. Easy Setup (Auto ADB) vs. Manual Permissions | 6. Remote Button Mapper Setup (`1x / 2x / 3x`) |
+| :---: | :---: |
+| ![Complete Setup](screenshots_en/Setup.png) | ![Button Mapper Setup](screenshots_en/buttonmapper.png) |
+
+---
+
+### Home Settings
+
+| Appearance & Scenes (`Dock Size 50%–150%`) | Control Panel (`Quick Settings`) |
+| :---: | :---: |
+| ![Settings - Appearance and Scenes](screenshots_en/Setting1.png) | ![Settings - Control Panel](screenshots_en/Setting2.png) |
+
+| Button Mapper (`1x / 2x / 3x Tap` & Home Button Fix) | Advanced, ADB Status & Permission Check (`5 / 5`) |
+| :---: | :---: |
+| ![Settings - Button Mapper](screenshots_en/Setting3.png) | ![Settings - Advanced & ADB](screenshots_en/Setting4.png) |
+
+| CleanYourTV — Disable System Launchers | Automatic & Manual GitHub Updates |
+| :---: | :---: |
+| ![Settings - Disable System Launchers](screenshots_en/Setting5.png) | ![Settings - Updates](screenshots_en/Setting6.png) |
+
+---
+
+## 🚀 Quick Start (Build & Install)
+
+### Prerequisites
+- **JDK 17+** (`javac`, `jar`)
+- **Android SDK** with `build-tools;34.0.0` and `platforms;android-34`
+
+### Build on Windows (PowerShell)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+# Output APK -> build\tvos-home.apk
 ```
 
-Сохраните ключ и его пароли в резервной копии. Установите переменные среды `UNVRSL_KEYSTORE` (абсолютный путь), `UNVRSL_STORE_PASSWORD`, `UNVRSL_KEY_ALIAS`, `UNVRSL_KEY_PASSWORD` и `ANDROID_HOME` безопасным способом; затем `bash scripts/build-release.sh`. Скрипт проверяет тесты, выполняет release + lint, проверяет сертификат apksigner и выводит SHA-256. Результат `dist/UNVRSL-TV-8.apk` при успешной сборке.
+### Build on macOS / Linux
+```sh
+./build.sh
+# Output APK -> build/tvos-home.apk
+```
 
-GitHub Actions: загрузите этот проект в отдельный репозиторий, задайте Actions secrets `UNVRSL_KEYSTORE_B64` (base64 файла), `UNVRSL_STORE_PASSWORD`, `UNVRSL_KEY_ALIAS`, `UNVRSL_KEY_PASSWORD`. Не публикуйте секреты. Workflow `build.yml` проверяет debug; `release.yml` по тегу `v0.7.0` проверяет код версии, собирает подписанный APK, верифицирует подпись, публикует release asset `UNVRSL-TV-8.apk`. Новые релизы: увеличивать versionCode и versionName, затем push тега. OTA через GitHub Releases проверяет размер, SHA-256 из метаданных asset, package ID, versionCode и совпадение сертификата. Android требует разрешить установку из этого источника и подтвердить установку. Все версии подписываются одним ключом. Без репозитория и постоянного ключа OTA не работает. Live Config не требует нового тега для изменения каталога тем.
+### 1-Click Windows TV Installer
+Double-click [`tools/windows-installer/Install-tvOS-TV.cmd`](tools/windows-installer/Install-tvOS-TV.cmd) to auto-detect TVs on Wi-Fi (`5555` / `5070`), verify TV compatibility (Android 6.0+ / API 23+, TV form-factor, free storage), choose your TV IP/port and default setup options, install the APK, and set Home — or run [`Uninstall-tvOS-TV.cmd`](tools/windows-installer/Uninstall-tvOS-TV.cmd) to cleanly uninstall and restore your TV to its original state.
 
-## Проверка на TCL перед сменой Home
+### Install via ADB
+```sh
+adb connect <tv-ip>:5555
+adb install -r build/tvos-home.apk
+adb shell am start -n com.techgenius.tvoslauncher/.MainActivity
+```
 
-1. Установить подписанный APK поверх версии с тем же сертификатом или впервые; `adb install -r dist/UNVRSL-TV-8.apk`. Открыть из списка приложений. Не отключать штатный лаунчер, не удалять системные пакеты.
-2. Проверить стрелки, OK, долгое OK, возврат, избранное, папки, сортировку, установку/удаление другого приложения и обновление каталога.
-3. Проверить «⚙ ТВ» на экране и физическую шестерёнку в лаунчере. В Оболочка → Кнопка настроек пульта → Проверить код проверить 176/83 при выключенном глобальном перехвате. Если код не доходит, это может быть ограничение прошивки. Опциональный сервис специальных возможностей включать только если обычная обработка не работает. Он не читает экран, не сохраняет текст и не перехватывает другие кнопки. Проверить шестерёнку в стороннем приложении и отсутствие двойного открытия. Отключить сервис при конфликте.
-4. Проверить QR камерой телефона, заметку, задачи, загрузку JPEG/PNG, сохранение после перезапуска, работу без сети. Проверить экспорт/импорт и загруженную тему Live Config после настройки репозитория.
-5. Сравнить показатели диагностики для Turbo/Balanced/Ultra/Adaptive, первые и повторные запуски. Проверить отрисовку, сбои и память на реальном ТВ. Для объективной оценки использовать `adb shell am start -W` и `adb shell dumpsys gfxinfo com.unvrsl.tv`.
-6. Только после этого пробовать «Сменить главный экран». Для возврата выбрать штатный Home, открыть «Штатный лаунчер» или удалить UNVRSL TV (локальные данные удалятся, предварительно сделать копию).
+---
 
-## Состояние проверок
+## 📚 Documentation
 
-`TEST-RESULTS.txt` содержит фактический вывод тестов. Выполнены синтаксический разбор Java и XML, JVM-тесты HTTP-сервера, PIN/cookie, ограничения команд, потоковая загрузка тестовых байтов, режимы, политика VPN. Это не компиляция Android и не тест на телевизоре. Android SDK и Gradle отсутствуют, подписанный APK не создан, ключ не создавался, репозиторий и релиз не опубликованы. Android API, ZXing, Backup, Live Config, RSS, Android PackageManager/SAF, физический и мобильный пульт ещё не проверены в Android runtime. Не измерена скорость на TCL. Не реализованы глобальная клавиатура и пульт в сторонних приложениях, системная яркость, прямой HDMI, импорт внешних icon packs, drag-and-drop с произвольными координатами, замер реальной скорости и полноценный VPN kill switch. Не добавлять глобальные разрешения только ради обхода этих ограничений.
+| Document | Description |
+|---|---|
+| **[Getting started](docs/getting-started.md)** | Install SDK tools, build from source, run on an Android TV or emulator |
+| **[Features](docs/features.md)** | Detailed breakdown of launcher features |
+| **[Install and set up](docs/install.md)** | Setting as default home screen, ADB permissions, and troubleshooting |
+| **[Presentation mode](docs/presentation.md)** | Sending images, videos, and web pages from a browser |
+| **[Architecture](docs/architecture.md)** | Code map, zero-dependency build pipeline, and performance design |
+| **[Contributing](CONTRIBUTING.md)** | Workflow, code style, design and performance guidelines |
+
+---
+
+## 📋 Requirements
+
+- **Android TV / Google TV 6.0+ (API 23+)**
+
+---
+
+## 🙌 Credits & Acknowledgements
+
+Special thanks to the open-source projects that inspired and contributed to **tvOS Launcher**:
+
+- **[Hume Launcher](https://github.com/petrobot-admin/hume-launcher)** by [@petrobot-admin](https://github.com/petrobot-admin) — Foundation for the zero-dependency Android TV Java architecture, Classic home layout, and system integrations.
+- **[Couch TV](https://github.com/Seagey/couch-tv)** by [@Seagey](https://github.com/Seagey) — Design and inspiration for the Night Scenes depth wallpapers, giant glass clock, and glassmorphic Home Settings UI.
+- **[CleanYourTV](https://github.com/Gathin23/cleanyourtv)** by [@Gathin23](https://github.com/Gathin23) — Community-curated Android TV / Google TV debloat profiles (`examples/`) and safety guidelines powering the built-in CleanYourTV (Beta) debloater.
+- **Inter Typeface** (SIL Open Font License 1.1) & **Project Nayuki QR Code Generator** (MIT License).
+- Weather data powered by **Open-Meteo**, **MET Norway**, and **wttr.in**.
+
+---
+
+## 📄 License
+
+Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE) for details.
