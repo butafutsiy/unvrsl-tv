@@ -63,6 +63,7 @@ final class HubData {
         if(!"notes".equals(k)&&!fresh(p,k,"weather".equals(k)?1800000L:21600000L))return saved+"\nКэш";
         return saved;
     }
+    long cachedAt(int p,String k){return prefs.getLong(key(p,k+"_at"),0);}
     boolean fresh(int p, String k, long age) { long t=prefs.getLong(key(p,k+"_at"),0); long now=System.currentTimeMillis(); return t>0 && now>=t && now-t<age; }
     void cache(int p, String k, String value) { prefs.edit().putString(key(p,k),value).putLong(key(p,k+"_at"),System.currentTimeMillis()).apply(); }
     void city(int p, String value) { prefs.edit().putString(key(p,"city"),value).remove(key(p,"weather")).remove(key(p,"weather_at")).remove(key(p,"report")).remove(key(p,"hours")).remove(key(p,"days")).apply(); }

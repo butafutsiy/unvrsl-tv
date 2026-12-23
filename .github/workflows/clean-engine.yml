@@ -1,7 +1,7 @@
 name: UNVRSL TV 2.0 clean engine
 on:
   push:
-    branches: [clean-engine-2, alpha41-liquid-media]
+    branches: [clean-engine-2, alpha41-liquid-media, ota/alpha45-atelier]
   workflow_dispatch:
     inputs:
       publish_ota:

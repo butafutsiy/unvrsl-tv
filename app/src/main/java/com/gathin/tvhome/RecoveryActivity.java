@@ -19,11 +19,12 @@ public final class RecoveryActivity extends Activity {
     @Override protected void onCreate(Bundle state){super.onCreate(state);showMenu();}
     private void showMenu(){
         new AlertDialog.Builder(this).setTitle("UNVRSL TV · Восстановление")
-            .setItems(new String[]{"Безопасное оформление","Вернуть стандартное оформление","Открыть настройки Android","Открыть UNVRSL TV","Выйти из автоматического безопасного режима"},(d,i)->{
+            .setItems(new String[]{"Безопасное оформление","Вернуть стандартное оформление","Открыть настройки Android","Открыть UNVRSL TV","Выйти из автоматического безопасного режима","Классический экран · без сброса","Включить новый экран Atelier"},(d,i)->{
                 if(i==0||i==1)confirm(i==0);
                 else if(i==2){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){Toast.makeText(this,"Настройки недоступны",Toast.LENGTH_SHORT).show();}finish();}
                 else if(i==4)new AlertDialog.Builder(this).setTitle("Вернуть обычное оформление?")
                     .setPositiveButton("Вернуть",(dd,n)->{StartupGuard.clear(this);openHome();}).setNegativeButton("Отмена",(dd,n)->showMenu()).show();
+                else if(i==5||i==6){AtelierActivity.enable(this,i==6);openHome();}
                 else openHome();
             }).setNegativeButton("Закрыть",(d,n)->finish()).setOnCancelListener(d->finish()).show();
     }
@@ -36,6 +37,7 @@ public final class RecoveryActivity extends Activity {
     static void reset(Context c,boolean safe){
         SharedPreferences p=c.getSharedPreferences(Config.SETTINGS_NAME,MODE_PRIVATE);
         SharedPreferences.Editor e=p.edit();for(String key:KEYS)e.remove(key);
+        if(safe)AtelierActivity.enable(c,false);
         if(safe)e.putString(PerformanceMode.KEY,"light").putString("scene_layout","native").putBoolean("animations",false).putBoolean("advanced_effects",false)
             .putBoolean("scene_depth",false).putString("scene_schedule","off").putString(Config.WALLPAPER_CHOICE_KEY,"none").putInt("scene_glass",0);
         e.putLong(Config.SETTINGS_REVISION_KEY,p.getLong(Config.SETTINGS_REVISION_KEY,0)+1).commit();
@@ -48,5 +50,5 @@ public final class RecoveryActivity extends Activity {
         }
         h.commit();
     }
-    private void openHome(){try{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));}catch(Exception ignored){}finish();}
+    private void openHome(){try{startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));}catch(Exception ignored){}finish();}
 }

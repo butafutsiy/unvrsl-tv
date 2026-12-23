@@ -94,7 +94,7 @@ import java.util.Set;
 /**
  * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
  */
-public class MainActivity extends Activity implements AppAdapter.TileListener {
+public class MainActivity extends AtelierActivity implements AppAdapter.TileListener {
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));   // locale
@@ -1117,9 +1117,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     .build(), vpnCallback);
         }
         // Not after recreate(): the launch intent survives it and would open the settings again.
-        if (savedInstanceState == null && !openLauncherSettingsIfAsked(getIntent()) && !openLibraryIfAsked(getIntent())) {
-            openInputsIfAsked(getIntent());
-        }
+        Intent entry=getIntent();
+        boolean command=entry!=null&&(ACTION_LAUNCHER_SETTINGS.equals(entry.getAction())||ACTION_APP_LIBRARY.equals(entry.getAction())||ACTION_VIEW_INPUTS.equals(entry.getAction()));
+        if(!command&&AtelierActivity.wanted(this)){showAtelier(root,savedInstanceState);volumeHud.close();volumeHud=new VolumeHud(this,findViewById(android.R.id.content));}
+        if (savedInstanceState == null && !openLauncherSettingsIfAsked(entry) && !openLibraryIfAsked(entry)) openInputsIfAsked(entry);
     }
 
     /**
@@ -1202,6 +1203,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if(atelierVisible()&&intent!=null&&(ACTION_VIEW_INPUTS.equals(intent.getAction())||ACTION_APP_LIBRARY.equals(intent.getAction())))atelierClassic(false);
+        if(intent!=null&&(intent.hasCategory(Intent.CATEGORY_HOME)||intent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)||Intent.ACTION_MAIN.equals(intent.getAction()))){
+            if(AtelierActivity.wanted(this)){showAtelier(root,null);if(state().screen!=AtelierState.Screen.WELCOME)route(AtelierState.Screen.HOME,"primary");return;}
+            if(atelierVisible())atelierClassic(false);
+        }
         closeDeck();
         if (unvrslHub != null){unvrslHub.closeWeather();unvrslHub.close(false);}
         if (openLauncherSettingsIfAsked(intent)) return;
@@ -1666,6 +1672,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if(volumeKey==KeyEvent.KEYCODE_VOLUME_MUTE&&event.getRepeatCount()>0&&handledVolumeKey==volumeKey)return true;
                 if(volumeHud.adjust(volumeKey==KeyEvent.KEYCODE_VOLUME_UP?android.media.AudioManager.ADJUST_RAISE:volumeKey==KeyEvent.KEYCODE_VOLUME_DOWN?android.media.AudioManager.ADJUST_LOWER:android.media.AudioManager.ADJUST_TOGGLE_MUTE)){handledVolumeKey=volumeKey;onUserInteraction();return true;}
             }
+        }
+        if(atelierVisible()&&openPopup==null&&cardPrompt==null){
+            int k=event.getKeyCode();if(k==KeyEvent.KEYCODE_BACK||k==KeyEvent.KEYCODE_ESCAPE){if(event.getAction()==KeyEvent.ACTION_UP)atelierBack();return true;}
+            if(k==KeyEvent.KEYCODE_TV_INPUT){if(event.getAction()==KeyEvent.ACTION_UP)atelierInputs();return true;}
+            if(k>=KeyEvent.KEYCODE_DPAD_UP&&k<=KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER||k==KeyEvent.KEYCODE_SPACE)return atelierDispatch(event);
         }
         if (unvrslHub != null) {
             int code = event.getKeyCode();
@@ -2280,6 +2291,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if(atelierVisible()){atelierBack();return;}
         if(liveEditor!=null){liveEditor.close();return;}
         if (unvrslHub != null && unvrslHub.isOpen()) {
             unvrslHub.close(true);
@@ -2288,6 +2300,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Home screen: Back goes nowhere, unless back_opens_clock is on.
         if (backOpensClock) startActivity(new Intent(this, ClockActivity.class));
     }
+
+    @Override void atelierClassic(boolean persist){if(persist)AtelierActivity.enable(this,false);hideAtelier();if(volumeHud!=null)volumeHud.close();volumeHud=new VolumeHud(this,root);root.post(()->focusTile(0));}
+    @Override void atelierAdvanced(){atelierClassic(false);startActivityForResult(new Intent(this,LauncherSettingsActivity.class),LAUNCHER_SETTINGS_REQUEST);}
+    @Override void atelierInputs(){atelierClassic(false);root.post(this::showInputs);}
 
     // ---- glass highlight -------------------------------------------------------------------------
 
