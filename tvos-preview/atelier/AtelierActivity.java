@@ -47,6 +47,7 @@ public final class AtelierActivity extends Activity {
     String s(String en,String russian){return ru?russian:en;}
     int u(float n){return Math.round(n*scale);}
     String focused(){View v=getCurrentFocus();return v!=null && v.getTag() instanceof String?(String)v.getTag():restore;}
+    void refocus(String key){View v=targets.get(key);if(v!=null)v.post(v::requestFocus);}
     void scanApps(){if(discovery)return;discovery=true;
         io.execute(()->{ArrayList<App> found=new ArrayList<>(); PackageManager pm=getPackageManager();Set<String> seen=new HashSet<>();
             try{for(ResolveInfo ri:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),0)){

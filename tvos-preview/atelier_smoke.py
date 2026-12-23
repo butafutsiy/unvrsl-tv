@@ -25,7 +25,12 @@ def shot(name):
     data=run("exec-out","screencap","-p");assert data.startswith(b"\x89PNG");(out/(name+".png")).write_bytes(data)
     (out/(name+".xml")).write_bytes(ET.tostring(tree(),encoding="utf-8"))
 def launch():
-    result=shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",pkg).decode()
+    # TV Home asks PackageManager for a Leanback launch activity, then starts that component.
+    # An unqualified "am start" adds MATCH_DEFAULT_ONLY and is not equivalent to TV Home.
+    query=shell("cmd","package","query-activities","--brief","--query-flags","0","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",pkg).decode()
+    component=next((x.strip() for x in query.splitlines() if x.strip().startswith(pkg+"/") and x.strip().endswith("AtelierActivity")),None)
+    if not component:raise AssertionError("No Leanback component: "+query)
+    result=shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-n",component).decode()
     if "Error" in result or "Exception" in result:raise AssertionError(result)
     time.sleep(1.0)
 def on_failure(typ, value, tb):
@@ -35,10 +40,17 @@ def on_failure(typ, value, tb):
     except Exception: pass
     sys.__excepthook__(typ,value,tb)
 sys.excepthook=on_failure
+key("DPAD_RIGHT")
 launch()
+shot("00-first-frame")
 find(("Get started","Начать"),True);shot("01-welcome");key("DPAD_CENTER")
 find(("Browse apps","К приложениям"),True);shot("02-home")
-tap("Settings","Настройки");find(("Appearance","Оформление"),True)
+# Remote travel from the primary action to the dock, utility strip and settings.
+key("DPAD_DOWN");key("DPAD_DOWN");shot("02b-home-remote-focus")
+key("DPAD_UP");key("DPAD_UP");key("DPAD_UP")
+# Travel along the navigation bar, clamping after its final item.
+key("DPAD_RIGHT");key("DPAD_RIGHT");key("DPAD_RIGHT")
+find(("Settings","Настройки"),True);key("DPAD_CENTER");find(("Appearance","Оформление"),True)
 key("DPAD_RIGHT");find(("Palette, Slate","Палитра, Сланец"),True);shot("03-settings-focus")
 key("DPAD_CENTER");find(("Palette, Amber","Палитра, Янтарь"),True)
 key("BACK");find(("Appearance","Оформление"),True)
