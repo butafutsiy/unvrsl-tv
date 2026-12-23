@@ -28,6 +28,13 @@ def launch():
     result=shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",pkg).decode()
     if "Error" in result or "Exception" in result:raise AssertionError(result)
     time.sleep(1.0)
+def on_failure(typ, value, tb):
+    try:
+        (out/"failure.png").write_bytes(run("exec-out","screencap","-p"))
+        (out/"failure.xml").write_bytes(ET.tostring(tree(),encoding="utf-8"))
+    except Exception: pass
+    sys.__excepthook__(typ,value,tb)
+sys.excepthook=on_failure
 launch()
 find(("Get started","Начать"),True);shot("01-welcome");key("DPAD_CENTER")
 find(("Browse apps","К приложениям"),True);shot("02-home")
@@ -39,4 +46,9 @@ key("DPAD_DOWN");find(("Applications","Приложения"),True)
 key("DPAD_RIGHT");find(("Installed apps, Open","Установленные приложения, Открыть"),True)
 key("DPAD_DOWN");key("DPAD_CENTER");find(("Quick access","Быстрый доступ"));key("BACK");find(("Pin apps to Home, Choose","Закрепить на главной, Выбрать"),True)
 key("BACK");key("BACK");find(("Browse apps","К приложениям"));shot("04-home-amber")
+tap("Notes","Заметки");find(("Edit note","Редактировать"));tap("Edit note","Редактировать")
+shell("input","text","AtelierQA");tap("Save","Сохранить");find(("AtelierQA",));shot("05-notes");key("BACK")
+tap("Weather","Погода");find(("Choose city","Выбрать город"));shot("06-weather");key("BACK")
+tap("Rates","Курсы");find(("Refresh rates","Обновить курсы"));shot("07-rates");key("BACK")
+tap("VPN");find(("Open VPN","Открыть VPN"));shot("08-vpn");key("BACK")
 shell("am","force-stop",pkg);launch();find(("Browse apps","К приложениям"));print("PASS: real TV launch intent, onboarding, Home, categories, DPAD transitions, palette, pin navigation, Back, repeat launch",flush=True)
