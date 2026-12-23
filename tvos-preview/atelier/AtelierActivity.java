@@ -168,5 +168,32 @@ public final class AtelierActivity extends Activity {
     }
     void advanced(String pg){startActivity(new Intent(this,SettingsActivity.class).putExtra("page",pg));}
     void system(String key){try{startActivity(new Intent(key));}catch(RuntimeException e){Toast.makeText(this,s("Not available on this TV","Недоступно на этом ТВ"),Toast.LENGTH_SHORT).show();}}
+    /** TV rows are semantic. Never let geometric FocusFinder wrap from a header edge into a widget. */
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        int k=e.getKeyCode();
+        if(k!=KeyEvent.KEYCODE_DPAD_LEFT&&k!=KeyEvent.KEYCODE_DPAD_RIGHT&&k!=KeyEvent.KEYCODE_DPAD_UP&&k!=KeyEvent.KEYCODE_DPAD_DOWN)return super.dispatchKeyEvent(e);
+        View here=getCurrentFocus();if(here==null || !(here.getTag() instanceof String))return super.dispatchKeyEvent(e);
+        String id=(String)here.getTag(),next=null;boolean left=k==KeyEvent.KEYCODE_DPAD_LEFT,right=k==KeyEvent.KEYCODE_DPAD_RIGHT,up=k==KeyEvent.KEYCODE_DPAD_UP;
+        String[] tabs={"tabHome","tabApps","tabSettings"};
+        if(id.startsWith("tab")){
+            int n=Arrays.asList(tabs).indexOf(id);
+            if(n>=0 && (left||right))next=tabs[AtelierState.limit(n+(right?1:-1),0,2)];
+            else if(up)next=id;
+            else if(state.screen==Screen.HOME)next="primary";
+            else if(state.screen==Screen.SETTINGS)next="cat"+state.group;
+            else if(state.screen==Screen.DESK)next="deskMain";
+            else if(state.screen==Screen.APPS)next=apps.isEmpty()?"deviceApps":"app0";
+        } else if(state.screen==Screen.HOME){
+            ArrayList<String> dock=new ArrayList<>();for(int n=0;n<4;n++)if(targets.containsKey("dock"+n))dock.add("dock"+n);dock.add("all");
+            int n=dock.indexOf(id);
+            if(id.equals("primary"))next=up?"tabHome":(left||right)?id:dock.get(0);
+            else if(n>=0)next=up?"primary":(left||right)?dock.get(AtelierState.limit(n+(right?1:-1),0,dock.size()-1)):"tool"+Math.min(n,3);
+            else if(id.startsWith("tool")){
+                int t=id.charAt(4)-'0';next=up?dock.get(Math.min(t,dock.size()-1)):(left||right)?"tool"+AtelierState.limit(t+(right?1:-1),0,3):id;
+            }
+        }
+        if(next!=null&&targets.containsKey(next)){if(e.getAction()==KeyEvent.ACTION_DOWN&&!id.equals(next))targets.get(next).requestFocus();return true;}
+        return super.dispatchKeyEvent(e);
+    }
     @Override public void onBackPressed(){if(choosingPin && state.screen==Screen.APPS){choosingPin=false;state.open(Screen.SETTINGS);state.group=1;state.detail=true;restore="opt1";render();return;}if(state.back()){restore=state.screen==Screen.SETTINGS?"cat"+state.group:lastHome;render();}else{super.onBackPressed();}}
 }

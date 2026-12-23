@@ -38,6 +38,11 @@ def on_failure(typ, value, tb):
         (out/"failure.png").write_bytes(run("exec-out","screencap","-p"))
         (out/"failure.xml").write_bytes(ET.tostring(tree(),encoding="utf-8"))
     except Exception: pass
+    # Keep useful device evidence even if one directional assertion fails, without masking it.
+    try:
+        tap("Home","Главная");shot("fallback-home")
+        tap("Settings","Настройки");shot("fallback-settings")
+    except Exception: pass
     sys.__excepthook__(typ,value,tb)
 sys.excepthook=on_failure
 key("DPAD_RIGHT")
