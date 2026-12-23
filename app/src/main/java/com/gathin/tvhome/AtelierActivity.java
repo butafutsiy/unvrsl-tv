@@ -135,7 +135,25 @@ public abstract class AtelierActivity extends Activity {
             vpnPill=row();vpnPill.setGravity(Gravity.CENTER);vpnShield=new AtelierGlyph(this,3);vpnPill.addView(vpnShield,lp(16,16));space(vpnPill,5);
             vpnLabel=txt("VPN",13,PAPER,true);vpnPill.addView(vpnLabel);control(vpnPill,"tabVpn",vpnLabel,false,()->desk.net.toggle(()->{},this::atelierVpnChanged));
             vpnPill.setOnLongClickListener(v->{desk.net.open(()->{},this::atelierVpnChanged);return true;});
-            vpnPill.setOnFocusChangeListener((v,on)->paintVpn(vpnState!=null?vpnState:desk.net.read()));
+            // Some TV remotes report a flagged repeat, others only hold between DOWN and UP.
+            // Decide once on UP so opening a dialog can't feed the same release into its first row.
+            final boolean[] press={false,false};final long[] start={0};
+            vpnPill.setOnKeyListener((v,k,e)->{
+                if(k!=KeyEvent.KEYCODE_DPAD_CENTER&&k!=KeyEvent.KEYCODE_ENTER&&k!=KeyEvent.KEYCODE_NUMPAD_ENTER)return false;
+                if(e.getAction()==KeyEvent.ACTION_DOWN){
+                    if(!press[0]){press[0]=true;press[1]=false;start[0]=e.getEventTime();v.setAlpha(.86f);}
+                    if(e.isLongPress()||e.getRepeatCount()>0)press[1]=true;
+                    return true;
+                }
+                if(e.getAction()==KeyEvent.ACTION_UP){
+                    boolean use=press[0]&&v.hasFocus()&&!e.isCanceled();
+                    boolean held=press[1]||e.getEventTime()-start[0]>=ViewConfiguration.getLongPressTimeout();
+                    press[0]=false;press[1]=false;v.setAlpha(1f);
+                    if(use){if(held)v.performLongClick();else v.performClick();}return true;
+                }
+                return false;
+            });
+            vpnPill.setOnFocusChangeListener((v,on)->{if(!on){press[0]=false;press[1]=false;v.setAlpha(1f);}paintVpn(vpnState!=null?vpnState:desk.net.read());});
             utility.addView(vpnPill,lp(108,32));paintVpn(desk.net.read());
         }
         if(pref.getBoolean("clock",true)){TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm a");clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(15));clock.setTextColor(PAPER);clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);utility.addView(clock,lp(82,M));}}
