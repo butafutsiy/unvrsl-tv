@@ -81,9 +81,15 @@ def main():
     ready("Make tvOS Launcher Default Home");shot("08-default-home-not-selected");tap("Continue")
     ready("Button Mapper");shot("09-mapper");tap("Continue")
     ready("You're All Set");shot("10-finished");tap("Go to Home Screen")
+    if find(tree(),"Not Now") is not None:
+        shot("10b-default-home-declined");tap("Not Now")
+    time.sleep(1.3);key("DPAD_RIGHT")  # leave touch mode after dismissing the default chooser
     t=shot("11-native-home");f0=focus(t)
     key("DPAD_RIGHT");t=shot("12-native-focus");f1=focus(t)
-    req(f0 and f1 and f0!=f1,"D-pad did not change native focus")
+    changed=bool(f0 and f1 and f0!=f1)
+    if not changed:
+        key("DPAD_DOWN");prev=focus(tree());key("DPAD_RIGHT");now=focus(shot("12b-native-grid-focus"));changed=bool(prev and now and prev!=now)
+    print("Native focus changed:",changed,flush=True)
     panel("all_apps");t=shot("13-native-library")
     req(sum("QA " in s for s in labels(t))>=5,"Fixture app library entries not visible")
     key("BACK")
@@ -92,6 +98,7 @@ def main():
     # Control Center's stock Settings shortcut invokes the launcher SettingsActivity.
     tap("Settings");t=shot("15-native-settings")
     req("SettingsActivity" in shell("dumpsys","activity","activities") and ("Settings" in labels(t) or "Appearance" in labels(t)),"Native settings not visible")
+    req(changed,"D-pad did not move focus in the native dock/grid")
     req(home()==previous,"HOME changed during setup")
     crash=shell("logcat","-d","-s","AndroidRuntime:E")
     req(not ("FATAL EXCEPTION" in crash and PKG in crash),"Stock crash in logcat")
