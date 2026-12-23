@@ -17,9 +17,10 @@ final class AtelierDesk {
     String[] titles(){return new String[]{s("Notes","Заметки"),s("Weather","Погода"),s("Rates","Курсы"),s("Network & VPN","Сеть и VPN")};}
     String weatherLine(){int p=hub.profile();if(hub.enabled(p,"weather")&&hub.get(p,"city").isEmpty())return s("Choose a city","Выбрать город");return hub.enabled(p,"weather")?hub.summary(p,"weather"):"Выключена";}
     String note(){return hub.get(hub.profile(),"notes");}
-    String rateGlance(){int p=hub.profile();if(!hub.get(p,"fx_optin").isEmpty()&&hub.get(p,"fx_fiat").isEmpty()&&hub.get(p,"fx_crypto").isEmpty())return s("No saved rates","Нет сохранённых курсов");return RateOptions.display(hub,hub.profile(),false,true).split("\n")[0];}
+    String rateGlance(){int p=hub.profile();if(hub.get(p,"fx_fiat").isEmpty()&&hub.get(p,"fx_crypto").isEmpty())return s("No saved rates","Нет сохранённых курсов");return RateOptions.display(hub,hub.profile(),false,true).split("\n")[0];}
+    String networkGlance(){HubNetwork.State n=net.read();if(!n.known)return s("Status unavailable","Статус недоступен");if(!n.online)return s("No internet","Без интернета");return n.ethernet?"Ethernet":n.wifi?"Wi-Fi":s("Online","В сети");}
     void strip(LinearLayout page){LinearLayout row=a.row();row.setBackground(a.bg(0xd21a2732,17,0));row.setPadding(a.u(5),a.u(4),a.u(5),a.u(4));page.addView(row,a.lp(-1,69));String[] names=titles();
-        String[] subs={note().trim().isEmpty()?s("Write a note","Создать запись"):note().trim().replace('\n',' '),weatherLine(),rateGlance(),net.read().internet()};
+        String[] subs={note().trim().isEmpty()?s("Write a note","Создать запись"):note().trim().replace('\n',' '),weatherLine(),rateGlance(),networkGlance()};
         for(int i=0;i<4;i++){final int k=i;LinearLayout b=a.col();b.setGravity(Gravity.CENTER_VERTICAL);b.setPadding(a.u(13),0,a.u(9),0);TextView title=a.txt(names[i],17,0xfff3f5f4,true);
             TextView subtitle=a.txt(subs[i],13,0xffc7d0d6,false);subtitle.setSingleLine();subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout top=a.row();AtelierGlyph glyph=new AtelierGlyph(a,k);top.addView(glyph,a.lp(19,19));a.space(top,8);top.addView(title);b.addView(top);a.space(b,4);b.addView(subtitle);
             a.control(b,"tool"+i,title,false,()->{which=k;status="";a.route(AtelierState.Screen.DESK,"deskMain");});

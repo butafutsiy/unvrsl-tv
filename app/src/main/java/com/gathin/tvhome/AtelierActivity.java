@@ -178,7 +178,7 @@ public abstract class AtelierActivity extends Activity {
         flex(page);heading(page,s("Applications","Приложения"),25);space(page,9);
         LinearLayout dock=row();page.addView(dock,lp(M,103));int count=Math.min(4,apps.size());for(int i=0;i<count;i++){appCard(dock,apps.get(i),"dock"+i);space(dock,10);}
         LinearLayout all=col();all.setPadding(u(12),u(12),u(12),u(8));all.setGravity(Gravity.CENTER);AtelierGlyph grid=new AtelierGlyph(this,4);all.addView(grid,lp(31,31));space(all,7);
-        TextView label=txt(s("All apps","Все приложения"),16,PAPER,true);all.addView(label);control(all,"all",label,false,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
+        TextView label=txt(s("All apps","Все приложения"),16,PAPER,true);label.setGravity(Gravity.CENTER);all.addView(label);control(all,"all",label,false,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
         all.setOnFocusChangeListener((v,on)->{focusStyle(all,label,on,false);grid.tint(on?INK:MUTED);if(on)spotlight(null);});dock.addView(all,lp(154,100));
         space(page,16);desk.strip(page);
     }
