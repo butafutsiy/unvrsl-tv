@@ -15,20 +15,20 @@ final class AtelierDesk {
     AtelierDesk(AtelierActivity a){this.a=a;hub=new HubData(a);net=new HubNetwork(a);}
     String s(String en,String ru){return a.s(en,ru);}
     String[] titles(){return new String[]{s("Notes","Заметки"),s("Weather","Погода"),s("Rates","Курсы"),"VPN"};}
-    String weatherLine(){int p=hub.profile();return hub.enabled(p,"weather")?hub.summary(p,"weather"):"Выключена";}
+    String weatherLine(){int p=hub.profile();if(hub.enabled(p,"weather")&&hub.get(p,"city").isEmpty())return s("Choose a city","Выбрать город");return hub.enabled(p,"weather")?hub.summary(p,"weather"):"Выключена";}
     String note(){return hub.get(hub.profile(),"notes");}
-    String rateGlance(){return RateOptions.display(hub,hub.profile(),false,true).split("\n")[0];}
-    void strip(LinearLayout page){a.space(page,11);LinearLayout row=a.row();page.addView(row,a.lp(-1,62));String[] names=titles();
+    String rateGlance(){int p=hub.profile();if(!hub.get(p,"fx_optin").isEmpty()&&hub.get(p,"fx_fiat").isEmpty()&&hub.get(p,"fx_crypto").isEmpty())return s("No saved rates","Нет сохранённых курсов");return RateOptions.display(hub,hub.profile(),false,true).split("\n")[0];}
+    void strip(LinearLayout page){LinearLayout row=a.row();row.setBackground(a.bg(0xd21a2732,17,0));row.setPadding(a.u(5),a.u(4),a.u(5),a.u(4));page.addView(row,a.lp(-1,69));String[] names=titles();
         String[] subs={note().trim().isEmpty()?s("Write a note","Создать запись"):note().trim().replace('\n',' '),weatherLine(),rateGlance(),net.read().vpnText()};
         for(int i=0;i<4;i++){final int k=i;LinearLayout b=a.col();b.setGravity(Gravity.CENTER_VERTICAL);b.setPadding(a.u(13),0,a.u(9),0);TextView title=a.txt(names[i],17,0xfff3f5f4,true);
-            TextView subtitle=a.txt(subs[i],13,0xffc7d0d6,false);subtitle.setSingleLine();subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);b.addView(title);a.space(b,3);b.addView(subtitle);
+            TextView subtitle=a.txt(subs[i],13,0xffc7d0d6,false);subtitle.setSingleLine();subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout top=a.row();AtelierGlyph glyph=new AtelierGlyph(a,k);top.addView(glyph,a.lp(19,19));a.space(top,8);top.addView(title);b.addView(top);a.space(b,4);b.addView(subtitle);
             a.control(b,"tool"+i,title,false,()->{which=k;status="";a.route(AtelierState.Screen.DESK,"deskMain");});
-            b.setOnFocusChangeListener((v,on)->{a.focusStyle(b,title,on,false);subtitle.setTextColor(on?0xff273441:0xffc7d0d6);});
-            if(i>0)a.space(row,9);row.addView(b,new LinearLayout.LayoutParams(0,a.u(61),1));}
+            b.setOnFocusChangeListener((v,on)->{a.focusStyle(b,title,on,false);subtitle.setTextColor(on?0xff273441:0xffc7d0d6);glyph.tint(on?0xff273441:0xffd7e3e7);});
+            if(i>0){View line=new View(a);line.setBackgroundColor(0x577d91a0);row.addView(line,a.lp(1,30));}row.addView(b,new LinearLayout.LayoutParams(0,a.u(61),1));}
     }
     boolean visible(int kind){return !a.isFinishing()&&!a.isDestroyed()&&a.state().screen==AtelierState.Screen.DESK&&which==kind;}
     void update(int kind){if(visible(kind)){a.rememberFocus();a.render();}}
-    void screen(LinearLayout page){a.space(page,22);a.heading(page,titles()[which],35);a.space(page,14);LinearLayout body=a.col();body.setPadding(a.u(20),a.u(15),a.u(20),a.u(16));body.setBackground(a.bg(0xd91b2630,17,0x65a0aeb9));page.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+    void screen(LinearLayout page){a.space(page,22);a.heading(page,titles()[which],35);a.space(page,14);LinearLayout body=a.col();body.setPadding(a.u(20),a.u(15),a.u(20),a.u(16));body.setBackground(a.bg(0xcc1e2c38,18,0));page.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         if(which==0){
             String memo=note();TextView t=a.txt(memo.trim().isEmpty()?s("A place for your notes.","Здесь можно оставить заметку."):memo,22,0xfff3f5f4,false);t.setMaxLines(5);t.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(t);
             a.space(body,14);LinearLayout controls=a.row();body.addView(controls);a.button(controls,"deskMain",s("Edit note","Редактировать"),180,40,false,this::edit);a.space(controls,10);

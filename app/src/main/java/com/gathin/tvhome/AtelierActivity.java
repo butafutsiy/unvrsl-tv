@@ -17,7 +17,7 @@ import static com.gathin.tvhome.AtelierState.Screen;
 
 /** New visual surface hosted by the original Alpha HOME. No second stack, data sandbox or background service. */
 public abstract class AtelierActivity extends Activity {
-    private static final int PAPER=0xfff3f5f4, INK=0xff141e28, MUTED=0xffc7d0d6, SURFACE=0xd7283442, PANEL=0xb51b2530, LINE=0x65a0aeb9;
+    private static final int PAPER=0xfff8f9fa, INK=0xff14212b, MUTED=0xffc5d0da, SURFACE=0xde2a3946, PANEL=0xb71a2733, LINE=0x286e8793;
     private static final int M=-1,W=-2;
     private AtelierDesk desk;
     android.content.SharedPreferences prefs(){return pref;} AtelierState state(){return state;} void background(Runnable r){io.execute(r);} void rememberFocus(){restore=focused();}
@@ -28,7 +28,7 @@ public abstract class AtelierActivity extends Activity {
     private String restore="home", lastHome="primary"; private boolean discovery, choosingPin;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final ArrayList<App> apps=new ArrayList<>();
-    private static final class App {final String label;final ComponentName id; final Drawable icon;App(String s,ResolveInfo i,Drawable d){label=s;id=new ComponentName(i.activityInfo.packageName,i.activityInfo.name);icon=d;}}
+    private static final class App {final String label;final ComponentName id; final Drawable icon,banner;App(String s,ResolveInfo i,Drawable d, Drawable banner){this.banner=banner;label=s;id=new ComponentName(i.activityInfo.packageName,i.activityInfo.name);icon=d;}}
     private FrameLayout legacy, parent;
     abstract void atelierInputs();
     abstract void atelierAdvanced();
@@ -45,7 +45,7 @@ public abstract class AtelierActivity extends Activity {
         pref=getSharedPreferences("atelier",MODE_PRIVATE);desk=new AtelierDesk(this);if(b!=null)desk.which=AtelierState.limit(b.getInt("tool"),0,3);
         ru="ru".equals(Locale.getDefault().getLanguage()); still=pref.getBoolean("still",Config.load(this).reducedMotion);
         tone=AtelierState.limit(pref.getInt("tone",0),0,2); state=new AtelierState(pref.getBoolean("started",false));
-        restore=state.screen==Screen.WELCOME?"enter":"primary";
+        restore=state.screen==Screen.WELCOME?"enter":homeFocus();
         if(b!=null){try{state.screen=Screen.valueOf(b.getString("screen","HOME"));}catch(IllegalArgumentException ignored){}
             state.group=AtelierState.limit(b.getInt("group"),0,2);state.detail=b.getBoolean("detail");choosingPin=b.getBoolean("pin",false);restore=b.getString("focus",restore);lastHome=b.getString("lastHome","primary");}
         canvas=new FrameLayout(this);parent.addView(canvas,new FrameLayout.LayoutParams(-1,-1));legacy.setVisibility(View.INVISIBLE);
@@ -63,7 +63,7 @@ public abstract class AtelierActivity extends Activity {
         io.execute(()->{ArrayList<App> found=new ArrayList<>(); PackageManager pm=getPackageManager();Set<String> seen=new HashSet<>();
             try{for(ResolveInfo ri:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),0)){
                 if(ri.activityInfo==null||!ri.activityInfo.enabled||!ri.activityInfo.exported||getPackageName().equals(ri.activityInfo.packageName)||!seen.add(ri.activityInfo.packageName))continue;
-                try{found.add(new App(String.valueOf(ri.loadLabel(pm)),ri,ri.loadIcon(pm)));}catch(RuntimeException ignored){}
+                try{found.add(new App(String.valueOf(ri.loadLabel(pm)),ri,ri.loadIcon(pm),ri.activityInfo.loadBanner(pm)));}catch(RuntimeException ignored){}
             }}catch(RuntimeException ignored){}
             found.sort((a,b)->java.text.Collator.getInstance().compare(a.label,b.label));
             runOnUiThread(()->{if(isDestroyed()||isFinishing())return;discovery=false;ready=true;apps.clear();apps.addAll(found);orderPins();if(state.screen==Screen.APPS||state.screen==Screen.HOME){restore=focused();render();}});
@@ -78,10 +78,10 @@ public abstract class AtelierActivity extends Activity {
         if(!atelierVisible()||isFinishing()||isDestroyed()||canvas.getWidth()<1||canvas.getHeight()<1)return;
         scale=Math.min(canvas.getWidth()/960f,canvas.getHeight()/540f);
         targets.clear();canvas.removeAllViews();canvas.addView(new Atmosphere(this,tone,state.screen==Screen.SETTINGS||state.screen==Screen.APPS||state.screen==Screen.DESK));
-        page=col();page.setPadding(u(42),u(22),u(42),u(23));canvas.addView(page,new FrameLayout.LayoutParams(M,M));
+        page=col();page.setPadding(u(44),u(22),u(44),u(25));canvas.addView(page,new FrameLayout.LayoutParams(M,M));
         header(); if(state.screen==Screen.WELCOME)welcome();else if(state.screen==Screen.HOME)home();else if(state.screen==Screen.APPS)library();else if(state.screen==Screen.DESK)desk.screen(page);else settings();
-        View focus=targets.get(restore);if(focus==null){String def=state.screen==Screen.WELCOME?"enter":state.screen==Screen.HOME?"primary":state.screen==Screen.APPS?"tabApps":state.screen==Screen.DESK?"deskMain":"cat"+state.group;focus=targets.get(def);}
-        if(focus!=null)focus.requestFocus();
+        View focus=targets.get(restore);if(focus==null){String def=state.screen==Screen.WELCOME?"enter":state.screen==Screen.HOME?homeFocus():state.screen==Screen.APPS?"tabApps":state.screen==Screen.DESK?"deskMain":"cat"+state.group;focus=targets.get(def);}
+        if(focus==null&&state.screen==Screen.HOME)focus=targets.get(homeFocus());if(focus!=null)focus.requestFocus();
     }
     LinearLayout col(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setClipChildren(false);v.setClipToPadding(false);return v;}
     LinearLayout row(){LinearLayout v=col();v.setOrientation(LinearLayout.HORIZONTAL);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
@@ -91,11 +91,14 @@ public abstract class AtelierActivity extends Activity {
     TextView txt(String str,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(str);v.setTextColor(color);v.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(size));v.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));v.setIncludeFontPadding(false);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
     GradientDrawable bg(int color,int r,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(u(r));if(stroke!=0)d.setStroke(Math.max(1,u(1.3f)),stroke);return d;}
     void focusStyle(View v,TextView label,boolean on,boolean selected){
-        boolean tab=v.getTag() instanceof String && ((String)v.getTag()).startsWith("tab");
-        int fill=on?PAPER:selected?(tab?0x6d52697b:0xff425463):tab?0x00182028:SURFACE;
-        int line=on?0xffffffff:selected?(tab?0:0x99a3b8c5):tab?0:LINE;
-        v.setBackground(bg(fill,tab?18:11,line));label.setTextColor(on?INK:tab&&!selected?MUTED:PAPER);
-        v.animate().cancel();float z=on?1.022f:1f; if(still || !v.isLaidOut()){v.setScaleX(z);v.setScaleY(z);}else{v.animate().scaleX(z).scaleY(z).setDuration(125).start();}
+        String id=v.getTag() instanceof String?(String)v.getTag():"";
+        boolean tab=id.startsWith("tab"), side=id.startsWith("cat"), opt=id.startsWith("opt"), tool=id.startsWith("tool"), tile=id.startsWith("dock")||id.startsWith("app")||id.equals("all");
+        boolean cta=id.equals("primary")||id.equals("enter");int fill=on?PAPER:cta?0xffd3e2e8:selected?(tab?0x73546978:0xff466071):tab||side||opt||tool?0x00000000:tile?0xff293847:SURFACE;
+        int line=on?0xffffffff:0;
+        v.setBackground(bg(fill,tab||cta?24:side||opt?11:14,line));label.setTextColor(on||cta?INK:(tab&&!selected||side&&!selected)?MUTED:PAPER);
+        v.animate().cancel();float z=on&&!still?(tile?1.035f:opt||tool?1.008f:1.018f):1f;
+        v.setElevation(on&&!still?u(4):0);
+        if(still||!v.isLaidOut()){v.setScaleX(z);v.setScaleY(z);}else{v.animate().scaleX(z).scaleY(z).setDuration(145).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
     }
     void control(View v,String id,TextView label,boolean selected,Runnable run){
         v.setFocusable(true);v.setClickable(true);v.setTag(id);v.setId(View.generateViewId());targets.put(id,v);focusStyle(v,label,false,selected);
@@ -106,56 +109,67 @@ public abstract class AtelierActivity extends Activity {
         TextView t=txt(name,17,PAPER,true);t.setGravity(Gravity.CENTER);t.setPadding(u(10),0,u(10),0);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
         control(t,id,t,selected,run);p.addView(t,lp(width,height));return t;
     }
-    void header(){LinearLayout bar=row();page.addView(bar,lp(M,40));TextView brand=txt("UNVRSL",21,PAPER,true);brand.setLetterSpacing(.025f);bar.addView(brand);
-        space(bar,9);TextView tv=txt("TV",12,MUTED,true);bar.addView(tv);space(bar,40);
-        if(state.screen!=Screen.WELCOME){button(bar,"tabHome",s("Home","Главная"),102,33,state.screen==Screen.HOME,()->route(Screen.HOME,"primary"));space(bar,8);
-            button(bar,"tabApps",s("Apps","Приложения"),130,33,state.screen==Screen.APPS,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));space(bar,8);
-            button(bar,"tabSettings",s("Settings","Настройки"),120,33,state.screen==Screen.SETTINGS,()->route(Screen.SETTINGS,"cat"+state.group));}
-        flex(bar); TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm a");clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(15));clock.setTextColor(PAPER);if(pref.getBoolean("clock",true))bar.addView(clock);
-    }
+    void header(){LinearLayout bar=row();page.addView(bar,lp(M,40));TextView brand=txt("UNVRSL",21,PAPER,true);brand.setLetterSpacing(-.045f);bar.addView(brand);
+        space(bar,6);TextView tv=txt("TV",12,MUTED,true);bar.addView(tv);flex(bar);
+        if(state.screen!=Screen.WELCOME){LinearLayout nav=row();nav.setPadding(u(4),u(3),u(4),u(3));nav.setBackground(bg(0xbd23313e,26,0));bar.addView(nav,lp(W,39));
+            button(nav,"tabHome",s("Home","Главная"),98,32,state.screen==Screen.HOME,()->route(Screen.HOME,homeFocus()));
+            button(nav,"tabApps",s("Apps","Приложения"),130,32,state.screen==Screen.APPS,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
+            button(nav,"tabSettings",s("Settings","Настройки"),120,32,state.screen==Screen.SETTINGS,()->route(Screen.SETTINGS,"cat"+state.group));}flex(bar);
+        TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm a");clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(16));clock.setTextColor(PAPER);clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);if(pref.getBoolean("clock",true))bar.addView(clock,lp(94,M));}
     TextView kicker(LinearLayout c,String str){TextView t=txt(str,12,MUTED,true);t.setLetterSpacing(.14f);c.addView(t);return t;}
     void heading(LinearLayout c,String str,int n){TextView t=txt(str,n,PAPER,true);t.setLetterSpacing(-.045f);c.addView(t);}
     void welcome(){flex(page);kicker(page,s("WELCOME","ДОБРО ПОЖАЛОВАТЬ"));space(page,11);
         heading(page,s("Make yourself\nat home.","Как дома."),55);space(page,12);
-        page.addView(txt(s("Your TV apps together. Move with the arrows\nand press OK to choose.","Все приложения телевизора в одном месте.\nСтрелки для выбора, OK для запуска."),19,MUTED,false));space(page,26);
-        LinearLayout actions=row();page.addView(actions);button(actions,"enter",s("Get started","Начать"),172,46,true,()->{pref.edit().putBoolean("started",true).apply();route(Screen.HOME,"primary");});
+        page.addView(txt(s("Your apps, one remote.\nUse the arrows to move and OK to open.","Ваши приложения в одном месте.\nВыбирайте стрелками, открывайте кнопкой OK."),19,MUTED,false));space(page,26);
+        LinearLayout actions=row();page.addView(actions);button(actions,"enter",s("Get started","Начать"),172,46,true,()->{pref.edit().putBoolean("started",true).apply();route(Screen.HOME,homeFocus());});
         flex(page);page.addView(txt(s("Your profiles and settings are already here.","Ваши профили и настройки уже здесь."),13,MUTED,false));
     }
     App recent(){App result=null;long latest=0;for(App a:apps){long t=LastOpened.get(this,a.id.getPackageName());if(t>latest){result=a;latest=t;}}return result;}
     void launch(App a){SmartVpn.before(this,a.id.getPackageName(),this::atelierVisible,()->{try{startActivity(Intent.makeMainActivity(a.id));RecentHistory.record(this,a.id.getPackageName());LastOpened.record(this,a.id.getPackageName());}catch(RuntimeException e){Toast.makeText(this,s("App unavailable","Не удалось открыть приложение"),Toast.LENGTH_SHORT).show();scanApps();}});}
-    void home(){flex(page); App a=recent();kicker(page,a==null?s("YOUR SPACE","ВАШ ЭКРАН"):s("LAST OPENED","НЕДАВНО ОТКРЫТО"));space(page,10);
-        TextView hero=txt(a==null?s("Home cinema","Домашний экран"):a.label,46,PAPER,true);hero.setSingleLine();hero.setEllipsize(TextUtils.TruncateAt.END);hero.setLetterSpacing(-.04f);page.addView(hero,lp(560,W));
-        space(page,8);page.addView(txt(a==null?s("Choose an app to get started.","Выберите приложение, чтобы начать."):s("Return to the app you used last.","Откройте приложение, которым пользовались последним."),17,MUTED,false));space(page,17);
-        LinearLayout go=row();page.addView(go);button(go,"primary",a==null?s("Browse apps","К приложениям"):s("Open app","Открыть"),162,42,true,()->{if(a!=null)launch(a);else route(Screen.APPS,apps.isEmpty()?"tabApps":"app0");});flex(page);
-        heading(page,s("Quick access","Быстрый доступ"),22);space(page,11);LinearLayout dock=row();page.addView(dock,lp(M,69));
-        int count=Math.min(4,apps.size());for(int i=0;i<count;i++){appCard(dock,apps.get(i),"dock"+i);space(dock,10);}
-        button(dock,"all",s("All apps","Все приложения"),143,61,false,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));desk.strip(page);
+    private TextView shelfName,shelfCaption;private App spotlight;
+    String homeFocus(){return apps.isEmpty()?"all":"dock0";}
+    void spotlight(App app){if(shelfName==null)return;spotlight=app;
+        shelfName.setText(app==null?s("Applications","Приложения"):app.label);
+        shelfCaption.setText(app==null?s("Browse apps installed on this TV.","Откройте библиотеку приложений на телевизоре."):pinned(app)?s("Pinned to your Home Screen","Закреплено на главном экране"):LastOpened.get(this,app.id.getPackageName())>0?s("Recently opened on this TV","Недавно открыто на этом телевизоре"):s("Installed on this TV","Установлено на этом телевизоре"));}
+    void home(){flex(page);kicker(page,s("ON YOUR TV","НА ВАШЕМ ТЕЛЕВИЗОРЕ"));space(page,5);
+        shelfName=txt("",46,PAPER,true);shelfName.setSingleLine();shelfName.setEllipsize(TextUtils.TruncateAt.END);shelfName.setLetterSpacing(-.045f);page.addView(shelfName,lp(M,W));
+        shelfCaption=txt("",17,MUTED,false);page.addView(shelfCaption,lp(M,W));App app=recent();spotlight(app!=null?app:apps.isEmpty()?null:apps.get(0));
+        flex(page);heading(page,s("Applications","Приложения"),25);space(page,9);
+        LinearLayout dock=row();page.addView(dock,lp(M,103));int count=Math.min(4,apps.size());for(int i=0;i<count;i++){appCard(dock,apps.get(i),"dock"+i);space(dock,10);}
+        LinearLayout all=col();all.setPadding(u(12),u(12),u(12),u(8));all.setGravity(Gravity.CENTER);AtelierGlyph grid=new AtelierGlyph(this,4);all.addView(grid,lp(31,31));space(all,7);
+        TextView label=txt(s("All apps","Все приложения"),16,PAPER,true);all.addView(label);control(all,"all",label,false,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
+        all.setOnFocusChangeListener((v,on)->{focusStyle(all,label,on,false);grid.tint(on?INK:MUTED);if(on)spotlight(null);});dock.addView(all,lp(154,100));
+        space(page,16);desk.strip(page);
     }
-    void appCard(LinearLayout p,App a,String id){LinearLayout item=row();item.setPadding(u(10),0,u(9),0);ImageView icon=new ImageView(this);icon.setImageDrawable(a.icon);item.addView(icon,lp(32,32));space(item,9);
-        TextView label=txt(a.label,15,PAPER,true);label.setMaxLines(2);label.setEllipsize(TextUtils.TruncateAt.END);item.addView(label,new LinearLayout.LayoutParams(0,W,1));boolean picking=state.screen==Screen.APPS && choosingPin;
-        if(picking && pinned(a))label.setText("✓ "+a.label);
-        control(item,id,label,picking&&pinned(a),()->{if(picking)pin(a);else launch(a);});p.addView(item,lp(167,61));}
+    void appCard(LinearLayout p,App app,String id){LinearLayout item=col();item.setGravity(Gravity.CENTER);item.setPadding(u(9),u(7),u(9),u(6));
+        boolean banner=app.banner!=null;ImageView icon=new ImageView(this);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setImageDrawable(banner?app.banner:app.icon);
+        item.addView(icon,lp(banner?142:50,banner?56:50));space(item,banner?2:6);
+        TextView label=txt(app.label,16,PAPER,true);label.setSingleLine();label.setEllipsize(TextUtils.TruncateAt.END);label.setGravity(Gravity.CENTER);item.addView(label,lp(M,W));
+        boolean picking=state.screen==Screen.APPS&&choosingPin;if(picking&&pinned(app))label.setText("✓ "+app.label);
+        control(item,id,label,picking&&pinned(app),()->{if(picking)pin(app);else launch(app);});
+        item.setOnFocusChangeListener((v,on)->{focusStyle(item,label,on,picking&&pinned(app));if(on&&state.screen==Screen.HOME)spotlight(app);});
+        p.addView(item,lp(165,100));}
     void library(){space(page,27);heading(page,choosingPin?s("Quick access","Быстрый доступ"):s("Applications","Приложения"),36);space(page,7);
         page.addView(txt(choosingPin?s("Press OK to pin or unpin. Pinned apps appear first on Home.","Нажмите OK, чтобы закрепить или убрать. Закреплённые будут первыми на главной."):s("Installed on this TV","Установлены на этом телевизоре"),16,MUTED,false));space(page,20);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout list=col();list.setPadding(u(4),u(4),u(4),u(6));scroll.addView(list);page.addView(scroll,new LinearLayout.LayoutParams(M,0,1));
         if(apps.isEmpty()){list.addView(txt(!ready?s("Loading apps…","Ищем приложения…"):s("No TV apps found yet.","Пока нет приложений для ТВ."),19,PAPER,true));space(list,14);
             button(list,"deviceApps",s("Device settings","Настройки ТВ"),224,43,false,()->system(Settings.ACTION_SETTINGS));return;}
-        LinearLayout r=null;for(int i=0;i<apps.size();i++){if(i%4==0){if(i>0)space(list,12);r=row();list.addView(r,lp(M,65));}else space(r,14);appCard(r,apps.get(i),"app"+i);}
+        LinearLayout r=null;for(int i=0;i<apps.size();i++){if(i%4==0){if(i>0)space(list,12);r=row();list.addView(r,lp(M,104));}else space(r,14);appCard(r,apps.get(i),"app"+i);}
     }
     String[] cats(){return ru?new String[]{"Оформление","Приложения","Система"}:new String[]{"Appearance","Applications","System"};}
     String[] tones(){return ru?new String[]{"Сланец","Янтарь","Сумерки"}:new String[]{"Slate","Amber","Dusk"};}
-    void settings(){space(page,19);heading(page,s("Settings","Настройки"),34);space(page,12);
-        LinearLayout panel=row();panel.setGravity(Gravity.TOP);panel.setBackground(bg(PANEL,18,LINE));panel.setPadding(u(14),u(14),u(18),u(14));page.addView(panel,new LinearLayout.LayoutParams(M,0,1));
-        LinearLayout sidebar=col();sidebar.setPadding(0,u(4),u(12),0);panel.addView(sidebar,lp(203,M));
+    void settings(){space(page,25);heading(page,s("Settings","Настройки"),36);space(page,14);
+        LinearLayout panel=row();panel.setGravity(Gravity.TOP);panel.setBackground(bg(0xdc1c2a36,22,0));panel.setPadding(u(17),u(15),u(21),u(12));page.addView(panel,new LinearLayout.LayoutParams(M,0,1));
+        LinearLayout sidebar=col();sidebar.setPadding(0,u(4),u(12),0);panel.addView(sidebar,lp(221,M));
         for(int i=0;i<3;i++){final int k=i;TextView t=button(sidebar,"cat"+i,cats()[i],M,47,state.group==i,()->showGroup(k,true));t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setPadding(u(14),0,0,0);
             t.setOnKeyListener((v,key,e)->{if(key==KeyEvent.KEYCODE_DPAD_RIGHT&&e.getAction()==KeyEvent.ACTION_DOWN){showGroup(k,true);return true;}return false;});
             t.setOnFocusChangeListener((v,on)->{focusStyle(t,t,on,state.group==k);if(on&&state.group!=k){state.group=k;state.detail=false;setDetail(); syncRail();}});space(sidebar,6);}
-        View divider=new View(this);divider.setBackgroundColor(LINE);panel.addView(divider,lp(1,M));space(panel,20);
+        View divider=new View(this);divider.setBackgroundColor(0x2bafc3cf);panel.addView(divider,lp(1,M));space(panel,22);
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);detailCol=col();detailCol.setPadding(u(5),u(4),u(5),u(5));scroll.addView(detailCol);panel.addView(scroll,new LinearLayout.LayoutParams(0,M,1));setDetail();syncRail();
     }
     void syncRail(){for(int i=0;i<3;i++){View v=targets.get("cat"+i);if(v!=null){v.setSelected(state.group==i);focusStyle(v,(TextView)v,v.hasFocus(),state.group==i);}}}
     void showGroup(int k,boolean enter){state.group=k;state.detail=enter;setDetail();View v=targets.get(enter?"opt0":"cat"+k);if(v!=null)v.requestFocus();syncRail();}
-    void setDetail(){if(detailCol==null)return;for(int i=0;i<7;i++)targets.remove("opt"+i);detailCol.removeAllViews();heading(detailCol,cats()[state.group],24);space(detailCol,13);
+    void setDetail(){if(detailCol==null)return;for(int i=0;i<7;i++)targets.remove("opt"+i);detailCol.removeAllViews();heading(detailCol,cats()[state.group],27);space(detailCol,10);
         switch(state.group){
         case 0:
             action(0,s("Palette","Палитра"),tones()[tone],()->{tone=(tone+1)%3;pref.edit().putInt("tone",tone).apply();restore="opt0";render();});
@@ -173,11 +187,11 @@ public abstract class AtelierActivity extends Activity {
             action(5,s("Profile","Профиль"),String.valueOf(desk.hub.profile()+1),()->UnvrslHub.chooseProfile(this,()->{restore="opt5";render();}));
             action(4,s("Device settings","Настройки телевизора"),"Android TV",()->system(Settings.ACTION_SETTINGS));}
     }
-    void action(int n,String name,String value,Runnable run){LinearLayout box=row();box.setPadding(u(14),0,u(14),0);TextView title=txt(name,16,PAPER,true);box.addView(title,new LinearLayout.LayoutParams(0,W,1));TextView val=txt(value,14,MUTED,false);box.addView(val);
+    void action(int n,String name,String value,Runnable run){LinearLayout box=row();box.setPadding(u(14),0,u(14),0);TextView title=txt(name,18,PAPER,true);box.addView(title,new LinearLayout.LayoutParams(0,W,1));TextView val=txt(value,16,MUTED,false);box.addView(val);
         String id="opt"+n;control(box,id,title,false,run);box.setContentDescription(name+", "+value);
         box.setOnFocusChangeListener((v,on)->{focusStyle(box,title,on,false);val.setTextColor(on?INK:MUTED);if(on)state.detail=true;});
         box.setOnKeyListener((v,key,e)->{if(key==KeyEvent.KEYCODE_DPAD_LEFT && e.getAction()==KeyEvent.ACTION_DOWN){state.detail=false;targets.get("cat"+state.group).requestFocus();return true;}return false;});
-        detailCol.addView(box,lp(M,43));space(detailCol,7);
+        detailCol.addView(box,lp(M,45));View hairline=new View(this);hairline.setBackgroundColor(0x247c919f);LinearLayout.LayoutParams rule=lp(M,1);rule.setMargins(u(14),0,u(14),0);detailCol.addView(hairline,rule);space(detailCol,2);
     }
     void system(String key){try{startActivity(new Intent(key));}catch(RuntimeException e){Toast.makeText(this,s("Not available on this TV","Недоступно на этом ТВ"),Toast.LENGTH_SHORT).show();}}
     /** TV rows are semantic. Never let geometric FocusFinder wrap from a header edge into a widget. */
@@ -191,7 +205,7 @@ public abstract class AtelierActivity extends Activity {
             int n=Arrays.asList(tabs).indexOf(id);
             if(n>=0 && (left||right))next=tabs[AtelierState.limit(n+(right?1:-1),0,2)];
             else if(up)next=id;
-            else if(state.screen==Screen.HOME)next="primary";
+            else if(state.screen==Screen.HOME)next=homeFocus();
             else if(state.screen==Screen.SETTINGS)next="cat"+state.group;
             else if(state.screen==Screen.DESK)next="deskMain";
             else if(state.screen==Screen.APPS)next=apps.isEmpty()?"deviceApps":"app0";
@@ -199,7 +213,7 @@ public abstract class AtelierActivity extends Activity {
             ArrayList<String> dock=new ArrayList<>();for(int n=0;n<4;n++)if(targets.containsKey("dock"+n))dock.add("dock"+n);dock.add("all");
             int n=dock.indexOf(id);
             if(id.equals("primary"))next=up?"tabHome":(left||right)?id:dock.get(0);
-            else if(n>=0)next=up?"primary":(left||right)?dock.get(AtelierState.limit(n+(right?1:-1),0,dock.size()-1)):"tool"+Math.min(n,3);
+            else if(n>=0)next=up?"tabHome":(left||right)?dock.get(AtelierState.limit(n+(right?1:-1),0,dock.size()-1)):"tool"+Math.min(n,3);
             else if(id.startsWith("tool")){
                 int t=id.charAt(4)-'0';next=up?dock.get(Math.min(t,dock.size()-1)):(left||right)?"tool"+AtelierState.limit(t+(right?1:-1),0,3):id;
             }

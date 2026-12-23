@@ -1,34 +1,28 @@
 package com.gathin.tvhome;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.*;
 import android.view.View;
 
-/** An original horizon, drawn once per layout or palette change. No bitmaps or live blur. */
+/** A single decode of an original mountain aerial. No blur, render loop, network or brand imagery. */
 final class Atmosphere extends View {
-    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Path ridge=new Path(); Shader sky, planet, halo; float w,h,r,cx,cy;
-    final int tone; final boolean quiet;
-    private static final int[][] INK={
-        {0xff101621,0xff192935,0xff456577,0xff9bb3b0,0xff27404b,0xff142332},
-        {0xff181618,0xff2b2226,0xff715343,0xffd2ac87,0xff594040,0xff30242d},
-        {0xff10151e,0xff171f32,0xff45435f,0xffa4a0b7,0xff38384a,0xff202633}
-    };
-    Atmosphere(Context c,int tone,boolean quiet) { super(c); this.tone=AtelierState.limit(tone,0,2); this.quiet=quiet; setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
-    @Override protected void onSizeChanged(int x,int y,int ox,int oy){
-        w=x;h=y; if(w<=0||h<=0)return; int[] c=INK[tone]; cx=w*.79f; cy=h*.47f; r=h*.345f;
-        sky=new LinearGradient(0,h,w,0,new int[]{c[0],c[1],c[2]},new float[]{0,.58f,1},Shader.TileMode.CLAMP);
-        halo=new RadialGradient(cx,cy,r*1.7f,new int[]{(c[3]&0xffffff)|0x45000000,0x00000000},null,Shader.TileMode.CLAMP);
-        planet=new LinearGradient(cx-r,cy+r,cx+r*.62f,cy-r,new int[]{c[5],c[4],c[3]},new float[]{0,.78f,1},Shader.TileMode.CLAMP);
-        ridge.reset(); ridge.moveTo(0,h*.88f); ridge.cubicTo(w*.25f,h*.77f,w*.51f,h*.94f,w*.70f,h*.66f);
-        ridge.cubicTo(w*.85f,h*.48f,w*.95f,h*.65f,w,h*.48f);ridge.lineTo(w,h);ridge.lineTo(0,h);ridge.close();
+    private static Bitmap artwork;
+    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    final Rect dst=new Rect(); final int tone;final boolean quiet;
+    final ColorFilter grade;
+    LinearGradient base,shade,foot;
+    Atmosphere(Context c,int tone,boolean quiet){super(c);this.tone=AtelierState.limit(tone,0,2);this.quiet=quiet;
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if(artwork==null){BitmapFactory.Options o=new BitmapFactory.Options();ActivityManager m=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
+            if(m!=null&&m.isLowRamDevice()||PerformanceMode.low(c))o.inSampleSize=2;o.inScaled=false;artwork=BitmapFactory.decodeResource(getResources(),R.drawable.atelier_aerial,o);}
+        grade=tone==0?null:new ColorMatrixColorFilter(tone==1?new float[]{1.14f,.10f,.04f,0,11, .01f,.92f,.01f,0,4,0,.03f,.77f,0,1, 0,0,0,1,0}:new float[]{1.03f,.05f,.04f,0,3, .01f,.81f,.02f,0,0, .03f,.01f,1.10f,0,11, 0,0,0,1,0});
     }
-    @Override protected void onDraw(Canvas c) {
-        if(sky==null)return; p.setStyle(Paint.Style.FILL);p.setColor(-1);p.setShader(sky);c.drawRect(0,0,w,h,p);
-        if(!quiet){p.setShader(halo);c.drawCircle(cx,cy,r*1.7f,p);p.setShader(planet);c.drawCircle(cx,cy,r,p);
-            p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,w/1600));p.setColor(0x55e6e9e3);
-            c.drawArc(cx-r,cy-r,cx+r,cy+r,211,113,false,p);
-            p.setStyle(Paint.Style.FILL);p.setColor(0x88202935);c.drawPath(ridge,p);
-        } else {p.setShader(null);p.setColor(0x7d0d111a);c.drawRect(0,0,w,h,p);}
-    }
+    @Override protected void onSizeChanged(int w,int h,int ow,int oh){if(w<=0||h<=0)return;dst.set(0,0,w,h);
+        base=new LinearGradient(0,0,w,h,new int[]{0xff111727,tone==1?0xff403028:tone==2?0xff393048:0xff293a47,0xff121920},null,Shader.TileMode.CLAMP);
+        shade=new LinearGradient(0,0,w,0,new int[]{0x98080e18,0x64080e18,0x05080e18},new float[]{0,.42f,1},Shader.TileMode.CLAMP);
+        foot=new LinearGradient(0,0,0,h,new int[]{0x16070d17,0x04070d17,0xde0a111c},new float[]{0,.44f,1},Shader.TileMode.CLAMP);}
+    @Override protected void onDraw(Canvas c){if(base==null)return;paint.setColor(0xffffffff);paint.setShader(base);c.drawRect(dst,paint);paint.setShader(null);
+        if(artwork!=null){paint.setColorFilter(grade);paint.setAlpha(quiet?42:245);c.drawBitmap(artwork,null,dst,paint);paint.setColorFilter(null);paint.setAlpha(255);}
+        paint.setShader(shade);c.drawRect(dst,paint);paint.setShader(foot);c.drawRect(dst,paint);paint.setShader(null);}
 }
