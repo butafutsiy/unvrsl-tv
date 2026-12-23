@@ -1,0 +1,22 @@
+{
+  "release": "2.0.0-alpha46",
+  "versionCode": 65,
+  "package": "com.unvrsl.tv.next",
+  "size": 1105552,
+  "sha256": "cca7ddfc225f702d56940913d19df1d503ceda290d531d734c2155e0c2ae2f66",
+  "signingCertificateSha256": "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff",
+  "sourceCommit": "a03b31f5d8b22cc8d6d26d7754744632b1bc18bd",
+  "sourceBuild": 51364288987,
+  "sourceArtifact": 17676685801,
+  "verifiedFrom": {
+    "version": "2.0.0-alpha44",
+    "versionCode": 63,
+    "sha256": "a49007fff4f5e04ba01c0ce60413615ce65e8b984b1d897fb768329beccb8f40",
+    "testRun": 51364408646,
+    "evidenceArtifact": 17676832078,
+    "viaAlpha45EvidenceArtifact": 17675624929,
+    "source": "b3ba487f6908a90328385d4fb70f6ce5a4ef3e96"
+  },
+  "scope": "Stock Android emulator API 30. Preserved launcher HOME, UID, original installation time, theme and note through cold restart. Recovery opens. Physical TV and vendor OTA dialogs not tested.",
+  "promotedByRun": 51368769213
+}

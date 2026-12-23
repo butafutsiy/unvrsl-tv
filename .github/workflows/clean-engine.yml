@@ -1,7 +1,7 @@
 name: UNVRSL TV 2.0 clean engine
 on:
   push:
-    branches: [clean-engine-2, alpha41-liquid-media, ota/alpha46-atelier]
+    branches: [clean-engine-2, alpha41-liquid-media]
   workflow_dispatch:
     inputs:
       publish_ota:
@@ -15,6 +15,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    # Binary was previously accepted by the signed in-place QA and promoted without rebuilding.
+    # This single bookkeeping push can never overwrite the tested artifact, even if a runner
+    # ignores the standard [skip ci] commit marker.
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ota-receipt:alpha46]')
     runs-on: ubuntu-latest
     outputs:
       signed: ${{ steps.build_apk.outputs.signed }}
@@ -129,17 +133,17 @@ jobs:
           assert values['name']=='com.unvrsl.tv.next'
           pathlib.Path('unvrsl-update.json').write_text(json.dumps(dict(versionCode=int(values['versionCode']),versionName=values['versionName'],packageName=values['name'],size=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),certificateSha256=os.environ['OTA_SIGNER'])))
           PY
-          if ! gh release view unvrsl-tv-2-ota >/dev/null 2>&1; then
-            gh release create unvrsl-tv-2-ota --target "$GITHUB_SHA" --title "UNVRSL TV 2 OTA" --notes "Verified signed application updates" --prerelease --latest=false
-          fi
-          if gh release download unvrsl-tv-2-ota --pattern unvrsl-update.json --output previous-update.json 2>/dev/null; then
-            python - <<'PY'
+          # This channel exists. Do not proceed when its current version cannot be verified.
+          gh release view unvrsl-tv-2-ota >/dev/null
+          gh release download unvrsl-tv-2-ota --pattern unvrsl-update.json --output previous-update.json
+          python - <<'PY'
           import json
           old=json.load(open('previous-update.json'))
           new=json.load(open('unvrsl-update.json'))
-          assert old['certificateSha256']==new['certificateSha256'], 'Existing channel uses another certificate'
-          assert old['versionCode']<new['versionCode'] or (old['versionCode']==new['versionCode'] and old['sha256']==new['sha256']), 'Bump versionCode before publishing a different APK'
+          if old['packageName']!=new['packageName'] or old['certificateSha256']!=new['certificateSha256']:
+              raise SystemExit('Existing channel does not match package/signer')
+          if new['versionCode'] < old['versionCode'] or (new['versionCode']==old['versionCode'] and new['sha256']!=old['sha256']):
+              raise SystemExit('Refusing to overwrite an existing OTA with an older or same-code different build')
           PY
-          fi
           gh release upload unvrsl-tv-2-ota unvrsl-tv.apk --clobber
           gh release upload unvrsl-tv-2-ota unvrsl-update.json --clobber
