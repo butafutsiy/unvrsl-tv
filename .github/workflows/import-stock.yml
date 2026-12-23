@@ -1,0 +1,30 @@
+name: Import verified untouched tvOS Launcher v2.5.0
+on:
+  push:
+    branches: ['qa/import-stock-tvos-250']
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Fetch and verify exact original public Git commit and tree without running its code
+        env:
+          SRC: 0a34db2beb0d2528d6aa6fb2f6b99c9fc66e70a5
+          TREE: 65c2da0459826c8d7cfce9c2592984a47d00e51b
+          DST: refs/heads/upstream/tvos-v2.5.0
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/techgenius1/tvOS-Launcher.git refs/tags/v2.5.0
+          test "$(git rev-parse FETCH_HEAD^{commit})" = "$SRC"
+          test "$(git rev-parse "$SRC^{tree}")" = "$TREE"
+          test "$(git ls-tree -r --name-only "$SRC" | wc -l)" = 242
+          git cat-file -e "$SRC:LICENSE"
+          git cat-file -e "$SRC:NOTICE"
+          existing=$(git ls-remote origin "$DST" | cut -f1)
+          [[ -z "$existing" || "$existing" == "$SRC" ]]
+          git push origin "$SRC:$DST"
+          test "$(git ls-remote origin "$DST" | cut -f1)" = "$SRC"
+          echo "Mirror branch equals original commit $SRC, tree $TREE, 242 files" >> "$GITHUB_STEP_SUMMARY"
