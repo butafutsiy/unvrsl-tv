@@ -1,0 +1,26 @@
+name: Check genuine Alpha44 baseline
+on:
+  push:
+    branches: [ota/alpha44-upgrade-qa]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch official Alpha44 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download unvrsl-tv-2-ota --pattern unvrsl-tv.apk --output "$RUNNER_TEMP/alpha44.apk"
+      - name: Install original, select HOME and save fixture in real UI
+        run: bash scripts/qa-fresh-alpha-emulator.sh "$RUNNER_TEMP/alpha44.apk" baseline qa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alpha44-baseline-evidence
+          path: qa
+          retention-days: 7
