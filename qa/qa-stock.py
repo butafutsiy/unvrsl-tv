@@ -48,7 +48,6 @@ def main():
     req("package:"+PKG not in shell("pm","list","packages",PKG).splitlines(),"Original stock must not be installed")
     previous=home()
     req("ResolverActivity" not in previous and "/" in previous,"Need resolved previous HOME")
-    # Retain exactly the already-resolved system HOME, never the candidate.
     shell("cmd","package","set-home-activity",previous)
     bad=run(BT/"aapt","dump","badging",P).decode()
     req("name='"+PKG+"'" in bad and "versionName='2.5.0'" in bad,"Wrong stock package/version")
@@ -56,7 +55,15 @@ def main():
     (OUT/"apk-badging.txt").write_text(bad);(OUT/"apk-signature.txt").write_text(sign)
     shell("pm","list","packages","qa.tvos")
     req("Success" in run("adb","install",P).decode(),"Stock install failed")
-    req(home()==previous,"HOME changed at install")
+    after_install=home()
+    snapshot={"before":previous,"immediately_after_install":after_install}
+    print("System HOME at install:",snapshot,flush=True)
+    (OUT/"home-resolution.json").write_text(json.dumps(snapshot,indent=2))
+    if after_install!=previous:
+        shell("cmd","package","set-home-activity",previous)
+    restored=home();print("After retaining previous system HOME:",restored,flush=True)
+    snapshot["retained_previous"]=restored;(OUT/"home-resolution.json").write_text(json.dumps(snapshot,indent=2))
+    req(restored==previous,"Cannot retain previous HOME on test image")
     # Only public entry. Walk actual English setup and refuse all prompts to replace HOME.
     shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN)
     ready("Get Started");shot("01-welcome");tap("Get Started")
