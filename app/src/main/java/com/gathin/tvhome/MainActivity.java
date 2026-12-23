@@ -477,12 +477,12 @@ public class MainActivity extends AtelierActivity implements AppAdapter.TileList
     private final ConnectivityManager.NetworkCallback vpnCallback = new ConnectivityManager.NetworkCallback() {
         @Override
         public void onAvailable(@NonNull Network network) {
-            handler.post(MainActivity.this::updateWifiLabel);
+            handler.post(()->{updateWifiLabel();atelierVpnChanged();});
         }
 
         @Override
         public void onLost(@NonNull Network network) {
-            handler.post(MainActivity.this::updateWifiLabel);
+            handler.post(()->{updateWifiLabel();atelierVpnChanged();});
         }
     };
     private final IntentFilter packageFilter = new IntentFilter();

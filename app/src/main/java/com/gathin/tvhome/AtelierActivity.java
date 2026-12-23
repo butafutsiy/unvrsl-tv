@@ -66,7 +66,7 @@ public abstract class AtelierActivity extends Activity {
                 try{found.add(new App(String.valueOf(ri.loadLabel(pm)),ri,ri.loadIcon(pm),ri.activityInfo.loadBanner(pm)));}catch(RuntimeException ignored){}
             }}catch(RuntimeException ignored){}
             found.sort((a,b)->java.text.Collator.getInstance().compare(a.label,b.label));
-            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;discovery=false;ready=true;apps.clear();apps.addAll(found);orderPins();if(state.screen==Screen.APPS||state.screen==Screen.HOME){restore=focused();render();}});
+            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;discovery=false;boolean firstDiscovery=!ready;ready=true;apps.clear();apps.addAll(found);orderPins();if(state.screen==Screen.APPS||state.screen==Screen.HOME){restore=focused();if(firstDiscovery&&state.screen==Screen.HOME&&"all".equals(restore)&&!apps.isEmpty())restore=homeFocus();render();}});
         });
     }
     private Set<String> alphaPins=Collections.emptySet();
@@ -109,13 +109,36 @@ public abstract class AtelierActivity extends Activity {
         TextView t=txt(name,17,PAPER,true);t.setGravity(Gravity.CENTER);t.setPadding(u(10),0,u(10),0);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
         control(t,id,t,selected,run);p.addView(t,lp(width,height));return t;
     }
-    void header(){LinearLayout bar=row();page.addView(bar,lp(M,40));TextView brand=txt("UNVRSL",21,PAPER,true);brand.setLetterSpacing(-.045f);bar.addView(brand);
-        space(bar,6);TextView tv=txt("TV",12,MUTED,true);bar.addView(tv);flex(bar);
+    private TextView vpnLabel;
+    private LinearLayout vpnPill;
+    private AtelierGlyph vpnShield;
+    private HubNetwork.State vpnState;
+    void atelierVpnChanged(){if(!atelierVisible()||desk==null||vpnPill==null||!vpnPill.isAttachedToWindow())return;paintVpn(desk.net.read());}
+    @Override protected void onResume(){super.onResume();atelierVpnChanged();}
+    private void paintVpn(HubNetwork.State status){
+        vpnState=status;boolean on=vpnPill.hasFocus();
+        vpnLabel.setText(!status.known?"VPN · ?":status.vpn?s("VPN · On","VPN · Вкл"):s("VPN · Off","VPN · Выкл"));
+        vpnPill.setContentDescription(vpnLabel.getText()+s(". OK: toggle. Hold OK: options.",". OK: переключить. Удерживайте OK: настройки."));
+        focusStyle(vpnPill,vpnLabel,on,false);
+        if(!on)vpnPill.setBackground(bg(0xbd23313e,20,0));vpnShield.tint(on?INK:status.known&&status.vpn?0xffabe2d0:MUTED);
+    }
+    void header(){LinearLayout bar=row();page.addView(bar,lp(M,40));
+        LinearLayout wordmark=row();bar.addView(wordmark,lp(198,M));TextView brand=txt("UNVRSL",21,PAPER,true);brand.setLetterSpacing(-.045f);wordmark.addView(brand);
+        space(wordmark,6);wordmark.addView(txt("TV",12,MUTED,true));flex(bar);
         if(state.screen!=Screen.WELCOME){LinearLayout nav=row();nav.setPadding(u(4),u(3),u(4),u(3));nav.setBackground(bg(0xbd23313e,26,0));bar.addView(nav,lp(W,39));
             button(nav,"tabHome",s("Home","Главная"),98,32,state.screen==Screen.HOME,()->route(Screen.HOME,homeFocus()));
             button(nav,"tabApps",s("Apps","Приложения"),130,32,state.screen==Screen.APPS,()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
             button(nav,"tabSettings",s("Settings","Настройки"),120,32,state.screen==Screen.SETTINGS,()->route(Screen.SETTINGS,"cat"+state.group));}flex(bar);
-        TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm a");clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(16));clock.setTextColor(PAPER);clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);if(pref.getBoolean("clock",true))bar.addView(clock,lp(94,M));}
+        LinearLayout utility=row();utility.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);bar.addView(utility,lp(198,M));
+        vpnPill=null;
+        if(state.screen!=Screen.WELCOME){
+            vpnPill=row();vpnPill.setGravity(Gravity.CENTER);vpnShield=new AtelierGlyph(this,3);vpnPill.addView(vpnShield,lp(16,16));space(vpnPill,5);
+            vpnLabel=txt("VPN",13,PAPER,true);vpnPill.addView(vpnLabel);control(vpnPill,"tabVpn",vpnLabel,false,()->desk.net.toggle(()->{},this::atelierVpnChanged));
+            vpnPill.setOnLongClickListener(v->{desk.net.open(()->{},this::atelierVpnChanged);return true;});
+            vpnPill.setOnFocusChangeListener((v,on)->paintVpn(vpnState!=null?vpnState:desk.net.read()));
+            utility.addView(vpnPill,lp(108,32));paintVpn(desk.net.read());
+        }
+        if(pref.getBoolean("clock",true)){TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm a");clock.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(15));clock.setTextColor(PAPER);clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);utility.addView(clock,lp(82,M));}}
     TextView kicker(LinearLayout c,String str){TextView t=txt(str,12,MUTED,true);t.setLetterSpacing(.14f);c.addView(t);return t;}
     void heading(LinearLayout c,String str,int n){TextView t=txt(str,n,PAPER,true);t.setLetterSpacing(-.045f);c.addView(t);}
     void welcome(){flex(page);kicker(page,s("WELCOME","ДОБРО ПОЖАЛОВАТЬ"));space(page,11);
@@ -200,12 +223,12 @@ public abstract class AtelierActivity extends Activity {
         if(k!=KeyEvent.KEYCODE_DPAD_LEFT&&k!=KeyEvent.KEYCODE_DPAD_RIGHT&&k!=KeyEvent.KEYCODE_DPAD_UP&&k!=KeyEvent.KEYCODE_DPAD_DOWN)return super.dispatchKeyEvent(e);
         View here=getCurrentFocus();if(here==null || !(here.getTag() instanceof String))return super.dispatchKeyEvent(e);
         String id=(String)here.getTag(),next=null;boolean left=k==KeyEvent.KEYCODE_DPAD_LEFT,right=k==KeyEvent.KEYCODE_DPAD_RIGHT,up=k==KeyEvent.KEYCODE_DPAD_UP;
-        String[] tabs={"tabHome","tabApps","tabSettings"};
+        String[] tabs={"tabHome","tabApps","tabSettings","tabVpn"};
         if(id.startsWith("tab")){
             int n=Arrays.asList(tabs).indexOf(id);
-            if(n>=0 && (left||right))next=tabs[AtelierState.limit(n+(right?1:-1),0,2)];
+            if(n>=0 && (left||right))next=tabs[AtelierState.limit(n+(right?1:-1),0,tabs.length-1)];
             else if(up)next=id;
-            else if(state.screen==Screen.HOME)next=homeFocus();
+            else if(state.screen==Screen.HOME)next=id.equals("tabVpn")?"tool3":homeFocus();
             else if(state.screen==Screen.SETTINGS)next="cat"+state.group;
             else if(state.screen==Screen.DESK)next="deskMain";
             else if(state.screen==Screen.APPS)next=apps.isEmpty()?"deviceApps":"app0";
