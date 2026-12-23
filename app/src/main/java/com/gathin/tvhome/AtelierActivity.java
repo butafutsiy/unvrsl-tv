@@ -149,11 +149,12 @@ public abstract class AtelierActivity extends Activity {
         LinearLayout sidebar=col();sidebar.setPadding(0,u(4),u(12),0);panel.addView(sidebar,lp(203,M));
         for(int i=0;i<3;i++){final int k=i;TextView t=button(sidebar,"cat"+i,cats()[i],M,47,state.group==i,()->showGroup(k,true));t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setPadding(u(14),0,0,0);
             t.setOnKeyListener((v,key,e)->{if(key==KeyEvent.KEYCODE_DPAD_RIGHT&&e.getAction()==KeyEvent.ACTION_DOWN){showGroup(k,true);return true;}return false;});
-            t.setOnFocusChangeListener((v,on)->{focusStyle(t,t,on,state.group==k);if(on&&state.group!=k){state.group=k;state.detail=false;setDetail(); for(int j=0;j<3;j++){View b=targets.get("cat"+j);if(b!=null)focusStyle(b,(TextView)b,b.hasFocus(),j==k);}}});space(sidebar,6);}
+            t.setOnFocusChangeListener((v,on)->{focusStyle(t,t,on,state.group==k);if(on&&state.group!=k){state.group=k;state.detail=false;setDetail(); syncRail();}});space(sidebar,6);}
         View divider=new View(this);divider.setBackgroundColor(LINE);panel.addView(divider,lp(1,M));space(panel,20);
-        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);detailCol=col();detailCol.setPadding(u(5),u(4),u(5),u(5));scroll.addView(detailCol);panel.addView(scroll,new LinearLayout.LayoutParams(0,M,1));setDetail();
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);detailCol=col();detailCol.setPadding(u(5),u(4),u(5),u(5));scroll.addView(detailCol);panel.addView(scroll,new LinearLayout.LayoutParams(0,M,1));setDetail();syncRail();
     }
-    void showGroup(int k,boolean enter){state.group=k;state.detail=enter;setDetail();View v=targets.get(enter?"opt0":"cat"+k);if(v!=null)v.requestFocus();}
+    void syncRail(){for(int i=0;i<3;i++){View v=targets.get("cat"+i);if(v!=null){v.setSelected(state.group==i);focusStyle(v,(TextView)v,v.hasFocus(),state.group==i);}}}
+    void showGroup(int k,boolean enter){state.group=k;state.detail=enter;setDetail();View v=targets.get(enter?"opt0":"cat"+k);if(v!=null)v.requestFocus();syncRail();}
     void setDetail(){if(detailCol==null)return;for(int i=0;i<7;i++)targets.remove("opt"+i);detailCol.removeAllViews();heading(detailCol,cats()[state.group],24);space(detailCol,13);
         switch(state.group){
         case 0:
