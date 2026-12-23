@@ -46,6 +46,9 @@ jobs:
           jq -e --arg s "$SOURCE" --argjson n "$BUILD" '.head_sha==$s and .id==$n' tested/source.json >/dev/null
           jq -e --arg h "$EXPECTED" --arg oh "$oldhash" --arg cert "$signer" '.before==.after and (.before.uid | length)>0 and .baseline.sha256==$oh and .baseline.code==63 and .candidate.code==65 and .candidate.size==1105552 and .candidate.name=="2.0.0-alpha46" and .candidate.sha256==$h and .candidate.signer==$cert and .candidate.package=="com.unvrsl.tv.next"' tested/result.json >/dev/null
           test "$(sha256sum signed/UNVRSL-TV-SIGNED.apk | cut -d' ' -f1)" = "$EXPECTED"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs signed/UNVRSL-TV-SIGNED.apk | tee public-cert.txt
+          observed=$(sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer): certificate SHA-256 digest: ([0-9a-f]{64})$/\2/p' public-cert.txt | sort -u)
+          [[ "$observed" == "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff" ]] || { echo "::error::Producer signer mismatch"; exit 1; }
           cp signed/UNVRSL-TV-SIGNED.apk new/unvrsl-tv.apk
           jq -c '.candidate | {versionCode:.code,versionName:.name,packageName:.package,size,sha256,certificateSha256:.signer}' tested/result.json > new/unvrsl-update.json
           test "$(stat -c '%s' new/unvrsl-tv.apk)" = "$(jq -r '.size' new/unvrsl-update.json)"
@@ -94,9 +97,9 @@ jobs:
           gh release download "$tag" --repo "$repo" -p unvrsl-tv.apk -p unvrsl-update.json -D public-readback
           cmp new/unvrsl-update.json public-readback/unvrsl-update.json
           echo "$EXPECTED  public-readback/unvrsl-tv.apk" | sha256sum -c -
-          verifier=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-          "$verifier" verify --print-certs public-readback/unvrsl-tv.apk | tee public-cert.txt
-          grep -Fi 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' public-cert.txt
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs public-readback/unvrsl-tv.apk | tee public-cert.txt
+          observed=$(sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer): certificate SHA-256 digest: ([0-9a-f]{64})$/\2/p' public-cert.txt | sort -u)
+          [[ "$observed" == "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff" ]] || { echo "::error::Producer signer mismatch"; exit 1; }
           cat public-readback/unvrsl-update.json >> "$GITHUB_STEP_SUMMARY"
           trap - ERR
           # A temporarily stale CDN edge must not downgrade an already valid published pair.
