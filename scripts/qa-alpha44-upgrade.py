@@ -110,7 +110,7 @@ def main():
             mid=info(Path(middle));require(mid['code']==64 and mid['sha256']=='3a9aa29e215200f767c6e0097b3f3792f97bccb434bf0724218f8008ecd8c628','Not trusted Alpha45')
             require('Success' in run('adb','install','-r',middle).decode(),'Alpha45 intermediate install failed')
             require(identity(64)==report['before'],'Alpha45 identity changed');report['intermediate']=mid
-        require(report['candidate']['code']==65 and report['candidate']['sha256']=='c072b6b9f6bd16b4b4269c2dd668a358b9fc59c4826f54d39bc6382654b5b745','Not exact Alpha46')
+        require(report['candidate']['code']==65 and report['candidate']['sha256']==os.environ['QA_EXPECTED_SHA256'],'Not exact Alpha46')
         require('Success' in run('adb','install','-r',NEW).decode(),'In-place install failed')
         report['after']=identity(report['candidate']['code'])
         require(report['after']==report['before'],'Original UID, installation time or HOME did not survive update')

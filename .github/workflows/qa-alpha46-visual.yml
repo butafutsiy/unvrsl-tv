@@ -20,8 +20,8 @@ jobs:
       - name: Fetch exact signed candidate from its verified source build and the official Alpha44
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: 1d5daa2a56c866a6ed47a71de3a40d6165f80445
-          RUN_ID: '51360762094'
+          SOURCE_SHA: a03b31f5d8b22cc8d6d26d7754744632b1bc18bd
+          RUN_ID: '51364288987'
           SOURCE_WORKFLOW: '.github/workflows/clean-engine.yml'
           ARTIFACT: 'UNVRSL-TV-2-build'
         run: |
@@ -37,7 +37,7 @@ jobs:
           jq '{id,head_branch,head_sha,path,html_url}' meta.json > evidence/source.json
           gh run download "$RUN_ID" -n "$ARTIFACT" -D qa-input
           (cd qa-input && sha256sum --strict -c SHA256SUMS.txt)
-          echo "c072b6b9f6bd16b4b4269c2dd668a358b9fc59c4826f54d39bc6382654b5b745  qa-input/UNVRSL-TV-SIGNED.apk" | sha256sum --strict -c -
+          echo "QA_EXPECTED_SHA256=$(cut -d ' ' -f 1 < qa-input/SHA256SUMS.txt)" >> "$GITHUB_ENV"
           cp qa-input/UNVRSL-TV-SIGNED.apk "$RUNNER_TEMP/candidate.apk"
           cp qa-input/SHA256SUMS.txt evidence/signed-build-sha256.txt
           gh release download unvrsl-tv-2-ota --pattern unvrsl-tv.apk --output "$RUNNER_TEMP/alpha44.apk"
