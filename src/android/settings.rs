@@ -16,6 +16,7 @@ pub(super) struct Settings {
 impl Android {
     fn settings_rows(&self, page: &str) -> JniResult<Vec<SettingRow>> {
         self.call(|env, activity| {
+            let page_is_wifi = page == "panel4";
             let page = env.new_string(page)?;
             let array = env
                 .call_method(
@@ -31,6 +32,11 @@ impl Android {
                     env.with_local_frame(10, |env| {
                         let row = env.get_object_array_element(&array, i)?;
                         Ok(SettingRow {
+                            signal: if page_is_wifi {
+                                env.get_field(&row, "signal", "I")?.i()?
+                            } else {
+                                0
+                            },
                             label: string_field(env, &row, "label")?.into(),
                             value: string_field(env, &row, "value")?.into(),
                             action: string_field(env, &row, "action")?.into(),
@@ -62,19 +68,35 @@ impl State {
         if ui.get_quick() < 0 {
             return;
         }
+        let prefix = if ui.get_optics_ready() {
+            "panel"
+        } else {
+            "quick"
+        };
         let rows = self
             .android
-            .settings_rows(&format!("quick{}", ui.get_quick()))
+            .settings_rows(&format!("{prefix}{}", ui.get_quick()))
             .unwrap_or_default();
-        let old = ui.get_quick_rows().row_data(ui.get_quick_index() as usize);
-        let index = old
-            .and_then(|r| {
-                rows.iter()
-                    .position(|v| !r.action.is_empty() && v.action == r.action)
-            })
-            .map_or(ui.get_quick_index(), |v| v as i32);
-        ui.set_quick_index(index.clamp(0, rows.len().saturating_sub(1) as i32));
-        ui.set_quick_rows(ModelRc::new(VecModel::from(rows)));
+        let previous = ui.get_quick_rows();
+        if ui.get_optics_ready()
+            && previous.row_count() == rows.len()
+            && previous.iter().eq(rows.iter().cloned())
+        {
+            ui.set_quick_index(
+                ui.get_quick_index()
+                    .clamp(0, rows.len().saturating_sub(1) as i32),
+            );
+        } else {
+            let old = previous.row_data(ui.get_quick_index() as usize);
+            let index = old
+                .and_then(|r| {
+                    rows.iter()
+                        .position(|v| !r.action.is_empty() && v.action == r.action)
+                })
+                .map_or(ui.get_quick_index(), |v| v as i32);
+            ui.set_quick_index(index.clamp(0, rows.len().saturating_sub(1) as i32));
+            ui.set_quick_rows(ModelRc::new(VecModel::from(rows)));
+        }
         ui.set_network(
             self.android
                 .caption("connection")
@@ -100,14 +122,17 @@ impl State {
         match self.android.settings_rows(&page.id) {
             Ok(rows) if !rows.is_empty() => {
                 let last = rows.len() as i32 - 1;
+                if !ui.get_settings_title().is_empty() && ui.get_section() != page.id.as_str() {
+                    // New pages request their initial selection, Back restores a saved index.
+                    ui.invoke_begin_page_change(selected >= 0);
+                }
                 ui.set_settings_title(page.title.as_str().into());
-                ui.set_section(
-                    self.settings
-                        .stack
-                        .get(1)
-                        .map_or("root", |p| p.id.as_str())
-                        .into(),
-                );
+                ui.set_section(page.id.as_str().into());
+                let selected = if selected < 0 && page.id == "interval" {
+                    rows.iter().position(|row| row.value == "✓").unwrap_or(0) as i32
+                } else {
+                    selected
+                };
                 ui.set_settings_rows(ModelRc::new(VecModel::from(rows)));
                 ui.set_setting_index(selected.clamp(0, last));
             }
@@ -132,7 +157,25 @@ impl State {
         let Some(row) = ui.get_settings_rows().row_data(index as usize) else {
             return;
         };
-        if let Some(id) = row.action.strip_prefix("page:") {
+        // A horizontal gesture can adjust a control or navigate, never confirm an action.
+        let adjustable = matches!(
+            row.action.as_str(),
+            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source"
+        );
+        if direction != 0 && !adjustable {
+            if direction < 0 {
+                return self.setting(ui, -1, 0);
+            }
+            if !row.action.starts_with("page:") {
+                return;
+            }
+        }
+        if row.action == "setup" {
+            self.settings.stack.clear();
+            ui.set_settings_title("".into());
+            ui.set_settings_rows(ModelRc::default());
+            self.setup(ui, 3);
+        } else if let Some(id) = row.action.strip_prefix("page:") {
             if let Some(page) = self.settings.stack.last_mut() {
                 page.selected = index;
             }
@@ -141,7 +184,7 @@ impl State {
                 title: row.label.to_string(),
                 selected: 0,
             });
-            self.show_page(ui, 0);
+            self.show_page(ui, -1);
         } else if !row.action.is_empty() {
             let ok = self
                 .android
@@ -158,6 +201,8 @@ impl State {
                 .unwrap_or(false);
             if !ok {
                 ui.set_message("Действие недоступно на этом устройстве".into());
+            } else if row.action.starts_with("timeout:") && ui.get_section() == "interval" {
+                self.setting(ui, -1, 0);
             } else if row.action.starts_with("toggle:")
                 || row.action.starts_with("wall:")
                 || row.action.starts_with("timeout:")

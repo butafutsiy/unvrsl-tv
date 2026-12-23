@@ -186,6 +186,36 @@ pub struct SkiaRenderer {
     shared_context: SkiaSharedContext,
 }
 
+// The Android ES3 notifier provides an opaque background. Its scissor and
+// Skia's clip must cover the same physical pixels. Keep the opt-in scoped to
+// this window and to the lifetime of the native renderer.
+#[cfg(target_os = "android")]
+pub struct OpaqueBackground {
+    adapter: Weak<dyn WindowAdapter>,
+    clip: Cell<Option<[i32; 4]>>,
+}
+
+#[cfg(target_os = "android")]
+thread_local! {
+    static BACKGROUND: RefCell<Weak<OpaqueBackground>> = RefCell::new(Weak::new());
+}
+
+#[cfg(target_os = "android")]
+impl OpaqueBackground {
+    pub fn register(window: &Window) -> Rc<Self> {
+        let handle = Rc::new(Self {
+            adapter: Rc::downgrade(&WindowInner::from_pub(window).window_adapter()),
+            clip: Cell::new(None),
+        });
+        BACKGROUND.with(|slot| slot.replace(Rc::downgrade(&handle)));
+        handle
+    }
+
+    pub fn clip(&self, bounds: [i32; 4]) {
+        self.clip.set(Some(bounds));
+    }
+}
+
 impl SkiaRenderer {
     pub fn trim_idle(&self) {
         #[cfg(target_os = "android")]
@@ -530,15 +560,28 @@ impl SkiaRenderer {
         drop(surface);
     }
 
-    /// Suspends the renderer by freeing all graphics related resources as well as the underlying
-    /// rendering surface. Call [`Self::set_window_handle()`] to re-associate the renderer with a new
-    /// window surface for subsequent rendering.
-    pub fn suspend(&self) -> Result<(), PlatformError> {
+    #[cfg(target_os = "android")]
+    pub fn detach_android_window(&self) -> Result<(), PlatformError> {
+        self.clear_image_caches();
+        if !self.surface.borrow().as_ref().is_some_and(|s| s.detach_window()) {
+            self.clear_surface();
+        }
+        Ok(())
+    }
+
+    fn clear_image_caches(&self) {
         cached_image::clear_shared_assets();
         self.layer_cache.clear_all();
         self.image_cache.clear_all();
         self.path_cache.clear_all();
         self.text_layout_cache.clear_all();
+    }
+
+    /// Suspends the renderer by freeing all graphics related resources as well as the underlying
+    /// rendering surface. Call [`Self::set_window_handle()`] to re-associate the renderer with a new
+    /// window surface for subsequent rendering.
+    pub fn suspend(&self) -> Result<(), PlatformError> {
+        self.clear_image_caches();
         // Destroy the old surface before allocating the new one, to work around
         // the vivante drivers using zwp_linux_explicit_synchronization_v1 and
         // trying to create a second synchronization object and that's not allowed.
@@ -554,7 +597,10 @@ impl SkiaRenderer {
         size: PhysicalWindowSize,
         requested_graphics_api: Option<RequestedGraphicsAPI>,
     ) -> Result<(), PlatformError> {
-        // just in case
+        #[cfg(target_os = "android")]
+        if self.surface.borrow().as_ref().is_some_and(|s| s.attach_window(window_handle.as_ref(), size)) {
+            return Ok(());
+        }
         self.suspend()?;
         let surface = (self.surface_factory)(
             &self.shared_context,
@@ -759,7 +805,15 @@ impl SkiaRenderer {
                 item_renderer = &mut partial_renderer;
             }
 
-            if let Some(window_item_rc) = window_inner.window_item_rc() {
+            #[cfg(target_os = "android")]
+            let native = BACKGROUND.with(|slot| slot.borrow().upgrade()).filter(|bg| {
+                surface.is_some() && bg.adapter.ptr_eq(&Rc::downgrade(&window_adapter))
+            });
+            #[cfg(target_os = "android")]
+            let clear = native.is_none();
+            #[cfg(not(target_os = "android"))]
+            let clear = true;
+            if clear && let Some(window_item_rc) = window_inner.window_item_rc() {
                 let window_item =
                     window_item_rc.downcast::<i_slint_core::items::WindowItem>().unwrap();
                 if let Brush::SolidColor(clear_color) = window_item.as_pin_ref().background() {
@@ -792,6 +846,12 @@ impl SkiaRenderer {
                 }
             }
 
+            #[cfg(target_os = "android")]
+            if let Some([l, t, r, b]) = native.and_then(|bg| bg.clip.take()) {
+                skia_canvas.clip_rect(
+                    skia_safe::Rect::new(l as f32, t as f32, r as f32, b as f32), None, false,
+                );
+            }
             for (component, origin) in components {
                 if let Some(component) = ItemTreeWeak::upgrade(component) {
                     i_slint_core::item_rendering::render_component_items(
@@ -1052,6 +1112,12 @@ impl Drop for SkiaRenderer {
 /// This trait represents the interface between the Skia renderer and the underlying rendering surface, such as a window
 /// with a metal layer, a wayland window with an OpenGL context, etc.
 pub trait Surface {
+    #[cfg(target_os = "android")]
+    fn detach_window(&self) -> bool { false }
+
+    #[cfg(target_os = "android")]
+    fn attach_window(&self, _handle: &dyn raw_window_handle::HasWindowHandle, _size: PhysicalWindowSize) -> bool { false }
+
     /// Discard unlocked scratch textures once interaction has settled.
     fn trim_idle(&self) {}
 

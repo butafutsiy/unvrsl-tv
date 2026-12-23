@@ -2,8 +2,12 @@ use super::{Launcher, Scene, program, texture, upload};
 use glow::{Context, HasContext};
 use slint::{BorrowedOpenGLTextureBuilder, Image, Model};
 
+const LAST_MIP: i32 = 5;
 const FIELD: [i32; 2] = [280, 320];
-const SHEET: [i32; 2] = [672, 768];
+// Keep the full field for refraction, but allocate only the visible output.
+// Main controls occupy x=1..5.6, y=0..5.8 including the hidden-apps row.
+const CONTROLS: [i32; 2] = [552, 696];
+const LIST: [i32; 2] = [672, 768];
 const CLOCK: [i32; 2] = [256, 96];
 
 pub(super) struct Optics {
@@ -14,9 +18,7 @@ pub(super) struct Optics {
     region: glow::UniformLocation,
     card: glow::UniformLocation,
     field: glow::Texture,
-    sheet: glow::Texture,
-    veil: Option<glow::Texture>,
-    veil_ready: bool,
+    sheet: Option<(glow::Texture, [i32; 2])>,
     clock: glow::Texture,
     poster: Option<Image>,
     last: Option<(Scene, f32, i32, f32, f32)>,
@@ -24,7 +26,8 @@ pub(super) struct Optics {
 
 impl Optics {
     pub fn new(gl: &Context, bg: glow::Program) -> Result<Self, String> {
-        let lens = program(gl, include_str!("../../../ui/lenses.frag"))?;
+        let source = include_str!("../../../ui/lenses.frag");
+        let lens = program(gl, source)?;
         let mut allocated = Vec::new();
         let mut target = |[w, h]: [i32; 2]| {
             let t = texture(gl, w, h, None)?;
@@ -40,8 +43,6 @@ impl Optics {
             let current = gl.get_parameter_program(glow::CURRENT_PROGRAM);
             gl.use_program(Some(bg));
             gl.uniform_1_i32(Some(&sampler), 2);
-            gl.use_program(Some(lens));
-            gl.uniform_1_i32(gl.get_uniform_location(lens, "veilMap").as_ref(), 2);
             gl.use_program(current);
             Ok(Self {
                 lens,
@@ -51,9 +52,7 @@ impl Optics {
                 region: uniform(bg, "region")?,
                 card: uniform(bg, "card")?,
                 field: target(FIELD)?,
-                sheet: target(SHEET)?,
-                veil: None,
-                veil_ready: false,
+                sheet: None,
                 clock: target(CLOCK)?,
                 poster: None,
                 last: None,
@@ -70,13 +69,15 @@ impl Optics {
         result
     }
 
-    pub fn install(&self, ui: &Launcher) {
-        let borrow = |t: glow::Texture, [w, h]: [i32; 2]| unsafe {
+    fn borrow(t: glow::Texture, [w, h]: [i32; 2]) -> Image {
+        unsafe {
             BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(t.0, [w as u32, h as u32].into())
                 .build()
-        };
-        ui.set_panel_glass(borrow(self.sheet, SHEET));
-        ui.set_clock_glass(borrow(self.clock, CLOCK));
+        }
+    }
+
+    pub fn install(&self, ui: &Launcher) {
+        ui.set_clock_glass(Self::borrow(self.clock, CLOCK));
         ui.set_optics_ready(true);
     }
 
@@ -84,6 +85,26 @@ impl Optics {
         ui.set_optics_ready(false);
         ui.set_clock_glass(Image::default());
         ui.set_panel_glass(Image::default());
+    }
+
+    pub fn resize_targets(&self, resize: impl Fn(glow::Texture, [i32; 2], i32)) {
+        resize(self.field, FIELD, LAST_MIP + 1);
+        resize(self.clock, CLOCK, 1);
+    }
+
+    pub fn invalidate(&mut self) {
+        self.poster = None;
+        self.last = None;
+    }
+
+    pub fn clear_sheet(&mut self, gl: &Context, ui: &Launcher) {
+        if let Some((sheet, _)) = self.sheet.take() {
+            ui.set_panel_glass(Image::default());
+            unsafe {
+                gl.delete_texture(sheet);
+            }
+            // The field survives. A change of progress or menu already invalidates the output.
+        }
     }
 
     // Runs with the background program, wallpaper and soft wallpaper already bound.
@@ -95,12 +116,28 @@ impl Optics {
         framebuffer: glow::Framebuffer,
     ) {
         let progress = ui.get_opened();
+        let quick = ui.get_quick() >= 0;
+        let size = if quick { LIST } else { CONTROLS };
+        let offset = LIST[0] - size[0];
+        // Keep the full-size targets only during the slide and while open.
+        // The small field and clock survive changes of panel visibility.
+        if progress == 0. || self.sheet.is_some_and(|(_, prev)| prev != size) {
+            self.clear_sheet(gl, ui);
+        }
+        if progress > 0. && self.sheet.is_none() {
+            let Ok(sheet) = texture(gl, size[0], size[1], None) else {
+                ui.set_optics_ready(false);
+                return;
+            };
+            self.sheet = Some((sheet, size));
+            ui.set_panel_glass(Self::borrow(sheet, size));
+            ui.set_optics_ready(true);
+        }
         // Match the visibility of the clock in launcher.slint. Retain the
         // cached field while the grid scrolls, and revalidate it on return.
         if progress == 0. && (ui.get_expanded() || ui.get_focused_row() != 0) {
             return;
         }
-        let quick = ui.get_quick() >= 0;
         let panel = if quick {
             ui.get_quick_index() - ui.get_quick_start()
         } else {
@@ -136,6 +173,18 @@ impl Optics {
             // Capture in screen coordinates. Sliding the sheet changes the
             // lookup offset, not the backdrop or its mip chain.
             let capture = changed || self.last.is_none_or(|(prev, ..)| prev != scene);
+            // Focus moves the highlights on every lens, but leaves the veil
+            // untouched when the same set of controls remains visible.
+            let keep_veil = !capture
+                && progress == 1.
+                && self.last.is_some_and(|(_, prev, id, ..)| {
+                    prev == progress
+                        && if quick {
+                            id / 10 == key.2 / 10
+                        } else {
+                            id < 100 && (id < 8) == (panel < 8)
+                        }
+                });
             self.last = Some(key);
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(framebuffer));
             let attach = |t| {
@@ -150,7 +199,6 @@ impl Optics {
             if capture {
                 // Render just the right-hand crop. At rest the second 16:9 shelf
                 // poster is the only one under the controls, at (8.28,1.65).
-                self.veil_ready = false;
                 attach(self.field);
                 gl.active_texture(glow::TEXTURE2);
                 let poster = self
@@ -172,15 +220,14 @@ impl Optics {
                 }
                 gl.uniform_4_f32(Some(&self.region), 0., 0., 0., 0.);
             }
-            attach(if progress > 0. {
-                self.sheet
-            } else {
-                self.clock
-            });
-            gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0]);
+            let output = self.sheet.map_or(self.clock, |(t, _)| t);
+            attach(output);
+            if !keep_veil {
+                gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0]);
+            }
             gl.bind_texture(glow::TEXTURE_2D, Some(self.field));
             if capture {
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, 5);
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, LAST_MIP);
                 gl.tex_parameter_i32(
                     glow::TEXTURE_2D,
                     glow::TEXTURE_MIN_FILTER,
@@ -200,36 +247,33 @@ impl Optics {
                 .row_data(panel as usize)
                 .map(|r| (r.x + r.w * 0.5, r.y + r.h * 0.5))
                 .unwrap_or((3., 0.));
+            let light_y_or_bottom = if quick {
+                lenses
+                    .row_data(ui.get_quick_count().saturating_sub(1) as usize)
+                    .map_or(0., |r| (r.y + r.h + 0.38).min(6.4))
+            } else {
+                light.1
+            };
             let draw = |rect: &[f32; 4], mode, highlight| {
                 gl.uniform_4_f32_slice(Some(&self.area), rect);
-                gl.uniform_4_f32(Some(&self.material), mode, highlight, light.0, light.1);
+                gl.uniform_4_f32(
+                    Some(&self.material),
+                    mode,
+                    highlight,
+                    light.0,
+                    light_y_or_bottom,
+                );
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
             };
             if progress > 0. {
-                gl.viewport(0, 0, SHEET[0], SHEET[1]);
-                // The blurred backdrop is fixed in display coordinates. Only
-                // its opacity ramp moves. Cache at full sheet resolution.
-                if self.veil.is_none() {
-                    self.veil = texture(gl, SHEET[0], SHEET[1], None).ok();
-                }
-                if let Some(veil) = self.veil {
-                    if !self.veil_ready {
-                        gl.active_texture(glow::TEXTURE2);
-                        gl.bind_texture(glow::TEXTURE_2D, Some(self.field));
-                        gl.active_texture(glow::TEXTURE0);
-                        attach(veil);
-                        gl.uniform_1_f32(Some(&self.shift), 0.);
+                if !keep_veil {
+                    gl.viewport(0, 0, size[0], size[1]);
+                    if quick {
                         draw(&[0., 0., 5.6, 6.4], 0., 0.);
-                        gl.uniform_1_f32(Some(&self.shift), shift);
-                        attach(self.sheet);
-                        self.veil_ready = true;
+                    } else {
+                        // The feathered backdrop also clears the transparent margins.
+                        draw(&[1., 0., 4.6, 5.8], -1., 0.);
                     }
-                    gl.active_texture(glow::TEXTURE2);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(veil));
-                    gl.active_texture(glow::TEXTURE0);
-                    draw(&[0., 0., 5.6, 6.4], -1., 0.);
-                } else {
-                    draw(&[0., 0., 5.6, 6.4], 0., 0.);
                 }
                 for (i, r) in lenses.iter().enumerate() {
                     if (quick && i >= ui.get_quick_count() as usize)
@@ -238,13 +282,13 @@ impl Optics {
                         continue;
                     }
                     gl.viewport(
-                        (r.x * 120.).round() as i32,
+                        (r.x * 120.).round() as i32 - offset,
                         (r.y * 120.).round() as i32,
                         (r.w * 120.).round() as i32,
                         (r.h * 120.).round() as i32,
                     );
                     let mode = match i {
-                        _ if quick => 1.,
+                        _ if quick => 5.,
                         1 => 4.,
                         3 => 2.,
                         _ => 1.,
@@ -268,9 +312,9 @@ impl Optics {
 
     pub fn release(self, gl: &Context) {
         unsafe {
-            for t in [self.sheet, self.clock, self.field]
+            for t in [self.clock, self.field]
                 .into_iter()
-                .chain(self.veil)
+                .chain(self.sheet.map(|(t, _)| t))
             {
                 gl.delete_texture(t);
             }

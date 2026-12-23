@@ -157,6 +157,16 @@ fn main() {
     let shadow = imageops::resize(&shadow, 430, 80, imageops::FilterType::Triangle);
     std::fs::write(out.join("dock-shadow.a8"), shadow.as_raw()).unwrap();
 
+    // A fixed backdrop lets us bake the frosted panel once, including on GLES 2.
+    println!("cargo:rerun-if-changed=ui/setup-mountains.png");
+    let mountains = image::open("ui/setup-mountains.png").unwrap().to_rgb8();
+    let reduced = imageops::resize(&mountains, 480, 270, imageops::FilterType::Triangle);
+    let blurred = imageops::blur(&reduced, 5.5);
+    imageops::crop_imm(&blurred, 147, 23, 186, 224)
+        .to_image()
+        .save(out.join("setup-frost.png"))
+        .unwrap();
+
     let config = slint_build::CompilerConfiguration::new()
         .with_include_paths(vec![out])
         .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles);

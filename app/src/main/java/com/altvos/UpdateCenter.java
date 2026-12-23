@@ -43,7 +43,7 @@ final class UpdateCenter {
 
     void pause() {
         active = false;
-        prefs.unregisterOnSharedPreferenceChangeListener(listener);
+        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
     void destroy() {

@@ -1,3 +1,4 @@
+mod damage;
 mod es2;
 mod optics;
 use super::{Android, Launcher};
@@ -65,8 +66,6 @@ use slint::{BorrowedOpenGLTextureBuilder, ComponentHandle, GraphicsAPI, Image, R
 
 const WIDTH: i32 = 1536;
 const HEIGHT: i32 = 194;
-const STRIP_W: i32 = 384;
-const STRIP_H: i32 = 64;
 
 fn wallpaper_frame(
     android: &Android,
@@ -224,13 +223,73 @@ impl BasicWall {
     }
 }
 
-pub(super) fn install(ui: &Launcher, android: Arc<Android>) {
+#[derive(Default)]
+pub(super) struct Resume {
+    pub es3: std::cell::Cell<bool>,
+    pub pending: std::cell::Cell<bool>,
+    surface: std::cell::RefCell<Option<Glass>>,
+}
+
+impl Resume {
+    // Called after the Android adapter has detached its window. Full
+    // teardown (including ES2) already removed the surface from this slot.
+    pub fn detached(&self, ui: &Launcher, android: &Android) {
+        let mut slot = self.surface.borrow_mut();
+        let Some(surface) = slot.as_mut() else { return };
+        stop_movie(android);
+        surface.set_parked(true);
+        surface.streaming = false;
+        surface.last = None;
+        if let Some(damage) = &mut surface.damage {
+            damage.reset();
+        }
+        surface.wall = 0;
+        if let Some(images) = surface.art.take() {
+            for texture in images {
+                unsafe { surface.gl.delete_texture(texture) };
+            }
+            super::release_wallpaper();
+        }
+        if let Some(optics) = &mut surface.optics {
+            optics.clear_sheet(&surface.gl, ui);
+            optics.invalidate();
+        }
+    }
+}
+
+pub(super) fn install(
+    ui: &Launcher,
+    android: Arc<Android>,
+    resume: std::rc::Rc<Resume>,
+    state_ref: std::rc::Weak<std::cell::RefCell<super::State>>,
+) {
     let weak = ui.as_weak();
-    let mut glass = None;
+
+    let mut prepare = false;
     let mut basic = None;
     let result = ui.window().set_rendering_notifier(move |state, api| {
         let Some(ui) = weak.upgrade() else { return };
         if matches!(state, RenderingState::AfterRendering) {
+            if resume.pending.replace(false) {
+                let weak = ui.as_weak();
+                let state = state_ref.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    if let Some(ui) = weak.upgrade()
+                        && let Some(state) = state.upgrade()
+                    {
+                        let mut state = state.borrow_mut();
+                        if state.visible {
+                            state.refresh(&ui);
+                        }
+                    }
+                });
+            }
+            if resume.es3.get() && ui.get_prepare_controls() {
+                ui.set_prepare_controls(false);
+            } else if prepare && ui.get_optics_ready() {
+                prepare = false;
+                ui.set_prepare_controls(true);
+            }
             if ui.get_await_frame() {
                 ui.set_await_frame(false);
             }
@@ -253,10 +312,13 @@ pub(super) fn install(ui: &Launcher, android: Arc<Android>) {
         let GraphicsAPI::NativeOpenGL { get_proc_address } = api else {
             return;
         };
+        let mut slot = resume.surface.borrow_mut();
+        let glass = &mut *slot;
         // Slint makes this window's GL context current for these callbacks.
         match state {
             RenderingState::RenderingSetup => {
                 let gl = unsafe { Context::from_loader_function_cstr(get_proc_address) };
+                resume.es3.set(gl.version().major >= 3);
                 if gl.version().major < 3 {
                     basic = Some(BasicWall {
                         dock: None,
@@ -270,8 +332,9 @@ pub(super) fn install(ui: &Launcher, android: Arc<Android>) {
                     });
                     return;
                 }
-                match Glass::new(gl) {
+                match Glass::new(gl, &ui) {
                     Ok(surface) => {
+                        prepare = surface.optics.is_some();
                         // The texture belongs to this window and stays alive until teardown.
                         let image = unsafe {
                             BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(
@@ -285,7 +348,7 @@ pub(super) fn install(ui: &Launcher, android: Arc<Android>) {
                         }
                         ui.set_glass(image);
                         ui.set_glass_ready(true);
-                        glass = Some(surface);
+                        *glass = Some(surface);
                     }
                     Err(error) => eprintln!("Dock shader: {error}"),
                 }
@@ -296,7 +359,7 @@ pub(super) fn install(ui: &Launcher, android: Arc<Android>) {
                     wall.render_dock(&ui);
                     wall.render_panel(&ui);
                 }
-                if let Some(surface) = &mut glass {
+                if let Some(surface) = glass.as_mut() {
                     if let Err(error) = surface.render(&ui, &android) {
                         eprintln!("Dock rendering: {error}");
                         Optics::detach(&ui);
@@ -375,7 +438,7 @@ impl Scene {
     }
 }
 
-// Full-screen colour field without video, art or lens capture. Keep the
+// Full-screen colour field with optional artwork crossfade. Keep the
 // general program as fallback on drivers that reject this specialization.
 struct Gradient {
     shader: glow::Program,
@@ -384,8 +447,17 @@ struct Gradient {
 }
 
 impl Gradient {
-    fn new(gl: &Context) -> Option<Self> {
-        let shader = program(gl, include_str!("../../ui/gradient.frag")).ok()?;
+    fn new(gl: &Context, artwork: bool) -> Option<Self> {
+        let source = include_str!("../../ui/gradient.frag");
+        let shader = if artwork {
+            program(
+                gl,
+                &source.replacen("#version 300 es", "#version 300 es\n#define ARTWORK", 1),
+            )
+        } else {
+            program(gl, source)
+        }
+        .ok()?;
         unsafe {
             match (
                 gl.get_uniform_location(shader, "first"),
@@ -402,14 +474,16 @@ impl Gradient {
 }
 
 struct Glass {
+    parked: bool,
     movie: Option<glow::Texture>,
     streaming: bool,
     serial: u32,
     optics: Option<Optics>,
+    damage: Option<damage::PanelDamage>,
     gl: Context,
     background: glow::Program,
     gradient: Option<Gradient>,
-    program: glow::Program,
+    artwork: Option<Gradient>,
     panel: glow::UniformLocation,
     crop: glow::UniformLocation,
     scene: glow::UniformLocation,
@@ -418,14 +492,18 @@ struct Glass {
     layer: glow::UniformLocation,
     wall: i32,
     art: Option<[glow::Texture; 2]>,
-    strip: glow::Texture,
     output: glow::Texture,
     framebuffer: glow::Framebuffer,
     last: Option<(Scene, f32)>,
 }
 
 fn program(gl: &Context, fragment: &str) -> Result<glow::Program, String> {
-    link_program(gl, include_str!("../../ui/glass.vert"), fragment)
+    // Expand once at program creation. No extra texture, pass or per-frame work.
+    let fragment = fragment.replace(
+        r#"#include "liquid-glass.glsl""#,
+        include_str!("../../ui/liquid-glass.glsl"),
+    );
+    link_program(gl, include_str!("../../ui/glass.vert"), &fragment)
 }
 
 fn link_program(gl: &Context, vertex: &str, fragment: &str) -> Result<glow::Program, String> {
@@ -524,9 +602,12 @@ fn upload(gl: &Context, image: Image) -> Result<glow::Texture, String> {
 }
 
 impl Glass {
-    fn new(gl: Context) -> Result<Self, String> {
+    fn new(gl: Context, ui: &Launcher) -> Result<Self, String> {
         unsafe {
-            let src = include_str!("../../ui/backdrop.frag");
+            let src = &include_str!("../../ui/backdrop.frag").replace(
+                r#"#include "glass.frag""#,
+                include_str!("../../ui/glass.frag"),
+            );
             let bg = if gl
                 .supported_extensions()
                 .contains("GL_OES_EGL_image_external_essl3")
@@ -539,15 +620,10 @@ impl Glass {
             } else {
                 program(&gl, src)?
             };
-            let material = program(&gl, include_str!("../../ui/glass.frag"))
-                .inspect_err(|_| gl.delete_program(bg))?;
-            let cleanup = || {
-                gl.delete_program(bg);
-                gl.delete_program(material);
-            };
+            let cleanup = || gl.delete_program(bg);
             let (Some(panel), Some(crop), Some(scene), Some(lower), Some(entrance), Some(layer)) = (
-                gl.get_uniform_location(material, "panel"),
-                gl.get_uniform_location(material, "crop"),
+                gl.get_uniform_location(bg, "panel"),
+                gl.get_uniform_location(bg, "crop"),
                 gl.get_uniform_location(bg, "scene"),
                 gl.get_uniform_location(bg, "lower"),
                 gl.get_uniform_location(bg, "entrance"),
@@ -556,28 +632,25 @@ impl Glass {
                 cleanup();
                 return Err("Missing background or glass uniforms".into());
             };
-            let strip = texture(&gl, STRIP_W, STRIP_H, None).inspect_err(|_| cleanup())?;
             let output = texture(&gl, WIDTH, HEIGHT, None).inspect_err(|_| {
-                gl.delete_texture(strip);
                 cleanup();
             })?;
             let framebuffer = gl.create_framebuffer().inspect_err(|_| {
                 gl.delete_texture(output);
-                gl.delete_texture(strip);
                 cleanup();
             })?;
             let previous = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(framebuffer));
-            let complete = [strip, output].into_iter().all(|target| {
+            let complete = {
                 gl.framebuffer_texture_2d(
                     glow::DRAW_FRAMEBUFFER,
                     glow::COLOR_ATTACHMENT0,
                     glow::TEXTURE_2D,
-                    Some(target),
+                    Some(output),
                     0,
                 );
                 gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE
-            });
+            };
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, previous);
             let current = gl.get_parameter_program(glow::CURRENT_PROGRAM);
             gl.use_program(Some(bg));
@@ -591,12 +664,13 @@ impl Glass {
                 movie,
                 streaming: false,
                 serial: 0,
+                damage: damage::PanelDamage::new(ui),
                 optics: Optics::new(&gl, bg)
                     .map_err(|e| eprintln!("Control glass: {e}"))
                     .ok(),
-                program: material,
                 background: bg,
-                gradient: Gradient::new(&gl),
+                gradient: Gradient::new(&gl, false),
+                artwork: Gradient::new(&gl, true),
                 gl,
                 panel,
                 crop,
@@ -606,7 +680,7 @@ impl Glass {
                 layer,
                 wall: 0,
                 art: None,
-                strip,
+                parked: false,
                 output,
                 framebuffer,
                 last: None,
@@ -619,7 +693,50 @@ impl Glass {
         }
     }
 
+    // Keep borrowed texture names valid across EGL window changes. Drop
+    // their storage while hidden and restore it before the first draw.
+    fn set_parked(&mut self, parked: bool) {
+        if self.parked == parked {
+            return;
+        }
+        self.parked = parked;
+        let gl = &self.gl;
+        unsafe {
+            let previous = gl.get_parameter_texture(glow::TEXTURE_BINDING_2D);
+            let resize = |texture, [w, h]: [i32; 2], levels| {
+                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                for level in 0..if parked { levels } else { 1 } {
+                    let [w, h] = if parked { [0, 0] } else { [w, h] };
+                    gl.tex_image_2d(
+                        glow::TEXTURE_2D,
+                        level,
+                        glow::RGBA8 as i32,
+                        w,
+                        h,
+                        0,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        glow::PixelUnpackData::Slice(None),
+                    );
+                }
+            };
+            resize(self.output, [WIDTH, HEIGHT], 1);
+            if let Some(optics) = &self.optics {
+                optics.resize_targets(resize);
+            }
+            gl.bind_texture(glow::TEXTURE_2D, previous);
+        }
+    }
+
     fn render(&mut self, ui: &Launcher, android: &Android) -> Result<(), String> {
+        self.set_parked(false);
+        // Keep processing wallpaper uploads and video shutdown even under Settings.
+        if ui.get_settings_opaque() && !ui.get_check_wall() && !self.streaming {
+            if let Some(damage) = &mut self.damage {
+                damage.reset();
+            }
+            return Ok(());
+        }
         let mut scene = Scene::current(ui);
         let [w, h] = scene.size;
         if w <= 0 || h <= 0 {
@@ -665,8 +782,14 @@ impl Glass {
                 .inspect_err(|_| unsafe { gl.delete_texture(art) })?;
             self.art = Some([art, soft]);
         }
+        // An opaque wallpaper masks the animated app tint. Keep it out
+        // of the dock and lens cache keys until the crossfade starts.
+        if scene.tint_art[3] == 1. {
+            scene.tint_art[..3].fill(0.);
+            scene.lower = [0.; 3];
+        }
         let focus = ui.get_glint();
-        // BeforeRendering runs after Skia clears the Android window. Save both
+        // BeforeRendering owns the opaque window background. Save both
         // framebuffer bindings, the three 2D textures and the external video sampler.
         unsafe {
             let mut viewport = [0; 4];
@@ -703,7 +826,8 @@ impl Glass {
             if ui.get_playing() != active {
                 ui.set_playing(active);
             }
-            let images = self.art.unwrap_or([self.output; 2]);
+            // The Dock output must never be its own sampler input.
+            let images = self.art.map_or([None; 2], |pair| pair.map(Some));
             let bindings = [0, 1, 2].map(|i| {
                 gl.active_texture(glow::TEXTURE0 + i);
                 let old = (
@@ -711,7 +835,7 @@ impl Glass {
                     gl.get_parameter_sampler(glow::SAMPLER_BINDING),
                 );
                 gl.bind_sampler(i, None);
-                gl.bind_texture(glow::TEXTURE_2D, Some(images[(i as usize).min(1)]));
+                gl.bind_texture(glow::TEXTURE_2D, images[(i as usize).min(1)]);
                 old
             });
             gl.active_texture(glow::TEXTURE0);
@@ -754,7 +878,7 @@ impl Glass {
             gl.uniform_1_f32(Some(&self.entrance), scene.entrance);
             gl.uniform_3_f32_slice(Some(&self.lower), &scene.lower);
             gl.uniform_4_f32_slice(Some(&self.scene), &scene.tint_art);
-            gl.uniform_4_f32(Some(&self.layer), 1., -1., scene.softness, scene.dimming);
+            gl.uniform_2_f32(Some(&self.layer), scene.softness, scene.dimming);
             // Finish offscreen work before starting the window render pass.
             // Switching targets mid-frame forces a tile store on mobile GPUs.
             if let Some(lenses) = &mut self.optics {
@@ -762,7 +886,7 @@ impl Glass {
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
                 gl.viewport(0, 0, w, h);
                 gl.use_program(Some(self.background));
-                gl.bind_texture(glow::TEXTURE_2D, Some(images[0]));
+                gl.bind_texture(glow::TEXTURE_2D, images[0]);
             }
             if scene.width > 0.
                 && scene.height > 0.
@@ -770,32 +894,52 @@ impl Glass {
                 && scene.top < 1.
                 && self.last != Some((scene, focus))
             {
-                let capture = self.last.map(|(last, _)| last) != Some(scene);
-                self.draw_panel(scene, focus, capture);
+                self.draw_panel(scene, focus);
                 self.last = Some((scene, focus));
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
                 gl.viewport(0, 0, w, h);
-                gl.use_program(Some(self.background));
-                gl.bind_texture(glow::TEXTURE_2D, Some(images[0]));
-                gl.uniform_4_f32(Some(&self.layer), 1., -1., scene.softness, scene.dimming);
             }
+            // The Dock crossfade needs just one artwork sample per screen
+            // pixel. Keep video, zoom, softened and dimmed art on the general path.
+            let plain = scene.tint_art[3] == 0.;
+            let pass = if plain {
+                self.gradient.as_ref()
+            } else if scene.softness == 0. && scene.wall_dim == 0. && scene.dimming == 0. {
+                self.artwork.as_ref()
+            } else {
+                None
+            };
             if !active
-                && scene.tint_art[3] == 0.
                 && scene.entrance == 1.
-                && let Some(g) = &self.gradient
+                && let Some(g) = pass
             {
                 gl.use_program(Some(g.shader));
+                let [r, g0, b, amount] = scene.tint_art;
                 gl.uniform_4_f32(
                     Some(&g.start),
-                    scene.tint_art[0],
-                    scene.tint_art[1],
-                    scene.tint_art[2],
-                    scene.dimming,
+                    r,
+                    g0,
+                    b,
+                    if plain { scene.dimming } else { amount },
                 );
                 gl.uniform_3_f32_slice(Some(&g.end), &scene.lower);
             }
-            gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR]);
-            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            let clip = self
+                .damage
+                .as_mut()
+                .and_then(|d| d.update(ui, scene, focus));
+            if let Some([x, y, width, height]) = clip {
+                let mut old = [0; 4];
+                gl.get_parameter_i32_slice(glow::SCISSOR_BOX, &mut old);
+                gl.enable(glow::SCISSOR_TEST);
+                gl.scissor(x, y, width, height);
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                gl.scissor(old[0], old[1], old[2], old[3]);
+                gl.disable(glow::SCISSOR_TEST);
+            } else {
+                gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR]);
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            }
 
             gl.use_program(program);
             gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
@@ -822,37 +966,11 @@ impl Glass {
         Ok(())
     }
 
-    fn draw_panel(&self, scene: Scene, focus: f32, capture: bool) {
+    fn draw_panel(&self, scene: Scene, focus: f32) {
         let gl = &self.gl;
         let [w, h] = scene.size;
-        let margin = scene.height * 0.19;
-        let top = ((scene.top - margin) * h as f32).floor().max(0.) as i32;
-        let bottom = ((scene.top + scene.height + margin) * h as f32)
-            .ceil()
-            .min(h as f32) as i32;
-        let span = (bottom - top) as f32;
         unsafe {
-            // Sample the same scene directly, before touching the window. A
-            // blit from the window would force a full tile store and reload.
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.framebuffer));
-            if capture {
-                gl.framebuffer_texture_2d(
-                    glow::DRAW_FRAMEBUFFER,
-                    glow::COLOR_ATTACHMENT0,
-                    glow::TEXTURE_2D,
-                    Some(self.strip),
-                    0,
-                );
-                gl.viewport(0, 0, STRIP_W, STRIP_H);
-                gl.uniform_4_f32(
-                    Some(&self.layer),
-                    top as f32 / h as f32,
-                    span / h as f32,
-                    scene.softness,
-                    scene.dimming,
-                );
-                gl.draw_arrays(glow::TRIANGLES, 0, 3);
-            }
             gl.framebuffer_texture_2d(
                 glow::DRAW_FRAMEBUFFER,
                 glow::COLOR_ATTACHMENT0,
@@ -860,24 +978,13 @@ impl Glass {
                 Some(self.output),
                 0,
             );
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.strip));
-            if capture {
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, 3);
-                gl.tex_parameter_i32(
-                    glow::TEXTURE_2D,
-                    glow::TEXTURE_MIN_FILTER,
-                    glow::LINEAR_MIPMAP_LINEAR as i32,
-                );
-                gl.generate_mipmap(glow::TEXTURE_2D);
-            }
             gl.viewport(0, 0, WIDTH, HEIGHT);
-            gl.use_program(Some(self.program));
             gl.uniform_4_f32(
                 Some(&self.crop),
                 (1. - scene.width) * 0.5,
-                (scene.top * h as f32 - top as f32) / span,
+                scene.top,
                 scene.width,
-                scene.height * h as f32 / span,
+                scene.height,
             );
             gl.uniform_4_f32(
                 Some(&self.panel),
@@ -887,6 +994,7 @@ impl Glass {
                 scene.top,
             );
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            gl.uniform_4_f32(Some(&self.crop), 0., 0., 0., 0.);
         }
     }
 
@@ -900,17 +1008,15 @@ impl Glass {
                 self.gl.delete_texture(t);
             }
             self.gl.delete_texture(self.output);
-            self.gl.delete_texture(self.strip);
             if let Some(images) = self.art {
                 for texture in images {
                     self.gl.delete_texture(texture);
                 }
             }
-            if let Some(g) = self.gradient {
+            for g in self.gradient.into_iter().chain(self.artwork) {
                 self.gl.delete_program(g.shader);
             }
             self.gl.delete_program(self.background);
-            self.gl.delete_program(self.program);
         }
     }
 }

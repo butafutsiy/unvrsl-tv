@@ -225,11 +225,13 @@ impl AndroidWindowAdapter {
         #[cfg_attr(slint_nightly_test, allow(non_exhaustive_omitted_patterns))]
         match event {
             PollEvent::Main(MainEvent::InputAvailable) => self.process_inputs()?,
-            // altvOS: release Skia caches, EGL buffers and the notifier's GL textures
-            // while Android still owns the window. InitWindow rebinds the surface.
+            PollEvent::Main(MainEvent::LowMemory { .. }) if self.app.native_window().is_none() => {
+                self.renderer.suspend()?;
+            }
+            // Drop EGL window buffers while Android still owns the window.
             PollEvent::Main(MainEvent::TerminateWindow { .. }) => {
                 self.pending_redraw.set(false);
-                self.renderer.suspend()?;
+                self.renderer.detach_android_window()?;
             }
             PollEvent::Main(MainEvent::InitWindow { .. }) => {
                 if let Some(w) = self.app.native_window() {

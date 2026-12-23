@@ -29,7 +29,12 @@ import java.util.TimeZone;
 final class DeviceSettings {
     static final class Row {
         final String label, value, action;
+        final int signal; // -1 connected, 0 no indicator, 1..4 signal bars
         Row(String label, String value, String action) {
+            this(label, value, action, 0);
+        }
+        Row(String label, String value, String action, int signal) {
+            this.signal = signal;
             this.label = label;
             this.value = value;
             this.action = action;
@@ -72,7 +77,7 @@ final class DeviceSettings {
     private static final String TV = "com.android.tv.settings";
     private static final String ANDROID = "com.android.settings";
 
-    private boolean available(Intent target) {
+    boolean available(Intent target) {
         ResolveInfo result = host.getPackageManager().resolveActivity(target, PackageManager.MATCH_DEFAULT_ONLY);
         return result != null && result.activityInfo != null && result.activityInfo.exported
                 && (result.activityInfo.permission == null ||
@@ -155,7 +160,7 @@ final class DeviceSettings {
     }
 
     private static final String ORIGINAL = "originalScreenTimeout";
-    private static final int[] MINUTES = {1, 5, 10, 15, 30, 60, 120};
+    private static final int[] MINUTES = {0, 5, 15, 30, 60, 120, 240};
 
     private Integer timeout(boolean sleep) {
         try {
@@ -181,14 +186,26 @@ final class DeviceSettings {
         // W2 TvSettings crashes creating DaydreamActivity even though it is exported.
         if (W2) info("Сон устройства", sleepValue);
         else system("Сон устройства", sleepValue, "sleepSettings");
-        info("Отключение экрана", duration(screen));
+        add("Отключение экрана", duration(screen), "page:interval");
         if (sleep != null && sleep > 0 && screen != null && (screen < 0 || sleep < screen))
             info("Ограничено таймером сна", duration(sleep));
+        if (prefs.contains(ORIGINAL) && Settings.System.canWrite(host))
+            add("Вернуть интервал экрана", duration(prefs.getInt(ORIGINAL, 0)), "timeout:restore");
+    }
+
+    private void intervalRows() {
+        Integer screen = timeout(false);
         if (screen != null && Settings.System.canWrite(host)) {
-            for (int minutes : MINUTES)
-                add("Экран через " + minutes + " мин", "", "timeout:" + minutes);
-            if (prefs.contains(ORIGINAL))
-                add("Вернуть интервал экрана", duration(prefs.getInt(ORIGINAL, 0)), "timeout:restore");
+            boolean matched = false;
+            for (int minutes : MINUTES) {
+                boolean checked = minutes == 0 ? screen < 0 || screen == Integer.MAX_VALUE
+                                               : screen == minutes * 60000;
+                String label = minutes == 0 ? "Никогда" : minutes < 60 ? minutes + " минут"
+                        : minutes == 60 ? "1 час" : minutes / 60 + " часа";
+                add(label, checked ? "✓" : "", "timeout:" + minutes);
+                matched |= checked;
+            }
+            if (!matched) info(duration(screen), "✓");
         } else {
             if (!Settings.System.canWrite(host)) system("Разрешить изменение таймера", "write");
             system("Параметры экрана", Settings.ACTION_DISPLAY_SETTINGS);
@@ -200,7 +217,10 @@ final class DeviceSettings {
         if (current == null || !Settings.System.canWrite(host)) return false;
         boolean restore = action.equals("timeout:restore");
         if (restore && !prefs.contains(ORIGINAL)) return false;
-        int target = restore ? prefs.getInt(ORIGINAL, 0) : Integer.parseInt(action.substring(8)) * 60000;
+        int target;
+        if (restore) target = prefs.getInt(ORIGINAL, 0);
+        else if (action.equals("timeout:0")) target = Integer.MAX_VALUE;
+        else target = Integer.parseInt(action.substring(8)) * 60000;
         if (current != target) {
             if (!Settings.System.putInt(host.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, target))
                 return false;
@@ -231,7 +251,7 @@ final class DeviceSettings {
             case "general":
                 page("Об этом устройстве", "about");
                 page("Оформление", "look");
-                add("Отключение экрана", duration(timeout(false)), "page:sleep");
+                add("Отключение экрана", duration(timeout(false)), "page:interval");
                 system("Язык и регион", Locale.getDefault().getDisplayLanguage(), Settings.ACTION_LOCALE_SETTINGS);
                 system("Клавиатура", Settings.ACTION_INPUT_METHOD_SETTINGS);
                 system("Дата и время", host.clockText(), Settings.ACTION_DATE_SETTINGS);
@@ -296,6 +316,7 @@ final class DeviceSettings {
                 system("Видео и звук SlimBOX", "vendor");
                 break;
             case "sleep": sleepRows(); break;
+            case "interval": intervalRows(); break;
             case "notifications":
                 system("Уведомления Android", "android.settings.NOTIFICATION_SETTINGS");
                 info("Уведомления altvOS", on(host.getSystemService(NotificationManager.class).areNotificationsEnabled()));
@@ -333,6 +354,7 @@ final class DeviceSettings {
             case "storage": storage(); break;
             case "system":
                 page("Об этом устройстве", "about");
+                add("Мастер первоначальной настройки", "altvOS", "setup");
                 add("Проверить обновления", "altvOS", "update");
                 add("Автопроверка обновлений altvOS", on(UpdateJob.enabled(host)), "toggle:autoUpdates");
                 system("Обновление системы", "android.settings.SYSTEM_UPDATE_SETTINGS");
@@ -342,7 +364,8 @@ final class DeviceSettings {
                 info("Перезагрузка и сброс", "В меню Android");
                 break;
         }
-        if (!page.equals("root")) system("Все настройки Android", Settings.ACTION_SETTINGS);
+        if (!page.equals("root") && !page.equals("interval"))
+            system("Все настройки Android", Settings.ACTION_SETTINGS);
     }
 
     Row[] list(String page) {

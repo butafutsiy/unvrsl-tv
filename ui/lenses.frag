@@ -3,45 +3,37 @@ precision highp float;
 in vec2 uv;
 out vec4 color;
 uniform sampler2D field;
-uniform sampler2D veilMap;
 // All geometry is in launcher units (one ninth of the screen height).
 uniform vec4 box;
 uniform float shift;
-uniform vec4 material; // mode: veil, button, power, clock, tab; focus, light x/y
+uniform vec4 material; // mode: controls backdrop (-1), list backdrop, button, power, clock, tab, list; focus, light x/y (list uses w for bottom)
+#include "liquid-glass.glsl"
 const vec2 extent = vec2(5.6,6.4);
 
-vec3 sampleGlass(vec2 p, float lod, float spread) {
-    vec2 t = (p + vec2(shift, 0.)) / extent;
-    vec2 r = spread / extent;
-    vec3 c = textureLod(field,t,lod).rgb * 0.32;
-    c += 0.17 * (textureLod(field,t+r,lod).rgb + textureLod(field,t-r,lod).rgb
-        + textureLod(field,t+vec2(r.x,-r.y),lod).rgb + textureLod(field,t+vec2(-r.x,r.y),lod).rgb);
-    return c;
+// One soft footprint for the header and the controls. Both the gaps and
+// the refracted button samples use the same falloff in sheet coordinates.
+const float backingTransmission = .66;
+float backingWeight(vec2 pos) {
+    bool list = material.x == 0. || material.x == 5.;
+    vec2 inset = min(pos - vec2(list ? .32 : 1.,.04), vec2(5.56,list ? material.w : 5.16) - pos);
+    vec2 fade = smoothstep(vec2(0.), vec2(.72,.68), inset);
+    return .26 * fade.x * fade.y;
 }
 
-// Use the very same blurred colour behind partially covered edge pixels.
-// Mixing with the sharp wallpaper here leaves a dark, jagged outline.
-vec4 veilAt(vec2 pos) {
-    float veil = smoothstep(0.,1.62,pos.x)*(1.-smoothstep(4.79,6.38,pos.y));
-    vec3 ambient = sampleGlass(pos,3.55,0.19);
-    vec3 shade = ambient * (0.72 - 0.19*smoothstep(0.1,0.85,dot(ambient,vec3(.25,.65,.1))));
-    return vec4(shade,veil*0.98);
+vec3 backingColor(vec2 pos) {
+    return textureLod(field, (pos + vec2(shift,0.))/extent, 1.5).rgb * backingTransmission;
 }
 
 void main() {
     vec2 pos = box.xy + uv*box.zw;
-    if (material.x < -0.5) {
-        vec3 shade = texture(veilMap,uv + vec2(shift/extent.x,0.)).rgb;
-        float veil = smoothstep(0.,1.62,pos.x)*(1.-smoothstep(4.79,6.38,pos.y));
-        color = vec4(shade,veil*0.98);
+    if (material.x <= 0.) {
+        float weight = backingWeight(pos);
+        color = vec4(backingColor(pos), weight);
         return;
     }
-    if (material.x < 0.5) {
-        color = veilAt(pos);
-        return;
-    }
-    bool clockFace = material.x == 3.;
-    bool power = material.x == 2.;
+    float mode = material.x;
+    bool clockFace = mode == 3.;
+    bool power = mode == 2.;
     vec2 halfSize = box.zw*0.5;
     float radius = halfSize.y * (power ? 0.60 : 1.);
     vec2 local = (uv - 0.5)*box.zw;
@@ -59,37 +51,66 @@ void main() {
     float aa = max(fwidth(d),0.006);
     float coverage = smoothstep(-aa*.63,aa*.63,d);
     if (coverage<=0. && !clockFace) discard;
-    float depth = min(0.164,box.w*0.214);
+    if (!clockFace) {
+        float distanceRatio = d / box.w;
+        float slope = glassSlope(distanceRatio);
+        // Lens normals point outwards. Refract the softened scene in
+        // the centre, retaining full-resolution highlights on the rim.
+        vec2 p = pos + vec2(shift, 0.) - normal * box.w * glassOffset(slope);
+        bool button = mode == 1. || mode == 5. || power;
+        float weight = backingWeight(pos);
+        // Diffuse fine background detail inside the button only. Both
+        // samples follow the existing mip chain. The rim stays sharp.
+        float core = button ? 1. - slope : 0.;
+        float lod = button ? 2.55 * core : weight*2.5*(1.-slope);
+        vec3 transmitted = textureLod(field, p / extent, lod).rgb;
+        transmitted *= mix(1., backingTransmission, weight);
+        float dx = (material.z - pos.x) / extent.x;
+        color = liquidGlass(transmitted, -normal, distanceRatio, slope,
+                            coverage, dx, box.y / 9., material.y);
+        if (weight > 0.) {
+            // Filter the clear share of the background too, otherwise
+            // the unfiltered wallpaper leaks through the centre. Fold
+            // both contributions into one sample with the same energy.
+            float diffuse = .78 * core * core;
+            float filtered = (1.-weight) * diffuse;
+            float alpha = weight + filtered;
+            float energy = weight * backingTransmission + filtered;
+            vec2 coord = (pos + vec2(shift,0.)) / extent;
+            vec3 base = textureLod(field, coord, mix(1.5, 2.55, core)).rgb;
+            vec4 veil = vec4(base * (energy / max(alpha,.00001)), alpha);
+            float behind = veil.a * (1. - color.a);
+            float combined = color.a + behind;
+            color = vec4((color.rgb * color.a + veil.rgb * behind) / max(combined, .00001), combined);
+        }
+        return;
+    }
+    // The standalone home clock retains its existing appearance.
+    float depth = min(.125,box.w*.17);
     float bevel = 1.-smoothstep(0.,depth,d);
-    float lip = 1.-smoothstep(0.,aa*1.65,d);
+    float lip = 1.-smoothstep(.002,max(.021,aa*1.65),d);
     float focus = material.y;
-    // Differential refraction at the lip, gentler magnification in the core.
-    vec2 bent = pos - local*0.048 - normal*bevel*(0.78+0.22*focus)*depth;
-    float blur = clockFace ? 1.65 : 3.17;
-    vec3 c = sampleGlass(bent,blur-1.42*bevel,(clockFace ? .052 : .125)*(1.-0.68*bevel));
-
-    float lum = dot(c,vec3(.213,.715,.072));
-    float bright = smoothstep(0.065,0.84,lum);
-    float lift = clockFace ? mix(.105,.015,bright) : mix(.13,.072,bright);
-    c = mix(vec3(lum),c,clockFace ? 1.18 : 0.86);
-    c = c * (1.-(clockFace ? .22 : .43)*bright) + lift;
-    c += 0.029*(0.62-uv.y);
-    // Only the bevel and lip receive directional light. The flat centre
-    // still uses the same five refraction samples, tint and magnification.
+    vec2 point = pos+vec2(shift,0.);
+    vec2 bent = point-local*.044-normal*bevel*min(.102,depth)*(.9+.1*focus);
+    // Mip level is explicit here. The field has 50 texels per launcher unit
+    // and the sheet has 120. ES2 used an implicit derivative plus a bias.
+    float lod = 1.-bevel;
+    vec3 transmitted = textureLod(field,bent/extent,lod).rgb;
+    float luma = dot(transmitted,vec3(.213,.715,.072));
+    vec3 c = mix(vec3(luma),transmitted,.92)*(.80-.40*smoothstep(.15,.83,luma));
+    c += vec3(.105,.116,.13)+.026*(.5-uv.y);
     if (bevel > 0. || lip > 0.) {
         vec2 incident = normalize(vec2(-0.56,-0.87)+0.085*(material.zw-pos));
         float light = dot(normal,incident);
-        c += bevel*(light*.047 - .012 + .02*focus);
-        float glint = pow(abs(light),5.);
+        c += bevel*(light*.056 + .033 + .02*focus);
+        float square = light*light;
+        float glint = square*square*abs(light);
         if (lip > 0.) {
             vec3 reflection = textureLod(field,(pos + vec2(shift, 0.) + normal*depth*0.65)/extent,0.7).rgb;
-            c += lip*((.055+.25*glint)*(.78+.36*light) + reflection*.18);
+            c += lip*((.10+.32*glint)*(.78+.36*light) + reflection*.18);
         }
         c += (1.-lip)*bevel*glint*.054;
     }
-    if (material.x==4.) c = mix(c,vec3(1.),.36);
-    if (clockFace) c = mix(c,vec3(0.985),focus*.89);
-    color = vec4(clamp(c,0.,1.),1.);
-    if (clockFace) color.a=coverage;
-    else if (coverage<1.) color=mix(veilAt(pos),color,coverage);
+    c = mix(c,vec3(0.985),focus*.89);
+    color = vec4(clamp(c,0.,1.),coverage);
 }

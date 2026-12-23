@@ -53,13 +53,57 @@ pub struct OpenGLSurface {
     surface: RefCell<skia_safe::Surface>,
     gr_context: RefCell<skia_safe::gpu::DirectContext>,
     glutin_context: GlutinContext,
-    glutin_surface: glutin::surface::Surface<glutin::surface::WindowSurface>,
+    glutin_surface: RefCell<Option<glutin::surface::Surface<WindowSurface>>>,
+    gles3: bool,
 }
 
 impl super::Surface for OpenGLSurface {
+    #[cfg(target_os = "android")]
+    fn detach_window(&self) -> bool {
+        if !self.gles3 || self.ensure_context_current().is_err() {
+            return false;
+        }
+        let glutin::context::PossiblyCurrentContext::Egl(ctx) = &*self.glutin_context;
+        // A surfaceless context owns no ANativeWindow buffers. Retain the
+        // program cache but drop scratch targets and uploaded Skia images.
+        self.gr_context.borrow_mut().flush_and_submit().free_gpu_resources();
+        if ctx.make_current_surfaceless().is_err() {
+            return false;
+        }
+        self.glutin_surface.borrow_mut().take();
+        true
+    }
+
+    #[cfg(target_os = "android")]
+    fn attach_window(&self, handle: &dyn raw_window_handle::HasWindowHandle, size: PhysicalWindowSize) -> bool {
+        if !self.gles3 || self.glutin_surface.borrow().is_some() {
+            return false;
+        }
+        let (Ok(raw), Some(w), Some(h)) = (handle.window_handle(), NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return false };
+        let config = self.glutin_context.config();
+        let attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(raw.as_raw(), w, h);
+        // The adapter holds the new native window until TerminateWindow.
+        let Ok(window) = (unsafe { config.display().create_window_surface(&config, &attrs) }) else { return false };
+        if self.glutin_context.make_current(&window).is_err() {
+            return false;
+        }
+        let _ = window.set_swap_interval(&self.glutin_context, glutin::surface::SwapInterval::Wait(NonZeroU32::MIN));
+        self.glutin_surface.replace(Some(window));
+        self.gr_context.borrow_mut().reset(None);
+        true
+    }
+
     fn trim_idle(&self) {
         if self.ensure_context_current().is_err() { return; }
         let mut ctx = self.gr_context.borrow_mut();
+        #[cfg(target_os = "android")]
+        if self.gles3 {
+            // Borrowed wallpaper and lens textures count towards total usage,
+            // but trimming them here can only evict the grid's reusable images.
+            // Keep the normal budget until Android detaches the window.
+            ctx.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::ScratchResourcesOnly);
+            return;
+        }
         const IDLE_BUDGET: usize = 8 * 1024 * 1024;
         let excess = ctx.resource_cache_usage().resource_bytes.saturating_sub(IDLE_BUDGET);
         if excess != 0 {
@@ -126,6 +170,8 @@ impl super::Surface for OpenGLSurface {
     ) -> Result<(), PlatformError> {
         self.ensure_context_current()?;
 
+        let window = self.glutin_surface.borrow();
+        let Some(window) = window.as_ref() else { return Ok(()) };
         let current_context = &self.glutin_context;
 
         let gr_context = &mut self.gr_context.borrow_mut();
@@ -153,7 +199,7 @@ impl super::Surface for OpenGLSurface {
         callback(
             skia_canvas,
             Some(gr_context),
-            u8::try_from(self.glutin_surface.buffer_age()).unwrap_or_default(),
+            u8::try_from(window.buffer_age()).unwrap_or_default(),
         );
         skia_canvas.restore();
 
@@ -161,7 +207,7 @@ impl super::Surface for OpenGLSurface {
             pre_present_callback();
         }
 
-        self.glutin_surface.swap_buffers(current_context).map_err(|glutin_error| {
+        window.swap_buffers(current_context).map_err(|glutin_error| {
             format!("Skia OpenGL Renderer: Error swapping buffers: {glutin_error}").into()
         })
     }
@@ -170,7 +216,9 @@ impl super::Surface for OpenGLSurface {
         self.ensure_context_current()?;
 
         if let Some((width, height)) = size.width.try_into().ok().zip(size.height.try_into().ok()) {
-            self.glutin_surface.resize(&self.glutin_context, width, height);
+            if let Some(window) = self.glutin_surface.borrow().as_ref() {
+                window.resize(&self.glutin_context, width, height);
+            }
         }
 
         Ok(())
@@ -267,6 +315,7 @@ impl OpenGLSurface {
         glutin_surface.resize(&current_glutin_context, width, height);
 
         let gles2;
+        let gles3;
         let fb_info = {
             use glow::HasContext;
 
@@ -275,6 +324,7 @@ impl OpenGLSurface {
                     current_glutin_context.display().get_proc_address(name) as *const _
                 })
             };
+            gles3 = gl.version().is_embedded && gl.version().major >= 3;
             gles2 = gl.version().is_embedded && gl.version().major < 3;
             let fboid = unsafe { gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING) };
 
@@ -333,7 +383,8 @@ impl OpenGLSurface {
             surface,
             gr_context: RefCell::new(gr_context),
             glutin_context: GlutinContext::new(current_glutin_context),
-            glutin_surface,
+            glutin_surface: RefCell::new(Some(glutin_surface)),
+            gles3,
         })
     }
 
@@ -534,7 +585,9 @@ impl OpenGLSurface {
 
     fn ensure_context_current(&self) -> Result<(), PlatformError> {
         if !self.glutin_context.is_current() {
-            self.glutin_context.make_current(&self.glutin_surface).map_err(
+            let window = self.glutin_surface.borrow();
+            let window = window.as_ref().ok_or("No EGL window")?;
+            self.glutin_context.make_current(window).map_err(
                 |glutin_error| -> PlatformError {
                     format!("Skia Renderer: Error making context current: {glutin_error}").into()
                 },

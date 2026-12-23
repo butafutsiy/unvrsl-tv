@@ -26,6 +26,16 @@ import java.util.Map;
 public final class LauncherActivity extends NativeActivity {
 
 
+    private SetupAssistant setup;
+
+    public int setupAction(int command) {
+        if (command >= 0) {
+            setup.state = SetupFlow.WAITING;
+            runOnUiThread(() -> setup.action(command));
+        }
+        return setup.state;
+    }
+
     final UpdateCenter updates = new UpdateCenter(this);
     Wallpapers walls;
     public int wallpaperFrame(int current, int w, int h, int art, int soft) {
@@ -36,7 +46,7 @@ public final class LauncherActivity extends NativeActivity {
     }
     private DeviceSettings deviceSettings;
 
-    private DeviceSettings settings() {
+    DeviceSettings settings() {
         if (deviceSettings == null) deviceSettings = new DeviceSettings(this);
         return deviceSettings;
     }
@@ -44,12 +54,23 @@ public final class LauncherActivity extends NativeActivity {
     private final QuickControls quick = new QuickControls(this);
 
     public DeviceSettings.Row[] settingsRows(String page) {
-        return page.startsWith("quick") ? quick.rows(Integer.parseInt(page.substring(5)), settings()) : settings().list(page);
+        if (page.startsWith("panel") || page.startsWith("quick"))
+            return quick.rows(Integer.parseInt(page.substring(5)), settings(), page.startsWith("panel"));
+        return settings().list(page);
+    }
+
+    public void enterWifi() { quick.enterWifi(); }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == SetupAssistant.REQUEST) setup.result();
+        if (request == QuickControls.WIFI_PERMISSION) quick.afterPermission();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == Wallpapers.PICK && result == RESULT_OK && data != null) walls.result(data);
+        if (request == SetupAssistant.REQUEST) setup.result();
         updates.result(request, result);
         if (request == QuickControls.ADD) quick.result(result, data);
     }
@@ -181,6 +202,7 @@ public final class LauncherActivity extends NativeActivity {
     @Override protected void onCreate(android.os.Bundle state) {
         // The launcher canvas has no editor. Text entry uses separate dialog windows.
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        setup = new SetupAssistant(this);
         walls = new Wallpapers(this);
         super.onCreate(state);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -245,7 +267,7 @@ public final class LauncherActivity extends NativeActivity {
         } catch (RuntimeException unavailable) { return false; }
     }
 
-    // Only the local "Me" photo, and only after explicit opt-in in Appearance.
+    // Only the local "Me" photo, and only after explicit opt-in.
     public int[] profilePhoto() {
         if (!getPreferences(MODE_PRIVATE).getBoolean("photo", false)
                 || checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
@@ -275,7 +297,7 @@ public final class LauncherActivity extends NativeActivity {
 
     private final Shelf shelf = new Shelf();
 
-    private static final String TV_LISTINGS = "android.permission.READ_TV_LISTINGS";
+    static final String TV_LISTINGS = "android.permission.READ_TV_LISTINGS";
     private static final int REQUEST_LISTINGS = 42;
 
     // Called by the native event loop. Only show a prompt after an explicit Up press.
@@ -324,7 +346,12 @@ public final class LauncherActivity extends NativeActivity {
     }
     public void stopPreview() { preview.stop(); }
     @Override protected void onPause() { walls.pause(true); updates.pause(); preview.pause(true); super.onPause(); }
-    @Override protected void onResume() { walls.pause(false); super.onResume(); preview.pause(false); updates.resume(); }
+    @Override protected void onResume() {
+        walls.pause(false);
+        super.onResume();
+        preview.pause(false);
+        if (setup.state == SetupFlow.CLOSED) updates.resume();
+    }
 
     @Override protected void onStop() {
         shelf.background();

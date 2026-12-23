@@ -18,6 +18,7 @@ slint::include_modules!();
 
 mod glass;
 mod settings;
+mod setup;
 
 mod loader;
 use crate::window::{COLUMNS, priority, resident};
@@ -25,6 +26,13 @@ use loader::{Job, Loader, Output, Pixels, Poster};
 const ICON_SIZE: u32 = 160;
 static WALLPAPER: &[u8; 1920 * 1080 * 4] =
     include_bytes!(concat!(env!("OUT_DIR"), "/youtube.rgba"));
+
+// A model can change in place without replacing its Slint handle.
+fn invalidate_grid(ui: &Launcher) {
+    if ui.get_optics_ready() {
+        ui.set_grid_revision(ui.get_grid_revision().wrapping_add(1));
+    }
+}
 
 fn release_wallpaper() {
     // SAFETY: include_bytes! is immutable file-backed .rodata. Only discard
@@ -426,6 +434,7 @@ impl State {
             }
         }
         ui.set_clock(self.android.caption("clockText").unwrap_or_default().into());
+
         // A permission dialog can pause and resume the activity without a Stop.
         self.sync_focus_inner(ui, true);
         self.loader.refresh_panel(ui);
@@ -454,6 +463,7 @@ impl State {
                 a.tile(i)
             })
             .collect();
+        invalidate_grid(ui);
         ui.set_applications(ModelRc::new(VecModel::from(tiles)));
         self.prepare_shelf(ui);
         for app in self.hidden.items_mut() {
@@ -561,6 +571,7 @@ impl State {
         match result {
             Output::Icons(batch) if self.catalogue == epoch => {
                 let model = ui.get_applications();
+                invalidate_grid(ui);
                 for (id, icon) in batch {
                     // Dragging can move an app between submission and completion.
                     let Some(slot) = self
@@ -638,6 +649,7 @@ impl State {
     }
 
     fn relocate(&mut self, ui: &Launcher, from: usize, to: usize) {
+        invalidate_grid(ui);
         crate::grid::relocate(&mut self.apps, from, to);
         let model = ui.get_applications();
         for i in from.min(to)..=from.max(to) {
@@ -666,6 +678,7 @@ impl State {
         };
         let window_changed = next != self.window;
         if window_changed {
+            invalidate_grid(ui);
             let model = ui.get_applications();
             // Keep the six Dock textures through the full scroll animation.
             // Stop still releases every texture, including the pinned row.
@@ -849,7 +862,7 @@ impl State {
             }
             Focus::Profile => {
                 self.loader.refresh_panel(ui);
-                ui.set_panel(3);
+                ui.set_panel(if ui.get_optics_ready() { 1 } else { 3 });
             }
             Focus::None => (),
         }
@@ -882,10 +895,12 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         origin: None,
     }));
 
+    let resume = Rc::new(glass::Resume::default());
     let ui_for_resume = Rc::new(RefCell::new(slint::Weak::<Launcher>::default()));
     slint::android::init_with_event_listener(app, {
         let state = state.clone();
         let ui_for_resume = ui_for_resume.clone();
+        let resume = resume.clone();
         move |event| {
             if matches!(event, PollEvent::Main(MainEvent::Pause))
                 && let Some(ui) = ui_for_resume.borrow().upgrade()
@@ -893,21 +908,42 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             {
                 ui.set_launching(false);
             }
+            if matches!(event, PollEvent::Main(MainEvent::TerminateWindow { .. }))
+                && let Some(ui) = ui_for_resume.borrow().upgrade()
+            {
+                resume.detached(&ui, &state.borrow().android);
+            }
             if matches!(event, PollEvent::Main(MainEvent::Stop)) {
                 if let Some(ui) = ui_for_resume.borrow().upgrade() {
                     let mut state = state.borrow_mut();
                     ui.set_launching(false);
                     state.cancel(&ui);
                     state.visible = false;
-                    state.models.clear();
+                    resume.pending.set(false);
+                    if resume.es3.get() {
+                        // Only the currently visible shelf is needed for the first frame.
+                        let shelf = state.shelf.clone();
+                        state.models.retain(|m| m.0 == shelf);
+                        state.shelf_epoch += 1;
+                        ui.set_pending(false);
+                        ui.set_expanded(false);
+                        ui.set_playing(false);
+                        ui.set_trailer(-1);
+                    } else {
+                        state.models.clear();
+                    }
                     ui.set_active(false);
                     ui.invoke_close_menus();
                     state.catalogue += 1;
-                    ui.set_youtube(false);
+                    if !resume.es3.get() {
+                        ui.set_youtube(false);
+                    }
                     if ui.get_quick() < 0 {
                         ui.set_panel(-1);
                     }
-                    state.sync_focus(&ui);
+                    if !resume.es3.get() {
+                        state.sync_focus(&ui);
+                    }
                 }
             }
             if matches!(event, PollEvent::Main(MainEvent::GainedFocus)) {
@@ -920,7 +956,19 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(ui) = ui_for_resume.borrow().upgrade() {
                     ui.set_message("".into());
                     ui.set_launching(false);
-                    state.borrow_mut().refresh(&ui);
+                    if resume.es3.get()
+                        && !state.borrow().visible
+                        && !state.borrow().apps.is_empty()
+                    {
+                        // Reuse CPU-side images while Android recreates the window.
+                        // Query PackageManager only after the first frame.
+                        state.borrow_mut().visible = true;
+                        ui.set_active(true);
+                        resume.pending.set(true);
+                        ui.window().request_redraw();
+                    } else {
+                        state.borrow_mut().refresh(&ui);
+                    }
                     state.borrow().android.entrance(&ui);
                 }
             }
@@ -928,6 +976,16 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     })?;
 
     let ui = Launcher::new()?;
+    state.borrow_mut().setup(&ui, -1);
+    ui.on_setup_action({
+        let state = state.clone();
+        let ui = ui.as_weak();
+        move |command| {
+            if let Some(ui) = ui.upgrade() {
+                state.borrow_mut().setup(&ui, command);
+            }
+        }
+    });
     ui.on_release_wallpaper(release_wallpaper);
     ui.set_wallpaper(i_slint_renderer_skia::static_rgba(WALLPAPER, 1920, 1080));
     use i_slint_renderer_skia::static_mask;
@@ -973,7 +1031,12 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             80,
         ),
     ])));
-    glass::install(&ui, state.borrow().android.clone());
+    glass::install(
+        &ui,
+        state.borrow().android.clone(),
+        resume,
+        Rc::downgrade(&state),
+    );
     ui.on_frame({
         let weak = ui.as_weak();
         move || {
@@ -1157,6 +1220,11 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     s.open_settings(&ui);
                 } else if (2..=11).contains(&i) {
                     ui.set_panel(i);
+                    if ui.get_optics_ready() && i == 4 {
+                        let _ = s
+                            .android
+                            .call(|env, a| env.call_method(a, "enterWifi", "()V", &[])?.v());
+                    }
                     ui.set_quick(i);
                     ui.set_quick_index(0);
                     s.refresh_quick(&ui);
