@@ -1,0 +1,1349 @@
+use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
+
+use jni::{
+    JNIEnv, JavaVM,
+    errors::Result as JniResult,
+    objects::{GlobalRef, JIntArray, JObject, JObjectArray, JString, JValue},
+};
+use slint::android::android_activity::{AndroidApp, MainEvent, PollEvent};
+use slint::{
+    Color, ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
+};
+
+use crate::grid::Focus;
+use crate::visibility::Hidden;
+use i_slint_renderer_skia::into_raster_image;
+
+slint::include_modules!();
+
+mod glass;
+mod settings;
+mod setup;
+
+mod loader;
+use crate::window::{COLUMNS, priority, resident};
+use loader::{Job, Loader, Output, Pixels, Poster};
+const ICON_SIZE: u32 = 160;
+static WALLPAPER: &[u8; 1920 * 1080 * 4] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/youtube.rgba"));
+
+// A model can change in place without replacing its Slint handle.
+fn invalidate_grid(ui: &Launcher) {
+    if ui.get_optics_ready() {
+        ui.set_grid_revision(ui.get_grid_revision().wrapping_add(1));
+    }
+}
+
+fn release_wallpaper() {
+    // SAFETY: include_bytes! is immutable file-backed .rodata. Only discard
+    // complete pages inside this single asset. The mapping remains readable
+    // and Android can fault the original bytes back in on the next upload.
+    unsafe {
+        let page = libc::sysconf(libc::_SC_PAGESIZE);
+        if page <= 0 {
+            return;
+        }
+        let page = page as usize;
+        let base = WALLPAPER.as_ptr() as usize;
+        let start = base.next_multiple_of(page);
+        let end = (base + WALLPAPER.len()) / page * page;
+        if end > start {
+            libc::madvise(start as *mut libc::c_void, end - start, libc::MADV_DONTNEED);
+        }
+    }
+}
+
+struct App {
+    package: String,
+    activity: String,
+    category: String,
+    title: String,
+    icon: Image,
+    loaded: bool,
+    id: usize,
+    entry: GlobalRef,
+    revision: i64,
+    color: Color,
+}
+
+struct Android {
+    vm: JavaVM,
+    activity: GlobalRef,
+}
+
+impl Android {
+    fn new(app: &AndroidApp) -> JniResult<Self> {
+        // AndroidApp exposes the VM and a global JNI reference for the live NativeActivity.
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
+        let activity = {
+            let env = vm.attach_current_thread()?;
+            let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+            env.new_global_ref(&activity)?
+        };
+        Ok(Self { vm, activity })
+    }
+
+    fn call<T>(
+        &self,
+        f: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> JniResult<T>,
+    ) -> JniResult<T> {
+        let mut env = self.vm.attach_current_thread()?;
+        let result = env.with_local_frame(16, |env| f(env, self.activity.as_obj()));
+        if result.is_err() && env.exception_check()? {
+            env.exception_describe()?;
+            env.exception_clear()?;
+        }
+        result
+    }
+
+    fn apps(&self) -> JniResult<(Vec<App>, Hidden<App>)> {
+        self.call(|env, activity| {
+            let entries = env
+                .call_method(
+                    activity,
+                    "installedApps",
+                    "()[Lcom/altvos/LauncherActivity$AppEntry;",
+                    &[],
+                )?
+                .l()?;
+            let entries = JObjectArray::from(entries);
+            let mut apps = Vec::new();
+            for index in 0..env.get_array_length(&entries)? {
+                let app = env.with_local_frame(12, |env| -> JniResult<App> {
+                    let entry = env.get_object_array_element(&entries, index)?;
+                    Ok(App {
+                        package: string_field(env, &entry, "packageName")?,
+                        activity: string_field(env, &entry, "activityName")?,
+                        category: string_field(env, &entry, "category")?,
+                        title: string_field(env, &entry, "title")?,
+                        icon: Image::default(),
+                        loaded: false,
+                        revision: env.get_field(&entry, "revision", "J")?.j()?,
+                        id: 0,
+                        entry: env.new_global_ref(entry)?,
+                        color: Color::from_rgb_u8(40, 54, 76),
+                    })
+                })?;
+                apps.push(app);
+            }
+            apps.sort_by_cached_key(|app| (app.title.to_lowercase(), app.package.clone()));
+            let order = JString::from(
+                env.call_method(activity, "order", "()Ljava/lang/String;", &[])?
+                    .l()?,
+            );
+            let order: String = env.get_string(&order)?.into();
+            let (mut visible, hidden) = Hidden::split(apps, &order, |a| &a.package);
+            if !order
+                .lines()
+                .any(|line| line.trim_start_matches('!') == settings::PACKAGE)
+                && let Some(i) = visible.iter().position(|a| a.package == settings::PACKAGE)
+            {
+                let tile = visible.remove(i);
+                visible.insert(visible.len().min(COLUMNS - 1), tile);
+            }
+            Ok((visible, hidden))
+        })
+    }
+
+    fn caption(&self, method: &str) -> JniResult<String> {
+        self.call(|env, activity| {
+            let time = JString::from(
+                env.call_method(activity, method, "()Ljava/lang/String;", &[])?
+                    .l()?,
+            );
+            Ok(env.get_string(&time)?.into())
+        })
+    }
+
+    fn avatar(&self, ui: &Launcher) {
+        let photo = self.call(|env, a| {
+            let pixels = JIntArray::from(env.call_method(a, "profilePhoto", "()[I", &[])?.l()?);
+            if pixels.is_null() || env.get_array_length(&pixels)? != 96 * 96 {
+                return Ok(Image::default());
+            }
+            let mut data = vec![0; 96 * 96];
+            env.get_int_array_region(&pixels, 0, &mut data)?;
+            let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(96, 96);
+            for (out, pixel) in buffer.make_mut_slice().iter_mut().zip(data) {
+                let [a, r, g, b] = pixel.to_be_bytes();
+                *out = Rgba8Pixel::new(r, g, b, a);
+            }
+            Ok(Image::from_rgba8(buffer))
+        });
+        ui.set_avatar(photo.unwrap_or_default());
+    }
+
+    fn entrance(&self, ui: &Launcher) {
+        if self
+            .call(|env, a| env.call_method(a, "takeEntrance", "()Z", &[])?.z())
+            .unwrap_or(false)
+            && ui.get_settings_title().is_empty()
+        {
+            ui.invoke_enter_home();
+        }
+    }
+
+    fn cards(&self, epoch: u64) -> JniResult<Option<Vec<Poster>>> {
+        self.call(|env, activity| {
+            let cards = env
+                .call_method(
+                    activity,
+                    "shelfCards",
+                    "(J)[Lcom/altvos/Shelf$Card;",
+                    &[JValue::Long(epoch as i64)],
+                )?
+                .l()?;
+            if cards.is_null() {
+                return Ok(None);
+            }
+            let cards = JObjectArray::from(cards);
+            let mut list = Vec::new();
+            for index in 0..env.get_array_length(&cards)? {
+                list.push(env.with_local_frame(16, |env| -> JniResult<Poster> {
+                    let item = env.get_object_array_element(&cards, index)?;
+                    let title = string_field(env, &item, "title")?;
+                    let image = if env
+                        .get_field(&item, "pixels", "Landroid/graphics/Bitmap;")?
+                        .l()?
+                        .is_null()
+                    {
+                        None
+                    } else {
+                        let mut buffer = Pixels::new(640, 360);
+                        let bytes = buffer.make_mut_bytes();
+                        // SAFETY: Card.copyPoster writes synchronously, stores no reference,
+                        // and the local JNI handle is deleted before moving the pixels.
+                        let direct =
+                            unsafe { env.new_direct_byte_buffer(bytes.as_mut_ptr(), bytes.len())? };
+                        let copied = env
+                            .call_method(
+                                &item,
+                                "copyPoster",
+                                "(Ljava/nio/ByteBuffer;)Z",
+                                &[JValue::Object(&direct)],
+                            )?
+                            .z()?;
+                        env.delete_local_ref(direct)?;
+                        copied.then_some(buffer)
+                    };
+                    let continuation = env.get_field(&item, "continuation", "Z")?.z()?;
+                    Ok(Poster {
+                        section: string_field(env, &item, "section")?,
+                        link: string_field(env, &item, "link")?,
+                        video: string_field(env, &item, "video")?,
+                        refreshing: env.get_field(&item, "refreshing", "Z")?.z()?,
+                        detail: string_field(env, &item, "detail")?,
+                        progress: env.get_field(&item, "progress", "F")?.f()?,
+                        title,
+                        pixels: image,
+                        continuation,
+                    })
+                })?);
+            }
+            Ok(Some(list))
+        })
+    }
+
+    fn launch(&self, app: &App) -> JniResult<bool> {
+        self.call(|env, activity| {
+            let package = env.new_string(&app.package)?;
+            let target = env.new_string(&app.activity)?;
+            let category = env.new_string(&app.category)?;
+            env.call_method(
+                activity,
+                "openApp",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
+                &[
+                    JValue::Object(&package),
+                    JValue::Object(&target),
+                    JValue::Object(&category),
+                ],
+            )?
+            .z()
+        })
+    }
+}
+
+fn string_field(env: &mut JNIEnv<'_>, obj: &JObject<'_>, field: &str) -> JniResult<String> {
+    let value = env.get_field(obj, field, "Ljava/lang/String;")?.l()?;
+    let value = JString::from(value);
+    Ok(env.get_string(&value)?.into())
+}
+
+fn load_icon(android: &Android, entry: &GlobalRef) -> JniResult<Option<(Pixels, [u8; 3])>> {
+    android.call(|env, activity| {
+        let pixels = JIntArray::from(
+            env.call_method(
+                activity,
+                "loadIcon",
+                "(Lcom/altvos/LauncherActivity$AppEntry;I)[I",
+                &[
+                    JValue::Object(entry.as_obj()),
+                    JValue::Int(ICON_SIZE as i32),
+                ],
+            )?
+            .l()?,
+        );
+        let count = env.get_array_length(&pixels)? as usize;
+        let height = ICON_SIZE * 9 / 8;
+        let width = height * 5 / 3;
+        let (width, height) = if count == (width * height) as usize {
+            (width, height)
+        } else if count == (ICON_SIZE * ICON_SIZE) as usize {
+            (ICON_SIZE, ICON_SIZE)
+        } else {
+            return Ok(None);
+        };
+        let mut argb = vec![0; count];
+        env.get_int_array_region(&pixels, 0, &mut argb)?;
+
+        let mut image = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+        let mask = include_bytes!(concat!(env!("OUT_DIR"), "/banner.mask"));
+        for (index, (out, pixel)) in image.make_mut_slice().iter_mut().zip(argb).enumerate() {
+            let [alpha, red, green, blue] = pixel.to_be_bytes();
+            let alpha = if width > height {
+                (alpha as u16 * mask[index] as u16 / 255) as u8
+            } else {
+                alpha
+            };
+            *out = Rgba8Pixel::new(red, green, blue, alpha);
+        }
+        let mut total = [0u32; 3];
+        let mut weights = 0;
+        for px in image.as_slice().iter().step_by(19).filter(|px| px.a > 128) {
+            let w = 1 + (px.r.max(px.g).max(px.b) - px.r.min(px.g).min(px.b)) as u32;
+            weights += w;
+            for (sum, c) in total.iter_mut().zip([px.r, px.g, px.b]) {
+                *sum += c as u32 * w;
+            }
+        }
+        let [r, g, b] = total.map(|sum| (sum / weights.max(1)) as u8);
+        Ok(Some((image, [r, g, b])))
+    })
+}
+
+impl App {
+    fn tile(&self, slot: usize) -> AppTile {
+        AppTile {
+            slot: slot as i32,
+            title: self.title.as_str().into(),
+            icon: self.icon.clone(),
+            color: self.color,
+            settings: self.package == settings::PACKAGE,
+            banner: self.icon.size().width > self.icon.size().height,
+        }
+    }
+}
+
+// Two broad pools of colour from the poster, dark enough for the shelf captions.
+fn poster_tint(image: &Pixels, right: bool) -> Color {
+    let mut rgb = [0u32; 3];
+    let mut count = 0;
+    for row in image.as_slice().chunks_exact(640).step_by(12) {
+        let half = if right { &row[320..] } else { &row[..320] };
+        for px in half.iter().step_by(12) {
+            rgb[0] += px.r as u32;
+            rgb[1] += px.g as u32;
+            rgb[2] += px.b as u32;
+            count += 1;
+        }
+    }
+    let [r, g, b] = rgb.map(|v| (13 + v / (count * 4)) as u8);
+    Color::from_rgb_u8(r, g, b)
+}
+
+fn select_trailer(ui: &Launcher) {
+    ui.set_expanded(false);
+    ui.set_playing(false);
+    ui.set_paused(false);
+    let first = ui
+        .get_stories()
+        .iter()
+        .position(|row| !row.video.is_empty());
+    ui.set_trailer(first.map_or(-1, |i| i as i32));
+}
+
+struct State {
+    android: Arc<Android>,
+    loader: Loader,
+    catalogue: u64,
+    settings: settings::Settings,
+    shelf_epoch: u64,
+    window: Range<usize>,
+    focus: Focus,
+    apps: Vec<App>,
+    hidden: Hidden<App>,
+    shelf: String,
+    models: std::collections::VecDeque<(String, ModelRc<Story>, i32, std::time::Instant)>,
+    selected: usize,
+    visible: bool,
+    origin: Option<usize>,
+}
+
+impl State {
+    fn refresh(&mut self, ui: &Launcher) {
+        self.cancel(ui);
+        ui.invoke_close_menus();
+        self.visible = true;
+        ui.set_active(true);
+        self.android.preferences(ui);
+        self.android.avatar(ui);
+        self.show_page(ui, ui.get_setting_index());
+        self.refresh_quick(ui);
+
+        match self.android.apps() {
+            Ok((mut apps, hidden)) => {
+                let retained = match self.focus {
+                    Focus::App(index) => self.apps.get(index).and_then(|selected| {
+                        apps.iter().position(|app| app.package == selected.package)
+                    }),
+                    _ => None,
+                };
+                self.focus = self.focus.after_refresh(retained, apps.len(), true);
+                let row = match self.focus {
+                    Focus::App(i) => i / COLUMNS,
+                    _ => 0,
+                };
+                let previous: std::collections::HashMap<_, _> =
+                    self.apps.iter().map(|a| (a.package.as_str(), a)).collect();
+                let range = resident(row, apps.len());
+                for slot in (0..range.start.min(COLUMNS)).chain(range) {
+                    let app = &mut apps[slot];
+                    if let Some(old) = previous
+                        .get(app.package.as_str())
+                        .filter(|old| old.revision == app.revision && old.title == app.title)
+                    {
+                        app.icon = old.icon.clone();
+                        app.loaded = old.loaded;
+                        app.color = old.color;
+                    }
+                }
+                self.apps = apps;
+                self.hidden = hidden;
+                self.rebuild(ui);
+                let _ = self.save();
+            }
+            Err(error) => {
+                eprintln!("Could not query installed apps: {error}");
+                let retained = match self.focus {
+                    Focus::App(index) => Some(index),
+                    _ => None,
+                };
+                self.focus = self.focus.after_refresh(retained, self.apps.len(), true);
+                ui.set_message("Не удалось обновить список приложений".into());
+            }
+        }
+        ui.set_clock(self.android.caption("clockText").unwrap_or_default().into());
+
+        // A permission dialog can pause and resume the activity without a Stop.
+        self.sync_focus_inner(ui, true);
+        self.loader.refresh_panel(ui);
+    }
+
+    fn rebuild(&mut self, ui: &Launcher) {
+        // Old image jobs refer to the previous model's row IDs.
+        self.catalogue += 1;
+        self.window = 0..0;
+        self.selected = self.selected.min(self.apps.len().saturating_sub(1));
+        let row = match self.focus {
+            Focus::App(i) => i / COLUMNS,
+            _ => 0,
+        };
+        let keep = resident(row, self.apps.len());
+        let tiles: Vec<_> = self
+            .apps
+            .iter_mut()
+            .enumerate()
+            .map(|(i, a)| {
+                a.id = i;
+                if i >= COLUMNS && !keep.contains(&i) {
+                    a.icon = Image::default();
+                    a.loaded = false;
+                }
+                a.tile(i)
+            })
+            .collect();
+        invalidate_grid(ui);
+        ui.set_applications(ModelRc::new(VecModel::from(tiles)));
+        self.prepare_shelf(ui);
+        for app in self.hidden.items_mut() {
+            app.icon = Image::default();
+            app.loaded = false;
+        }
+        let names: Vec<slint::SharedString> = self
+            .hidden
+            .items()
+            .map(|a| a.title.as_str().into())
+            .collect();
+        ui.set_hidden_names(ModelRc::new(VecModel::from(names)));
+        if self.apps.is_empty() {
+            ui.set_youtube(false);
+            ui.set_brand(Color::from_rgb_u8(68, 102, 120));
+        }
+    }
+
+    fn prepare_shelf(&mut self, ui: &Launcher) {
+        let dock: Vec<_> = self
+            .apps
+            .iter()
+            .take(COLUMNS)
+            .filter(|_| ui.get_enable_shelf())
+            .map(|a| a.package.as_str())
+            .collect();
+        self.models.retain(|m| dock.contains(&m.0.as_str()));
+        let _ = self.android.call(|env, a| {
+            let list = env.new_string(dock.join(","))?;
+            env.call_method(
+                a,
+                "prepareShelf",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&list)],
+            )?
+            .v()
+        });
+    }
+
+    fn hide(&mut self, ui: &Launcher) {
+        let Focus::App(index) = self.focus else {
+            return;
+        };
+        if self.origin.is_some() {
+            return;
+        }
+        let Some(hidden_index) = self.hidden.hide(&mut self.apps, index) else {
+            return;
+        };
+        if self.save().is_err() {
+            self.hidden.restore(&mut self.apps, hidden_index);
+            ui.set_message("Не удалось скрыть приложение".into());
+            return;
+        }
+        self.focus = if self.apps.is_empty() {
+            Focus::Profile
+        } else {
+            Focus::App(index.min(self.apps.len() - 1))
+        };
+        self.rebuild(ui);
+        self.sync_focus(ui);
+    }
+
+    fn restore(&mut self, ui: &Launcher, index: usize) {
+        let Some(slot) = self.hidden.restore(&mut self.apps, index) else {
+            return;
+        };
+        if self.save().is_err() {
+            self.hidden.hide(&mut self.apps, slot);
+            ui.set_message("Не удалось вернуть приложение".into());
+            return;
+        }
+        // Keep the same Dock selection while the list is open.
+        if slot <= self.selected {
+            self.selected = (self.selected + 1).min(COLUMNS - 1);
+        }
+        self.rebuild(ui);
+        ui.set_hidden_index(index.min(self.hidden.items().len().saturating_sub(1)) as i32);
+        self.sync_focus(ui);
+    }
+
+    fn load_next(&mut self, ui: &Launcher) {
+        if self.loader.busy || !self.visible {
+            return;
+        }
+        let entries: Vec<_> = priority(self.window.clone(), self.selected)
+            .chain(0..self.window.start.min(COLUMNS))
+            .map(|slot| &self.apps[slot])
+            .filter(|app| !app.loaded && app.package != settings::PACKAGE)
+            .take(3)
+            .map(|a| (a.id, a.entry.clone()))
+            .collect();
+        if !entries.is_empty() {
+            self.loader.submit(ui, self.catalogue, Job::Icons(entries));
+        }
+    }
+
+    fn images_ready(&mut self, ui: &Launcher) {
+        let Some((epoch, result)) = self.loader.completed() else {
+            return;
+        };
+        if !self.visible {
+            return;
+        }
+        match result {
+            Output::Icons(batch) if self.catalogue == epoch => {
+                let model = ui.get_applications();
+                invalidate_grid(ui);
+                for (id, icon) in batch {
+                    // Dragging can move an app between submission and completion.
+                    let Some(slot) = self
+                        .window
+                        .clone()
+                        .chain(0..self.window.start.min(COLUMNS))
+                        .find(|&i| self.apps[i].id == id)
+                    else {
+                        continue;
+                    };
+                    let app = &mut self.apps[slot];
+                    app.loaded = true;
+                    if let Some((pixels, [r, g, b])) = icon {
+                        app.icon = into_raster_image(Image::from_rgba8(pixels));
+                        app.color = Color::from_rgb_u8(r, g, b);
+                        model.set_row_data(id, app.tile(slot));
+                        if app.package == self.shelf {
+                            ui.set_brand(app.color);
+                        }
+                    }
+                }
+            }
+            Output::Cards(Some(cards)) if self.shelf_epoch == epoch => {
+                let refreshing = cards.first().is_some_and(|c| c.refreshing);
+                let count = cards.iter().take_while(|c| c.continuation).count() as i32;
+                let stories: Vec<_> = cards
+                    .into_iter()
+                    .map(|c| Story {
+                        title: c.title.into(),
+                        section: c.section.into(),
+                        link: c.link.into(),
+                        video: c.video.into(),
+                        detail: c.detail.into(),
+                        progress: c.progress,
+                        left: c
+                            .pixels
+                            .as_ref()
+                            .map(|p| poster_tint(p, false))
+                            .unwrap_or(ui.get_brand()),
+                        right: c
+                            .pixels
+                            .as_ref()
+                            .map(|p| poster_tint(p, true))
+                            .unwrap_or(ui.get_brand()),
+                        continuation: c.continuation,
+                        image: c
+                            .pixels
+                            .map(Image::from_rgba8_premultiplied)
+                            .map(into_raster_image)
+                            .unwrap_or_default(),
+                    })
+                    .collect();
+                let model = ModelRc::new(VecModel::from(stories));
+                // Never reorder the row under a moving focus.
+                if ui.get_card() < 0 && !ui.get_playing() {
+                    ui.set_continues(count);
+                    ui.set_stories(model.clone());
+                    select_trailer(ui);
+                }
+                self.models.retain(|m| m.0 != self.shelf);
+                if !refreshing {
+                    self.models.push_front((
+                        self.shelf.clone(),
+                        model,
+                        count,
+                        std::time::Instant::now(),
+                    ));
+                    self.models.truncate(3);
+                }
+                ui.set_pending(refreshing);
+            }
+            _ => (),
+        }
+        self.load_next(ui);
+    }
+
+    fn relocate(&mut self, ui: &Launcher, from: usize, to: usize) {
+        invalidate_grid(ui);
+        crate::grid::relocate(&mut self.apps, from, to);
+        let model = ui.get_applications();
+        for i in from.min(to)..=from.max(to) {
+            let app = &mut self.apps[i];
+            if i >= COLUMNS && !self.window.contains(&i) {
+                app.loaded = false;
+                app.icon = Image::default();
+            }
+            model.set_row_data(app.id, app.tile(i));
+        }
+    }
+
+    fn sync_focus(&mut self, ui: &Launcher) {
+        self.sync_focus_inner(ui, false);
+    }
+
+    fn sync_focus_inner(&mut self, ui: &Launcher, resumed: bool) {
+        let row = match self.focus {
+            Focus::App(i) => i / COLUMNS,
+            _ => 0,
+        };
+        let next = if self.visible {
+            resident(row, self.apps.len())
+        } else {
+            0..0
+        };
+        let window_changed = next != self.window;
+        if window_changed {
+            invalidate_grid(ui);
+            let model = ui.get_applications();
+            // Keep the six Dock textures through the full scroll animation.
+            // Stop still releases every texture, including the pinned row.
+            if !self.visible {
+                for app in self.apps.iter_mut().take(COLUMNS) {
+                    app.icon = Image::default();
+                    app.loaded = false;
+                    model.set_row_data(app.id, app.tile(app.id));
+                }
+            }
+            for slot in self
+                .window
+                .clone()
+                .filter(|i| *i >= COLUMNS && !next.contains(i))
+            {
+                let app = &mut self.apps[slot];
+                app.icon = Image::default();
+                app.loaded = false;
+                model.set_row_data(app.id, app.tile(slot));
+            }
+            self.window = next;
+        }
+        if let Focus::App(i) = self.focus {
+            self.selected = i;
+        }
+        let app = self.apps.get(self.selected);
+        let pkg = app
+            .filter(|_| self.visible && row == 0)
+            .map(|a| a.package.as_str())
+            .unwrap_or("");
+        let changed = self.shelf != pkg;
+        if changed || (resumed && !pkg.is_empty()) {
+            if !pkg.is_empty() {
+                ui.set_youtube(
+                    !ui.get_custom_wall()
+                        && ui.get_enable_youtube()
+                        && pkg == "com.google.android.youtube.tv",
+                );
+                ui.set_gear(pkg == settings::PACKAGE);
+            }
+            if pkg.is_empty() && self.visible {
+                ui.set_retained_left(ui.get_tint());
+                ui.set_retained_right(ui.get_lower_tint());
+            }
+            self.shelf_epoch += 1;
+            self.shelf = pkg.to_owned();
+            let allowed = !pkg.is_empty() && pkg != settings::PACKAGE && ui.get_enable_shelf();
+            let cached = self.models.iter().find(|m| allowed && m.0 == pkg);
+            if changed || ui.get_card() < 0 || !allowed || cached.is_none() {
+                ui.set_continues(cached.map_or(0, |m| m.2));
+                ui.set_stories(cached.map(|m| m.1.clone()).unwrap_or_default());
+                ui.set_card(-1);
+                select_trailer(ui);
+            }
+            let query =
+                allowed && (resumed || cached.is_none_or(|m| m.3.elapsed().as_secs() >= 60));
+            let permission_needed = self
+                .android
+                .call(|env, activity| {
+                    let name = env.new_string(if query { pkg } else { "" })?;
+                    env.call_method(
+                        activity,
+                        "requestShelf",
+                        "(Ljava/lang/String;JZZ)Z",
+                        &[
+                            JValue::Object(&name),
+                            JValue::Long(self.shelf_epoch as i64),
+                            JValue::Bool(cached.is_some() as u8),
+                            JValue::Bool(resumed as u8),
+                        ],
+                    )?
+                    .z()
+                })
+                .ok();
+            ui.set_offer_listings(permission_needed == Some(true));
+            ui.set_pending(query && permission_needed == Some(false));
+            if !pkg.is_empty() {
+                ui.set_brand(if pkg == settings::PACKAGE {
+                    Color::from_rgb_u8(185, 194, 187)
+                } else {
+                    app.unwrap().color
+                });
+                if changed {
+                    ui.invoke_reveal();
+                }
+            }
+        }
+        ui.set_hero(app.map_or(0, |a| a.id as i32));
+        if row == 0 {
+            ui.set_column(self.selected as i32);
+        }
+        ui.set_profile_focused(self.focus == Focus::Profile);
+        ui.set_focused_index(match self.focus {
+            Focus::App(index) => index as i32,
+            _ => -1,
+        });
+        if window_changed {
+            self.load_next(ui);
+        }
+    }
+
+    fn save(&self) -> JniResult<()> {
+        let order = self.hidden.order(&self.apps, |a| &a.package);
+        self.android.call(|env, a| {
+            let value = env.new_string(order)?;
+            env.call_method(
+                a,
+                "saveOrder",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&value)],
+            )?
+            .v()
+        })
+    }
+
+    fn cancel(&mut self, ui: &Launcher) {
+        if let (Some(from), Focus::App(i)) = (self.origin.take(), self.focus) {
+            self.relocate(ui, i, from);
+            self.focus = Focus::App(from);
+        }
+        ui.set_moving(false);
+    }
+
+    fn activate(&mut self, ui: &Launcher) {
+        if self.origin.is_some() {
+            if self.save().is_ok() {
+                self.prepare_shelf(ui);
+                self.origin = None;
+                ui.set_moving(false);
+            } else {
+                ui.set_message("Не удалось сохранить порядок".into());
+            }
+            return;
+        }
+        ui.set_message("".into());
+        let chosen = if ui.get_expanded() {
+            ui.get_trailer()
+        } else {
+            ui.get_card()
+        };
+        if let Some(row) = ui.get_stories().row_data(chosen as usize) {
+            if !self
+                .android
+                .call(|env, a| {
+                    let pkg = env.new_string(&self.shelf)?;
+                    let link = env.new_string(row.link.as_str())?;
+                    env.call_method(
+                        a,
+                        "openCard",
+                        "(Ljava/lang/String;Ljava/lang/String;)Z",
+                        &[JValue::Object(&pkg), JValue::Object(&link)],
+                    )?
+                    .z()
+                })
+                .unwrap_or(false)
+            {
+                ui.set_message("Не удалось открыть карточку".into());
+            }
+            return;
+        }
+        match self.focus {
+            Focus::App(index) => {
+                if let Some(app) = self.apps.get(index) {
+                    if app.package == settings::PACKAGE {
+                        // Resolve the menu before the transition starts. It shares
+                        // the launcher window and needs no Android intent.
+                        self.open_settings(ui);
+                        if ui.get_settings_title().is_empty() {
+                            return;
+                        }
+                    } else {
+                        ui.set_soft_icon(
+                            i_slint_renderer_skia::blurred_icon(&app.icon).unwrap_or_default(),
+                        );
+                    }
+                    ui.set_launching(true);
+                    return;
+                }
+                self.refresh(ui);
+                ui.set_message("Не удалось запустить приложение".into());
+            }
+            Focus::Profile => {
+                self.loader.refresh_panel(ui);
+                ui.set_panel(if ui.get_optics_ready() { 1 } else { 3 });
+            }
+            Focus::None => (),
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+fn android_main(app: AndroidApp) {
+    if let Err(error) = run(app) {
+        eprintln!("altvOS could not start: {error}");
+    }
+}
+
+fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
+    let android = Arc::new(Android::new(&app)?);
+    let state = Rc::new(RefCell::new(State {
+        loader: Loader::new(android.clone())?,
+        android,
+        catalogue: 0,
+        settings: settings::Settings::default(),
+        shelf_epoch: 0,
+        window: 0..0,
+        focus: Focus::None,
+        apps: Vec::new(),
+        hidden: Hidden::new(),
+        shelf: String::new(),
+        models: Default::default(),
+        selected: 0,
+        visible: false,
+        origin: None,
+    }));
+
+    let resume = Rc::new(glass::Resume::default());
+    let ui_for_resume = Rc::new(RefCell::new(slint::Weak::<Launcher>::default()));
+    slint::android::init_with_event_listener(app, {
+        let state = state.clone();
+        let ui_for_resume = ui_for_resume.clone();
+        let resume = resume.clone();
+        move |event| {
+            if matches!(event, PollEvent::Main(MainEvent::Pause))
+                && let Some(ui) = ui_for_resume.borrow().upgrade()
+                && !ui.get_submitted()
+            {
+                ui.set_launching(false);
+            }
+            if matches!(event, PollEvent::Main(MainEvent::TerminateWindow { .. }))
+                && let Some(ui) = ui_for_resume.borrow().upgrade()
+            {
+                resume.detached(&ui, &state.borrow().android);
+            }
+            if matches!(event, PollEvent::Main(MainEvent::Stop)) {
+                if let Some(ui) = ui_for_resume.borrow().upgrade() {
+                    let mut state = state.borrow_mut();
+                    ui.set_launching(false);
+                    state.cancel(&ui);
+                    state.visible = false;
+                    resume.pending.set(false);
+                    if resume.es3.get() {
+                        // Only the currently visible shelf is needed for the first frame.
+                        let shelf = state.shelf.clone();
+                        state.models.retain(|m| m.0 == shelf);
+                        state.shelf_epoch += 1;
+                        ui.set_pending(false);
+                        ui.set_expanded(false);
+                        ui.set_playing(false);
+                        ui.set_trailer(-1);
+                    } else {
+                        state.models.clear();
+                    }
+                    ui.set_active(false);
+                    ui.invoke_close_menus();
+                    state.catalogue += 1;
+                    if !resume.es3.get() {
+                        ui.set_youtube(false);
+                    }
+                    if ui.get_quick() < 0 {
+                        ui.set_panel(-1);
+                    }
+                    if !resume.es3.get() {
+                        state.sync_focus(&ui);
+                    }
+                }
+            }
+            if matches!(event, PollEvent::Main(MainEvent::GainedFocus)) {
+                if let Some(ui) = ui_for_resume.borrow().upgrade() {
+                    state.borrow().android.entrance(&ui);
+                    state.borrow().refresh_quick(&ui);
+                }
+            }
+            if matches!(event, PollEvent::Main(MainEvent::Resume { .. })) {
+                if let Some(ui) = ui_for_resume.borrow().upgrade() {
+                    ui.set_message("".into());
+                    ui.set_launching(false);
+                    if resume.es3.get()
+                        && !state.borrow().visible
+                        && !state.borrow().apps.is_empty()
+                    {
+                        // Reuse CPU-side images while Android recreates the window.
+                        // Query PackageManager only after the first frame.
+                        state.borrow_mut().visible = true;
+                        ui.set_active(true);
+                        resume.pending.set(true);
+                        ui.window().request_redraw();
+                    } else {
+                        state.borrow_mut().refresh(&ui);
+                    }
+                    state.borrow().android.entrance(&ui);
+                }
+            }
+        }
+    })?;
+
+    let ui = Launcher::new()?;
+    state.borrow_mut().setup(&ui, -1);
+    ui.on_setup_action({
+        let state = state.clone();
+        let ui = ui.as_weak();
+        move |command| {
+            if let Some(ui) = ui.upgrade() {
+                state.borrow_mut().setup(&ui, command);
+            }
+        }
+    });
+    ui.on_release_wallpaper(release_wallpaper);
+    ui.set_wallpaper(i_slint_renderer_skia::static_rgba(WALLPAPER, 1920, 1080));
+    use i_slint_renderer_skia::static_mask;
+    ui.set_masks(ModelRc::new(VecModel::from(vec![
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/power.a8")),
+            332,
+            332,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/power-edge.a8")),
+            332,
+            332,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/action.a8")),
+            332,
+            154,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/action-edge.a8")),
+            332,
+            154,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/tile.a8")),
+            600,
+            360,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/shine.a8")),
+            600,
+            360,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/shadow.a8")),
+            210,
+            150,
+        ),
+        static_mask(
+            include_bytes!(concat!(env!("OUT_DIR"), "/dock-shadow.a8")),
+            430,
+            80,
+        ),
+    ])));
+    glass::install(
+        &ui,
+        state.borrow().android.clone(),
+        resume,
+        Rc::downgrade(&state),
+    );
+    ui.on_frame({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().request_redraw();
+            }
+        }
+    });
+    ui.set_columns(COLUMNS as i32);
+    *ui_for_resume.borrow_mut() = ui.as_weak();
+
+    ui.on_setting({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |i, dir| {
+            if let Some(ui) = weak.upgrade() {
+                state.borrow_mut().setting(&ui, i, dir);
+            }
+        }
+    });
+    ui.on_move_focus({
+        let state = state.clone();
+        let ui = ui.as_weak();
+        move |dx, dy| {
+            if let Some(ui) = ui.upgrade() {
+                let mut state = state.borrow_mut();
+                ui.set_message("".into());
+                if ui.get_panel() >= 0 {
+                    ui.set_panel(crate::grid::panel_move(ui.get_panel(), dx, dy));
+                    return;
+                }
+                if dy < 0
+                    && ui.get_offer_listings()
+                    && matches!(state.focus, Focus::App(_))
+                    && state.origin.is_none()
+                {
+                    ui.set_offer_listings(false);
+                    let _ = state.android.call(|env, activity| {
+                        env.call_method(activity, "enableShelf", "()V", &[])?.v()
+                    });
+                    return;
+                }
+                let start = state.focus;
+                let next = start.move_by(dx, dy, COLUMNS, state.apps.len(), state.origin.is_none());
+                if start == next {
+                    return;
+                }
+                state.focus = match (start, next) {
+                    (Focus::Profile, Focus::App(_)) => {
+                        Focus::App(state.selected.min(state.apps.len() - 1))
+                    }
+                    (Focus::App(from), Focus::App(to)) if state.origin.is_some() => {
+                        state.relocate(&ui, from, to);
+                        next
+                    }
+                    _ => next,
+                };
+                state.sync_focus(&ui);
+            }
+        }
+    });
+    ui.on_hide_app({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_message("".into());
+                state.borrow_mut().hide(&ui);
+            }
+        }
+    });
+    ui.on_restore_app({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |i| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_message("".into());
+                state.borrow_mut().restore(&ui, i as usize);
+            }
+        }
+    });
+    ui.on_edit({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |begin| {
+            if let Some(ui) = weak.upgrade() {
+                let mut s = state.borrow_mut();
+                if begin {
+                    if let Focus::App(i) = s.focus {
+                        s.origin = Some(i);
+                        ui.set_moving(true);
+                    }
+                } else {
+                    s.cancel(&ui);
+                    s.sync_focus(&ui);
+                }
+            }
+        }
+    });
+    ui.on_images_ready({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                state.borrow_mut().images_ready(&ui);
+            }
+        }
+    });
+    ui.on_fetch({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                let mut s = state.borrow_mut();
+                if s.visible && !s.loader.busy && ui.get_pending() {
+                    let epoch = s.shelf_epoch;
+                    s.loader.submit(&ui, epoch, Job::Cards);
+                }
+            }
+        }
+    });
+    ui.on_dismiss({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_message("".into());
+            }
+        }
+    });
+    ui.on_quick_apply({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |dir| {
+            if let Some(ui) = weak.upgrade() {
+                let s = state.borrow();
+                if let Some(row) = ui.get_quick_rows().row_data(ui.get_quick_index() as usize) {
+                    ui.set_message("".into());
+                    if !row.action.is_empty() {
+                        let ok = s
+                            .android
+                            .call(|env, a| {
+                                let action = env.new_string(row.action.as_str())?;
+                                env.call_method(
+                                    a,
+                                    "settingsApply",
+                                    "(Ljava/lang/String;I)Z",
+                                    &[JValue::Object(&action), JValue::Int(dir)],
+                                )?
+                                .z()
+                            })
+                            .unwrap_or(false);
+                        if !ok {
+                            ui.set_message("Действие недоступно на этом устройстве".into());
+                        }
+                        if row.action == "toggle:photo" {
+                            s.android.avatar(&ui);
+                        }
+                        s.refresh_quick(&ui);
+                    }
+                }
+            }
+        }
+    });
+    ui.on_control({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |i| {
+            if let Some(ui) = weak.upgrade() {
+                let mut s = state.borrow_mut();
+                ui.set_message("".into());
+                if i == 12 {
+                    ui.set_panel(12);
+                    ui.set_hidden_index(0);
+                } else if i == 0 {
+                    ui.set_panel(-1);
+                    if !s.apps.is_empty() {
+                        s.focus = Focus::App(s.selected.min(s.apps.len() - 1));
+                    }
+                    s.sync_focus(&ui);
+                } else if i == 1 {
+                    s.open_settings(&ui);
+                } else if (2..=11).contains(&i) {
+                    ui.set_panel(i);
+                    if ui.get_optics_ready() && i == 4 {
+                        let _ = s
+                            .android
+                            .call(|env, a| env.call_method(a, "enterWifi", "()V", &[])?.v());
+                    }
+                    ui.set_quick(i);
+                    ui.set_quick_index(0);
+                    s.refresh_quick(&ui);
+                }
+            }
+        }
+    });
+    ui.on_launch_started({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut state = state.borrow_mut();
+            if let Focus::App(index) = state.focus
+                && let Some(app) = state.apps.get(index)
+            {
+                match state.android.launch(app) {
+                    Ok(true) => return,
+                    Ok(false) => (),
+                    Err(error) => eprintln!("Could not launch {}: {error}", app.package),
+                }
+            }
+            ui.set_launching(false);
+            state.refresh(&ui);
+            ui.set_message("Не удалось запустить приложение".into());
+        }
+    });
+    ui.on_activate({
+        let state = state.clone();
+        let ui = ui.as_weak();
+        move || {
+            if let Some(ui) = ui.upgrade() {
+                if ui.get_panel() >= 0 {
+                    ui.invoke_control(ui.get_panel());
+                } else {
+                    state.borrow_mut().activate(&ui);
+                }
+            }
+        }
+    });
+    ui.on_open_app({
+        let state = state.clone();
+        let ui = ui.as_weak();
+        move |index| {
+            if let Some(ui) = ui.upgrade() {
+                let mut state = state.borrow_mut();
+                if state.origin.is_some() {
+                    return;
+                }
+                state.focus = Focus::App(index as usize);
+                state.sync_focus(&ui);
+                state.activate(&ui);
+            }
+        }
+    });
+    ui.on_tick({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                let mut s = state.borrow_mut();
+                let wall = s
+                    .android
+                    .call(|env, a| env.call_method(a, "wallpaperChanged", "()I", &[])?.i())
+                    .unwrap_or(0);
+                if wall == 2 {
+                    s.android.preferences(&ui);
+                    s.show_page(&ui, ui.get_setting_index());
+                    s.sync_focus_inner(&ui, true);
+                } else if wall == 1 {
+                    ui.set_check_wall(true);
+                    ui.window().request_redraw();
+                }
+                if ui.get_quick() >= 0 {
+                    s.refresh_quick(&ui);
+                }
+                if !ui.get_playing()
+                    && !ui.get_pending()
+                    && ui.get_card() < 0
+                    && ui.get_panel() < 0
+                    && ui.get_settings_title().is_empty()
+                    && s.models
+                        .iter()
+                        .any(|m| m.0 == s.shelf && m.3.elapsed().as_secs() >= 60)
+                {
+                    s.sync_focus_inner(&ui, true);
+                }
+                drop(s);
+                if let Ok(time) = state.borrow().android.caption("clockText") {
+                    if ui.get_clock() != time.as_str() {
+                        ui.set_clock(time.into());
+                        ui.set_today(
+                            state
+                                .borrow()
+                                .android
+                                .caption("dateText")
+                                .unwrap_or_default()
+                                .into(),
+                        );
+                    }
+                }
+            }
+        }
+    });
+    ui.on_open_profile({
+        let ui = ui.as_weak();
+        move || {
+            if let Some(ui) = ui.upgrade() {
+                let mut state = state.borrow_mut();
+                if state.origin.is_some() {
+                    return;
+                }
+                state.focus = Focus::Profile;
+                state.sync_focus(&ui);
+                state.activate(&ui);
+            }
+        }
+    });
+
+    ui.run()?;
+    Ok(())
+}

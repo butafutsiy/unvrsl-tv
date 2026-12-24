@@ -1,0 +1,344 @@
+package com.altvos;
+
+import android.app.Activity;
+import android.content.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.media.ExifInterface;
+import android.opengl.GLUtils;
+import android.widget.Toast;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.concurrent.*;
+import static android.opengl.GLES20.*;
+
+final class Wallpapers {
+    static final int PICK = 93;
+    private static final int MAX_FILES = 12;
+    private final LauncherActivity host;
+    private final SharedPreferences prefs;
+    private final WallpaperFrame frameCache;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private int generation = 1, revision, width;
+    private boolean loading, importing, advance, closed;
+    private volatile boolean paused = true;
+    private long retry;
+    private Bitmap ready, softReady;
+    final java.util.concurrent.atomic.AtomicBoolean changed = new java.util.concurrent.atomic.AtomicBoolean();
+
+    Wallpapers(LauncherActivity host) {
+        this.host = host;
+        frameCache = new WallpaperFrame(host.getCacheDir());
+        prefs = host.getSharedPreferences("unvrsl_altvos_v040", Activity.MODE_PRIVATE);
+    }
+
+    boolean enabled() { return prefs.getBoolean("wall", false); }
+    boolean local() { return prefs.getBoolean("local", false); }
+    int value(String key) { return prefs.getInt(key, 0); }
+
+    private void message(String text) {
+        host.runOnUiThread(() -> {
+            if (!host.isDestroyed()) Toast.makeText(host, text, Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void pick() {
+        host.runOnUiThread(() -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try { host.startActivityForResult(intent, PICK); }
+            catch (ActivityNotFoundException missing) {
+                try { host.startActivityForResult(intent.setAction(Intent.ACTION_GET_CONTENT), PICK); }
+                catch (ActivityNotFoundException ignored) { message("Установите файловый менеджер для выбора фото"); }
+            }
+        });
+    }
+
+    synchronized boolean apply(String key, int direction) {
+        int step = direction < 0 ? -1 : 1;
+        SharedPreferences.Editor edit = prefs.edit();
+        switch (key) {
+            case "pick": pick(); return true;
+            case "enabled": edit.putBoolean("wall", !enabled()); break;
+            case "source":
+                if (!local() && value("count") == 0) { pick(); return true; }
+                edit.putBoolean("local", !local()).putBoolean("wall", true);
+                break;
+            case "category":
+                edit.putInt(key, Math.floorMod(value(key) + step, WallpaperPolicy.CATEGORIES.length))
+                        .putBoolean("wall", true);
+                break;
+            case "interval":
+                edit.putInt(key, Math.floorMod(value(key) + step, WallpaperPolicy.PERIODS.length))
+                        .putLong("since", System.currentTimeMillis()).apply();
+                return true;
+            case "dim":
+                edit.putInt(key, Math.floorMod(value(key) + step, 6)).apply();
+                return true;
+            case "next": edit.putBoolean("wall", true); break;
+            default: return false;
+        }
+        edit.apply();
+        invalidate(key.equals("next") || key.equals("category"));
+        return true;
+    }
+
+    private void invalidate(boolean next) {
+        generation++;
+        retry = 0;
+        advance = next;
+        revision = 0;
+        discard();
+    }
+
+    private void discard() {
+        if (ready != null) ready.recycle();
+        if (softReady != null && softReady != ready) softReady.recycle();
+        ready = softReady = null;
+    }
+
+    private File photo(int bank, int i) {
+        return new File(host.getFilesDir(), "wall-" + bank + "-" + i + ".jpg");
+    }
+
+    synchronized void result(Intent data) {
+        if (importing || closed) return;
+        ArrayList<Uri> files = new ArrayList<>();
+        ClipData clip = data.getClipData();
+        if (clip == null) files.add(data.getData());
+        else for (int i = 0; i < Math.min(MAX_FILES, clip.getItemCount()); i++)
+            files.add(clip.getItemAt(i).getUri());
+        importing = true;
+        int target = displayWidth();
+        worker.execute(() -> {
+            int bank = 1 - value("bank"), count = 0;
+            for (Uri uri : files) {
+                if (Thread.currentThread().isInterrupted()) return;
+                if (uri == null || !"content".equals(uri.getScheme())) continue;
+                try {
+                    Bitmap image = decode(uri, target);
+                    try (FileOutputStream out = new FileOutputStream(photo(bank, count))) {
+                        if (image.compress(Bitmap.CompressFormat.JPEG, 90, out)) count++;
+                    } finally { image.recycle(); }
+                } catch (Exception | OutOfMemoryError ignored) { }
+            }
+            synchronized (this) {
+                importing = false;
+                if (closed) return;
+                if (count == 0) { message("Не удалось открыть выбранные изображения"); return; }
+                prefs.edit().putLong("album", System.currentTimeMillis()).putInt("bank", bank).putInt("count", count).putInt("index", 0)
+                        .putBoolean("local", true).putBoolean("wall", true)
+                        .putLong("since", System.currentTimeMillis()).apply();
+                invalidate(false);
+                changed.set(true);
+            }
+            for (int i = 0; i < MAX_FILES; i++) photo(1 - bank, i).delete();
+            message("Добавлено обоев: " + count);
+        });
+    }
+
+    private int displayWidth() {
+        android.util.DisplayMetrics m = host.getResources().getDisplayMetrics();
+        return WallpaperPolicy.width(m.widthPixels, m.heightPixels);
+    }
+
+    private Bitmap decode(Uri uri, int w) throws IOException {
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        try (InputStream in = host.getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, opts);
+        }
+        int orientation = ExifInterface.ORIENTATION_NORMAL;
+        if ("content".equals(uri.getScheme())) {
+            try (InputStream in = host.getContentResolver().openInputStream(uri)) {
+                if (in != null) orientation = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+            } catch (IOException ignored) { }
+        }
+        opts.inJustDecodeBounds = false;
+        opts.inPreferredConfig = Bitmap.Config.RGB_565;
+        opts.inSampleSize = WallpaperPolicy.sample(opts.outWidth, opts.outHeight, w);
+        Bitmap src;
+        try (InputStream in = host.getContentResolver().openInputStream(uri)) {
+            src = BitmapFactory.decodeStream(in, null, opts);
+        }
+        if (src == null) throw new IOException();
+        int h = w * 9 / 16;
+        if (orientation <= 1 && src.getWidth() == w && src.getHeight() == h && src.getConfig() == Bitmap.Config.RGB_565)
+            return src;
+        try {
+            Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+            Canvas canvas = new Canvas(dst);
+            boolean swap = orientation >= 5 && orientation <= 8;
+            float scale = Math.max((float) w / (swap ? src.getHeight() : src.getWidth()),
+                    (float) h / (swap ? src.getWidth() : src.getHeight()));
+            canvas.translate(w / 2f, h / 2f);
+            canvas.scale(scale, scale);
+            switch (orientation) {
+                case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: canvas.scale(-1, 1); break;
+                case ExifInterface.ORIENTATION_ROTATE_180: canvas.rotate(180); break;
+                case ExifInterface.ORIENTATION_FLIP_VERTICAL: canvas.scale(1, -1); break;
+                case ExifInterface.ORIENTATION_TRANSPOSE: canvas.rotate(90); canvas.scale(1, -1); break;
+                case ExifInterface.ORIENTATION_ROTATE_90: canvas.rotate(90); break;
+                case ExifInterface.ORIENTATION_TRANSVERSE: canvas.rotate(90); canvas.scale(-1, 1); break;
+                case ExifInterface.ORIENTATION_ROTATE_270: canvas.rotate(-90); break;
+            }
+            canvas.drawBitmap(src, -src.getWidth()/2f, -src.getHeight()/2f, new Paint(Paint.FILTER_BITMAP_FLAG));
+            return dst;
+        } finally { src.recycle(); }
+    }
+
+    private String frameKey(boolean own, int index, int category, String path) {
+        return own ? "photo:" + prefs.getLong("album", 0) + ":" + index
+                : "web:" + category + ":" + path;
+    }
+
+    private void load(int token, int w, boolean next, boolean fallback, boolean basic) {
+        File cache = new File(host.getCacheDir(), "wallhaven-current");
+        File temp = new File(host.getCacheDir(), "wallhaven-part");
+        Bitmap image = null;
+        boolean failed = false;
+        int category = value("category"), index = value("index");
+        boolean own = local();
+        String path = null;
+        try {
+            if (own) {
+                index = (index + (next ? 1 : 0)) % value("count");
+                image = decode(Uri.fromFile(photo(value("bank"), index)), w);
+            } else if (!next && cache.exists() && category == value("cachedCategory")) {
+                image = decode(Uri.fromFile(cache), w);
+            } else {
+                path = Wallhaven.fetch(temp, category, w, prefs.getString("lastWall", ""));
+                image = decode(Uri.fromFile(temp), w);
+            }
+        } catch (Exception | OutOfMemoryError error) {
+            android.util.Log.w("altvOS", "Wallpaper load failed", error);
+            failed = true;
+            if (!own && fallback && cache.exists()) {
+                try { image = decode(Uri.fromFile(cache), w); }
+                catch (Exception | OutOfMemoryError ignored) { cache.delete(); }
+            }
+        }
+        // GLES 2 borrows the opaque 565 texture directly. Only the GLES 3
+        // glass shader needs a second, reduced image.
+        Bitmap blur = basic ? null : image;
+        if (blur != null) {
+            try {
+                for (int size = 512; size >= 64; size /= 2) {
+                    Bitmap smaller = Bitmap.createScaledBitmap(blur, size, size * 9 / 16, true);
+                    if (blur != image && blur != smaller) blur.recycle();
+                    blur = smaller;
+                }
+            } catch (OutOfMemoryError error) {
+                if (blur != null && blur != image) blur.recycle();
+                image.recycle();
+                image = blur = null;
+                failed = true;
+            }
+        }
+        File prepared = null;
+        if (!failed && !paused) {
+            String key = frameKey(own, index, category, path != null ? path : prefs.getString("lastWall", ""));
+            prepared = frameCache.prepare(image, blur, key);
+        }
+        synchronized (this) {
+            loading = false;
+            if (closed || token != generation || paused) {
+                if (prepared != null) prepared.delete();
+                if (blur != null && blur != image) blur.recycle();
+                if (image != null) image.recycle();
+            } else {
+                if (failed) {
+                    retry = System.currentTimeMillis() + 300000;
+                    advance = true;
+                    message(own ? "Фото недоступно" : "Не удалось загрузить обои Wallhaven");
+                } else {
+                    SharedPreferences.Editor edit = prefs.edit();
+                    if (own) edit.putInt("index", index);
+                    else if (path != null && temp.renameTo(cache))
+                        edit.putString("lastWall", path).putInt("cachedCategory", category);
+                    else if (path != null) edit.putString("lastWall", path).remove("cachedCategory");
+                    frameCache.publish(prepared);
+                    if (next || path != null) edit.putLong("since", System.currentTimeMillis());
+                    edit.apply();
+                    advance = false;
+                    retry = 0;
+                }
+                ready = image;
+                softReady = blur;
+            }
+        }
+        temp.delete();
+    }
+
+    private boolean due(long now) {
+        return (!local() || value("count") > 1)
+                && WallpaperPolicy.due(value("interval"), now - prefs.getLong("since", 0));
+    }
+
+    synchronized boolean needsFrame() {
+        long now = System.currentTimeMillis();
+        return enabled() && !paused && !loading && (ready != null || now >= retry && (advance || due(now)));
+    }
+
+    // Only the renderer touches GL. The worker publishes at most one decoded frame.
+    synchronized int frame(int current, int w, int h, int art, int soft) {
+        if (closed || paused || !enabled()) return 0;
+        int target = WallpaperPolicy.width(w, h);
+        if (width != target) {
+            width = target;
+            invalidate(advance);
+        }
+        if (ready != null) {
+            int[] binding = new int[1];
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, binding, 0);
+            try {
+                glBindTexture(GL_TEXTURE_2D, art);
+                GLUtils.texImage2D(GL_TEXTURE_2D, 0, ready, 0);
+                if (soft == 0) {
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                } else {
+                    glBindTexture(GL_TEXTURE_2D, soft);
+                    GLUtils.texImage2D(GL_TEXTURE_2D, 0, softReady, 0);
+                }
+                revision = ++generation;
+                return revision;
+            } finally {
+                glBindTexture(GL_TEXTURE_2D, binding[0]);
+                discard();
+            }
+        }
+        // The previous frame stays visible while a due rotation loads. Never
+        // invalidate an in-flight worker by advancing its generation here.
+        if (current < 0 && frameCache.restore(frameKey(local(), value("index"),
+                value("category"), prefs.getString("lastWall", "")), target, art, soft)) {
+            if (revision <= 0) revision = generation;
+            return revision;
+        }
+        if (loading) return -1;
+        long now = System.currentTimeMillis();
+        if (now < retry && (current > 0 || !new File(host.getCacheDir(), "wallhaven-current").exists() || local())) return 0;
+        boolean next = now >= retry && (advance || due(now));
+        if (current == revision && !next) return current;
+        loading = true;
+        int token = generation;
+        worker.execute(() -> load(token, target, next, current < 0, soft == 0));
+        return -1;
+    }
+
+    synchronized void pause(boolean value) {
+        paused = value;
+        if (value) {
+            generation++;
+            discard();
+        }
+    }
+
+    synchronized void close() {
+        closed = true;
+        invalidate(false);
+        worker.shutdownNow();
+    }
+}

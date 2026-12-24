@@ -1,0 +1,154 @@
+//! One image job and at most one panel refresh, sharing a JNI worker.
+//! Only owned data crosses threads. Slint Images stay on the event loop.
+use super::{Android, Launcher, load_icon};
+use jni::objects::GlobalRef;
+use slint::{Rgba8Pixel, SharedPixelBuffer};
+use std::sync::{Arc, mpsc};
+
+pub(super) type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+
+pub(super) struct Poster {
+    pub title: String,
+    pub section: String,
+    pub link: String,
+    pub video: String,
+    pub refreshing: bool,
+    pub detail: String,
+    pub progress: f32,
+    pub continuation: bool,
+    pub pixels: Option<Pixels>,
+}
+
+pub(super) enum Job {
+    Panel,
+    Icons(Vec<(usize, GlobalRef)>),
+    Cards,
+}
+
+pub(super) enum Output {
+    Icons(Vec<(usize, Option<(Pixels, [u8; 3])>)>),
+    Cards(Option<Vec<Poster>>),
+}
+
+struct Request {
+    job: Job,
+    ui: slint::Weak<Launcher>,
+    epoch: u64,
+}
+
+pub(super) struct Loader {
+    send: mpsc::Sender<Request>,
+    receive: mpsc::Receiver<(u64, Output)>,
+    pub busy: bool,
+    panel_pending: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Loader {
+    pub fn new(android: Arc<Android>) -> std::io::Result<Self> {
+        let (send, requests) = mpsc::channel::<Request>();
+        let (results, receive) = mpsc::channel();
+        let panel_pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pending = panel_pending.clone();
+        std::thread::Builder::new()
+            .name("altvos-images".into())
+            .spawn(move || {
+                // Keep JNI attached across jobs, including the release of GlobalRefs.
+                let Ok(_guard) = android.vm.attach_current_thread() else {
+                    return;
+                };
+                for Request { job, ui, epoch } in requests {
+                    let output = match job {
+                        Job::Panel => {
+                            // Binder calls and date formatter initialization can block.
+                            // Keep the last snapshot visible while getting fresh values.
+                            let network = android.caption("connection").ok();
+                            let today = android.caption("dateText").ok();
+                            let parental = android
+                                .call(|env, a| {
+                                    env.call_method(a, "hasParentalControls", "()Z", &[])?.z()
+                                })
+                                .ok();
+                            pending.store(false, std::sync::atomic::Ordering::Release);
+                            let _ = ui.upgrade_in_event_loop(move |ui| {
+                                if !ui.get_active() {
+                                    return;
+                                }
+                                if let Some(value) = network {
+                                    if ui.get_network() != value.as_str() {
+                                        ui.set_network(value.into());
+                                    }
+                                }
+                                if let Some(value) = today {
+                                    if ui.get_today() != value.as_str() {
+                                        ui.set_today(value.into());
+                                    }
+                                }
+                                if let Some(value) = parental {
+                                    ui.set_parental(value);
+                                }
+                            });
+                            continue;
+                        }
+                        Job::Icons(entries) => Output::Icons(
+                            entries
+                                .into_iter()
+                                .map(|(slot, entry)| {
+                                    (slot, load_icon(&android, &entry).ok().flatten())
+                                })
+                                .collect(),
+                        ),
+                        Job::Cards => {
+                            Output::Cards(android.cards(epoch).unwrap_or_else(|_| Some(vec![])))
+                        }
+                    };
+                    if results.send((epoch, output)).is_err()
+                        || ui
+                            .upgrade_in_event_loop(|ui| ui.invoke_images_ready())
+                            .is_err()
+                    {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            send,
+            receive,
+            busy: false,
+            panel_pending,
+        })
+    }
+
+    pub fn refresh_panel(&self, ui: &Launcher) {
+        use slint::ComponentHandle;
+        use std::sync::atomic::Ordering;
+        if !self.panel_pending.swap(true, Ordering::AcqRel) {
+            let request = Request {
+                job: Job::Panel,
+                ui: ui.as_weak(),
+                epoch: 0,
+            };
+            if self.send.send(request).is_err() {
+                self.panel_pending.store(false, Ordering::Release);
+            }
+        }
+    }
+
+    pub fn submit(&mut self, ui: &Launcher, epoch: u64, job: Job) {
+        use slint::ComponentHandle;
+        debug_assert!(!self.busy);
+        self.busy = self
+            .send
+            .send(Request {
+                ui: ui.as_weak(),
+                epoch,
+                job,
+            })
+            .is_ok();
+    }
+
+    pub fn completed(&mut self) -> Option<(u64, Output)> {
+        let result = self.receive.try_recv().ok()?;
+        self.busy = false;
+        Some(result)
+    }
+}

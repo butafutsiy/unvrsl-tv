@@ -1,0 +1,55 @@
+#version 100
+precision mediump float;
+varying mediump vec2 uv;
+uniform sampler2D field;
+uniform vec4 rect;
+uniform vec4 light; // focus centre, slide offset, shape (0 veil, 1 capsule, 2 power)
+const vec2 extent = vec2(5.6,6.4);
+
+vec4 veil(vec2 pos, vec2 point) {
+    float fade = smoothstep(0.,1.62,pos.x)*(1.-smoothstep(4.86,6.38,pos.y));
+    vec3 ambient = texture2D(field,point/extent,4.6).rgb;
+    return vec4(ambient*0.48+vec3(.012,.017,.024),fade*0.88);
+}
+
+void main() {
+    vec2 pos = rect.xy+uv*rect.zw;
+    vec2 point = pos+vec2(light.z,0.);
+    if (light.w<0.5) {
+        gl_FragColor = veil(pos,point);
+        return;
+    }
+    vec2 halfSize = rect.zw*0.5;
+    float radius = halfSize.y*(light.w>1.5 ? 0.60 : 1.0);
+    vec2 local = (uv-0.5)*rect.zw;
+    vec2 q = abs(local)-halfSize+radius;
+    vec2 v = max(q,0.);
+    float dist = length(v);
+    vec2 normal = dist>0.0001 ? v/dist : step(q.yx,q.xy);
+    if (light.w>1.5 && dist>0.001) {
+        vec2 g = pow(v/radius,vec2(1.45));
+        dist = radius*pow(dot(g,v/radius),1./2.45);
+        normal = g/max(length(g),0.0001);
+    }
+    normal *= sign(local);
+    float d = radius-dist-min(max(q.x,q.y),0.);
+    // A unit is 100 texels. Blend a 1.5 texel edge into the underlying veil.
+    const float aa = .0075;
+    if (d < -aa) discard;
+    float bevel = 1.-smoothstep(0.,min(.125,rect.w*.17),d);
+    vec2 bent = point-local*.044-normal*bevel*.102;
+    vec3 transmitted = texture2D(field,bent/extent,2.4-2.2*bevel).rgb;
+    // Keep detail near the edge and reserve contrast for white labels.
+    float luma = dot(transmitted,vec3(.213,.715,.072));
+    vec3 c = mix(vec3(luma),transmitted,.92)*(.80-.40*smoothstep(.15,.83,luma));
+    c += vec3(.105,.116,.13)+.026*(.5-uv.y);
+    vec2 incident = normalize(vec2(-.54,-.84)+.105*(light.xy-pos));
+    float facing = dot(normal,incident);
+    float shine = facing*facing;
+    shine *= shine;
+    float rim = 1.-smoothstep(.002,.021,d);
+    c += bevel*(.033+.056*facing)+rim*(.10+.32*shine)*(.80+.2*facing);
+    vec4 glass = vec4(clamp(c,0.,1.),1.);
+    if (d<aa) glass = mix(veil(pos,point),glass,smoothstep(-aa,aa,d));
+    gl_FragColor = glass;
+}

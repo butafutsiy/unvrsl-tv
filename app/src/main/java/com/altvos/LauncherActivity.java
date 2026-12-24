@@ -1,0 +1,374 @@
+package com.altvos;
+
+import android.app.ActivityOptions;
+import android.app.NativeActivity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.provider.ContactsContract;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.text.format.DateFormat;
+import java.util.Date;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.provider.Settings;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class LauncherActivity extends NativeActivity {
+
+
+    private SetupAssistant setup;
+
+    public int setupAction(int command) {
+        if (command >= 0) {
+            setup.state = SetupFlow.WAITING;
+            runOnUiThread(() -> setup.action(command));
+        }
+        return setup.state;
+    }
+
+    final UpdateCenter updates = new UpdateCenter(this);
+    Wallpapers walls;
+    public int wallpaperFrame(int current, int w, int h, int art, int soft) {
+        return walls.frame(current, w, h, art, soft);
+    }
+    public int wallpaperChanged() {
+        return walls.changed.getAndSet(false) ? 2 : walls.needsFrame() ? 1 : 0;
+    }
+    private DeviceSettings deviceSettings;
+
+    DeviceSettings settings() {
+        if (deviceSettings == null) deviceSettings = new DeviceSettings(this);
+        return deviceSettings;
+    }
+
+    private final QuickControls quick = new QuickControls(this);
+
+    public DeviceSettings.Row[] settingsRows(String page) {
+        if (page.startsWith("panel") || page.startsWith("quick"))
+            return quick.rows(Integer.parseInt(page.substring(5)), settings(), page.startsWith("panel"));
+        return settings().list(page);
+    }
+
+    public void enterWifi() { quick.enterWifi(); }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == SetupAssistant.REQUEST) setup.result();
+        if (request == QuickControls.WIFI_PERMISSION) quick.afterPermission();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == Wallpapers.PICK && result == RESULT_OK && data != null) walls.result(data);
+        if (request == SetupAssistant.REQUEST) setup.result();
+        updates.result(request, result);
+        if (request == QuickControls.ADD) quick.result(result, data);
+    }
+    public boolean settingsApply(String action, int direction) { return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction); }
+    public int settingsFlags() { return settings().flags(); }
+
+    static final class AppEntry {
+        final String packageName;
+        final String activityName;
+        final String category;
+        final String title;
+        final ActivityInfo info;
+        final long revision;
+
+        AppEntry() {
+            packageName = "com.unvrsl.tv.universal.settings";
+            title = "Настройки";
+            activityName = category = "";
+            info = null;
+            revision = 0;
+        }
+
+        AppEntry(ActivityInfo activity, String category, String title) {
+            packageName = activity.packageName;
+            activityName = activity.name;
+            this.category = category;
+            this.title = title;
+            this.info = activity;
+            revision = new java.io.File(activity.applicationInfo.sourceDir).lastModified();
+        }
+    }
+
+    // Called on the Rust UI thread. PackageManager queries do not require the Android UI thread.
+    public AppEntry[] installedApps() {
+        PackageManager manager = getPackageManager();
+        Map<String, AppEntry> apps = new LinkedHashMap<>();
+        collectApps(manager, Intent.CATEGORY_LEANBACK_LAUNCHER, apps);
+        collectApps(manager, Intent.CATEGORY_LAUNCHER, apps);
+        apps.put("com.unvrsl.tv.universal.settings", new AppEntry());
+        return apps.values().toArray(new AppEntry[0]);
+    }
+
+    private void collectApps(PackageManager manager, String category, Map<String, AppEntry> apps) {
+        Intent filter = new Intent(Intent.ACTION_MAIN).addCategory(category);
+        for (ResolveInfo resolved : manager.queryIntentActivities(filter, 0)) {
+            ActivityInfo activity = resolved.activityInfo;
+            if (activity == null || !activity.exported || !activity.enabled
+                    || getPackageName().equals(activity.packageName) || apps.containsKey(activity.packageName)) {
+                continue;
+            }
+            if (activity.permission != null
+                    && manager.checkPermission(activity.permission, getPackageName()) != PackageManager.PERMISSION_GRANTED) {
+                continue;
+            }
+
+            CharSequence label = resolved.loadLabel(manager);
+            String title = label == null ? activity.packageName : label.toString();
+            apps.put(activity.packageName, new AppEntry(activity, category, title));
+        }
+    }
+
+    public int[] loadIcon(AppEntry entry, int size) {
+        try {
+            PackageManager manager = getPackageManager();
+            ActivityInfo info = entry.info;
+            Drawable icon = info.loadBanner(manager);
+            if (icon == null) icon = info.applicationInfo.loadBanner(manager);
+            if (icon == null) icon = info.loadIcon(manager);
+            return readIcon(icon, size);
+        } catch (RuntimeException unavailable) {
+            return new int[0];
+        }
+    }
+
+    private static int[] readIcon(Drawable icon, int size) {
+        if (icon == null) {
+            return new int[0];
+        }
+        boolean wide = icon.getIntrinsicWidth() > 1.4 * icon.getIntrinsicHeight();
+        int height = wide ? size * 9 / 8 : size;
+        int width = wide ? height * 5 / 3 : size;
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        int inset = wide ? (width - size * 2) / 2 : 0;
+        icon.setBounds(inset, 0, width - inset, height);
+        icon.draw(new Canvas(bitmap));
+        int[] pixels = new int[width * height];
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+        bitmap.recycle();
+        return pixels;
+    }
+
+    public boolean openApp(String packageName, String activityName, String category) {
+        Intent intent = new Intent(Intent.ACTION_MAIN)
+                .setClassName(packageName, activityName)
+                .addCategory(category)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        try {
+            ActivityOptions transition = ActivityOptions.makeCustomAnimation(
+                    this, R.anim.app_enter, R.anim.launcher_hold);
+            getApplicationContext().startActivity(intent, transition.toBundle());
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    public String clockText() {
+        return DateFormat.getTimeFormat(this).format(new Date());
+    }
+
+    public String network() {
+        try {
+            android.net.wifi.WifiManager wifi = getApplicationContext()
+                    .getSystemService(android.net.wifi.WifiManager.class);
+            if (wifi == null || !wifi.isWifiEnabled()) return "";
+            String name = wifi.getConnectionInfo().getSSID();
+            if (name == null || "<unknown ssid>".equals(name)) return "";
+            return name.replace("\"", "");
+        } catch (RuntimeException unavailable) { return ""; }
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean entrance = new java.util.concurrent.atomic.AtomicBoolean(true);
+    private final BroadcastReceiver sleepReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            entrance.set(true);
+        }
+    };
+
+    @Override protected void onCreate(android.os.Bundle state) {
+        // The launcher canvas has no editor. Text entry uses separate dialog windows.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        setup = new SetupAssistant(this);
+        walls = new Wallpapers(this);
+        super.onCreate(state);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_DREAMING_STARTED);
+        registerReceiver(sleepReceiver, filter);
+    }
+
+    public boolean takeEntrance() {
+        return getSystemService(android.os.PowerManager.class).isInteractive()
+                && entrance.getAndSet(false);
+    }
+
+    public String dateText() {
+        return new java.text.SimpleDateFormat("d MMMM", java.util.Locale.getDefault()).format(new Date());
+    }
+
+    public String connection() {
+        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+        NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        if (caps == null) return "Нет сети";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "Ethernet";
+        String ssid = network();
+        return ssid.isEmpty() ? "В сети" : ssid;
+    }
+
+    public boolean hasParentalControls() {
+        return new Intent("android.settings.PARENTAL_CONTROLS").resolveActivity(getPackageManager()) != null;
+    }
+
+    public boolean control(int index) {
+        try {
+            switch (index) {
+                case 2: return settings().apply(DeviceSettings.W2 ? Settings.ACTION_SYNC_SETTINGS : "android.settings.USER_SETTINGS", 0);
+                case 3:
+                    if (!PowerMenuService.showMenu()) {
+                        runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
+                                .setTitle("Меню питания")
+                                .setMessage("Для системного меню включите «UNVRSL TV · Меню питания» в специальных возможностях Android. Также можно воспользоваться кнопкой питания на пульте.")
+                                .setNegativeButton("Отмена", null)
+                                .setPositiveButton("Открыть настройки", (dialog, button) ->
+                                        settings().apply(Settings.ACTION_ACCESSIBILITY_SETTINGS, 0))
+                                .show());
+                    }
+                    return true;
+                case 4: return settings().apply(Settings.ACTION_WIFI_SETTINGS, 0);
+                case 5: return settings().apply("android.settings.ZEN_MODE_SETTINGS", 0);
+                case 6: return settings().apply(Settings.ACTION_SOUND_SETTINGS, 0);
+                case 8: return settings().apply(Settings.ACTION_BLUETOOTH_SETTINGS, 0);
+                case 9: return settings().apply(Settings.ACTION_ACCESSIBILITY_SETTINGS, 0);
+                case 10: return settings().apply(hasParentalControls() ?
+                        "android.settings.PARENTAL_CONTROLS" : Settings.ACTION_SECURITY_SETTINGS, 0);
+                case 11:
+                    Intent search = new Intent(android.app.SearchManager.INTENT_ACTION_GLOBAL_SEARCH);
+                    if (DeviceSettings.W2) {
+                        Intent alternative = new Intent(search).setPackage("com.ugoos.suggestions");
+                        if (alternative.resolveActivity(getPackageManager()) != null) search = alternative;
+                    }
+                    startActivity(search);
+                    return true;
+                default: return false;
+            }
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    // Only the local "Me" photo, and only after explicit opt-in.
+    public int[] profilePhoto() {
+        if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getBoolean("photo", false)
+                || checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            return null;
+        try (java.io.InputStream stream = ContactsContract.Contacts.openContactPhotoInputStream(
+                getContentResolver(), ContactsContract.Profile.CONTENT_URI)) {
+            if (stream == null) return null;
+            Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(stream);
+            if (bitmap == null) return null;
+            int[] pixels = new int[96 * 96];
+            Bitmap.createScaledBitmap(bitmap, 96, 96, true).getPixels(pixels, 0, 96, 0, 0, 96, 96);
+            return pixels;
+        } catch (java.io.IOException | RuntimeException unavailable) { return null; }
+    }
+
+    public void requestPhoto() {
+        runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, 71));
+    }
+
+    public String order() {
+        return getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getString("order", "");
+    }
+
+    public void saveOrder(String value) {
+        if (!order().equals(value)) getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit().putString("order", value).apply();
+    }
+
+    private final Shelf shelf = new Shelf();
+
+    static final String TV_LISTINGS = "android.permission.READ_TV_LISTINGS";
+    private static final int REQUEST_LISTINGS = 42;
+
+    // Called by the native event loop. Only show a prompt after an explicit Up press.
+    public void prepareShelf(String packages) {
+        if (checkSelfPermission(TV_LISTINGS) == PackageManager.PERMISSION_GRANTED)
+            shelf.prepare(this, packages);
+    }
+
+    public synchronized boolean requestShelf(String pkg, long epoch, boolean haveModel, boolean force) {
+        shelfEpoch = epoch;
+        boolean allowed = checkSelfPermission(TV_LISTINGS) == PackageManager.PERMISSION_GRANTED;
+        shelf.request(getContentResolver(), allowed ? pkg : "", haveModel, force);
+        return !allowed && !pkg.isEmpty()
+                && !getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getBoolean("listingsAsked", false);
+    }
+
+    public void enableShelf() {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit().putBoolean("listingsAsked", true).apply();
+            requestPermissions(new String[]{TV_LISTINGS}, REQUEST_LISTINGS);
+        });
+    }
+
+    private long shelfEpoch;
+
+    // An obsolete image job must never consume the next selection's pixel buffers.
+    public synchronized Shelf.Card[] shelfCards(long epoch) {
+        if (epoch != shelfEpoch) return null;
+        if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) return new Shelf.Card[0];
+        return shelf.cards();
+    }
+
+    public boolean openCard(String pkg, String link) {
+        try {
+            Intent intent = Shelf.cardIntent(link, pkg);
+            if (intent == null) return false;
+            startActivity(intent);
+            return true;
+        } catch (Exception unavailable) { return false; }
+    }
+
+    private final Preview preview = new Preview(this);
+    public int previewFrame(int id, String path, boolean sound, boolean hold, float[] transform) {
+        return preview.frame(id,path,sound,hold,transform);
+    }
+    public void stopPreview() { preview.stop(); }
+    @Override protected void onPause() { walls.pause(true); updates.pause(); preview.pause(true); super.onPause(); }
+    @Override protected void onResume() {
+        walls.pause(false);
+        super.onResume();
+        preview.pause(false);
+        if (setup.state == SetupFlow.CLOSED) updates.resume();
+    }
+
+    @Override protected void onStop() {
+        shelf.background();
+        super.onStop();
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) shelf.trim();
+    }
+
+    @Override protected void onDestroy() {
+        walls.close();
+        updates.destroy();
+        preview.destroy();
+        unregisterReceiver(sleepReceiver);
+        shelf.close();
+        super.onDestroy();
+    }
+}
