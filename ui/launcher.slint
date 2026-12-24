@@ -713,7 +713,7 @@ export component Launcher inherits Window {
         opacity:root.fading ? 0 : 1;
         animate opacity {duration:160ms;easing:ease-out;}
     }
-    if !root.render-gear && !root.render-youtube && root.shelf-visible && root.render-hero < root.applications.length && (root.preview-active || root.stories.length==0 && !root.pending) && root.applications[root.render-hero].icon.width>0: Image {
+    if !root.render-gear && !root.render-youtube && root.shelf-visible && root.render-hero < root.applications.length && (root.preview-active || (root.stories.length==0 && !root.pending)) && root.applications[root.render-hero].icon.width>0: Image {
         source: root.applications[root.render-hero].icon;
         width: root.unit*5.2*root.expansion;
         height: root.unit*4.8*root.expansion;
@@ -723,7 +723,7 @@ export component Launcher inherits Window {
         opacity: root.fading ? 0.1 : 1;
         animate opacity {duration: root.fading ? 0ms : 190ms;}
     }
-    if !root.render-gear && !root.render-youtube && root.shelf-visible && root.render-hero<root.applications.length && (root.preview-active || root.stories.length==0 && !root.pending) && root.applications[root.render-hero].icon.width==0: Text {
+    if !root.render-gear && !root.render-youtube && root.shelf-visible && root.render-hero<root.applications.length && (root.preview-active || (root.stories.length==0 && !root.pending)) && root.applications[root.render-hero].icon.width==0: Text {
         text:root.applications[root.render-hero].title;
         y:root.height*0.33;
         width:root.width;
