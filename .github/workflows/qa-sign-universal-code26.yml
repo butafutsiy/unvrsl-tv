@@ -27,7 +27,12 @@ jobs:
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.WallpaperPolicyTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SetupFlow.java scripts/SetupFlowTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.SetupFlowTest
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SpotifyPolicy.java scripts/SpotifyPolicyTest.java
+          android_jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [[ ! -r "$android_jar" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+            "$sdkmanager" 'platforms;android-35' >/dev/null
+          fi
+          javac -encoding UTF-8 -cp "$android_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SpotifyPolicy.java scripts/SpotifyPolicyTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.SpotifyPolicyTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardPolicy.java scripts/DashboardPolicyTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.DashboardPolicyTest
