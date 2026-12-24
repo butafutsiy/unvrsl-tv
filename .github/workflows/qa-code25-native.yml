@@ -1,7 +1,7 @@
 name: Exact signed Universal TV code25 native QA
 on:
   push:
-    branches: [verify/universal-tv-altvos-25-r8-late-retry]
+    branches: [verify/universal-tv-altvos-25-r8-final-targets]
 permissions:
   contents: read
   actions: read
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [fresh]
-        graphics: [es2-request]
+        graphics: [normal, es2-request]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -107,6 +107,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Universal-TV-code25-late-retry-${{ matrix.scenario }}-${{ matrix.graphics }}
+          name: Universal-TV-code25-final-targets-${{ matrix.scenario }}-${{ matrix.graphics }}
           path: native-evidence/
           retention-days: 7

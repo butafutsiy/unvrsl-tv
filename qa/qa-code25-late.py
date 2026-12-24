@@ -51,20 +51,22 @@ def vpn_proof():
     assert_text(t,"не виден","не обнаружен")
     key("DPAD_CENTER",2)
     req(fg("com.android.settings") or fg("com.android.tv.settings"),"No-client VPN did not open true Android settings")
-    frame("late-vpn-android-settings")
+    (OUT/"late-vpn-android-settings.png").write_bytes(run("adb","exec-out","screencap","-p"))
+    tree=native_tree()
+    req(any((x.get("text") or "").casefold()=="vpn" for x in tree.iter("node")),"Real Android VPN page header absent")
     key("BACK",1.3)
     if not fg(PKG):launch()
     close_to_home()
     req("Success" in run("adb","install",VPN).decode(),"Declared VPN fixture install failed")
     shell("am","force-stop",PKG);launch();open_network()
-    seek_row("клиент")
+    seek_row("клиен")
     key("DPAD_CENTER",1.2);frame("late-vpn-actual-client-list")
     # Android fallback is first row; only test VPN service fixture adds second.
     key("DPAD_DOWN",.5);key("DPAD_CENTER",1.1)
     req(read_prefs().get("vpnClient")==VPNPKG,"Actual declared VPN client did not persist")
     close_to_home();cc_open();seq("DPAD_UP","DPAD_RIGHT","DPAD_UP")
     key("DPAD_CENTER",2);wait_fg(VPNPKG)
-    frame("late-vpn-client-foreground")
+    (OUT/"late-vpn-client-foreground.png").write_bytes(run("adb","exec-out","screencap","-p"))
     key("BACK",1.2)
     if not fg(PKG):launch()
     close_to_home()
@@ -84,10 +86,13 @@ def late_main():
     key("BACK",2)
     im=frame("late-home-720",5,(1280,720));centered_weather(im,"late720")
     result.update(alternate_clock_proof())
-    result["distinct_native_tv_settings"]=distinct_settings()
-    result["navigation_sound_toggle"]=navigation_audio()
-    result["physical_audio_verified"]=False
-    result.update(vpn_proof())
+    is_es2=os.environ.get("GRAPHICS")=="es2-request"
+    if not is_es2:
+        result["distinct_native_tv_settings"]=distinct_settings()
+        result["navigation_sound_toggle"]=navigation_audio()
+        result["physical_audio_verified"]=False
+        result.update(vpn_proof())
+    (OUT/("es2-visible-checkpoint.json" if is_es2 else "late-vpn-checkpoint.json")).write_text(json.dumps(result,indent=2))
     shell("wm","size","1920x1080");shell("wm","density","240");time.sleep(4);launch()
     im=frame("late-1080-separate-weather",4,(1920,1080));result["weather_1080"]=weather_metric(im,"late1080")
     set_inline_weather(True)
@@ -101,7 +106,7 @@ def late_main():
     req(not re.search(r'(?s)FATAL EXCEPTION:.{0,600}Process: '+re.escape(PKG),logs),"Launcher native Java exception")
     renderer=[x.strip() for x in shell("dumpsys","SurfaceFlinger").splitlines() if "GLES:" in x or "OpenGL ES" in x]
     result.update(renderer_report=renderer,actual_es2_reported=any("OpenGL ES 2." in x for x in renderer),native_720_1080=True,home_preserved=True)
-    (OUT/"late-flow-result.json").write_text(json.dumps(result,indent=2));print(json.dumps(result))
+    (OUT/("es2-fallback-result.json" if is_es2 else "late-flow-result.json")).write_text(json.dumps(result,indent=2));print(json.dumps(result))
 if __name__=="__main__":
     try:late_main()
     except Exception:
