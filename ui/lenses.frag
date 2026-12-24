@@ -13,22 +13,29 @@ const vec2 extent = vec2(5.6,6.4);
 // One soft footprint for the header and the controls. Both the gaps and
 // the refracted button samples use the same falloff in sheet coordinates.
 const float backingTransmission = .66;
-float backingWeight(vec2 pos) {
-    bool list = material.x == 0. || material.x == 5.;
-    vec2 inset = min(pos - vec2(list ? .32 : 1.,.04), vec2(5.56,list ? material.w : 5.16) - pos);
-    vec2 fade = smoothstep(vec2(0.), vec2(.72,.68), inset);
-    return .26 * fade.x * fade.y;
-}
 
-vec3 backingColor(vec2 pos) {
-    return textureLod(field, (pos + vec2(shift,0.))/extent, 1.5).rgb * backingTransmission;
+// The same sampled wallpaper determines local glass transmission. Dark art
+// retains the original material; bright pixels receive enough attenuation
+// for the white TV labels, without a new opaque panel or a hard boundary.
+float brightAmount(vec3 rgb) {
+    return smoothstep(.42,.86,dot(rgb,vec3(.2126,.7152,.0722)));
+}
+vec3 readableTransmission(vec3 rgb) {
+    return rgb*mix(1.,.44,brightAmount(rgb));
+}
+float backingWeight(vec2 pos,float bright) {
+    bool list = material.x == 0. || material.x == 5.;
+    vec2 inset = min(pos - vec2(list ? .32 : 1.,.04), vec2(5.56,list ? material.w : 5.78) - pos);
+    vec2 fade = smoothstep(vec2(0.),mix(vec2(.72,.68),vec2(.50,.28),bright),inset);
+    return mix(.26,.78,bright)*fade.x*fade.y;
 }
 
 void main() {
     vec2 pos = box.xy + uv*box.zw;
     if (material.x <= 0.) {
-        float weight = backingWeight(pos);
-        color = vec4(backingColor(pos), weight);
+        vec3 base=textureLod(field,(pos+vec2(shift,0.))/extent,1.5).rgb;
+        float weight=backingWeight(pos,brightAmount(base));
+        color=vec4(readableTransmission(base)*backingTransmission,weight);
         return;
     }
     float mode = material.x;
@@ -58,12 +65,14 @@ void main() {
         // the centre, retaining full-resolution highlights on the rim.
         vec2 p = pos + vec2(shift, 0.) - normal * box.w * glassOffset(slope);
         bool button = mode == 1. || mode == 5. || power;
-        float weight = backingWeight(pos);
         // Diffuse fine background detail inside the button only. Both
         // samples follow the existing mip chain. The rim stays sharp.
         float core = button ? 1. - slope : 0.;
+        vec2 coord=(pos+vec2(shift,0.))/extent;
+        vec3 base=textureLod(field,coord,mix(1.5,2.55,core)).rgb;
+        float weight=backingWeight(pos,brightAmount(base));
         float lod = button ? 2.55 * core : weight*2.5*(1.-slope);
-        vec3 transmitted = textureLod(field, p / extent, lod).rgb;
+        vec3 transmitted=readableTransmission(textureLod(field,p/extent,lod).rgb);
         transmitted *= mix(1., backingTransmission, weight);
         float dx = (material.z - pos.x) / extent.x;
         color = liquidGlass(transmitted, -normal, distanceRatio, slope,
@@ -76,9 +85,7 @@ void main() {
             float filtered = (1.-weight) * diffuse;
             float alpha = weight + filtered;
             float energy = weight * backingTransmission + filtered;
-            vec2 coord = (pos + vec2(shift,0.)) / extent;
-            vec3 base = textureLod(field, coord, mix(1.5, 2.55, core)).rgb;
-            vec4 veil = vec4(base * (energy / max(alpha,.00001)), alpha);
+            vec4 veil=vec4(readableTransmission(base)*(energy/max(alpha,.00001)),alpha);
             float behind = veil.a * (1. - color.a);
             float combined = color.a + behind;
             color = vec4((color.rgb * color.a + veil.rgb * behind) / max(combined, .00001), combined);

@@ -9,7 +9,8 @@ const vec2 extent = vec2(5.6,6.4);
 vec4 veil(vec2 pos, vec2 point) {
     float fade = smoothstep(0.,1.62,pos.x)*(1.-smoothstep(4.86,6.38,pos.y));
     vec3 ambient = texture2D(field,point/extent,4.6).rgb;
-    return vec4(ambient*0.48+vec3(.012,.017,.024),fade*0.88);
+    float bright=smoothstep(.42,.86,dot(ambient,vec3(.2126,.7152,.0722)));
+    return vec4(ambient*mix(.48,.34,bright)+vec3(.012,.017,.024),fade*0.88);
 }
 
 void main() {
@@ -43,6 +44,7 @@ void main() {
     float luma = dot(transmitted,vec3(.213,.715,.072));
     vec3 c = mix(vec3(luma),transmitted,.92)*(.80-.40*smoothstep(.15,.83,luma));
     c += vec3(.105,.116,.13)+.026*(.5-uv.y);
+    c *= mix(1.,.80,smoothstep(.42,.86,luma));
     vec2 incident = normalize(vec2(-.54,-.84)+.105*(light.xy-pos));
     float facing = dot(normal,incident);
     float shine = facing*facing;
