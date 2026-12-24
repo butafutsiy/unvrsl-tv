@@ -324,7 +324,9 @@ def main():
     req('Success' in run("adb","install",BASE).decode(),"Real baseline install failed")
     if home()!=prev:shell("cmd","package","set-home-activity",prev)
     ident=identity(PKG);req(app_version(PKG)==BASE_CODE and installed_hash(PKG,"base-before")==BASESHA,"Baseline bytes differ")
-    setup();seed_note();seed_settings()
+    setup();seed_note()
+    # The old live rates dialog can refresh while touching a row. Do not edit unrelated rates;
+    # snapshot actual profile/note and all existing preference files instead.
     before=prior_prefs()
     req(home()==prev,"Old setup changed Home")
     direct=os.environ.get("DIRECT_UPGRADE")=="1"
