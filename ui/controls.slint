@@ -95,7 +95,7 @@ export component Controls inherits Rectangle {
         border-radius:self.height/2;
         background:current ? #fafaf8f5 : root.optics ? transparent : root.tint.mix(#40443f,0.28).transparentize(0.20);
         property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : "Настройки";
-        property <string> status:id==4 ? root.network : id==5 ? root.vpn-status : "";
+        property <string> status:id==4 ? root.network : id==5 ? (root.vpn-status=="Не обнаружен" ? "Не виден" : root.vpn-status) : "";
         Symbol {
             action:id==4 ? 4 : id==5 ? 17 : id==8 ? 14 : id==10 ? 13 : 1;
             ink:((id==4 && root.network!="Нет сети") || (id==5 && root.vpn-status=="Активен")) && !parent.current ? #00eaff : parent.ink;

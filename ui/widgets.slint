@@ -1,4 +1,4 @@
-// Reuses the original launcher glass fill/edge masks and focus ink.
+// Reuses the original launcher tile mask and restrained glass highlight.
 export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string }
 
 export component Dashboard inherits Rectangle {
@@ -16,14 +16,16 @@ export component Dashboard inherits Rectangle {
     property <length> card-height:u*1.62;
 
     if root.center-clock: Rectangle {
-        width:root.width;y:root.u*0.05;height:root.u*2.35;
+        x:0px;y:root.u*0.05;width:root.width;height:root.u*2.35;clip:true;
         Text {
             text:root.date; color:#ffffffdb; font-size:root.u*0.33;font-weight:600;
-            width:parent.width;height:root.u*0.53; horizontal-alignment:center; vertical-alignment:center;
+            x:0px;y:0px;width:parent.width;height:root.u*0.53; horizontal-alignment:center; vertical-alignment:center;
+            wrap:no-wrap;overflow:elide;
         }
         Text {
-            text:root.clock;color:white;font-size:root.u*1.22;font-weight:500;letter-spacing:-root.u*0.035;
-            y:root.u*0.45;width:parent.width;height:root.u*1.65;horizontal-alignment:center;vertical-alignment:center;
+            text:root.clock;color:white;font-size:root.u*1.06;font-weight:500;letter-spacing:-root.u*0.025;
+            x:0px;y:root.u*0.65;width:parent.width;height:root.u*1.45;horizontal-alignment:center;vertical-alignment:center;
+            wrap:no-wrap;overflow:elide;
         }
     }
     for card[i] in root.cards: Rectangle {
@@ -34,29 +36,29 @@ export component Dashboard inherits Rectangle {
         property <bool> bright:focus-level>0.18;
         property <color> ink:bright?#27252b:#ffffffed;
         property <color> secondary:bright?#45545c:#ffffffbf;
-        width:root.card-width*scale;height:root.card-height*scale;
+        width:root.card-width*scale;height:root.card-height*scale;clip:true;
         x:(root.width - root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width - self.width)/2;
         y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
         Image {
-            source:root.masks[2];width:parent.width;height:parent.height;image-fit:fill;
-            colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.28).transparentize(0.14);
+            source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
+            colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.28).transparentize(0.22);
         }
-        Image {source:root.masks[3];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:1;}
+        Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
         Text {
-            x:root.u*0.20;y:root.u*0.16;width:parent.width - root.u*0.40;height:root.u*0.31;
-            text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;overflow:elide;
+            x:root.u*0.23;y:root.u*0.17;width:parent.width - root.u*0.46;height:root.u*0.33;
+            text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;wrap:no-wrap;overflow:elide;vertical-alignment:center;
         }
         Text {
-            x:root.u*0.20;y:root.u*0.52;width:parent.width - root.u*0.40;
-            height:root.u*0.64;text:card.value;color:parent.ink;
+            x:root.u*0.23;y:root.u*0.57;width:parent.width - root.u*0.46;
+            height:root.u*0.55;text:card.value;color:parent.ink;
             font-size:root.u*(card.id=="weather"?0.48:card.id=="rates"?0.35:0.29);
-            font-weight:600;wrap:card.id=="news"||card.id=="notes"?word-wrap:no-wrap;
+            font-weight:600;wrap:no-wrap;
             overflow:elide;vertical-alignment:center;
         }
         Text {
-            x:root.u*0.20;y:root.u*1.18;width:parent.width - root.u*0.40;height:root.u*0.28;
+            x:root.u*0.23;y:root.u*1.20;width:parent.width - root.u*0.46;height:root.u*0.26;
             text:card.status==""?card.detail:card.status+" · "+card.detail;
-            color:parent.secondary;font-size:root.u*0.18;overflow:elide;vertical-alignment:center;
+            color:parent.secondary;font-size:root.u*0.18;wrap:no-wrap;overflow:elide;vertical-alignment:center;
         }
         TouchArea {clicked => { root.choose(i); }}
     }

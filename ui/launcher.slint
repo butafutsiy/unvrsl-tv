@@ -318,16 +318,21 @@ export component Launcher inherits Window {
     property <bool> setting-pressed: false;
     property <bool> pressed;
     property <bool> held;
-    Timer {
-        running:root.active && root.pressed && !root.held;
-        interval:550ms;
-        triggered()=>{
-
-            if root.pressed && root.focused-index>=0 && root.card<0 && !root.moving && !root.modal && root.panel<0 {
-                root.held=true;
-                root.action-index=0;
-            }
+    property <bool> can-open-app-menu: root.active && root.focused-index>=0
+        && !root.profile-focused && root.widget-index<0 && root.card<0
+        && !root.moving && !root.modal && root.panel<0 && root.quick<0
+        && root.settings-title=="" && !root.expanded && !root.launching;
+    callback open-app-menu-if-held();
+    open-app-menu-if-held() => {
+        if root.pressed && !root.held && root.can-open-app-menu {
+            root.held=true;
+            root.action-index=0;
         }
+    }
+    Timer {
+        running:root.pressed && !root.held && root.can-open-app-menu;
+        interval:550ms;
+        triggered()=>{ root.open-app-menu-if-held(); }
     }
     // Freeze the rendered bounds, including any scroll, focus zoom and Dock offset.
     in-out property <bool> launching;
@@ -554,6 +559,9 @@ export component Launcher inherits Window {
             if (event.text == Key.DownArrow) { root.move-focus(0, 1); return accept; }
             if (event.text == Key.Return) {
                 if !root.pressed {root.pressed=true;root.held=false;}
+                // Android's native long-press arrives as a repeat before key-up.
+                // The timer covers remotes that deliver only a held down/up pair.
+                else if event.repeat {root.open-app-menu-if-held();}
                 return accept;
             }
             // Android otherwise finishes the HOME activity on an unhandled Back.
@@ -773,7 +781,7 @@ export component Launcher inherits Window {
             x:0px;y:0px;
         }
         Text {
-            text:"↑  Главная   ·   Удерживайте OK: избранное и порядок";
+            text:"Назад: главная   ·   Удерживайте OK: избранное и порядок";
             color:#ffffffb8;font-size:root.unit*0.20;
             y:root.unit*0.57;x:0px;width:parent.width*0.75;overflow:elide;
         }
@@ -820,7 +828,7 @@ export component Launcher inherits Window {
             Text {text:"Dock";color:white;font-size:root.unit*0.14;horizontal-alignment:center;vertical-alignment:center;}
         }
         if root.library-open || (entry.slot==root.focused-index && root.moving): Text {
-            text: root.moving && entry.slot==root.focused-index ? "↔  " + entry.title + "  ↕" : entry.title;
+            text: root.moving && entry.slot==root.focused-index ? "Переместить: " + entry.title : entry.title;
             color:entry.slot==root.focused-index ? white : #ffffffb8;
             horizontal-alignment:center;
             width:parent.width*1.10; x:-parent.width*0.05;
@@ -841,9 +849,16 @@ export component Launcher inherits Window {
     }
     if !root.library-open && !root.expanded && root.setup-page<0: Rectangle {
         x:(root.width - self.width)/2;y:root.height - root.unit*0.61;
-        width:root.unit*2.7;height:root.unit*0.27;
-        Text {text:"↓  Все приложения";color:#ffffffba;
-            font-size:root.unit*0.19;font-weight:500;horizontal-alignment:center;vertical-alignment:center;}
+        width:footer-label.preferred-width + root.unit*0.30;height:root.unit*0.30;
+        Path {
+            x:0px;y:(parent.height - self.height)/2;
+            width:root.unit*0.15;height:root.unit*0.085;
+            viewbox-width:20;viewbox-height:11;commands:"M1 1L10 10L19 1";
+            stroke:#ffffffba;stroke-width:root.unit*0.026;
+        }
+        footer-label := Text {text:"Все приложения";color:#ffffffba;
+            x:root.unit*0.28;y:0px;height:parent.height;
+            font-size:root.unit*0.19;font-weight:500;vertical-alignment:center;}
         TouchArea {clicked=>{root.open-library();}}
     }
     if root.entrance<1: Rectangle {
