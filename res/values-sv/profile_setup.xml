@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_profile_description">"Varje profil behåller sina egna appar, sin bakgrund och sin startskärm. Upp till tre personer kan ha en."</string>
+</resources>

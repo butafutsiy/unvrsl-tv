@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_profile_description">"每位用户的个人资料都会独立保存应用、背景和主屏幕，最多支持三人。"</string>
+</resources>

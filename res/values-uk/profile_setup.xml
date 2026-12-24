@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_profile_description" formatted="false">"Кожен профіль зберігає власні застосунки, фон і Головний екран. Можна створити до трьох профілів."</string>
+</resources>

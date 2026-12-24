@@ -123,7 +123,9 @@ final class Profiles {
         boolean fixed = false;
         java.util.Set<String> used = new java.util.HashSet<>();
         for (Profile p : out) {
-            if (p.emoji.isEmpty() || used.contains(p.emoji)) {
+            // An empty emoji is the native monogram style; never assign an emoji
+            // automatically when first creating or reading a neutral profile.
+            if (!p.emoji.isEmpty() && used.contains(p.emoji)) {
                 for (String e : EMOJIS) {
                     if (!used.contains(e) && !emojiTakenLater(out, p, e)) {
                         p.emoji = e;
@@ -186,14 +188,8 @@ final class Profiles {
         p.id = "p" + n;
         p.name = name;
         p.color = ps.size() % COLORS.length;
-        java.util.Set<String> used = new java.util.HashSet<>();
-        for (Profile x : ps) used.add(x.emoji);
-        for (String e : EMOJIS) {
-            if (!used.contains(e)) {
-                p.emoji = e;
-                break;
-            }
-        }
+        // New profiles use the existing initials avatar. Explicit historical
+        // emoji selections remain stored and can still be edited in Profiles.
         ps.add(p);
         save(c, ps);
         return p;
