@@ -1,0 +1,74 @@
+name: Verify Alpha48 direct legacy update and immutable Universal TV install
+on:
+  push:
+    branches: [qa/alpha48-universal-bridge]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  in_place:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - baseline: 65
+            original: '0'
+          - baseline: 66
+            original: '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact signed Alpha48 and the matching signed legacy baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: '35326cd165cda0fc73ba9422f71bbb78a7d20cf1'
+          RUN_ID: '51493810324'
+          ARTIFACT: UNVRSL-TV-2-build
+          QA_BASE_CODE: '${{ matrix.baseline }}'
+        run: |
+          set -euo pipefail
+          mkdir -p qa-input evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > meta.json
+          jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch=="ota/alpha48-universal-bridge" and .head_repository.full_name==$repo and .path==".github/workflows/clean-engine.yml" and .status=="completed" and .conclusion=="success"' meta.json >/dev/null
+          jq '{id,head_branch,head_sha,path,html_url}' meta.json > evidence/source.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" > artifacts.json
+          jq -e '.artifacts | any(.name=="UNVRSL-TV-2-build" and .id==17729328877 and .expired==false)' artifacts.json >/dev/null
+          gh run download "$RUN_ID" -n "$ARTIFACT" -D qa-input
+          (cd qa-input && sha256sum --strict -c SHA256SUMS.txt)
+          echo "QA_EXPECTED_SHA256=$(sha256sum qa-input/UNVRSL-TV-SIGNED.apk | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          cp qa-input/UNVRSL-TV-SIGNED.apk "$RUNNER_TEMP/candidate.apk"
+          cp qa-input/SHA256SUMS.txt evidence/signed-build-sha256.txt
+          if [[ "$QA_BASE_CODE" == 65 ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/51364288987/artifacts" | jq -e '.artifacts | any(.name=="UNVRSL-TV-2-build" and .id==17676685801 and .expired==false)' >/dev/null
+            gh run download 51364288987 -n "$ARTIFACT" -D legacy
+            cp legacy/UNVRSL-TV-SIGNED.apk "$RUNNER_TEMP/alpha-base.apk"
+            echo "cca7ddfc225f702d56940913d19df1d503ceda290d531d734c2155e0c2ae2f66  $RUNNER_TEMP/alpha-base.apk" | sha256sum --strict -c -
+          else
+            gh release download unvrsl-tv-2-ota --pattern unvrsl-tv.apk --output "$RUNNER_TEMP/alpha-base.apk"
+            echo "7aa8926365909ee514f1ff57a5b9823003a847e07df8a2519118086c7ad66ea8  $RUNNER_TEMP/alpha-base.apk" | sha256sum --strict -c -
+          fi
+          curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk' -o "$RUNNER_TEMP/upstream.apk"
+          echo "9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab  $RUNNER_TEMP/upstream.apk" | sha256sum --strict -c -
+          test "$(stat -c '%s' "$RUNNER_TEMP/upstream.apk")" == 7423649
+          if [[ "$QA_BASE_CODE" == 66 ]]; then
+            curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/techgenius1/tvOS-Launcher/releases/download/v2.5.0/tvOS-Launcher-v2.5.0.apk' -o "$RUNNER_TEMP/original.apk"
+            echo "43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691  $RUNNER_TEMP/original.apk" | sha256sum --strict -c -
+          fi
+          sha256sum "$RUNNER_TEMP/candidate.apk"
+          stat -c '%s bytes' "$RUNNER_TEMP/candidate.apk"
+      - name: Upgrade legacy without reinstall, explicitly approve system installer, retain legacy and original app
+        env:
+          QA_BASE_CODE: '${{ matrix.baseline }}'
+          QA_ORIGINAL_PRESENT: '${{ matrix.original }}'
+        run: |
+          sed 's@python3 scripts/qa-alpha44-upgrade.py@python3 scripts/qa-universal-bridge.py@' scripts/qa-fresh-alpha-emulator.sh > "$RUNNER_TEMP/universal-emu.sh"
+          bash "$RUNNER_TEMP/universal-emu.sh" "$RUNNER_TEMP/alpha-base.apk" "$RUNNER_TEMP/candidate.apk" evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alpha48-verified-from-${{ matrix.baseline }}
+          path: evidence
+          retention-days: 7
