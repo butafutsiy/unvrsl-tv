@@ -1,7 +1,7 @@
 name: Exact signed Universal TV code26 native QA
 on:
   push:
-    branches: [verify/universal-tv-altvos-26-r8-final]
+    branches: [verify/universal-tv-altvos-26-r8-clock]
 permissions:
   contents: read
   actions: read
@@ -85,7 +85,7 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenario }}
           GRAPHICS: ${{ matrix.graphics }}
-          QA_R8_PHASE: widgets
+          QA_R8_PHASE: clock
         run: |
           set -euo pipefail
           export ANDROID_AVD_HOME="$RUNNER_TEMP/code26-qa-avd"
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Universal-TV-code26-r8-widgetproof-${{ matrix.scenario }}-${{ matrix.graphics }}
+          name: Universal-TV-code26-r8-clockproof-${{ matrix.scenario }}-${{ matrix.graphics }}
           path: native-evidence/
           retention-days: 7
 
