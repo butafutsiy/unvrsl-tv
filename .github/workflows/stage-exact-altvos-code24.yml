@@ -1,0 +1,135 @@
+name: Stage exact UNVRSL TV altvOS 24 and transition 23
+on:
+  push:
+    branches: [release/universal-tv-altvos-24-stage]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage_exact:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ALT_SHA: b47bce41d29937742fe164129c3c41ea0fd25a97
+      ALT_RUN: '51535287828'
+      ALT_ARTIFACT: '17747538391'
+      ALT_HASH: 5704dbebac35c257e4e9afb196e50c60b738635c986ebb5c703eb94c991c2521
+      ALT_SIZE: '111868698'
+      BRIDGE_SHA: d23fc1b2ff21f08c6af891f17c2991c0bc8150d1
+      BRIDGE_RUN: '51534744407'
+      BRIDGE_ARTIFACT: '17746773651'
+      BRIDGE_HASH: 18a9c76bfb66a1a7fef428f5b3c6047a75d04ac096b9d4555c38fd0b33920122
+      BRIDGE_SIZE: '7427745'
+      QA_RUN: '51540089932'
+      QA_SHA: 395ddfac666507af9f87c64a3535ca878d421c86
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+      OLD_HASH: 9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab
+    steps:
+      - name: Fetch all exact artifacts and assert native gates
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          fetch_exact() {
+            local run="$1" sha="$2" branch="$3" artifact="$4" name="$5" dest="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" --arg branch "$branch" '.head_sha==$sha and .head_branch==$branch and .status=="completed" and .conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" | jq -e '[.jobs[]|select(.name=="signed_candidate")]|length==1 and .[0].conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg name "$name" --argjson run "$run" --arg sha "$sha" '.name==$name and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .expired==false' >/dev/null
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$dest"
+            (cd "$dest/output" && sha256sum --strict -c SHA256SUMS.txt)
+          }
+          fetch_exact "$BRIDGE_RUN" "$BRIDGE_SHA" candidate/universal-tv-bridge23 "$BRIDGE_ARTIFACT" Universal-TV-signed-code23 bridge
+          fetch_exact "$ALT_RUN" "$ALT_SHA" candidate/universal-tv-altvos "$ALT_ARTIFACT" Universal-TV-signed-code24 alt
+          echo "$BRIDGE_HASH  bridge/output/Universal-TV.apk" | sha256sum --strict -c -
+          echo "$ALT_HASH  alt/output/Universal-TV.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s bridge/output/Universal-TV.apk)" == "$BRIDGE_SIZE" && "$(stat -c %s alt/output/Universal-TV.apk)" == "$ALT_SIZE" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN" | jq -e --arg sha "$QA_SHA" '.head_sha==$sha and .head_branch=="verify/universal-tv-altvos-code24" and .conclusion=="success"' >/dev/null
+          for name in Universal-TV-code24-native-from-20-normal Universal-TV-code24-native-from-22-normal Universal-TV-code24-native-from-22-es2-request; do
+            gh run download "$QA_RUN" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "evidence/$name"
+            jq -e --arg b "$BRIDGE_HASH" --arg a "$ALT_HASH" --arg c "$CERT" --argjson size "$ALT_SIZE" '.bridge==$b and .candidate==$a and .signer==$c and .size==$size and .versionCode==24 and .bridgeVersionCode==23 and .package=="com.unvrsl.tv.universal" and .oldUid==.currentUid and .stock_preserved and .home_preserved and .native_installer_confirmations==2 and .ui.legacy_alias_launch and .ui.direct_activity_launch and .ui.setup_native_frame and .ui.setup_deferred and .ui.dpad_focus_visual_change and .ui.actual_app_launched and .ui.control_centre_720_1080 and .ui.system_settings_update_entry_visible' "evidence/$name/real-upgrade-result.json" >/dev/null
+          done
+          gh run download "$QA_RUN" --repo "$GITHUB_REPOSITORY" --name Universal-TV-code24-native-from-22-direct --dir evidence/direct
+          jq -e --arg a "$ALT_HASH" --arg c "$CERT" '.candidate==$a and .signer==$c and .baselineCode==22 and .versionCode==24 and .oldUid==.currentUid and .home_preserved and .stock_preserved and .native_installer_confirmations==1 and .direct_upgrade' evidence/direct/real-upgrade-result.json >/dev/null
+          jq -e --arg hash "$OLD_HASH" '.versionCode==20 and .sha256==$hash and .package=="com.unvrsl.tv.universal"' <(curl --retry 5 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota/update.json' | tee evidence/old-update-before.json) >/dev/null
+      - name: Verify signed package, manifests and architecture from exact APKs
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" >/dev/null
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          for entry in "bridge 23 2.5.0-universal.4 $BRIDGE_HASH $BRIDGE_SIZE" "alt 24 3.0.0 $ALT_HASH $ALT_SIZE"; do
+            read -r dir ver label digest size <<<"$entry"
+            apk="$dir/output/Universal-TV.apk"
+            "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "evidence/$dir-signer.txt"
+            grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" "evidence/$dir-signer.txt"
+            "$bt/aapt" dump badging "$apk" | tee "evidence/$dir-badging.txt"
+            grep -F "package: name='com.unvrsl.tv.universal' versionCode='$ver' versionName='$label'" "evidence/$dir-badging.txt"
+            jq -e --arg cert "$CERT" --arg hash "$digest" --arg version "$label" --argjson code "$ver" --argjson size "$size" '.schema==1 and .package=="com.unvrsl.tv.universal" and .signer==$cert and .versionCode==$code and .versionName==$version and .size==$size and .sha256==$hash and .apkUrl==("https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-"+($code|tostring)+"/Universal-TV.apk")' "$dir/output/update.json" >/dev/null
+          done
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          with ZipFile("alt/output/Universal-TV.apk") as z:
+              for abi in ["armeabi-v7a","arm64-v8a","x86","x86_64"]:
+                  assert f"lib/{abi}/libaltvos.so" in z.namelist()
+              assert "assets/licenses/GPL-3.0.txt" in z.namelist()
+          assert Path("bridge/output/Universal-TV.apk").stat().st_size <= 32*1024*1024
+          assert Path("alt/output/Universal-TV.apk").stat().st_size <= 160*1024*1024
+          PY
+      - name: Create immutable release assets with source attribution, no old OTA change
+        run: |
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          for entry in "alt 24 $ALT_SHA" "bridge 23 $BRIDGE_SHA"; do
+            read -r dir ver sha <<<"$entry"
+            tag="universal-tv-code-$ver"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              # Idempotent resume: verify existing immutable assets later, never overwrite.
+              gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" | jq -e --arg sha "$sha" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+              echo "Existing immutable release $tag will be verified, not modified."
+              continue
+            elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "Unexpected tag without release: $tag"; exit 1
+            fi
+            if [[ "$dir" == alt ]]; then
+              notes="UNVRSL TV 3.0.0 (Android 8+). Modified GPL-3.0 fork of altvOS 0.4.0, original author glukhsergey and contributors (https://github.com/glukhsergey/altvOS/tree/82fa26608c78eb4310a859229f3d7a7054543474). Corresponding source: https://github.com/butafutsiy/unvrsl-tv/tree/$sha . Universal ARMv7, ARM64, x86 and x86_64. Previous launcher settings stay on-device where possible but are not rendered by the new launcher."
+            else
+              notes="Transition for existing Universal TV 2.x. Prior interface and data remain unchanged. After the system installer completes, check for updates to install UNVRSL TV 3.0.0, based on altvOS (Android 8+)."
+            fi
+            gh release create "$tag" "$dir/output/Universal-TV.apk" "$dir/output/SHA256SUMS.txt" "$dir/output/update.json" --target "$sha" --title "UNVRSL TV code $ver" --notes "$notes" --latest=false
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" | jq -e --arg sha "$sha" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          done
+          public_asset() {
+            local url="$1" out="$2"
+            for attempt in {1..12}; do
+              if curl --fail --location --proto '=https' --proto-redir '=https' --max-time 240 "$url" -o "$out"; then return 0; fi
+              sleep 10
+            done
+            return 1
+          }
+          public_asset 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-24/Universal-TV.apk' "$RUNNER_TEMP/public24.apk"
+          public_asset 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-23/Universal-TV.apk' "$RUNNER_TEMP/public23.apk"
+          echo "$ALT_HASH  $RUNNER_TEMP/public24.apk" | sha256sum --strict -c -
+          echo "$BRIDGE_HASH  $RUNNER_TEMP/public23.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s "$RUNNER_TEMP/public24.apk")" == "$ALT_SIZE" && "$(stat -c %s "$RUNNER_TEMP/public23.apk")" == "$BRIDGE_SIZE" ]]
+          for v in 23 24; do
+            public_asset "https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-$v/update.json" "evidence/immutable-$v.json"
+            if [[ "$v" == 23 ]]; then cmp bridge/output/update.json "evidence/immutable-$v.json"; else cmp alt/output/update.json "evidence/immutable-$v.json"; fi
+          done
+          if gh release view universal-tv-ota-v2 >/dev/null 2>&1; then
+            echo "Existing v2 manifest will be verified, not modified."
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/universal-tv-ota-v2" >/dev/null 2>&1; then
+            echo "Unexpected v2 tag without release; stop."; exit 1
+          else
+            gh release create universal-tv-ota-v2 alt/output/update.json --target "$ALT_SHA" --title 'UNVRSL TV 3.x OTA manifest' --notes 'Stable independent update manifest for the altvOS-based launcher and transition code23. APKs are immutable signed version releases.' --latest=false
+          fi
+          public_asset 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota-v2/update.json' evidence/public-v2.json
+          cmp alt/output/update.json evidence/public-v2.json
+          public_asset 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota/update.json' evidence/old-update-after.json
+          cmp evidence/old-update-before.json evidence/old-update-after.json
+          echo 'Immutable public APKs and v2 manifest verified. Old OTA remains unchanged.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UNVRSL-TV-altvos-stage-evidence
+          path: evidence/
+          retention-days: 30
