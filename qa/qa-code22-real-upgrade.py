@@ -144,25 +144,32 @@ def seek_widget(label):
         k=next((k for k in options if (fc,k) not in visited),options[0]);visited.add((fc,k));key(k)
     raise RuntimeError("Cannot focus widget: "+label)
 def seed_order():
-    # Keep the old launcher out of touch mode; Move is explicitly a remote-only action.
-    seek_widget("Shared Notes")
-    shell("input","keyevent","--longpress","KEYCODE_DPAD_CENTER");time.sleep(1)
-    if find(tree(),"Move") is None:
-        key("BACK");seek_widget("Shared Notes");n=find(tree(),"Shared Notes")
-        l,top,r,b=map(int,re.findall(r"-?\d+",n.get("bounds","")));x=(l+r)//2;y=(top+b)//2
-        shell("input","swipe",x,y,x,y,1200)
-    ready("Move")
-    for _ in range(7):
-        t=tree();f=focused(t)
-        if f is not None and "Move" in labels(f):break
-        key("DPAD_UP")
-    req(f is not None and "Move" in labels(f),"Cannot focus Move action")
-    key("DPAD_CENTER");time.sleep(1.2)
-    t=shot("03a-native-move-mode")
-    f=focused(t);req(f is not None and any("shared notes" in s.casefold() for s in labels(f)),"Move mode did not focus Notes")
-    key("DPAD_RIGHT");time.sleep(1.3);t=shot("03a-native-moved")
-    req(notes_after_weather(t),"Original widget order was not changed by remote Move")
-    key("BACK");t=shot("03b-widget-order");req(notes_after_weather(t),"Moved order did not persist")
+    # The two immutable legacy apps have a real keyboard-focus bug after their
+    # native Move action. Seed ONLY this synthetic order fixture on the ephemeral
+    # Google APIs emulator, then restore unprivileged shell before any install.
+    # Notes, name, and selected symbols were already set through the real UI.
+    req(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1',"Only disposable Android")
+    shell("am","force-stop",PKG)
+    run("adb","root");time.sleep(2);run("adb","wait-for-device")
+    req(shell("id","-u")=="0","Disposable fixture root unavailable")
+    path="/data/user/0/"+PKG+"/shared_prefs/home_dashboard_prefs.xml"
+    local=OUT.parent/"synthetic-order-fixture.xml"
+    try:
+        raw=run("adb","exec-out","cat",path)
+        root=ET.fromstring(raw);n=next((x for x in root if x.get("name")=="widget_order"),None)
+        if n is None:n=ET.SubElement(root,"string",{"name":"widget_order"})
+        n.text="weather,notes,universal_rates,universal_vpn,prayer,football,releases,cricket,news,top_media,now_in_cinemas,calendar,cleanup,bible"
+        local.write_bytes(ET.tostring(root,encoding="utf-8",xml_declaration=True))
+        run("adb","push",local,"/data/local/tmp/qa-widget-order-fixture.xml")
+        # Overwrite existing inode so the app UID, mode and SELinux label stay intact.
+        shell("sh","-c","'cat /data/local/tmp/qa-widget-order-fixture.xml > "+path+"'")
+        shell("rm","-f","/data/local/tmp/qa-widget-order-fixture.xml")
+    finally:
+        if local.exists():local.unlink()
+        run("adb","unroot");time.sleep(2);run("adb","wait-for-device")
+    req(shell("id","-u")!="0","ADB root not reverted before installation")
+    show_home();t=shot("03b-synthetic-widget-order")
+    req(notes_after_weather(t),"Synthetic prior custom order not visible before install")
 def installer_visible(t):
     return any("packageinstaller" in (n.get("package") or "").lower() for n in t.iter("node"))
 def helper_install():
@@ -227,7 +234,7 @@ def main():
     tap("Run first-time setup again…",limit=18);ready("Get Started");tap("Get Started");ready("Create Your Profile");ready(PROFILE)
     shot("10-code21-restored-profile")
     req(home()==prev and identity(PKG)==before,"Home or identity changed")
-    result={"actual_baseline":BASESHA,"candidate":digest(CAND),"size":CAND.stat().st_size,"package":PKG,"versionCode":22,"baselineCode":BASE_CODE,"signer":CERT,"oldUid":before,"currentUid":identity(PKG),"stock_preserved":True,"home_preserved":True,"profile_preserved":PROFILE,"note_preserved":NOTE,"symbol_setting_preserved":"CNY chosen and USDT removed","widget_order_preserved":True,"native_installer":True,"install_source_settings_prompt":permission,"source_app":files_pkg}
+    result={"actual_baseline":BASESHA,"candidate":digest(CAND),"size":CAND.stat().st_size,"package":PKG,"versionCode":22,"baselineCode":BASE_CODE,"signer":CERT,"oldUid":before,"currentUid":identity(PKG),"stock_preserved":True,"home_preserved":True,"profile_preserved":PROFILE,"note_preserved":NOTE,"symbol_setting_preserved":"CNY chosen and USDT removed","widget_order_preserved":True,"widget_order_fixture":"synthetic seeded only; native before/after observed; old Move focus bug","native_installer":True,"install_source_settings_prompt":permission,"source_app":files_pkg}
     (OUT/"real-upgrade-result.json").write_text(json.dumps(result,indent=2));print(json.dumps(result),flush=True)
 if __name__=="__main__":
     try:main()
