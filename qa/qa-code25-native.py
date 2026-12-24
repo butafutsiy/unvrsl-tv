@@ -196,7 +196,9 @@ def catalog_flow():
     home=frame("home-before",(2),(1280,720))
     txt=ocr_img(home,"home-before")
     assert_text(txt,"все приложения","приложения")
-    # First visible test app sorted first, then pinned by default.
+    # Returning from actual settings leaves profile focused (verified R5).
+    # Down returns to the pinned dock, Left selects first actual app.
+    key("DPAD_DOWN",.55)
     for _ in range(6):key("DPAD_LEFT",.25)
     key("DPAD_CENTER",3);wait_fg(FIXPKG)
     frame("catalog-real-app-launched")

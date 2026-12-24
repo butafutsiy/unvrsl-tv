@@ -169,16 +169,43 @@ try:
             page.screenshot(path=str(evidence/"phone-wallpaper-preview.png"),full_page=True)
             page.locator("#applyWallpaper").click()
             page.get_by_text("Обои установлены на телевизоре.",exact=True).wait_for(timeout=25000)
-            time.sleep(3)
+            time.sleep(7)
             after=save("tv-after-wallpaper.png")
             im=np.array(Image.open(after).convert("RGB"),dtype=np.int16)
             r,g,b=im[...,0],im[...,1],im[...,2]
             distinctive=((r>130)&(g<120)&(b>70)&(r-g>60))|((b>125)&(g>120)&(r<110)&(b-r>65))
             assert distinctive.mean()>.08, "wallpaper not visibly applied"
             result["nativeWallpaperVisible"]=True
+            # The bright neutral center is actual synthetic wallpaper, not a mock.
+            # Require visible dark ink for all standalone labels over that region.
+            h,w=im.shape[:2]
+            def ink_fraction(x0,y0,x1,y1):
+                crop=im[int(h*y0):int(h*y1),int(w*x0):int(w*x1)]
+                return float((crop.max(axis=2)<110).mean())
+            clock_ink=ink_fraction(.37,.21,.63,.34)
+            date_ink=ink_fraction(.27,.12,.73,.19)
+            footer_ink=ink_fraction(.43,.935,.57,.97)
+            assert clock_ink>.018 and date_ink>.008 and footer_ink>.003, "Adaptive home ink invisible on bright wallpaper"
+            result.update(brightClockDarkInk=clock_ink,brightDateDarkInk=date_ink,brightFooterDarkInk=footer_ink)
+            # Real native control center/library visual evidence against this same wallpaper.
+            for _ in range(5):key(19);time.sleep(.12)
+            key(23);time.sleep(1.0);save("tv-bright-control-center.png")
+            key(4);time.sleep(.6);key(20);time.sleep(.5);key(20);time.sleep(1.0);save("tv-bright-catalog.png")
+            key(4);time.sleep(.8)
         page.once("dialog",lambda d:d.accept())
         page.locator("#resetWallpaper").click();page.get_by_text("Прежние обои восстановлены.",exact=True).wait_for(timeout=10000)
-        time.sleep(2);save("tv-reset-wallpaper.png")
+        for attempt in range(20):
+            time.sleep(1);restored_dark=save("tv-reset-wallpaper.png")
+            dark=np.array(Image.open(restored_dark).convert("RGB"),dtype=np.int16)
+            h,w=dark.shape[:2]
+            # Plain wallpaper region between widget row and Dock, not a UI text area.
+            background=dark[int(h*.60):int(h*.67),int(w*.30):int(w*.70)]
+            if background.mean()<135:break
+        assert background.mean()<135,"Reset accepted but original dark wallpaper did not visibly return"
+        clock=dark[int(h*.21):int(h*.34),int(w*.37):int(w*.63)]
+        assert ((clock.min(axis=2)>190).mean())>.02,"White clock ink not restored on dark wallpaper"
+        result["nativeWallpaperResetVisible"]=True
+        result["darkClockWhiteInkRestored"]=True
         result["resetAccepted"]=True
         phase="note roundtrip"
         page.locator('[data-panel="settings"]').click();page.locator("#loadNote").click()
