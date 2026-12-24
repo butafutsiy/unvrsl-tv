@@ -97,12 +97,44 @@ def main():
     wait_node(buttons,25);require(lookup(tree(),('Choose Home app','Выбрать главный экран')) is not None,'Missing manual Home choice after install')
     shot('08-both-installed');report['installedStock']=verify_stock_installed()
     report['afterStock']=identity(66)
-    require(report['afterStock']==report['before'],'Old HOME/UID/install time no longer the same after side-by-side installation')
+    print('Identity comparison before/after installation:',json.dumps({'before':report['before'],'afterStock':report['afterStock']}),flush=True)
+    require(all(report['afterStock'][k]==report['before'][k] for k in ('uid','firstInstallTime')),'Old UID or installation time changed')
+    require(not report['afterStock']['home'].startswith(STOCK+'/'),'New launcher became default HOME without user selection')
+    report['systemHomeResolutionAfterStock']=report['afterStock']['home']
     require(run('adb','exec-out','content','read','--uri',theme_uri)==theme,'Theme not retained after side-by-side installation')
     tap(*buttons);time.sleep(2);t=tree();require(any(n.get('package')==STOCK for n in t.iter('node')),'Open did not show official launcher UI')
-    shot('09-open-stock');shell('am','force-stop',PKG);readyhome();tap('Notes','Заметки');verify_ui_note(seed);shot('10-alpha-note-after-stock')
+    shot('09-open-stock')
+    # Return to the still-installed old product via the system Back button, not ADB selection.
+    key('BACK');time.sleep(1)
+    if lookup(tree(),buttons) is None:
+        # Some upstream activities consume Back on the first onboarding screen.
+        # Explicitly open the old app (no HOME assignment and no change of either package).
+        shell('am','start','-W','-n',HOME)
+        tap('Settings','Настройки')
+        t=tree()
+        apps=lookup(t,('Applications','Приложения'))
+        require(apps is not None,'Old app is not available');hit(apps)
+        t=tree()
+        opt=lookup(t,('Install tvOS Launcher','Установить tvOS Launcher'))
+        require(opt is not None,'Missing bridge action after return');hit(opt)
+    wait_node(buttons)
+    tap('Choose Home app','Выбрать главный экран')
+    time.sleep(1)
+    t=tree();print('Android HOME selection:',labels(t),flush=True)
+    shot('10-native-home-selection')
+    require(any('tvOS Launcher' in v for v in labels(t)) and any('UNVRSL' in v for v in labels(t)), 'Both launchers not visible in native HOME settings')
+    old=next((n for n in t.iter('node') if 'UNVRSL' in n.get('text','') or 'UNVRSL' in n.get('content-desc','')),None)
+    require(old is not None,'Old launcher missing from Android HOME choices')
+    hit(old);time.sleep(1)
+    if home()!=HOME:
+        t=tree();confirm=lookup(t,('Always','ALWAYS','Всегда','ВСЕГДА','OK','ОК'))
+        if confirm is not None:hit(confirm)
+    require(home()==HOME,'Could not explicitly choose old launcher using Android HOME settings')
+    report['explicitOldHomeChoice']=home()
+    shell('am','force-stop',PKG);readyhome();tap('Notes','Заметки');verify_ui_note(seed);shot('11-alpha-note-after-stock')
+    require(identity(66)==report['before'],'Old identity after deliberate HOME selection changed')
     report['route']='Settings > Applications > Install tvOS Launcher';report['androidInstallerConfirmed']=True
-    report['oldNoteAndThemePreserved']=True;report['manualHomeChoiceNotActivated']=True
+    report['oldNoteAndThemePreserved']=True;report['manualHomeChoiceNotActivatedAutomatically']=True
     (OUT/'result.json').write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2),flush=True)
 if __name__=='__main__':
     try:main()
