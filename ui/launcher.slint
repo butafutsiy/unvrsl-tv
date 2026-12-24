@@ -4,7 +4,7 @@ import {SetupScreen} from "setup.slint";
 import {Preferences, SettingRow, SettingsPage} from "settings.slint";
 export {SettingRow, Lens}
 import {AppMenu} from "app-menu.slint";
-import {Controls, Avatar, Lens} from "controls.slint";
+import {Controls, Avatar, Lens, Symbol} from "controls.slint";
 export struct Story {
     section:string,link:string,video:string,title: string, image: image, continuation: bool, detail: string,
     progress: float, left: color, right: color,
@@ -100,12 +100,40 @@ export component Launcher inherits Window {
     in property <[AppTile]> applications;
     in property <[DashboardCard]> dashboard-cards;
     in property <[image]> widget-glass;
+    in property <image> spotify-artwork;
+    in-out property <string> spotify-artwork-key;
     in property <[bool]> widget-dark-inks;
     out property <bool> dashboard-glass-visible: dashboard-visible && enable-glass && active && opened==0 && setup-opacity==0;
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
     in property <string> dashboard-clock;
     in property <int> dashboard-clock-style:0;
+    in property <int> dashboard-clock-size:2;
+    // The Settings stack is retained. Preview only changes presentation of
+    // this same Home renderer; no duplicate tiles, wallpaper or GL surfaces.
+    in-out property <bool> preview-session:false;
+    in-out property <bool> preview-active:false;
+    in-out property <int> preview-control-index:0;
+    in property <int> preview-focus-index:-1;
+    in property <int> preview-hero:0;
+    in property <bool> preview-gear:false;
+    in property <bool> preview-youtube:false;
+    property <bool> render-gear: preview-active ? preview-gear : gear;
+    property <bool> render-youtube: preview-active ? preview-youtube && enable-youtube && !custom-wall : youtube;
+    property <bool> render-library: library-open && !preview-active;
+    property <int> render-index: preview-active ? preview-focus-index : focused-index;
+    property <int> render-hero: preview-active ? preview-hero : hero;
+    property <bool> render-profile: profile-focused && !preview-active;
+    callback appearance-preview(int,int);
+    changed preview-active => {
+        root.pressed=false; root.held=false; root.setting-pressed=false;
+    }
+    in property <int> vpn-placement:0;
+    property <bool> vpn-top-selected:false;
+    property <bool> top-vpn-visible:vpn-placement==1 && !render-library && !expanded && !modal && !moving && (settings-title=="" || preview-active) && panel<0 && setup-page<0 && focused-row==0 && !launching;
+    changed vpn-placement => { if root.vpn-placement!=1 {root.vpn-top-selected=false;} }
+    changed profile-focused => { if !root.profile-focused {root.vpn-top-selected=false;} }
+    changed top-vpn-visible => { if !root.top-vpn-visible {root.vpn-top-selected=false;} }
     property <int> clock-ink-weight:dashboard-clock-style==1 ? 300 : dashboard-clock-style==2 ? 700 : 500;
     in property <bool> center-dark-ink:false;
     in property <bool> footer-dark-ink:false;
@@ -113,7 +141,7 @@ export component Launcher inherits Window {
     in-out property <int> widget-index:-1;
     callback widget-action(string);
     property <bool> dashboard-active: (enable-clock && center-clock) || dashboard-cards.length>0;
-    property <bool> dashboard-visible: dashboard-active && !library-open && !expanded && !modal && !moving && settings-title=="" && panel<0 && setup-page<0 && !launching;
+    property <bool> dashboard-visible: dashboard-active && !render-library && !expanded && !modal && !moving && (settings-title=="" || preview-active) && panel<0 && setup-page<0 && !launching;
     changed library-open => { if library-open { widget-index=-1; } }
 
     in-out property <bool> library-open:false;
@@ -124,7 +152,7 @@ export component Launcher inherits Window {
     in property <int> grid-revision;
     in property <bool> prepare-controls;
     property <bool> priming: prepare-controls && optics-ready && opened==0 && starting;
-    out property <bool> panel-base-static: setup-opacity==0 && optics-ready && active && profile-focused && (youtube || !shelf-visible)
+    out property <bool> panel-base-static: !preview-active && setup-opacity==0 && optics-ready && active && profile-focused && (youtube || !shelf-visible)
         && !show-cards && !playing && !expanded && !moving && !modal && !launching
         && settings-open==0 && quick<0 && message=="" && !loading-wall && !gear
         && applications.length>0 && clock-width<4.2;
@@ -201,9 +229,9 @@ export component Launcher inherits Window {
     in-out property <int> trailer:-1;
     in-out property <bool> paused;
     callback frame();
-    out property <string> preview-url: !dashboard-active && setup-page<0 && active && glass-ready && focused-row==0 && !moving && !modal && !profile-focused && panel<0 && settings-title=="" && card<0 && trailer>=0 && trailer<stories.length ? stories[trailer].video : "";
+    out property <string> preview-url: !preview-session && !dashboard-active && setup-page<0 && active && glass-ready && focused-row==0 && !moving && !modal && !profile-focused && panel<0 && settings-title=="" && card<0 && trailer>=0 && trailer<stories.length ? stories[trailer].video : "";
     Timer { running:root.preview-url!="";interval:root.paused ? 300ms : 33ms;triggered=>{root.frame();} }
-    property <bool> show-cards: !dashboard-active && !expanded && !playing && stories.length>0 && (!youtube || card>=0);
+    property <bool> show-cards: !preview-active && !dashboard-active && !expanded && !playing && stories.length>0 && (!youtube || card>=0);
     property <bool> watching: current-story < continues;
     // Keep both sections in one coordinate system, including the 3 → 4 boundary.
     property <float> story-offset: max(0,current-story - 1);
@@ -242,7 +270,7 @@ export component Launcher inherits Window {
         show-cards && stories[current-story].image.width>0 ? stories[current-story].right : #101210;
     animate lower-tint { duration: 230ms; }
     animate tint { duration: 230ms; }
-    out property <float> art: !dashboard-active && !library-open && youtube && !show-cards ? 1 : 0;
+    out property <float> art: !dashboard-active && !render-library && render-youtube && !show-cards ? 1 : 0;
     animate art { duration: 230ms; }
     callback release-wallpaper();
     // Debounce quick reversals in the Dock. Drop only the CPU file mapping.
@@ -252,8 +280,9 @@ export component Launcher inherits Window {
         running:root.wallpaper-used && root.art==0; interval:750ms;
         triggered()=>{ root.wallpaper-used=false; root.release-wallpaper(); }
     }
-    out property <float> glint: 0.5 + ((column - (max(1,favorite-count) - 1)*0.5) * step
-        + (column==0 && favorite-count>1 ? edge-shift : column==favorite-count - 1 && favorite-count>1 ? -edge-shift : 0px)) / max(1px, dock.width);
+    property <int> render-column: preview-active ? max(0,preview-focus-index) : column;
+    out property <float> glint: 0.5 + ((render-column - (max(1,favorite-count) - 1)*0.5) * step
+        + (render-column==0 && favorite-count>1 ? edge-shift : render-column==favorite-count - 1 && favorite-count>1 ? -edge-shift : 0px)) / max(1px, dock.width);
     animate glint { duration: 180ms; }
     in property <image> glass;
     in property <image> es2-dock;
@@ -263,9 +292,11 @@ export component Launcher inherits Window {
     in property <bool> optics-ready;
     in property <bool> es2-panel-ready;
     property <bool> panel-ready: optics-ready || es2-panel-ready;
-    out property <float> clock-focus: profile-focused ? 1 : 0;
+    out property <float> clock-focus: render-profile && !vpn-top-selected ? 1 : 0;
     animate clock-focus {duration:155ms;easing:ease-out;}
-    out property <float> clock-height: 0.49 + 0.05*clock-focus;
+    // Size steps alter only the clock. Avatar-only pill remains unchanged.
+    property <float> status-clock-scale: enable-clock && !center-clock ? 0.82 + 0.09*clamp(dashboard-clock-size,0,4) : 1;
+    out property <float> clock-height: 0.49*status-clock-scale + 0.05*clock-focus;
     out property <float> clock-width: enable-clock && !center-clock ? max(clock-height*2.62,measure.preferred-width/100px*clock-height + clock-height*1.56) : clock-height;
     measure := Text { visible:false;text:root.clock;font-size:43px;font-weight:root.clock-ink-weight; }
     out property <image> overlay-poster: show-cards && shelf-visible && stories.length>1 && continues!=1 ? stories[1].image : root.masks[4];
@@ -289,12 +320,12 @@ export component Launcher inherits Window {
     out property <float> dock-height: dock.height / max(1px, root.height);
     in property <image> wallpaper;
     out property <image> soft-artwork: @image-url("blur.png");
-    out property <float> dimming: library-open ? 1 : 0;
+    out property <float> dimming: render-library ? 1 : 0;
     animate dimming { duration: 240ms; }
     // Only the app grid defocuses the scene. The sheet has local glass.
     out property <float> softness: art * min(1, dimming * 1.5);
     // Keep foreground art clear of the glass as the dock comes back down.
-    property <bool> shelf-visible: !dashboard-active && !library-open && favorite-count>0 && (enable-shelf || !custom-wall) && dock.y > root.height * 0.65;
+    property <bool> shelf-visible: !dashboard-active && !render-library && favorite-count>0 && (enable-shelf || !custom-wall) && dock.y > root.height * 0.65;
     callback move-focus(int, int);
     callback navigation-feedback(int, int);
     callback activate();
@@ -427,13 +458,13 @@ export component Launcher inherits Window {
     property <length> end-padding: (dock.width - (max(1,favorite-count) - 1)*step - tile-width) / 2;
     property <length> edge-shift: (dock.height - tile-height*dock-zoom) / 2
         + tile-width*(dock-zoom - 1) / 2 - end-padding;
-    property <bool> dock-active: !library-open && favorite-count>1 && focused-index>=0 && focused-index<favorite-count && card<0 && !profile-focused && widget-index<0;
-    property <int> grid-row: floor(max(0, focused-index) / columns);
+    property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && (widget-index<0 || preview-active);
+    property <int> grid-row: floor(max(0, render-index) / columns);
     // Keep shader/preview state non-home even on the first library row.
-    out property <int> focused-row: library-open ? max(1,grid-row) : 0;
+    out property <int> focused-row: render-library ? max(1,grid-row) : 0;
     property <int> page-row: floor(grid-row / 3) * 3;
-    property <length> pitch: (library-open ? 250 : 230) * design-pixel;
-    property <length> grid-top: library-open ? (205 - 250 * page-row) * design-pixel
+    property <length> pitch: (render-library ? 250 : 230) * design-pixel;
+    property <length> grid-top: render-library ? (205 - 250 * page-row) * design-pixel
         : self.height - 278 * design-pixel;
     property <length> text-unit: unit;
 
@@ -467,6 +498,22 @@ export component Launcher inherits Window {
                 } else if root.setup-page<11 {
                     if event.text==Key.DownArrow || event.text==Key.RightArrow { root.setup-secondary=true; }
                     if event.text==Key.UpArrow || event.text==Key.LeftArrow { root.setup-secondary=false; }
+                }
+                return accept;
+            }
+            if root.preview-active {
+                if event.text==Key.Back || event.text==Key.Escape {
+                    if !event.repeat {root.appearance-preview(2,0);}
+                } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
+                    if (event.text==Key.LeftArrow && root.preview-control-index>0) ||
+                        (event.text==Key.RightArrow && root.preview-control-index<3) {
+                        root.navigation-feedback(event.text==Key.LeftArrow ? -1 : 1,0);
+                        root.preview-control-index=clamp(root.preview-control-index + (event.text==Key.LeftArrow ? -1 : 1),0,3);
+                    }
+                } else if (event.text==Key.UpArrow || event.text==Key.DownArrow) && root.preview-control-index==0 {
+                    root.appearance-preview(0,event.text==Key.UpArrow ? 1 : -1);
+                } else if event.text==Key.Return && !event.repeat {
+                    root.appearance-preview(root.preview-control-index,root.preview-control-index==0 ? 1 : 0);
                 }
                 return accept;
             }
@@ -560,6 +607,21 @@ export component Launcher inherits Window {
             if root.library-open && (event.text==Key.Back || event.text==Key.Escape) {
                 root.close-library(); return accept;
             }
+            // The compact status sits immediately left of the existing profile.
+            // Focus remains in the top row: LEFT VPN, RIGHT profile, DOWN dock.
+            if root.top-vpn-visible && root.profile-focused && root.widget-index<0 {
+                if root.vpn-top-selected {
+                    if event.text==Key.RightArrow || event.text==Key.Back || event.text==Key.Escape {
+                        if event.text==Key.RightArrow {root.navigation-feedback(1,0);}
+                        root.vpn-top-selected=false; return accept;
+                    }
+                    if event.text==Key.DownArrow {root.vpn-top-selected=false;root.move-focus(0,1);return accept;}
+                    if event.text==Key.LeftArrow || event.text==Key.UpArrow {return accept;}
+                    if event.text==Key.Return {if !event.repeat {root.navigation-feedback(0,0);root.widget-action("vpn-top");}return accept;}
+                } else if event.text==Key.LeftArrow {
+                    root.vpn-top-selected=true;root.navigation-feedback(-1,0);return accept;
+                }
+            }
             if root.dashboard-visible && root.widget-index>=0 {
                 if event.text==Key.LeftArrow { if root.widget-index>0 {root.navigation-feedback(-1,0);} root.widget-index=max(0,root.widget-index - 1); return accept; }
                 if event.text==Key.RightArrow { if root.widget-index<root.dashboard-cards.length - 1 {root.navigation-feedback(1,0);} root.widget-index=min(root.dashboard-cards.length - 1,root.widget-index + 1); return accept; }
@@ -596,6 +658,8 @@ export component Launcher inherits Window {
             return reject;
         }
         key-released(event) => {
+            if root.preview-active {return accept;}
+            if (event.text==Key.Back || event.text==Key.Escape) && root.settings-title!="" {return accept;}
             if event.text==Key.Return && root.setting-pressed {
                 root.setting-pressed=false;
                 if root.settings-title!="" && root.active { if root.setting-index>=0 && root.setting-index<root.settings-rows.length {root.navigation-feedback(0,0);} root.setting(root.setting-index,0); }
@@ -620,7 +684,7 @@ export component Launcher inherits Window {
     }
 
     // Keep the grid alive for Back, but stop painting it under the opaque menu.
-    out property <bool> settings-opaque: settings-title!="" && !launching && settings-open>=1;
+    out property <bool> settings-opaque: settings-title!="" && !preview-active && !launching && settings-open>=1;
     Rectangle {
         visible:!root.settings-opaque;
         width:root.width; height:root.height;
@@ -642,15 +706,15 @@ export component Launcher inherits Window {
         x:(root.width - self.width)/2;y:(root.height - self.height)/2;
         opacity: root.art;
     }
-    if root.gear && root.shelf-visible: Image {
+    if root.render-gear && root.shelf-visible: Image {
         source:@image-url("gear.png");
         width:root.unit*4.02*root.expansion;height:self.width;
         x:(root.width - self.width)/2;y:root.unit*3.27 - self.height/2;
         opacity:root.fading ? 0 : 1;
         animate opacity {duration:160ms;easing:ease-out;}
     }
-    if !root.gear && !root.youtube && root.shelf-visible && root.hero < root.applications.length && root.stories.length==0 && !root.pending && root.applications[root.hero].icon.width>0: Image {
-        source: root.applications[root.hero].icon;
+    if !root.render-gear && !root.render-youtube && root.shelf-visible && root.render-hero < root.applications.length && (root.preview-active || root.stories.length==0 && !root.pending) && root.applications[root.render-hero].icon.width>0: Image {
+        source: root.applications[root.render-hero].icon;
         width: root.unit*5.2*root.expansion;
         height: root.unit*4.8*root.expansion;
         x: (root.width - self.width)/2;
@@ -659,14 +723,14 @@ export component Launcher inherits Window {
         opacity: root.fading ? 0.1 : 1;
         animate opacity {duration: root.fading ? 0ms : 190ms;}
     }
-    if !root.gear && !root.youtube && root.shelf-visible && root.hero<root.applications.length && root.stories.length==0 && !root.pending && root.applications[root.hero].icon.width==0: Text {
-        text:root.applications[root.hero].title;
+    if !root.render-gear && !root.render-youtube && root.shelf-visible && root.render-hero<root.applications.length && (root.preview-active || root.stories.length==0 && !root.pending) && root.applications[root.render-hero].icon.width==0: Text {
+        text:root.applications[root.render-hero].title;
         y:root.height*0.33;
         width:root.width;
         color:white;font-size:root.unit*0.60;
         horizontal-alignment:center;
     }
-    if root.offer-listings && root.shelf-visible && !root.profile-focused && !root.moving && !root.modal && root.panel<0: Text {
+    if !root.preview-active && root.offer-listings && root.shelf-visible && !root.render-profile && !root.moving && !root.modal && root.panel<0: Text {
         text:"Нажмите вверх, чтобы включить рекомендации";
         horizontal-alignment:center;
         width:root.width;
@@ -674,7 +738,7 @@ export component Launcher inherits Window {
         font-size:root.unit*0.31;
         color:white;
     }
-    if root.youtube && !root.playing && !root.show-cards && root.stories.length>0 && root.shelf-visible && !root.modal && !root.moving && !root.profile-focused: Rectangle {
+    if !root.preview-active && root.render-youtube && !root.playing && !root.show-cards && root.stories.length>0 && root.shelf-visible && !root.modal && !root.moving && !root.render-profile: Rectangle {
         width:hint.preferred-width + root.unit*0.85; height:root.unit*0.54;
         x:(root.width - self.width)/2; y:root.unit*5.44;
         border-radius:self.height/2; background:#101210b0;
@@ -772,7 +836,7 @@ export component Launcher inherits Window {
         background: #100e12bb;
         opacity: root.dimming;
     }
-    if !root.library-open && root.favorite-count>0: Image {
+    if !root.render-library && root.favorite-count>0: Image {
         source: root.masks[7]; colorize:black;
         opacity: 0.52 - 0.12 * root.dimming + 0.09 * root.art;
         width: dock.width * 1.075;
@@ -780,30 +844,30 @@ export component Launcher inherits Window {
         x: (root.width - self.width) / 2;
         y: dock.y - dock.height * 0.26;
     }
-    if !root.library-open && root.favorite-count>0 && root.enable-glass && !root.glass-ready && root.es2-dock.width==0 && root.art>0 && root.dimming<1: Image {
+    if !root.render-library && root.favorite-count>0 && root.enable-glass && !root.glass-ready && root.es2-dock.width==0 && root.art>0 && root.dimming<1: Image {
         source: @image-url("dock-art.png");
         x: dock.x; y: dock.y; width: dock.width; height: dock.height;
         opacity: root.art * (1 - root.dimming);
     }
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
-        u:root.unit;masks:root.masks;glass:root.widget-glass;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
+        u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
         adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;
-        date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.widget-index;tint:root.tint;
+        date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? -1 : root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
     dock := Image {
         source: root.enable-glass && root.glass-ready ? root.glass
             : root.enable-glass && root.es2-dock.width>0 ? root.es2-dock : @image-url("dock.png");
         image-fit: fill;
-        visible:!root.library-open && root.favorite-count>0;
+        visible:!root.render-library && root.favorite-count>0;
         width: (340 + (max(1,root.favorite-count) - 1)*298) * root.design-pixel;
         height: 230 * root.design-pixel;
         x: (root.width - self.width) / 2;
-        y: root.library-open || root.favorite-count==0 ? root.height*2
+        y: root.render-library || root.favorite-count==0 ? root.height*2
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
     }
-    if root.library-open: Rectangle {
+    if root.render-library: Rectangle {
         x:root.unit*0.52; y:root.unit*0.45;
         width:root.width - 2*self.x; height:root.unit*0.87;
         Text {
@@ -824,13 +888,13 @@ export component Launcher inherits Window {
     }
     for entry[index] in root.applications: Tile {
         direct-shadow: root.glass-ready;
-        x: (root.width - root.step * (root.library-open ? root.columns : max(1,root.favorite-count)) + root.step - self.width) / 2
+        x: (root.width - root.step * (root.render-library ? root.columns : max(1,root.favorite-count)) + root.step - self.width) / 2
             + mod(entry.slot, root.columns) * root.step;
         y: root.grid-top + root.lift + floor(entry.slot / root.columns) * root.pitch;
         width: root.tile-width;
         height: root.tile-height;
         app: entry;
-        launching: root.launching && entry.slot == root.focused-index;
+        launching: root.launching && entry.slot == root.render-index;
         capture(left, top, w, h) => {
             root.launch-x = left;
             root.launch-y = top;
@@ -839,38 +903,38 @@ export component Launcher inherits Window {
             root.captured = true;
         }
         masks:root.masks;
-        magnification: !root.enable-zoom ? 1 : !root.library-open ? root.dock-zoom : 1.14;
+        magnification: !root.enable-zoom ? 1 : !root.render-library ? root.dock-zoom : 1.14;
         // Let neighbours give the growing tile room, without moving the lower rows.
         shift: !root.enable-zoom || !root.dock-active || entry.slot>=root.columns ? 0px
-            : entry.slot<root.focused-index ? -root.edge-shift
-            : entry.slot>root.focused-index ? root.edge-shift
+            : entry.slot<root.render-index ? -root.edge-shift
+            : entry.slot>root.render-index ? root.edge-shift
             : entry.slot==0 ? root.edge-shift
             : entry.slot==root.favorite-count - 1 ? -root.edge-shift : 0px;
         animate x, y { duration: root.moving ? 160ms : 0ms; easing:ease-out; }
-        selected: entry.slot == root.focused-index && root.card<0 && root.widget-index<0;
+        selected: entry.slot == root.render-index && root.card<0 && (root.widget-index<0 || root.preview-active);
         visible: !(self.launching && root.captured && !root.preparing-menu)
-            && (root.library-open
+            && (root.render-library
                 ? floor(entry.slot/root.columns)>=root.page-row && floor(entry.slot/root.columns)<root.page-row+3
                 : entry.slot<root.favorite-count);
-        if root.library-open && entry.slot<root.favorite-count: Rectangle {
+        if root.render-library && entry.slot<root.favorite-count: Rectangle {
             x:parent.width*0.04;y:parent.height*0.05;
             width:root.unit*0.48;height:root.unit*0.25;border-radius:self.height/2;
             background:#15191dde;
             Text {text:"Dock";color:white;font-size:root.unit*0.14;horizontal-alignment:center;vertical-alignment:center;}
         }
-        if root.library-open || (entry.slot==root.focused-index && root.moving): Text {
-            text: root.moving && entry.slot==root.focused-index ? "Переместить: " + entry.title : entry.title;
-            color:entry.slot==root.focused-index ? white : #ffffffb8;
+        if root.render-library || (entry.slot==root.render-index && root.moving): Text {
+            text: root.moving && entry.slot==root.render-index ? "Переместить: " + entry.title : entry.title;
+            color:entry.slot==root.render-index ? white : #ffffffb8;
             horizontal-alignment:center;
             width:parent.width*1.10; x:-parent.width*0.05;
-            y:parent.height*(root.library-open ? 1.14 : 1.20); font-size:root.unit*0.21; overflow:elide;
+            y:parent.height*(root.render-library ? 1.14 : 1.20); font-size:root.unit*0.21; overflow:elide;
         }
         TouchArea { clicked => { root.widget-index=-1; root.open-app(entry.slot); } }
     }
-    if (root.library-open ? root.applications.length==0 : root.favorite-count==0): Text {
-        y: root.library-open ? root.unit*3.1 : root.grid-top;
+    if (root.render-library ? root.applications.length==0 : root.favorite-count==0): Text {
+        y: root.render-library ? root.unit*3.1 : root.grid-top;
         height: root.tile-height;
-        text: root.library-open
+        text: root.render-library
             ? root.hidden-names.length>0 ? "Все приложения скрыты · верните их через настройки" : "Нет приложений для запуска"
             : "Dock пуст · откройте приложения, чтобы закрепить избранное";
         color: white;
@@ -878,7 +942,7 @@ export component Launcher inherits Window {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    if !root.library-open && !root.expanded && root.setup-page<0: Rectangle {
+    if !root.render-library && !root.expanded && root.setup-page<0: Rectangle {
         x:(root.width - self.width)/2;y:root.height - root.unit*0.61;
         width:footer-label.preferred-width + root.unit*0.30;height:root.unit*0.30;
         Path {
@@ -911,6 +975,21 @@ export component Launcher inherits Window {
             TouchArea {clicked=>{if i==1 {root.activate();} else {root.paused=!root.paused;}}}
         }
     }
+    if root.top-vpn-visible: Rectangle {
+        property <bool> selected:root.vpn-top-selected && root.render-profile;
+        property <color> ink:self.selected || (root.custom-wall && root.clock-dark-ink) ? #17242d : #ffffffed;
+        x:root.width - root.unit*(root.clock-width + 0.53) - self.width;
+        y:root.unit*0.445;
+        width:root.unit*2.35; height:root.unit*root.clock-height;
+        border-radius:self.height/2; background:self.selected ? #fffffff2 : transparent;
+        opacity:0.36 + root.entrance*0.64;
+        Symbol { action:17; ink:parent.ink; x:parent.height*0.17; y:parent.height*0.19; width:parent.height*0.60; height:self.width; }
+        Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Неизвестно" ? "VPN · ?" : "VPN · Не виден";
+            x:parent.height*0.90; y:0px; width:parent.width - self.x - parent.height*0.12; height:parent.height;
+            color:parent.ink; font-size:root.unit*0.19; font-weight:500; vertical-alignment:center; horizontal-alignment:left; overflow:elide; wrap:no-wrap;
+        }
+        TouchArea {clicked=>{root.widget-index=-1; root.widget-action("vpn-top");}}
+    }
     if !root.expanded && root.focused-row == 0 && root.opened==0: Rectangle {
         x: root.width - self.width - root.unit*0.42;
         y: root.unit*0.445;
@@ -918,11 +997,11 @@ export component Launcher inherits Window {
         width:root.unit*root.clock-width;
         // Keep a visible native focus pill even if a borrowed optical
         // texture is unavailable or transparent on this GPU.
-        background:root.profile-focused ? #fffffff2 : root.optics-ready ? transparent : root.tint.mix(#606563,0.50).transparentize(0.23);
+        background:root.render-profile && !root.vpn-top-selected ? #fffffff2 : root.optics-ready ? transparent : root.tint.mix(#606563,0.50).transparentize(0.23);
         border-width:root.optics-ready ? 0px : root.unit*0.009;
         border-color:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
-        if root.optics-ready && !root.profile-focused: Image {
+        if root.optics-ready && (!root.render-profile || root.vpn-top-selected): Image {
             source:root.clock-glass;width:parent.width;height:parent.height;image-fit:fill;
         }
         time := Text {
@@ -931,7 +1010,7 @@ export component Launcher inherits Window {
             text:root.enable-clock && !root.center-clock ? root.clock : "";
             horizontal-alignment:center; vertical-alignment:center;
             font-size:parent.height*0.43;font-weight:root.clock-ink-weight;
-            color:(root.profile-focused || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
+            color:((root.render-profile && !root.vpn-top-selected) || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
         }
         Avatar {
             photo:root.avatar;
@@ -1045,9 +1124,9 @@ export component Launcher inherits Window {
         choose(i)=>{root.choose-option(i);}
         close()=>{root.close-menus();}
     }
-    property <float> settings-open: settings-title!="" ? 1 : 0;
+    property <float> settings-open: settings-title!="" && !preview-active ? 1 : 0;
     animate settings-open {duration:root.opening-menu ? 0ms : 155ms;easing:ease-out;}
-    if root.settings-title!="": Preferences {
+    if root.settings-title!="" && !root.preview-active: Preferences {
         // Zero opacity skips painting entirely. Prime one cached menu layer
         // at the lowest nonzero alpha, then fade it in over the moving tile.
         cache-rendering-hint: root.opening-menu || root.hold-menu-cache;
@@ -1060,8 +1139,31 @@ export component Launcher inherits Window {
         navigate(dir)=>{root.setting(root.setting-index,dir);}
         move-selection(delta)=>{root.dismiss();root.setting-index=clamp(root.setting-index + delta,0,root.settings-rows.length - 1);}
     }
+    if root.preview-active: Rectangle {
+        width:root.width;height:root.height;
+        TouchArea {}
+        Rectangle {
+            x:root.unit*0.42;y:root.unit*0.19;
+            width:root.unit*7.6;height:root.unit*0.84;border-radius:root.unit*0.21;
+            background:#161b22ee;border-width:max(1px,root.unit*0.006);border-color:#ffffff20;
+            Text {text:"Предпросмотр · изменения не сохранены"; color:#ffffffb8;
+                x:root.unit*0.16;y:root.unit*0.01;width:parent.width-root.unit*0.32;
+                height:root.unit*0.29;font-size:root.unit*0.165;vertical-alignment:center;overflow:elide;}
+            for label[i] in ["Часы ↑↓ "+(root.dashboard-clock-size+1)+"/5","Изменить","Отмена","Применить"]: Rectangle {
+                x:root.unit*(0.12 + i*1.86);y:root.unit*0.32;
+                width:root.unit*1.75;height:root.unit*0.43;border-radius:self.height/2;
+                property <bool> chosen:root.preview-control-index==i;
+                background:chosen ? #ffffff : #ffffff13;
+                Text {text:label;color:parent.chosen ? #162027 : #ffffffee;
+                    font-size:root.unit*0.17;font-weight:600;
+                    x:root.unit*0.05;width:parent.width-root.unit*0.10;height:parent.height;
+                    horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
+                TouchArea {clicked=>{root.preview-control-index=i;root.appearance-preview(i,i==0 ? 1 : 0);}}
+            }
+        }
+    }
     if root.message != "": Text {
-        y: root.unit * 0.5;
+        y: root.unit * (root.preview-active ? 5.7 : 0.5);
         text: root.message;
         color: white;
         font-size: root.text-unit * 0.25;

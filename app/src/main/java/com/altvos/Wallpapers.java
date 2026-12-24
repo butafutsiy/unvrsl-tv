@@ -40,7 +40,7 @@ final class Wallpapers {
     }
     boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
     boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
-    int value(String key) { return phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }
+    int value(String key) { return "dim".equals(key)?host.appearance().integer(false,"dim",0):phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }
 
     // Phone uploads have a separate private slot. Never overwrite the chosen photo album
     // or change its Wallhaven/category/rotation settings. The staging JPEG is fully sanitized.
@@ -105,7 +105,7 @@ final class Wallpapers {
                         .putLong("since", System.currentTimeMillis()).apply();
                 return true;
             case "dim":
-                edit.putInt(key, Math.floorMod(value(key) + step, 6)).apply();
+                host.appearance().put(false,key,Math.floorMod(value(key)+step,6));
                 return true;
             case "next": edit.putBoolean("wall", true); break;
             default: return false;
@@ -313,7 +313,7 @@ final class Wallpapers {
 
     synchronized boolean needsFrame() {
         long now = System.currentTimeMillis();
-        return enabled() && !paused && !loading && (ready != null || now >= retry && (advance || due(now)));
+        return !host.appearancePreviewActive() && enabled() && !paused && !loading && (ready != null || now >= retry && (advance || due(now)));
     }
 
     // Only the renderer touches GL. The worker publishes at most one decoded frame.
@@ -356,6 +356,7 @@ final class Wallpapers {
             if (revision <= 0) revision = generation;
             return revision;
         }
+        if(host.appearancePreviewActive())return current>0?current:0;
         if (loading) return -1;
         long now = System.currentTimeMillis();
         if (now < retry && (current > 0 || !new File(host.getCacheDir(), "wallhaven-current").exists() || local())) return 0;

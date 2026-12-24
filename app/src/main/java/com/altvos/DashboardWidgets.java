@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -38,6 +39,9 @@ final class DashboardWidgets {
     private final LauncherActivity host;
     private final SharedPreferences prefs;
     private final SharedPreferences launcherPrefs;
+    private final SpotifySessions spotify;
+    private final MediaShelfPanel media;
+    private volatile boolean foreground;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final long[] lastAttempt = new long[3];
     private final boolean[] running = new boolean[3];
@@ -53,10 +57,47 @@ final class DashboardWidgets {
         this.host=host;
         prefs=host.getSharedPreferences("unvrsl_dashboard_v1",0);
         launcherPrefs=host.getSharedPreferences("unvrsl_altvos_v040",0);
+        spotify=new SpotifySessions(host);media=new MediaShelfPanel(host);
+    }
+    void previewStarted(){spotify.enabled(false);media.configure(false,false,false);}
+    void foreground(boolean active){foreground=active;spotify.foreground(active);media.configure(enabled("media"),mediaConsent(),active);}
+    private boolean mediaConsent(){return prefs.getBoolean("media_consent",false);}
+    private void configureMedia(){media.configure(enabled("media"),mediaConsent(),foreground);}
+    private SpotifySessions.Snapshot spotifySnapshot(){spotify.enabled(enabled("spotify"));return spotify.snapshot();}
+    private static String spotifyStatus(String status){switch(status){
+        case "not_installed":return "Не установлен";
+        case "permission_required":return "Нужен доступ";
+        case "no_session":return "Нет активного трека";
+        case "unavailable":return "Недоступно";
+        case "disabled":return "Выкл.";
+        case "background":return "Откройте Spotify";
+        default:return "Готово";
+    }}
+    private static String playback(String state){switch(state){
+        case "playing":return "Играет";case "paused":return "Пауза";case "buffering":return "Загрузка…";case "stopped":return "Остановлено";default:return "Состояние не сообщено";
+    }}
+    String spotifyArtKey(){
+        if(host.appearancePreviewActive()||!visibleIds().contains("spotify")||!foreground)return "";
+        SpotifySessions.Snapshot snap=spotifySnapshot();
+        return snap.artwork==null?"":Integer.toString(System.identityHashCode(snap.artwork));
+    }
+    int[] spotifyArtPixels(){
+        if(host.appearancePreviewActive()||!visibleIds().contains("spotify")||!foreground)return null;
+        android.graphics.Bitmap b=spotifySnapshot().artwork;
+        if(b==null||b.isRecycled())return null;
+        android.graphics.Bitmap scaled=null;
+        try{
+            int side=Math.min(b.getWidth(),b.getHeight()); if(side<=0)return null;
+            scaled=android.graphics.Bitmap.createBitmap(128,128,android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c=new android.graphics.Canvas(scaled);
+            int x=(b.getWidth()-side)/2,y=(b.getHeight()-side)/2;
+            c.drawBitmap(b,new android.graphics.Rect(x,y,x+side,y+side),new android.graphics.Rect(0,0,128,128),new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            int[] out=new int[128*128];scaled.getPixels(out,0,128,0,0,128,128);return out;
+        }catch(RuntimeException|OutOfMemoryError unavailable){return null;}finally{if(scaled!=null)scaled.recycle();}
     }
     String note() {return prefs.getString("note","");}
     void setNote(String value) {prefs.edit().putString("note",DashboardPolicy.limit(value,2000)).apply();}
-    boolean notePreview(){return prefs.getBoolean("note_preview",false);}
+    boolean notePreview(){return host.appearance().bool(true,"note_preview",false);}
     void setNotePreview(boolean value){prefs.edit().putBoolean("note_preview",value).apply();}
     String city(){return prefs.getString("city",DEFAULT_CITY);}
     void setCity(String value) {
@@ -66,20 +107,35 @@ final class DashboardWidgets {
         synchronized(this){lastAttempt[0]=0;}
         refresh(false);
     }
-    boolean centerClock(){return prefs.getBoolean("center_clock",true);}
-    int clockStyle(){return DashboardPolicy.clockStyle(prefs.getInt("clock_style",0));}
+    boolean centerClock(){return host.appearance().bool(true,"center_clock",true);}
+    int clockStyle(){return DashboardPolicy.clockStyle(host.appearance().integer(true,"clock_style",0));}
+    int clockSize(){return DashboardPolicy.clockSize(host.appearance().integer(true,"clock_size",2));}
+    private static final String[] CLOCK_SIZES={"Очень маленький","Маленький","Средний","Большой","Очень большой"};
     private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный"};
-    boolean centerWeather(){return prefs.getBoolean("center_weather",true);}
-    private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(launcherPrefs.getBoolean("clock",true),centerClock(),centerWeather());}
+    boolean centerWeather(){return host.appearance().bool(true,"center_weather",true);}
+    private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
     String centerWeatherCaption(){
         if(!centerWeatherActive())return "";
         JSONObject d=cached("weather");
         boolean valid=d.has("temperature") && city().equals(d.optString("query"));
         return DashboardPolicy.weatherCaption(city(),valid?d.optInt("temperature"):null,status("weather",d,60*MINUTE));
     }
-    boolean enabled(String id){return prefs.getBoolean("show_"+id,true);}
-    private String order(){return prefs.getString("order","notes,weather,rates,news");}
-    private static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";default:return "";}}
+    int vpnPlacement(){return DashboardPolicy.vpnPlacement(host.appearance().integer(true,"vpn_placement",0));}
+    private static final String[] VPN_PLACEMENTS={"Только в панели", "Сверху", "Карточка"};
+    boolean enabled(String id){return id.equals("vpn")?vpnPlacement()==2:host.appearance().bool(true,"show_"+id,DashboardPolicy.defaultEnabled(id));}
+    private List<String> visibleIds(){
+        List<String> selected=new ArrayList<>();
+        for(String id:DashboardPolicy.IDS) if(enabled(id))selected.add(id);
+        return DashboardPolicy.visible(order(),selected,centerWeatherActive());
+    }
+    private String widgetState(String id){
+        if(id.equals("vpn"))return vpnPlacement()==2&&!visibleIds().contains(id)?"Вне первых 4":VPN_PLACEMENTS[vpnPlacement()];
+        if(id.equals("weather")&&centerWeatherActive())return "У часов";
+        if(!enabled(id))return "Выкл.";
+        return visibleIds().contains(id)?"Вкл.":"Вне первых 4";
+    }
+    private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
+    private static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
     private JSONObject cached(String id) { try{return new JSONObject(prefs.getString("data_"+id,"{}"));}catch(Exception e){return new JSONObject();} }
     private String status(String id,JSONObject d,long ttl) {
         return d.optLong("received",0)==0 ? (isRunning(id)?"Загрузка…":"Нет данных")
@@ -89,10 +145,10 @@ final class DashboardWidgets {
     private boolean isRunning(String id){synchronized(this){return running[id.equals("weather")?0:id.equals("rates")?1:2];}}
     private String time(long millis){return millis>0?new SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(new Date(millis)):"—";}
     Card[] cards(){
-        refresh(false);
+        boolean visualPreview=host.appearancePreviewActive();
+        if(!visualPreview){refresh(false);configureMedia();spotify.enabled(enabled("spotify"));}
         ArrayList<Card> rows=new ArrayList<>();
-        boolean inline=centerWeatherActive();
-        for(String id:DashboardPolicy.order(order())) if(DashboardPolicy.showCard(id,enabled(id),inline)){
+        for(String id:visibleIds()){
             JSONObject d=cached(id);
             switch(id){
                 case "notes":
@@ -105,6 +161,15 @@ final class DashboardWidgets {
                     String value=d.has("USD")?"$ "+DashboardPolicy.number(d.optDouble("USD"),2)+"  ₽":"—";
                     String detail=d.has("EUR")?"€ "+DashboardPolicy.number(d.optDouble("EUR"),2)+"  ·  ¥ "+DashboardPolicy.number(d.optDouble("CNY"),2):"Валюта и крипто";
                     rows.add(new Card(id,label(id),value,detail,status(id,d,36*60*MINUTE)));break;
+                case "spotify":
+                    if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
+                    SpotifySessions.Snapshot now=spotifySnapshot();
+                    rows.add(new Card(id,label(id),now.status.equals("ready")?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),now.status.equals("ready")?(now.artist.isEmpty()?playback(now.state):now.artist):"Открыть Spotify",now.status.equals("ready")?playback(now.state):""));break;
+                case "media":
+                    if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
+                    rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
+                case "vpn":
+                    rows.add(new Card(id,label(id),host.quickControls().vpnStatus(),"Открыть VPN",""));break;
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
                     rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),120):"—","Хабр · последние новости",status(id,d,6*60*MINUTE)));break;
@@ -114,7 +179,7 @@ final class DashboardWidgets {
     }
     void refresh(boolean forced) {refreshOne("weather",forced);refreshOne("rates",forced);refreshOne("news",forced);}
     private void refreshOne(String id,boolean forced) {
-        if(closed||(!enabled(id)&&!(id.equals("weather")&&centerWeatherActive())&&!forced))return;
+        if(host.appearancePreviewActive()||closed||(!enabled(id)&&!(id.equals("weather")&&centerWeatherActive())&&!forced))return;
         int n=id.equals("weather")?0:id.equals("rates")?1:2;
         long now=System.currentTimeMillis();
         synchronized(this){
@@ -220,18 +285,50 @@ final class DashboardWidgets {
     private DeviceSettings.Row row(String title,String value,String action){return new DeviceSettings.Row(title,value,action);}
     DeviceSettings.Row[] rows(String page){
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
+        rows.add(row("Живой предпросмотр",host.appearancePreviewActive()?"Не сохранено":"","preview:begin"));
         if(page.equals("widgets")){
             rows.add(row("Часы по центру",centerClock()?"Вкл.":"Выкл.","widget:clock"));
             rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
+            rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"widget:clockSize"));
             rows.add(row("Погода рядом с часами",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
-            for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),id.equals("weather")&&centerWeatherActive()?"У часов":enabled(id)?"Вкл.":"Выкл.","page:widgets-"+id));
-            rows.add(row("Порядок карточек","","page:widgets-order"));
+            for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
+            rows.add(row("Порядок карточек",visibleIds().size()+" / 4","page:widgets-order"));
         }else if(page.equals("widgets-order")){
-            int index=0;for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · < / >","widget:move:"+id));
+            int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{
             String id=page.substring("widgets-".length());if(!DashboardPolicy.IDS.contains(id))return new DeviceSettings.Row[]{row("Недоступно","","")};
-            rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",enabled(id)?"Вкл.":"Выкл.","widget:show:"+id));
+            if(id.equals("vpn")){
+                rows.add(row("Размещение",VPN_PLACEMENTS[vpnPlacement()],"widget:vpnPlacement"));
+                rows.add(row("Состояние",host.quickControls().vpnStatus(),""));
+                rows.add(row("Открыть VPN",host.quickControls().vpnClientName(),"vpn:open"));
+                rows.add(row("Выбрать VPN-клиент","","page:vpn-clients"));
+                if(vpnPlacement()==2&&!visibleIds().contains(id))rows.add(row("Порядок карточек","Вне первых 4","page:widgets-order"));
+                return rows.toArray(new DeviceSettings.Row[0]);
+            }
+            rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",widgetState(id),"widget:show:"+id));
+            if(enabled(id)&&!visibleIds().contains(id)&&!(id.equals("weather")&&centerWeatherActive())) rows.add(row("Порядок карточек","Вне первых 4","page:widgets-order"));
             if(id.equals("weather")&&centerWeatherActive())rows.add(row("Сейчас погода","У часов",""));
+            if(id.equals("spotify")){
+                if(host.appearancePreviewActive())return rows.toArray(new DeviceSettings.Row[0]);
+                SpotifySessions.Snapshot now=spotifySnapshot();
+                rows.add(row("Доступ к активной медиасессии",now.status.equals("permission_required")?"Нужен доступ":now.status.equals("ready")?"Есть":"",enabled(id)?"widget:spotify:permission":""));
+                rows.add(row("Уведомления не читаются и не сохраняются","", ""));
+                if(now.status.equals("ready")){
+                    rows.add(row(now.title.isEmpty()?"Трек не указан":now.title,now.artist,""));
+                    rows.add(row("Состояние",playback(now.state),""));
+                    rows.add(row("Предыдущий",now.canPrevious?"":"Недоступно",now.canPrevious?"widget:spotify:previous":""));
+                    rows.add(row(now.state.equals("playing")?"Пауза":"Воспроизвести",now.canPlayPause?"":"Недоступно",now.canPlayPause?"widget:spotify:toggle":""));
+                    rows.add(row("Следующий",now.canNext?"":"Недоступно",now.canNext?"widget:spotify:next":""));
+                } else rows.add(row("Состояние",spotifyStatus(now.status),""));
+                rows.add(row("Открыть Spotify","",enabled(id)&&!now.status.equals("not_installed")?"widget:spotify:open":""));
+                return rows.toArray(new DeviceSettings.Row[0]);
+            }
+            if(id.equals("media")){
+                if(host.appearancePreviewActive())return rows.toArray(new DeviceSettings.Row[0]);
+                configureMedia();
+                java.util.Collections.addAll(rows,media.rows(mediaConsent()));
+                return rows.toArray(new DeviceSettings.Row[0]);
+            }
             if(id.equals("notes")){
                 rows.add(row("Текст заметки",note().isEmpty()?"Пусто":"На этом ТВ","widget:note"));
                 rows.add(row("Предпросмотр",notePreview()?"Вкл.":"Выкл.","widget:notePreview"));
@@ -252,13 +349,31 @@ final class DashboardWidgets {
         return rows.toArray(new DeviceSettings.Row[0]);
     }
     boolean apply(String action,int direction){
-        if(action.equals("widget:clock")){prefs.edit().putBoolean("center_clock",!centerClock()).apply();return true;}
-        if(action.equals("widget:clockStyle")){prefs.edit().putInt("clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction)).apply();return true;}
-        if(action.equals("widget:clockWeather")){prefs.edit().putBoolean("center_weather",!centerWeather()).apply();refresh(false);return true;}
-        if(action.equals("widget:notePreview")){setNotePreview(!notePreview());return true;}
-        if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id))return false;prefs.edit().putBoolean("show_"+id,!enabled(id)).apply();return true;}
-        if(action.startsWith("widget:move:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||direction==0)return false;prefs.edit().putString("order",DashboardPolicy.move(order(),id,direction)).apply();return true;}
-        if(action.startsWith("widget:refresh:")){String id=action.substring(15);if(!DashboardPolicy.IDS.contains(id)||id.equals("notes"))return false;refreshOne(id,true);return true;}
+        if(host.appearancePreviewActive()&&!PreviewValues.actionAllowed(action))return false;
+        if(action.startsWith("widget:spotify:")){
+            spotify.enabled(enabled("spotify"));String result=spotify.action(action.substring(15));
+            return result.equals("sent")||result.equals("ready");
+        }
+        if(action.equals("widget:mediaConsent")){
+            if(!enabled("media"))return false;
+            prefs.edit().putBoolean("media_consent",!mediaConsent()).apply();configureMedia();
+            if(mediaConsent()&&host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)media.apply("permission");
+            else if(mediaConsent())media.refresh(true);
+            return true;
+        }
+        if(action.equals("widget:mediaPermission")){configureMedia();return media.apply("permission");}
+        if(action.equals("widget:mediaRefresh")){configureMedia();return media.apply("refresh");}
+        if(action.startsWith("widget:mediaOpen:")){configureMedia();return media.apply("open:"+action.substring(17));}
+        if(action.startsWith("widget:mediaCard:")){configureMedia();return media.apply("card:"+action.substring(17));}
+        if(action.equals("widget:vpnPlacement")){host.appearance().put(true,"vpn_placement",DashboardPolicy.nextVpnPlacement(vpnPlacement(),direction));return true;}
+        if(action.equals("widget:clock")){host.appearance().put(true,"center_clock",!centerClock());return true;}
+        if(action.equals("widget:clockStyle")){host.appearance().put(true,"clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction));return true;}
+        if(action.equals("widget:clockSize")){host.appearance().put(true,"clock_size",DashboardPolicy.nextClockSize(clockSize(),direction));return true;}
+        if(action.equals("widget:clockWeather")){host.appearance().put(true,"center_weather",!centerWeather());if(!host.appearancePreviewActive())refresh(false);return true;}
+        if(action.equals("widget:notePreview")){host.appearance().put(true,"note_preview",!notePreview());return true;}
+        if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||id.equals("vpn"))return false;host.appearance().put(true,"show_"+id,!enabled(id));if(!host.appearancePreviewActive()){spotify.enabled(enabled("spotify"));configureMedia();}return true;}
+        if(action.startsWith("widget:move:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||direction==0)return false;host.appearance().put(true,"order",DashboardPolicy.move(order(),id,direction));return true;}
+        if(action.startsWith("widget:refresh:")){String id=action.substring(15);if(!java.util.Arrays.asList("weather","rates","news").contains(id))return false;refreshOne(id,true);return true;}
         if(action.equals("widget:note")||action.equals("widget:city")){
             boolean noteEdit=action.equals("widget:note");host.runOnUiThread(()->{
                 if(host.isFinishing()||host.isDestroyed())return;
@@ -277,5 +392,5 @@ final class DashboardWidgets {
         }
         return false;
     }
-    synchronized void close(){closed=true;worker.shutdownNow();}
+    synchronized void close(){closed=true;spotify.enabled(false);spotify.foreground(false);media.close();worker.shutdownNow();}
 }

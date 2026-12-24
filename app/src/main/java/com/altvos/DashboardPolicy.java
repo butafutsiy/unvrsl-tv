@@ -8,7 +8,16 @@ import java.net.URI;
 
 /** Pure local dashboard policy, no network/Android dependencies. */
 final class DashboardPolicy {
-    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news");
+    static final int MAX_VISIBLE = 4;
+    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news", "vpn", "spotify", "media");
+    static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media").contains(id); }
+    static int vpnPlacement(int raw) { return raw>=0 && raw<=2 ? raw : 0; }
+    static int nextVpnPlacement(int raw,int direction) { return Math.floorMod(vpnPlacement(raw)+(direction<0?-1:1),3); }
+    static List<String> visible(String raw,List<String> enabled,boolean inlineWeather) {
+        List<String> out=new ArrayList<>();
+        for(String id:order(raw)) if(showCard(id,enabled.contains(id),inlineWeather) && out.size()<MAX_VISIBLE) out.add(id);
+        return out;
+    }
     static List<String> order(String raw) {
         List<String> out = new ArrayList<>();
         if (raw != null) for (String id : raw.split(",")) if (IDS.contains(id) && !out.contains(id)) out.add(id);
@@ -27,6 +36,8 @@ final class DashboardPolicy {
         int count = value.codePointCount(0, value.length());
         return count > length ? value.substring(0, value.offsetByCodePoints(0, length)) : value;
     }
+    static int clockSize(int raw){return Math.max(0,Math.min(4,raw));}
+    static int nextClockSize(int raw,int direction){return clockSize(clockSize(raw)+(direction<0?-1:1));}
     static int clockStyle(int raw){return raw>=0&&raw<3?raw:0;}
     static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),3);}
     static boolean inlineWeather(boolean clockEnabled,boolean centered,boolean inlineEnabled) {

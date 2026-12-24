@@ -27,6 +27,13 @@ public final class LauncherActivity extends NativeActivity {
 
 
     private SetupAssistant setup;
+    private volatile AppearancePreview appearance;
+    private final Object appearanceLock=new Object();
+    AppearancePreview appearance(){
+        if(appearance==null)synchronized(appearanceLock){if(appearance==null)appearance=new AppearancePreview(this);}
+        return appearance;
+    }
+    public boolean appearancePreviewActive(){return appearance().active();}
 
     // Native system click/focus sounds only. Never change stream volume, mute,
     // sound settings, or substitute an asset on devices without these effects.
@@ -34,8 +41,7 @@ public final class LauncherActivity extends NativeActivity {
     public synchronized void navigationSound(int dx, int dy) {
         if (!hasWindowFocus() || isFinishing() || isDestroyed()) return;
         try {
-            if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE)
-                    .getBoolean("navigationSounds", true)
+            if (!appearance().bool(false,"navigationSounds",true)
                     || Settings.System.getInt(getContentResolver(),
                         Settings.System.SOUND_EFFECTS_ENABLED, 1) == 0) return;
             final long now = android.os.SystemClock.elapsedRealtime();
@@ -92,8 +98,12 @@ public final class LauncherActivity extends NativeActivity {
         return dashboardWidgets;
     }
     public DashboardWidgets.Card[] dashboardCards() { return dashboard().cards(); }
+    public String dashboardSpotifyArtKey() { return dashboard().spotifyArtKey(); }
+    public int[] dashboardSpotifyArtPixels() { return dashboard().spotifyArtPixels(); }
+    public int dashboardVpnPlacement() { return dashboard().vpnPlacement(); }
     public boolean dashboardCenterClock() { return dashboard().centerClock(); }
     public int dashboardClockStyle() { return dashboard().clockStyle(); }
+    public int dashboardClockSize() { return dashboard().clockSize(); }
     public String dashboardDate() {
         java.util.Locale locale = java.util.Locale.getDefault();
         String date = new java.text.SimpleDateFormat("EEEE, d MMMM", locale).format(new java.util.Date());
@@ -128,6 +138,14 @@ public final class LauncherActivity extends NativeActivity {
         if (request == QuickControls.ADD) quick.result(result, data);
     }
     public boolean settingsApply(String action, int direction) {
+        if("preview:begin".equals(action)){appearance().begin();dashboard().previewStarted();preview.stop();return true;}
+        if("preview:apply".equals(action))return appearance().apply();
+        if("preview:cancel".equals(action))return appearance().cancel();
+        if("preview:clock:-1".equals(action)||"preview:clock:1".equals(action)){
+            if(!appearancePreviewActive())return false;
+            return dashboard().apply("widget:clockSize",action.endsWith(":-1")?-1:1);
+        }
+        if(appearancePreviewActive()&&!PreviewValues.actionAllowed(action))return false;
         if (action.startsWith("widget:")) return dashboard().apply(action, direction);
         return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction);
     }
@@ -368,11 +386,13 @@ public final class LauncherActivity extends NativeActivity {
 
     // Called by the native event loop. Only show a prompt after an explicit Up press.
     public void prepareShelf(String packages) {
+        if(appearancePreviewActive())return;
         if (checkSelfPermission(TV_LISTINGS) == PackageManager.PERMISSION_GRANTED)
             shelf.prepare(this, packages);
     }
 
     public synchronized boolean requestShelf(String pkg, long epoch, boolean haveModel, boolean force) {
+        if(appearancePreviewActive())return false;
         shelfEpoch = epoch;
         boolean allowed = checkSelfPermission(TV_LISTINGS) == PackageManager.PERMISSION_GRANTED;
         shelf.request(getContentResolver(), allowed ? pkg : "", haveModel, force);
@@ -381,6 +401,7 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     public void enableShelf() {
+        if(appearancePreviewActive())return;
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit().putBoolean("listingsAsked", true).apply();
@@ -408,19 +429,22 @@ public final class LauncherActivity extends NativeActivity {
 
     private final Preview preview = new Preview(this);
     public int previewFrame(int id, String path, boolean sound, boolean hold, float[] transform) {
+        if(appearancePreviewActive())return 0;
         return preview.frame(id,path,sound,hold,transform);
     }
     public void stopPreview() { preview.stop(); }
-    @Override protected void onPause() { phone.foreground(false); walls.pause(true); updates.pause(); preview.pause(true); super.onPause(); }
+    @Override protected void onPause() { if(dashboardWidgets!=null)dashboardWidgets.foreground(false); phone.foreground(false); walls.pause(true); updates.pause(); preview.pause(true); super.onPause(); }
     @Override protected void onResume() {
         walls.pause(false);
         super.onResume();
         phone.foreground(true);
+        dashboard().foreground(true);
         preview.pause(false);
         if (setup.state == SetupFlow.CLOSED) updates.resume();
     }
 
     @Override protected void onStop() {
+        appearance().cancel();
         shelf.background();
         super.onStop();
     }
@@ -431,6 +455,7 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     @Override protected void onDestroy() {
+        appearance().cancel();
         phone.destroy();
         if (dashboardWidgets != null) dashboardWidgets.close();
         walls.close();

@@ -1,0 +1,35 @@
+package com.altvos;
+public final class PreviewValuesTest {
+    static void check(boolean value,String what){if(!value)throw new AssertionError(what);}
+    public static void main(String[] args){
+        PreviewValues p=new PreviewValues();
+        check(!p.put(false,"glass",false),"outside staging");
+        p.begin();check(p.active(),"begin");
+        check(p.put(false,"glass",false),"stage glass");
+        check(p.put(true,"clock_size",4),"stage clock size");
+        check(!p.put(true,"note","private"),"no note mutation");
+        check(!p.put(true,"media_consent",true),"no consent mutation");
+        check(!p.put(false,"phoneWall",false),"no wallpaper source mutation");
+        check(!p.put(true,"show_unknown",true),"unknown widget rejected");
+        check(p.put(true,"show_spotify",true),"visual Spotify placement only");
+        check((Boolean)p.get(true,"show_spotify",false),"staged widget visibility");
+        p.begin();check((Integer)p.get(true,"clock_size",2)==4,"idempotent begin");
+        check(!(Boolean)p.get(false,"glass",true),"staged value");
+        check(p.changes(false).size()==1&&p.changes(true).size()==2,"dirty only");
+        p.cancel();check(!p.active()&&(Boolean)p.get(false,"glass",true),"cancel reverts");
+        check(p.changes(false).isEmpty()&&p.changes(true).isEmpty(),"cancel no residual");
+        check(!PreviewValues.actionAllowed("widget:spotify:permission")
+                &&!PreviewValues.actionAllowed("widget:mediaConsent")
+                &&!PreviewValues.actionAllowed("widget:city")
+                &&!PreviewValues.actionAllowed("wall:source")
+                &&!PreviewValues.actionAllowed("wall:pick")
+                &&!PreviewValues.actionAllowed("vpn:open"),"external actions blocked");
+        check(PreviewValues.actionAllowed("wall:dim")
+                &&PreviewValues.actionAllowed("widget:move:media")
+                &&PreviewValues.actionAllowed("widget:show:spotify"),"visual actions supported");
+        check(DashboardPolicy.clockSize(-1)==0&&DashboardPolicy.clockSize(99)==4
+                &&DashboardPolicy.nextClockSize(0,-1)==0&&DashboardPolicy.nextClockSize(4,1)==4
+                &&DashboardPolicy.nextClockSize(2,-1)==1&&DashboardPolicy.nextClockSize(2,1)==3,"clock clamped");
+        System.out.println("Preview state and clock size assertions passed");
+    }
+}

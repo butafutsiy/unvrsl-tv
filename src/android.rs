@@ -401,6 +401,7 @@ struct State {
 
 impl State {
     fn refresh(&mut self, ui: &Launcher) {
+        self.reconcile_appearance_preview(ui);
         self.cancel(ui);
         ui.invoke_close_menus();
         self.visible = true;
@@ -1023,6 +1024,15 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                         state.models.clear();
                     }
                     ui.set_active(false);
+                    // MediaSession artwork and app-published metadata are ephemeral.
+                    // Drop renderer copies while another app is foreground.
+                    ui.set_spotify_artwork(Image::default());
+                    ui.set_spotify_artwork_key("".into());
+                    let rows=ui.get_dashboard_cards();
+                    if rows.iter().any(|r|matches!(r.id.as_str(),"spotify"|"media")) {
+                        let retained=rows.iter().filter(|r|!matches!(r.id.as_str(),"spotify"|"media")).collect::<Vec<_>>();
+                        ui.set_dashboard_cards(ModelRc::new(VecModel::from(retained)));
+                    }
                     ui.invoke_close_menus();
                     state.catalogue += 1;
                     if !resume.es3.get() {
@@ -1044,6 +1054,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
             if matches!(event, PollEvent::Main(MainEvent::Resume { .. })) {
                 if let Some(ui) = ui_for_resume.borrow().upgrade() {
+                    state.borrow().reconcile_appearance_preview(&ui);
                     ui.set_message("".into());
                     ui.set_launching(false);
                     if resume.es3.get()
@@ -1144,6 +1155,15 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         move |i, dir| {
             if let Some(ui) = weak.upgrade() {
                 state.borrow_mut().setting(&ui, i, dir);
+            }
+        }
+    });
+    ui.on_appearance_preview({
+        let weak=ui.as_weak();
+        let state=state.clone();
+        move |control,direction| {
+            if let Some(ui)=weak.upgrade() {
+                state.borrow_mut().appearance_preview(&ui,control,direction);
             }
         }
     });
@@ -1456,14 +1476,14 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 if wall == 2 {
                     s.android.preferences(&ui);
                     s.show_page(&ui, ui.get_setting_index());
-                    s.sync_focus_inner(&ui, true);
+                    if !ui.get_preview_session() {s.sync_focus_inner(&ui, true);}
                 } else if wall == 1 {
                     ui.set_check_wall(true);
                     ui.window().request_redraw();
                 }
                 if ui.get_quick() >= 0 {
                     s.refresh_quick(&ui);
-                } else if ui.get_panel() >= 0 {
+                } else if ui.get_panel() >= 0 || (ui.get_vpn_placement()==1 && !ui.get_preview_session()) {
                     s.loader.refresh_panel(&ui);
                 }
                 if !ui.get_playing()

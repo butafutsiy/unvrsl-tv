@@ -57,7 +57,7 @@ final class DeviceSettings {
     int flags() {
         int bits = 0;
         for (int i = 0; i < FLAGS.length; i++) {
-            if (prefs.getBoolean(FLAGS[i], true)) bits |= 1 << i;
+            if (host.appearance().bool(false,FLAGS[i],true)) bits |= 1 << i;
         }
         return bits | (host.walls.enabled() ? 32 : 0) | (host.walls.value("dim") << 6);
     }
@@ -69,7 +69,7 @@ final class DeviceSettings {
     private void info(String label, String value) { add(label, value, ""); }
     private void page(String label, String page) { add(label, "", "page:" + page); }
     private void toggle(String label, String key) {
-        add(label, on(prefs.getBoolean(key, true)), "toggle:" + key);
+        add(label, on(host.appearance().bool(false,key,true)), "toggle:" + key);
     }
 
     // On the W2 firmware SlimBOX MainSettings crashes and USER_SETTINGS immediately exits.
@@ -394,6 +394,8 @@ final class DeviceSettings {
         catch (RuntimeException unavailable) {
             add("Настройки Android", "", Settings.ACTION_SETTINGS);
         }
+        if(java.util.Arrays.asList("look","wall","home").contains(page))
+            rows.add(0,new Row("Живой предпросмотр",host.appearancePreviewActive()?"Не сохранено":"","preview:begin"));
         return rows.toArray(new Row[0]);
     }
 
@@ -413,7 +415,8 @@ final class DeviceSettings {
                             == PackageManager.PERMISSION_GRANTED;
                     prefs.edit().putBoolean(key, !granted || !prefs.getBoolean(key, false)).apply();
                     if (!granted) host.requestPhoto();
-                } else prefs.edit().putBoolean(key, !prefs.getBoolean(key, true)).apply();
+                } else if(PreviewValues.allowed(false,key))host.appearance().put(false,key,!host.appearance().bool(false,key,true));
+                else prefs.edit().putBoolean(key, !prefs.getBoolean(key, true)).apply();
             } else if (action.equals("volume")) {
                 if (direction == 0) host.startActivity(intent(Settings.ACTION_SOUND_SETTINGS));
                 else audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,

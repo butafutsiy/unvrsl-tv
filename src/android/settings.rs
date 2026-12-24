@@ -64,6 +64,97 @@ impl Android {
 }
 
 impl State {
+    fn preview_command(&self, action: &str, direction: i32) -> bool {
+        self.android.call(|env,a| {
+            let action=env.new_string(action)?;
+            env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",
+                &[JValue::Object(&action),JValue::Int(direction)])?.z()
+        }).unwrap_or(false)
+    }
+
+    /// The actual Home model remains in memory behind Settings. Render
+    /// override selects its retained Dock app without changing navigable state.
+    fn show_appearance_preview(&mut self, ui:&Launcher) {
+        if ui.get_settings_title().is_empty() || ui.get_launching() || ui.get_setup_page()>=0 {
+            return;
+        }
+        if !self.preview_command("preview:begin",0) {
+            ui.set_message("Предпросмотр недоступен".into());
+            return;
+        }
+        let count=self.favorite_count.min(self.apps.len());
+        let index=self.apps.iter().take(count).position(|app|app.package==self.home_package)
+            .or_else(|| if count>0 { Some(self.selected.min(count - 1)) } else {None});
+        ui.set_preview_focus_index(index.map_or(-1,|i|i as i32));
+        ui.set_preview_hero(index.and_then(|i|self.apps.get(i)).map_or(0,|app|app.id as i32));
+        ui.set_preview_gear(index.is_some_and(|i|self.apps[i].package==PACKAGE));
+        ui.set_preview_youtube(index.is_some_and(|i|self.apps[i].package=="com.google.android.youtube.tv"));
+        ui.set_preview_session(true);
+        ui.set_preview_control_index(0);
+        ui.set_preview_active(true);
+        self.android.preferences(ui);
+        self.android.refresh_dashboard(ui);
+    }
+
+    /// D-pad preview commands are scoped to this transaction; no app action
+    /// or permission dialog can be reached from the preview controls.
+    pub(super) fn appearance_preview(&mut self,ui:&Launcher,control:i32,direction:i32) {
+        if !ui.get_preview_session() {return;}
+        if control==0 {
+            if !ui.get_preview_active() {return;}
+            let delta=if direction<0 {-1} else {1};
+            let before=ui.get_dashboard_clock_size();
+            if before+delta<0 || before+delta>4 {return;}
+            let action=if delta<0 {"preview:clock:-1"} else {"preview:clock:1"};
+            if !self.preview_command(action,0) {
+                ui.set_message("Не удалось изменить размер часов".into());
+                return;
+            }
+            self.android.refresh_dashboard(ui);
+            if before!=ui.get_dashboard_clock_size() {self.android.navigation_sound(0,-delta);}
+            return;
+        }
+        if control==1 {
+            if !ui.get_preview_active() {return;}
+            // Return to the same Settings page, retaining the Java staging map.
+            ui.set_preview_active(false);
+            self.show_page(ui,ui.get_setting_index());
+            return;
+        }
+        let action=match control {2=>"preview:cancel",3=>"preview:apply",_=>return};
+        if control==3 && !ui.get_preview_active() {return;}
+        if !self.preview_command(action,0) {
+            // A cancellation from lifecycle may already have occurred in Java.
+            if control!=2 || self.java_preview_active() {
+                ui.set_message("Не удалось завершить предпросмотр".into());
+                return;
+            }
+        }
+        ui.set_preview_active(false);
+        ui.set_preview_session(false);
+        self.android.preferences(ui);
+        self.android.refresh_dashboard(ui);
+        self.show_page(ui,ui.get_setting_index());
+        ui.set_message("".into());
+    }
+
+    fn java_preview_active(&self)->bool {
+        self.android.call(|env,a|env.call_method(a,"appearancePreviewActive","()Z",&[])?.z())
+            .unwrap_or(false)
+    }
+
+    /// onStop/onDestroy cancels Java staging. Resume must never display a
+    /// stale overlay claiming that an inactive transaction is still editable.
+    pub(super) fn reconcile_appearance_preview(&self,ui:&Launcher) {
+        if ui.get_preview_session() && !self.java_preview_active() {
+            ui.set_preview_active(false);
+            ui.set_preview_session(false);
+            self.android.preferences(ui);
+            self.android.refresh_dashboard(ui);
+            self.show_page(ui,ui.get_setting_index());
+        }
+    }
+
     pub(super) fn refresh_dashboard_page(&self, ui: &Launcher) {
         let section = ui.get_section();
         if !section.as_str().starts_with("widgets") || ui.get_settings_title().is_empty() { return; }
@@ -157,6 +248,10 @@ impl State {
     pub(super) fn setting(&mut self, ui: &Launcher, index: i32, direction: i32) {
         ui.set_message("".into());
         if index < 0 {
+            if ui.get_preview_session() {
+                self.appearance_preview(ui,2,0);
+                return;
+            }
             self.settings.stack.pop();
             if let Some(page) = self.settings.stack.last() {
                 self.show_page(ui, page.selected);
@@ -171,10 +266,22 @@ impl State {
         let Some(row) = ui.get_settings_rows().row_data(index as usize) else {
             return;
         };
+        if row.action == "preview:begin" {
+            if direction == 0 { self.show_appearance_preview(ui); }
+            return;
+        }
+        if ui.get_preview_session() {
+            let action=row.action.as_str();
+            // Do not allow direct Rust shortcuts around the staged Java guard.
+            if action=="hidden" || action=="hdmi" || action=="setup" ||
+               (action.starts_with("page:") && !matches!(action,"page:look"|"page:wall"|"page:home") && !action.starts_with("page:widgets")) {
+                ui.set_message("Сначала примените или отмените предпросмотр".into());return;
+            }
+        }
         // A horizontal gesture can adjust a control or navigate, never confirm an action.
         let adjustable = matches!(
             row.action.as_str(),
-            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source"
+            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clockStyle" | "widget:clockSize" | "widget:vpnPlacement"
         ) || row.action.starts_with("widget:move:");
         if direction != 0 && !adjustable {
             if direction < 0 {

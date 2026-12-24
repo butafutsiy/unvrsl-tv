@@ -5,12 +5,14 @@ export component Dashboard inherits Rectangle {
     in property <length> u;
     in property <[image]> masks;
     in property <[image]> glass;
+    in property <image> spotify-artwork;
     in property <bool> glass-enabled:true;
     in property <bool> adaptive-ink:false;
     in property <[bool]> dark-inks;
     in property <[DashboardCard]> cards;
     in property <bool> center-clock;
     in property <int> clock-style:0;
+    in property <int> clock-size:2;
     in property <bool> dark-ink:false;
     in property <string> clock;
     in property <string> date;
@@ -30,10 +32,10 @@ export component Dashboard inherits Rectangle {
         }
         Text {
             text:root.clock;color:root.dark-ink?#17242d:white;
-            font-size:root.u*(root.clock-style==1?1.03:root.clock-style==2?1.10:1.06);
+            font-size:root.u*(root.clock-style==1?1.03:root.clock-style==2?1.10:1.06)*(0.78+0.11*clamp(root.clock-size,0,4));
             font-weight:root.clock-style==1?300:root.clock-style==2?700:500;
             letter-spacing:root.u*(root.clock-style==1?0.015:root.clock-style==2?-0.035:-0.025);
-            x:0px;y:root.u*0.65;width:parent.width;height:root.u*1.45;horizontal-alignment:center;vertical-alignment:center;
+            x:0px;y:root.u*0.60;width:parent.width;height:root.u*1.70;horizontal-alignment:center;vertical-alignment:center;
             wrap:no-wrap;overflow:elide;
         }
     }
@@ -49,6 +51,8 @@ export component Dashboard inherits Rectangle {
         width:root.card-width*scale;height:root.card-height*scale;clip:true;
         x:(root.width - root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width - self.width)/2;
         y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
+        property <bool> has-art:card.id=="spotify" && root.spotify-artwork.width>0;
+        property <length> text-edge:has-art ? root.u*1.22 : root.u*0.23;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
         // The original mask remains behind the optical image as a fail-safe
         // for drivers that advertise a texture but return transparent pixels.
@@ -62,18 +66,22 @@ export component Dashboard inherits Rectangle {
             x:root.u*0.23;y:root.u*0.17;width:parent.width - root.u*0.46;height:root.u*0.33;
             text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;wrap:no-wrap;overflow:elide;vertical-alignment:center;
         }
+        if self.has-art: Rectangle {
+            x:root.u*0.23;y:root.u*0.56; width:root.u*0.80;height:self.width;clip:true;border-radius:root.u*0.095;
+            Image {source:root.spotify-artwork;width:parent.width;height:parent.height;image-fit:cover;}
+        }
         Text {
             // The font's line height is larger than its nominal point size.
             // Reserve enough height even on the 720p TV canvas so elision
             // never suppresses a short temperature (e.g. -30°).
-            x:root.u*0.23;y:root.u*0.53;width:parent.width - root.u*0.46;
+            x:parent.text-edge;y:root.u*0.53;width:parent.width - self.x - root.u*0.23;
             height:root.u*0.66;text:card.value;color:parent.ink;
             font-size:root.u*(card.id=="weather"?0.39:card.id=="rates"?0.35:0.29);
             font-weight:600;wrap:no-wrap;
             overflow:elide;vertical-alignment:center;
         }
         Text {
-            x:root.u*0.23;y:root.u*1.20;width:parent.width - root.u*0.46;height:root.u*0.26;
+            x:parent.text-edge;y:root.u*1.20;width:parent.width - self.x - root.u*0.23;height:root.u*0.26;
             text:card.status==""?card.detail:card.status+" · "+card.detail;
             color:parent.secondary;font-size:root.u*0.18;wrap:no-wrap;overflow:elide;vertical-alignment:center;
         }

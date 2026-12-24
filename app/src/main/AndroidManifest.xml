@@ -22,6 +22,10 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <queries>
+        <package android:name="com.spotify.tv.android" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="top.rootu.lampa" />
         <intent>
             <action android:name="android.intent.action.INSTALL_PACKAGE" />
             <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
@@ -61,6 +65,19 @@
         android:label="UNVRSL TV"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <!-- Optional MediaSession access: user grants system listener access explicitly.
+             No notification content is consumed; Android 12+ excludes every category. -->
+        <service android:name="com.altvos.SpotifyAccessService"
+            android:label="Spotify media controls"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
+            <meta-data android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations,alerting,silent,ongoing" />
+        </service>
         <service android:name="com.altvos.UpdateJob" android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true" />
         <provider android:name="com.altvos.UpdateProvider" android:authorities="${applicationId}.update"

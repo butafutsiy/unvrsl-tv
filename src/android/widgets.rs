@@ -23,6 +23,12 @@ impl Android {
         if ui.get_setup_page() >= 0 || !ui.get_active() {
             return;
         }
+        if let Ok(vpn)=self.call(|env,a|env.call_method(a,"dashboardVpnPlacement","()I",&[])?.i()) {
+            ui.set_vpn_placement(vpn.clamp(0,2));
+        }
+        if let Ok(size)=self.call(|env,a|env.call_method(a,"dashboardClockSize","()I",&[])?.i()) {
+            ui.set_dashboard_clock_size(size.clamp(0,4));
+        }
         if let Ok(style)=self.call(|env,a|env.call_method(a,"dashboardClockStyle","()I",&[])?.i()) {
             ui.set_dashboard_clock_style(style.clamp(0,2));
         }
@@ -49,6 +55,23 @@ impl Android {
                 ui.set_widget_index(next);
             }
         }
+        if let Ok(key)=self.caption("dashboardSpotifyArtKey") {
+            if key.as_str()!=ui.get_spotify_artwork_key().as_str() {
+                let image=if key.is_empty(){Image::default()}else{
+                    self.call(|env,a|{
+                        let pixels=JIntArray::from(env.call_method(a,"dashboardSpotifyArtPixels","()[I",&[])?.l()?);
+                        if pixels.is_null() || env.get_array_length(&pixels)?!=128*128 {return Ok(Image::default());}
+                        let mut data=vec![0;128*128];env.get_int_array_region(&pixels,0,&mut data)?;
+                        let mut buffer=SharedPixelBuffer::<Rgba8Pixel>::new(128,128);
+                        for (out,pixel) in buffer.make_mut_slice().iter_mut().zip(data){
+                            let [a,r,g,b]=pixel.to_be_bytes();*out=Rgba8Pixel::new(r,g,b,a);
+                        }
+                        Ok(Image::from_rgba8(buffer))
+                    }).unwrap_or_default()
+                };
+                ui.set_spotify_artwork(image);ui.set_spotify_artwork_key(key.into());
+            }
+        }
         if let Ok(date)=self.caption("dashboardDate") { ui.set_dashboard_date(date.into()); }
         if let Ok(clock)=self.caption("dashboardClockText") { ui.set_dashboard_clock(clock.into()); }
         self.refresh_wall_ink(ui);
@@ -58,7 +81,16 @@ impl Android {
 impl State {
     /// Enter existing native Slint settings stack, not a second visual system.
     pub(super) fn open_dashboard_card(&mut self, ui:&Launcher, id:&str) {
-        if !matches!(id,"notes"|"weather"|"rates"|"news") {return;}
+        if ui.get_preview_session() {return;}
+        if matches!(id,"vpn"|"vpn-top") {
+            let ok=self.android.call(|env,a|{
+                let action=env.new_string("vpn:open")?;
+                env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",&[JValue::Object(&action),JValue::Int(0)])?.z()
+            }).unwrap_or(false);
+            if !ok {ui.set_message("VPN недоступен на этом устройстве".into());}
+            return;
+        }
+        if !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media") {return;}
         self.open_settings(ui);
         let root_rows=ui.get_settings_rows();
         let Some(widget)=root_rows.iter().position(|r|r.action.as_str()=="page:widgets") else {return;};

@@ -2,9 +2,9 @@ package com.altvos;
 
 public final class DashboardPolicyTest {
     public static void main(String[] args) {
-        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news]");
-        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news");
-        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news");
+        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media]");
+        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media");
+        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media");
         assert DashboardPolicy.limit("A😀B", 2).equals("A😀");
         assert DashboardPolicy.stale(100_000, 0, 1000);
         assert DashboardPolicy.stale(100_000, 50_000, 1000);
@@ -32,6 +32,14 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.nextClockStyle(1,1)==2;
         assert DashboardPolicy.nextClockStyle(2,1)==0;
         assert DashboardPolicy.nextClockStyle(0,-1)==2;
+        assert DashboardPolicy.vpnPlacement(-1)==0 && DashboardPolicy.vpnPlacement(3)==0;
+        assert DashboardPolicy.nextVpnPlacement(0,1)==1 && DashboardPolicy.nextVpnPlacement(1,1)==2 && DashboardPolicy.nextVpnPlacement(2,1)==0;
+        assert DashboardPolicy.nextVpnPlacement(0,-1)==2;
+        assert DashboardPolicy.defaultEnabled("notes") && !DashboardPolicy.defaultEnabled("vpn") && !DashboardPolicy.defaultEnabled("spotify") && !DashboardPolicy.defaultEnabled("media");
+        java.util.List<String> all=DashboardPolicy.IDS;
+        assert DashboardPolicy.visible("notes,weather,rates,news,vpn,spotify,media",all,true).toString().equals("[notes, rates, news, vpn]");
+        assert DashboardPolicy.visible("spotify,vpn,media,notes",all,true).toString().equals("[spotify, vpn, media, notes]");
+        assert DashboardPolicy.visible("notes,weather,rates,news",java.util.Arrays.asList("notes","weather","rates","news"),true).toString().equals("[notes, rates, news]");
         System.out.println("Dashboard policy tests passed");
     }
 }
