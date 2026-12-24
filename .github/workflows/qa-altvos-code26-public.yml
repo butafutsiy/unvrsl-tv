@@ -1,0 +1,87 @@
+name: Verify public code25 to code26 OTA (read only)
+on:
+  push:
+    branches: [verify/universal-tv-code26-public-ota]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  public_network_ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Confirm exact promoted v2 channel and immutable source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAND_RUN: '51603638684'
+          CAND_COMMIT: '3b43ff6ca6c35b6aa26d5f1e05a2d08848e1f58f'
+          CAND_ARTIFACT: '17777041158'
+          CAND_SHA: 'b928e04f283a7a1e6b9c5ef35a450cc8cef77d83d29df06b4290f354eb8c0fbf'
+          CAND_SIZE: '114498619'
+        run: |
+          set -euo pipefail
+          [[ "$CAND_RUN" =~ ^[0-9]+$ && "$CAND_ARTIFACT" =~ ^[0-9]+$ && "$CAND_COMMIT" =~ ^[0-9a-f]{40}$ && "$CAND_SHA" =~ ^[0-9a-f]{64}$ && "$CAND_SIZE" =~ ^[0-9]+$ ]]
+          mkdir -p network-evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN" | jq -e --arg sha "$CAND_COMMIT" '.head_sha==$sha and .head_branch=="candidate/universal-tv-altvos-26" and .status=="completed"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN/jobs" | jq -e '[.jobs[]|select(.name=="signed_candidate")]|length==1 and .[0].conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN/artifacts" | jq -e --arg id "$CAND_ARTIFACT" '[.artifacts[]|select(.name=="Universal-TV-signed-code26" and .expired==false and (.id|tostring)==$id)]|length==1' >/dev/null
+          gh run download "$CAND_RUN" --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code26 --dir "$RUNNER_TEMP/candidate"
+          (cd "$RUNNER_TEMP/candidate/output" && sha256sum --strict -c SHA256SUMS.txt)
+          apk="$RUNNER_TEMP/candidate/output/Universal-TV.apk"
+          echo "$CAND_SHA  $apk" | sha256sum --strict -c -
+          [[ "$(wc -c < "$apk")" == "$CAND_SIZE" ]]
+          # Anonymous actual release downloads; no GH token headers.
+          fetch(){ curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 4 --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 600 "$1" -o "$2"; }
+          base=https://github.com/butafutsiy/unvrsl-tv/releases/download
+          fetch "$base/universal-tv-ota/update.json" network-evidence/old-rolling.json
+          jq -e '.schema==1 and .package=="com.unvrsl.tv.universal" and .signer=="6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff" and .versionCode==23 and .versionName=="2.5.0-universal.4" and .sha256=="18a9c76bfb66a1a7fef428f5b3c6047a75d04ac096b9d4555c38fd0b33920122" and .apkUrl=="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-23/Universal-TV.apk"' network-evidence/old-rolling.json >/dev/null
+          fetch "$base/universal-tv-ota-v2/update.json" network-evidence/v2-rolling.json
+          jq -e --arg sha "$CAND_SHA" --argjson size "$CAND_SIZE" '.schema==1 and .package=="com.unvrsl.tv.universal" and .signer=="6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff" and .versionCode==26 and .versionName=="3.2.0" and .sha256==$sha and .size==$size and .apkUrl=="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-26/Universal-TV.apk"' network-evidence/v2-rolling.json >/dev/null
+          fetch "$base/universal-tv-code-25/Universal-TV.apk" "$RUNNER_TEMP/public-25.apk"
+          echo "354b0fde52e590f79ca01367bd29d05e5434c9d2b4f721536561ff99a1077a62  $RUNNER_TEMP/public-25.apk" | sha256sum --strict -c -
+          fetch "$base/universal-tv-code-26/Universal-TV.apk" "$RUNNER_TEMP/public-26.apk"
+          cmp "$apk" "$RUNNER_TEMP/public-26.apk"
+          (cd "$RUNNER_TEMP" && sha256sum public-25.apk public-26.apk) | tee network-evidence/public-apk-digests.txt
+      - name: Disposable Android staging and real public OTA
+        env:
+          CAND_SHA: 'b928e04f283a7a1e6b9c5ef35a450cc8cef77d83d29df06b4290f354eb8c0fbf'
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/altvos-network-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd"; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 > network-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 network-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          python3 qa/qa-altvos-code26-public-ota.py "$RUNNER_TEMP/public-25.apk" "$RUNNER_TEMP/public-26.apk" network-evidence network-evidence/v2-rolling.json "$CAND_SHA"
+          curl --silent --show-error --retry 5 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota/update.json -o network-evidence/old-rolling-after.json
+          cmp network-evidence/old-rolling.json network-evidence/old-rolling-after.json
+          curl --silent --show-error --retry 5 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota-v2/update.json -o network-evidence/v2-rolling-after.json
+          cmp network-evidence/v2-rolling.json network-evidence/v2-rolling-after.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code26-public-network-verified
+          path: network-evidence/
+          retention-days: 7
+
+
