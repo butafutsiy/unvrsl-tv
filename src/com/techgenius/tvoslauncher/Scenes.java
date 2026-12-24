@@ -1996,7 +1996,7 @@ public final class Scenes {
             clockShadowPaint.setTypeface(tf);
 
             if (android.os.Build.VERSION.SDK_INT >= 26) {
-                String varSettings = isDuo ? "'wght' 405, 'wdth' 75" : null;
+                String varSettings = isDuo ? "'wght' 410, 'wdth' 80" : null;
                 clockFillPaint.setFontVariationSettings(varSettings);
                 clockWetPaint.setFontVariationSettings(varSettings);
                 clockFrostPaint.setFontVariationSettings(varSettings);
@@ -2300,7 +2300,7 @@ public final class Scenes {
         private final android.graphics.Path duoSubPath = new android.graphics.Path();
         private final Matrix duoScaleMatrix = new Matrix();
 
-        private static final float DUO_SCALE_X = 0.86f;
+        private static final float DUO_SCALE_X = 0.91f;
 
         private void appendDuoTextPath(TextPaint paint, String str, float destX, float baselineY,
                                        float scaleY, android.graphics.Path outPath) {
@@ -2339,7 +2339,7 @@ public final class Scenes {
 
             if (!customColor && !wet && isUncoveredBg && ls != null && ls.dockGlass) {
                 drawDockGlassClock(canvas, timeStr, startX, baselineY, scaleY, rawCapH, clockPx, u,
-                        isDuo, colonIdx, fillP);
+                        isDuo, colonIdx, fillP, ls.clockLum >= .50f);
                 return;
             }
 
@@ -2460,7 +2460,7 @@ public final class Scenes {
          */
         private void drawDockGlassClock(Canvas canvas, String timeStr, float startX, float baselineY,
                                         float scaleY, float rawCapH, float clockPx, float u,
-                                        boolean isDuo, int colonIdx, TextPaint fillP) {
+                                        boolean isDuo, int colonIdx, TextPaint fillP, boolean bright) {
             android.graphics.Path path = new android.graphics.Path();
             if (isDuo && colonIdx >= 0) {
                 String hrs = timeStr.substring(0, colonIdx);
@@ -2510,7 +2510,6 @@ public final class Scenes {
             // glass surface, not hollow outlined type. Adapt the body to bright scenes.
             RectF bounds = new RectF();
             path.computeBounds(bounds, true);
-            boolean bright = ls.clockLum >= .50f;
             clockShadowPaint.setShader(null);
             clockShadowPaint.setColor(bright ? 0x30000000 : 0x48000000);
             canvas.save();
