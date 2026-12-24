@@ -1,0 +1,32 @@
+name: Import verified altvOS source tree
+on:
+  push:
+    branches: [import/altvos-v040]
+permissions:
+  contents: write
+jobs:
+  import_source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch and verify exact upstream tag, preserve unmodified history
+        run: |
+          set -euo pipefail
+          upstream=82fa26608c78eb4310a859229f3d7a7054543474
+          expected_tree=1a6215840f2a0029bb16b601fcb67d0b74d2c0c1
+          git fetch --no-tags https://github.com/glukhsergey/altvOS.git refs/tags/v0.4.0
+          [[ "$(git rev-parse FETCH_HEAD^{commit})" == "$upstream" ]]
+          [[ "$(git rev-parse "$upstream^{tree}")" == "$expected_tree" ]]
+          git show "$upstream:LICENSE" | grep -q 'GNU GENERAL PUBLIC LICENSE'
+          [[ -z "$(git ls-tree -r "$upstream" | grep '^160000' || true)" ]]
+          # Do not check out or execute any upstream code. Publish only verified Git objects.
+          existing="$(git ls-remote origin refs/heads/upstream/altvos-v0.4.0 | awk '{print $1}')"
+          if [[ -n "$existing" ]]; then
+            [[ "$existing" == "$upstream" ]]
+          else
+            git push origin "$upstream:refs/heads/upstream/altvos-v0.4.0"
+          fi
+          [[ "$(git ls-remote origin refs/heads/upstream/altvos-v0.4.0 | awk '{print $1}')" == "$upstream" ]]
+          echo "Imported $upstream $expected_tree"
