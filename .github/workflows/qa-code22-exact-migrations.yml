@@ -1,0 +1,89 @@
+name: Universal TV exact code22 native migrations retry
+on:
+  push:
+    branches: [verify/universal-tv-code22-migrations]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  real_upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: [20, 21]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact signed code22 artifact, no rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51519242693" | jq -e '.head_sha=="a928e2275c82a1f71e30d9235d8bc09325f7e87e" and .head_branch=="candidate/universal-tv-3"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51519242693/jobs" | jq -e '.jobs[] | select(.name=="signed_candidate") | .conclusion=="success"' >/dev/null
+          gh run download 51519242693 --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code22 --dir candidate
+          echo "51e6ba92b76edc715a17d304236d97386b050959fd141694d46da86dab32005b  candidate/output/Universal-TV.apk" | sha256sum --strict -c -
+      - name: Installed actual prior version to exact signed code22 via system PackageInstaller
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE: ${{ matrix.baseline }}
+        run: |
+          set -euo pipefail
+          mkdir -p migration-evidence
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;34.0.0" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs candidate/output/Universal-TV.apk | tee migration-evidence/signer.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' migration-evidence/signer.txt
+          # Disposable transfer app, with no production key, no install API. It
+          # transports the exact bytes into Android's standard user-facing installer.
+          d="$RUNNER_TEMP/qa-transfer"; mkdir -p "$d/classes" "$d/dex" "$d/assets"
+          bt="$ANDROID_HOME/build-tools/34.0.0"; jar="$ANDROID_HOME/platforms/android-34/android.jar"
+          "$sdkmanager" "platforms;android-34" >/dev/null
+          "$bt/aapt2" link -I "$jar" --manifest qa/fixture-installer/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1 -o "$d/unsigned.apk"
+          javac -encoding UTF-8 --release 11 -classpath "$jar" -d "$d/classes" qa/fixture-installer/*.java
+          jar cf "$d/classes.jar" -C "$d/classes" .
+          "$bt/d8" --min-api 23 --lib "$jar" --output "$d/dex" "$d/classes.jar"
+          zip -q -j "$d/unsigned.apk" "$d/dex/classes.dex"
+          cp candidate/output/Universal-TV.apk "$d/assets/candidate.apk"
+          (cd "$d" && zip -q -0 unsigned.apk assets/candidate.apk)
+          "$bt/zipalign" -f 4 "$d/unsigned.apk" "$d/aligned.apk"
+          keytool -genkeypair -keystore "$d/debug.jks" -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Disposable QA File Transfer" >/dev/null
+          "$bt/apksigner" sign --ks "$d/debug.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias qa --out "$d/transport.apk" "$d/aligned.apk"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/universal-real-upgrade-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd"
+          sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=2048M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 > "$RUNNER_TEMP/qa-emulator.log" 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 "$RUNNER_TEMP/qa-emulator.log"; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          if [[ "$BASELINE" == 20 ]]; then
+            curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk' -o "$RUNNER_TEMP/actual-baseline.apk"
+            echo "9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab  $RUNNER_TEMP/actual-baseline.apk" | sha256sum --strict -c -
+          else
+            # code21 was the exact signed APK delivered through Library; not a debug build.
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/51509267682/jobs" | jq -e '.jobs[] | select(.name=="signed_candidate") | .conclusion=="success"' >/dev/null
+            gh run download 51509267682 --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code21 --dir "$RUNNER_TEMP/code21"
+            cp "$RUNNER_TEMP/code21/output/Universal-TV.apk" "$RUNNER_TEMP/actual-baseline.apk"
+            echo "a5e07f2629054ddd7f851078a4970a82d112113d7e8d9b39cd71bde8d2ca7a50  $RUNNER_TEMP/actual-baseline.apk" | sha256sum --strict -c -
+          fi
+          curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/techgenius1/tvOS-Launcher/releases/download/v2.5.0/tvOS-Launcher-v2.5.0.apk' -o "$RUNNER_TEMP/stock.apk"
+          echo "43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691  $RUNNER_TEMP/stock.apk" | sha256sum --strict -c -
+          python3 qa/qa-code22-real-upgrade.py "$RUNNER_TEMP/actual-baseline.apk" candidate/output/Universal-TV.apk "$RUNNER_TEMP/stock.apk" migration-evidence "$d/transport.apk" "$BASELINE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code22-migration-from-${{ matrix.baseline }}
+          path: migration-evidence/
+          retention-days: 7

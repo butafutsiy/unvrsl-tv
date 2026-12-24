@@ -127,13 +127,42 @@ def notes_after_weather(t):
     note=find(t,"Shared Notes");weather=find(t,"Weather")
     if note is None or weather is None:return False
     return int(re.findall(r"\d+",note.get("bounds",""))[0])>int(re.findall(r"\d+",weather.get("bounds",""))[0])
+def focused(t):
+    return next((n for n in t.iter("node") if n.get("focused")=="true"),None)
+def seek_widget(label):
+    visited=set()
+    for _ in range(24):
+        t=tree();f=focused(t);n=find(t,label)
+        req(n is not None,"Widget missing: "+label)
+        if f is None:key("DPAD_UP");continue
+        if any(s.casefold()==label.casefold() or s.casefold().startswith(label.casefold()+", ") for s in labels(f)):return
+        def center(v):
+            l,top,r,b=map(int,re.findall(r"-?\d+",v.get("bounds","")));return (l+r)/2,(top+b)/2
+        fc,nc=center(f),center(n);dx=nc[0]-fc[0];dy=nc[1]-fc[1]
+        options=["DPAD_DOWN" if dy>0 else "DPAD_UP","DPAD_RIGHT" if dx>0 else "DPAD_LEFT"]
+        if abs(dx)>abs(dy):options.reverse()
+        k=next((k for k in options if (fc,k) not in visited),options[0]);visited.add((fc,k));key(k)
+    raise RuntimeError("Cannot focus widget: "+label)
 def seed_order():
-    # The user-visible Move command must preserve the order after upgrade.
-    t=tree();n=find(t,"Shared Notes");req(n is not None,"Notes card missing for move")
-    l,top,r,b=map(int,re.findall(r"-?\d+",n.get("bounds","")));x=(l+r)//2;y=(top+b)//2
-    shell("input","swipe",x,y,x,y,1200);ready("Move");tap("Move")
-    key("DPAD_RIGHT");key("BACK")
-    t=shot("03b-widget-order");req(notes_after_weather(t),"Original widget order was not changed by Move")
+    # Keep the old launcher out of touch mode; Move is explicitly a remote-only action.
+    seek_widget("Shared Notes")
+    shell("input","keyevent","--longpress","KEYCODE_DPAD_CENTER");time.sleep(1)
+    if find(tree(),"Move") is None:
+        key("BACK");seek_widget("Shared Notes");n=find(tree(),"Shared Notes")
+        l,top,r,b=map(int,re.findall(r"-?\d+",n.get("bounds","")));x=(l+r)//2;y=(top+b)//2
+        shell("input","swipe",x,y,x,y,1200)
+    ready("Move")
+    for _ in range(7):
+        t=tree();f=focused(t)
+        if f is not None and "Move" in labels(f):break
+        key("DPAD_UP")
+    req(f is not None and "Move" in labels(f),"Cannot focus Move action")
+    key("DPAD_CENTER");time.sleep(1.2)
+    t=shot("03a-native-move-mode")
+    f=focused(t);req(f is not None and any("shared notes" in s.casefold() for s in labels(f)),"Move mode did not focus Notes")
+    key("DPAD_RIGHT");time.sleep(1.3);t=shot("03a-native-moved")
+    req(notes_after_weather(t),"Original widget order was not changed by remote Move")
+    key("BACK");t=shot("03b-widget-order");req(notes_after_weather(t),"Moved order did not persist")
 def installer_visible(t):
     return any("packageinstaller" in (n.get("package") or "").lower() for n in t.iter("node"))
 def helper_install():
