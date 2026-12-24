@@ -36,7 +36,7 @@ def wait_installer():
     for attempt in range(250):
         if time.monotonic()>deadline: break
         t=f.tree()
-        if f.installer_visible(t) and (f.find(t,"Update") or f.find(t,"Install")):
+        if f.installer_visible(t) and (f.find(t,"Update") is not None or f.find(t,"Install") is not None):
             return t
         if attempt%10==0:
             print("Waiting on genuine network OTA",attempt,f.labels(t)[:12],flush=True)
