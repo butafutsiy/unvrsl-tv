@@ -1,0 +1,50 @@
+name: Verify the signed Alpha47 bridge and official tvOS install via system confirmation
+on:
+  push:
+    branches: [qa/alpha47-bridge-from46]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  in_place:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact signed bridge and released Alpha46, verify independent original upstream APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: 'c782307ea4682d97205daeccfdb7abb147ac3026'
+          RUN_ID: '51469386591'
+          ARTIFACT: UNVRSL-TV-2-build
+        run: |
+          set -euo pipefail
+          mkdir -p qa-input evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > meta.json
+          jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch=="ota/alpha47-bridge" and .head_repository.full_name==$repo and .path==".github/workflows/clean-engine.yml" and .status=="completed" and .conclusion=="success"' meta.json >/dev/null
+          jq '{id,head_branch,head_sha,path,html_url}' meta.json > evidence/source.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" > artifacts.json
+          jq -e '.artifacts | any(.name=="UNVRSL-TV-2-build" and .id==17721155537 and .expired==false)' artifacts.json >/dev/null
+          gh run download "$RUN_ID" -n "$ARTIFACT" -D qa-input
+          (cd qa-input && sha256sum --strict -c SHA256SUMS.txt)
+          echo "QA_EXPECTED_SHA256=$(sha256sum qa-input/UNVRSL-TV-SIGNED.apk | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          cp qa-input/UNVRSL-TV-SIGNED.apk "$RUNNER_TEMP/candidate.apk"
+          cp qa-input/SHA256SUMS.txt evidence/signed-build-sha256.txt
+          gh release download unvrsl-tv-2-ota --pattern unvrsl-tv.apk --output "$RUNNER_TEMP/alpha46.apk"
+          echo "cca7ddfc225f702d56940913d19df1d503ceda290d531d734c2155e0c2ae2f66  $RUNNER_TEMP/alpha46.apk" | sha256sum --strict -c -
+          curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/techgenius1/tvOS-Launcher/releases/download/v2.5.0/tvOS-Launcher-v2.5.0.apk' -o "$RUNNER_TEMP/upstream.apk"
+          echo "43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691  $RUNNER_TEMP/upstream.apk" | sha256sum --strict -c -
+          sha256sum "$RUNNER_TEMP/candidate.apk"
+          stat -c '%s bytes' "$RUNNER_TEMP/candidate.apk"
+      - name: Install original Alpha, verify update and normal system installer interaction on stock Android API 30
+        run: |
+          sed 's@python3 scripts/qa-alpha44-upgrade.py@python3 scripts/qa-stock-bridge.py@' scripts/qa-fresh-alpha-emulator.sh > "$RUNNER_TEMP/bridge-emu.sh"
+          bash "$RUNNER_TEMP/bridge-emu.sh" "$RUNNER_TEMP/alpha46.apk" "$RUNNER_TEMP/candidate.apk" evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alpha47-bridge-verified
+          path: evidence
+          retention-days: 7
