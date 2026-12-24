@@ -23,7 +23,7 @@ final class OtaUpdate {
     private static final int MAX_APK=20*1024*1024;
     private static final java.util.concurrent.ExecutorService WORK=java.util.concurrent.Executors.newSingleThreadExecutor();
     private OtaUpdate(){}
-    private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();}
+    static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();}
     @SuppressWarnings("deprecation") private static String cert(PackageInfo p)throws Exception{
         Signature[] signatures=p.signatures;
         if(signatures==null||signatures.length!=1)throw new IOException("Подпись недоступна");
@@ -34,8 +34,7 @@ final class OtaUpdate {
         return "https".equals(u.getProtocol())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)
             &&("github.com".equals(h)||h.endsWith(".githubusercontent.com"));
     }
-    private static HttpsURLConnection connect(String name)throws IOException{
-        URL url=new URL(BASE+name);
+    private static HttpsURLConnection connect(URL url)throws IOException{
         for(int i=0;i<5;i++){
             if(!allowed(url))throw new IOException("Недопустимый адрес обновления");
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
@@ -49,7 +48,10 @@ final class OtaUpdate {
         throw new IOException("Слишком много перенаправлений");
     }
     private static void copy(String name,OutputStream out,int limit)throws IOException{
-        HttpsURLConnection c=connect(name);
+        copyUrl(new URL(BASE+name),out,limit);
+    }
+    static void copyUrl(URL url,OutputStream out,int limit)throws IOException{
+        HttpsURLConnection c=connect(url);
         long deadline=android.os.SystemClock.elapsedRealtime()+90000;
         try(InputStream in=c.getInputStream()){
             byte[] buf=new byte[32768];int total=0,n;
@@ -66,8 +68,8 @@ final class OtaUpdate {
     private static android.content.SharedPreferences prefs(Activity a){return a.getSharedPreferences("unvrsl_ota",android.content.Context.MODE_PRIVATE);}
     static void menu(Activity a){
         android.content.SharedPreferences p=prefs(a);boolean enabled=p.getBoolean("auto",true);
-        new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
-            if(i==0)open(a);else{p.edit().putBoolean("auto",!enabled).apply();menu(a);}
+        new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Установить tvOS Launcher","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
+            if(i==0)open(a);else if(i==1)BridgeActivity.open(a);else{p.edit().putBoolean("auto",!enabled).apply();menu(a);}
         }).setNegativeButton("Закрыть",null).show();
     }
     @SuppressWarnings("deprecation") static synchronized void checkForeground(Activity a){

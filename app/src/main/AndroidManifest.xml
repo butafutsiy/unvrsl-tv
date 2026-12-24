@@ -33,6 +33,8 @@
     <!-- Android 11+ package visibility: lets the launcher list the TV apps it shows as tiles, and the
          apps that declare a module card (docs/specs/card.md). -->
     <queries>
+        <package android:name="com.techgenius.tvoslauncher" />
+        <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="application/vnd.android.package-archive" /></intent>
         <package android:name="com.spotify.tv.android"/>
         <package android:name="com.spotify.music"/>
         <package android:name="com.happproxy"/>
@@ -140,6 +142,7 @@
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/unvrsl_keyboard"/>
         </service>
+        <activity android:name=".BridgeActivity" android:label="tvOS Launcher" android:exported="false" />
         <activity android:name=".RecoveryActivity" android:label="UNVRSL Recovery"
             android:exported="true" android:excludeFromRecents="true" android:screenOrientation="landscape">
             <intent-filter>

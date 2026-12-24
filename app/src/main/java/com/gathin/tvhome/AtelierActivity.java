@@ -218,8 +218,9 @@ public abstract class AtelierActivity extends Activity {
             action(2,s("Clock","Часы на экране"),pref.getBoolean("clock",true)?s("Visible","Видно"):s("Hidden","Скрыто"),()->{pref.edit().putBoolean("clock",!pref.getBoolean("clock",true)).apply();restore="opt2";render();});break;
         case 1:
             action(0,s("Installed apps","Установленные приложения"),s("Open","Открыть"),()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
-            action(1,s("Pin apps to Home","Закрепить на главной"),s("Choose","Выбрать"),()->{state.open(Screen.APPS);choosingPin=true;restore=apps.isEmpty()?"tabApps":"app0";render();});
-            action(2,s("Manage apps","Управление приложениями"),s("Android TV","Android TV"),()->system(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));break;
+            action(1,s("Install tvOS Launcher","Установить tvOS Launcher"),s("Open","Открыть"),()->BridgeActivity.open(this));
+            action(2,s("Pin apps to Home","Закрепить на главной"),s("Choose","Выбрать"),()->{state.open(Screen.APPS);choosingPin=true;restore=apps.isEmpty()?"tabApps":"app0";render();});
+            action(3,s("Manage apps","Управление приложениями"),s("Android TV","Android TV"),()->system(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));break;
         default:
             action(0,"VPN",desk.net.read().vpnText(),()->desk.net.open(()->{},this::render));
             action(1,s("Inputs and controls","Входы и управление"),s("Open","Открыть"),this::atelierInputs);
@@ -262,5 +263,5 @@ public abstract class AtelierActivity extends Activity {
         if(next!=null&&targets.containsKey(next)){if(e.getAction()==KeyEvent.ACTION_DOWN&&!id.equals(next))targets.get(next).requestFocus();return true;}
         return super.dispatchKeyEvent(e);
     }
-    void atelierBack(){if(choosingPin && state.screen==Screen.APPS){choosingPin=false;state.open(Screen.SETTINGS);state.group=1;state.detail=true;restore="opt1";render();return;}if(state.back()){restore=state.screen==Screen.SETTINGS?"cat"+state.group:lastHome;render();}else if(state.screen==Screen.WELCOME){atelierClassic(false);}}
+    void atelierBack(){if(choosingPin && state.screen==Screen.APPS){choosingPin=false;state.open(Screen.SETTINGS);state.group=1;state.detail=true;restore="opt2";render();return;}if(state.back()){restore=state.screen==Screen.SETTINGS?"cat"+state.group:lastHome;render();}else if(state.screen==Screen.WELCOME){atelierClassic(false);}}
 }
