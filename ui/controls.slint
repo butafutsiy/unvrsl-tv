@@ -98,7 +98,7 @@ export component Controls inherits Rectangle {
         property <string> status:id==4 ? root.network : id==5 ? root.vpn-status : "";
         Symbol {
             action:id==4 ? 4 : id==5 ? 17 : id==8 ? 14 : id==10 ? 13 : 1;
-            ink:(id==4 && root.network!="Нет сети" || id==5 && root.vpn-status=="Активен") && !parent.current ? #00eaff : parent.ink;
+            ink:((id==4 && root.network!="Нет сети") || (id==5 && root.vpn-status=="Активен")) && !parent.current ? #00eaff : parent.ink;
             x:id==1 ? root.u*0.22 : root.u*0.19;
             y:(parent.height - self.height)/2;
             width:root.u*0.33;height:self.width;
