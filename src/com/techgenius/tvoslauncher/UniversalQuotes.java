@@ -195,35 +195,49 @@ final class UniversalQuotes {
         FrameLayout card=HomeDashboard.createBaseGlassCard(h,0xFF60A5FA);
         LinearLayout col=new LinearLayout(h);col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head=new LinearLayout(h);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
-        int size=Math.round(14*h.getResources().getDisplayMetrics().density);
+        float density=h.getResources().getDisplayMetrics().density;
+        int size=Math.round(17*density);
         android.widget.ImageView glyph=new android.widget.ImageView(h);
         glyph.setImageBitmap(Glyphs.get("rates",size,0xE6FFFFFF));glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(6*h.getResources().getDisplayMetrics().density));head.addView(glyph,glp);
-        TextView header=txt(h,"",10.5f,Color.WHITE);
-        HomeDashboard.styleUnifiedWidgetHeader(h,null,header,s(h,"Exchange rates","Курсы валют"));
+        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(7*density));head.addView(glyph,glp);
+        TextView header=txt(h,"",14f,Color.WHITE);
+        HomeDashboard.styleUnifiedWidgetHeader(h,null,header,s(h,"Exchange rates","Курсы"));
         head.addView(header,new LinearLayout.LayoutParams(0,-2,1));
-        TextView freshness=txt(h,"",9.5f,0xE6FFFFFF);head.addView(freshness,new LinearLayout.LayoutParams(-2,-2));
+        TextView freshness=txt(h,"",11.5f,0xE6FFFFFF);freshness.setIncludeFontPadding(false);head.addView(freshness,new LinearLayout.LayoutParams(-2,-2));
         col.addView(head,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout values=new LinearLayout(h);values.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,0,1);vlp.topMargin=Math.round(3*h.getResources().getDisplayMetrics().density);
+        LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,0,1);vlp.topMargin=Math.round(4*density);
         col.addView(values,vlp);card.addView(col,new FrameLayout.LayoutParams(-1,-1));
         Runnable bind=()->{
             Snapshot r=read(h);List<String> selection=selected(h);values.removeAllViews();
-            for(int i=0;i<selection.size();i+=2){
-                LinearLayout row=new LinearLayout(h);row.setGravity(Gravity.CENTER_VERTICAL);row.setOrientation(LinearLayout.HORIZONTAL);
-                for(int k=i;k<Math.min(i+2,selection.size());k++){
-                    String code=selection.get(k);TextView t=txt(h,code+"  "+value(h,r,code,true),12f,Color.WHITE);
-                    t.setTypeface(Ui.font(h,"medium"));t.setIncludeFontPadding(false);
+            int primary=Math.min(3,selection.size());
+            LinearLayout top=new LinearLayout(h);top.setOrientation(LinearLayout.HORIZONTAL);top.setGravity(Gravity.CENTER_VERTICAL);
+            for(int i=0;i<primary;i++){
+                String code=selection.get(i),price=value(h,r,code,true);
+                LinearLayout cell=new LinearLayout(h);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER_VERTICAL);
+                TextView symbol=txt(h,code,12.5f,0xDCE7EDF7);symbol.setIncludeFontPadding(false);
+                TextView metric=txt(h,price,19f,Color.WHITE);metric.setTypeface(Ui.font(h,"semibold"));metric.setIncludeFontPadding(false);
+                metric.setContentDescription(code+" "+price);
+                cell.addView(symbol,new LinearLayout.LayoutParams(-1,-2));cell.addView(metric,new LinearLayout.LayoutParams(-1,-2));
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
+                if(i+1<primary)p.setMarginEnd(Math.round(6*density));top.addView(cell,p);
+            }
+            values.addView(top,new LinearLayout.LayoutParams(-1,0,1));
+            if(selection.size()>primary){
+                LinearLayout secondary=new LinearLayout(h);secondary.setOrientation(LinearLayout.HORIZONTAL);secondary.setGravity(Gravity.CENTER_VERTICAL);
+                for(int i=primary;i<selection.size();i++){
+                    String code=selection.get(i);
+                    TextView t=txt(h,code+"  "+value(h,r,code,true),12f,0xDCE7EDF7);t.setIncludeFontPadding(false);
                     LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
-                    if(k==i)p.setMarginEnd(Math.round(5*h.getResources().getDisplayMetrics().density));
-                    row.addView(t,p);
+                    if(i+1<selection.size())p.setMarginEnd(Math.round(6*density));secondary.addView(t,p);
                 }
-                if(i+1==selection.size())row.addView(new View(h),new LinearLayout.LayoutParams(0,-2,1));
-                values.addView(row,new LinearLayout.LayoutParams(-1,0,1));
+                values.addView(secondary,new LinearLayout.LayoutParams(-1,-2));
             }
             freshness.setText(glanceState(h,r,selection));freshness.setVisibility(freshness.length()==0?View.GONE:View.VISIBLE);
-            // Detailed provenance, timestamps, exact values and symbol selection remain in the native dialog.
-            card.setContentDescription(s(h,"Exchange rates","Курсы валют")+", "+status(h,r,selection));
+            // Keep every selected value and provenance available to assistive navigation.
+            StringBuilder desc=new StringBuilder(s(h,"Exchange rates","Курсы валют")).append(", ").append(status(h,r,selection));
+            for(String code:selection)desc.append(", ").append(code).append(" ").append(value(h,r,code,false));
+            card.setContentDescription(desc.toString());
         };
         Runnable check=new Runnable(){@Override public void run(){if(!card.isAttachedToWindow())return;
             if(h.resumed&&card.isShown()&&card.getGlobalVisibleRect(new Rect()))refresh(h,false,()->{if(card.isAttachedToWindow())bind.run();});

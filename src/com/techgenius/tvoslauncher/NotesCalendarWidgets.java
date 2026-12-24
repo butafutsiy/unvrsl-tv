@@ -155,17 +155,17 @@ final class NotesCalendarWidgets {
         final FrameLayout card=HomeDashboard.createBaseGlassCard(host,0xFFFACC15);
         LinearLayout col=new LinearLayout(host);col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head=new LinearLayout(host);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
-        android.widget.ImageView glyph=new android.widget.ImageView(host);float density=host.getResources().getDisplayMetrics().density;int size=Math.round(14*density);
+        android.widget.ImageView glyph=new android.widget.ImageView(host);float density=host.getResources().getDisplayMetrics().density;int size=Math.round(17*density);
         glyph.setImageBitmap(Glyphs.get("notes",size,0xE6FFFFFF));glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(6*density));head.addView(glyph,glp);
+        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(7*density));head.addView(glyph,glp);
         boolean showPreview=previewEnabled(host)&&!host.bootLockActive&&!PinLock.needsBootUnlock(host)&&!PinLock.isShowing();
         TextView headerTitle=new TextView(host);
         HomeDashboard.styleUnifiedWidgetHeader(host,null,headerTitle,showPreview?getNotesTitle(host):I18n.resourceString(host,R.string.text_dash_notes));
         head.addView(headerTitle,new LinearLayout.LayoutParams(0,-2,1));
         TextView countTv=new TextView(host);
-        countTv.setTextColor(0xE6FFFFFF);countTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,9.5f);
-        countTv.setTypeface(Ui.font(host,"medium"));countTv.setSingleLine(true);countTv.setEllipsize(TextUtils.TruncateAt.END);
-        head.addView(countTv,new LinearLayout.LayoutParams(-2,-2));
+        countTv.setTextColor(0xDCE7EDF7);countTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,13.5f);
+        countTv.setIncludeFontPadding(false);
+        countTv.setTypeface(Ui.font(host,"regular"));countTv.setSingleLine(true);countTv.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(head,new LinearLayout.LayoutParams(-1,-2));
 
         // One legible glance; the full note/list and its existing privacy settings stay behind OK.
@@ -181,15 +181,17 @@ final class NotesCalendarWidgets {
         else if(remaining>0)countTv.setText(I18n.resourceString(host,R.string.notes_remaining_count,remaining));
         else if(!items.isEmpty())countTv.setText(I18n.resourceString(host,R.string.notes_all_done));
         else countTv.setVisibility(View.GONE);
-        final TextView line=new TextView(host);line.setTypeface(Ui.font(host,"regular"));line.setTextColor(0xFFFFFFFF);
-        line.setTextSize(TypedValue.COMPLEX_UNIT_SP,14f);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);
+        final TextView line=new TextView(host);line.setTypeface(Ui.font(host,"semibold"));line.setTextColor(0xFFFFFFFF);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP,22f);line.setIncludeFontPadding(false);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);
         line.setGravity(Gravity.CENTER_VERTICAL);
         if(!showPreview){line.setText(UnvrslUtilities.s(host,"Preview hidden","Текст скрыт"));line.setTextColor(0xE6FFFFFF);}
         else if(preview.isEmpty()){line.setText(UnvrslUtilities.s(host,"Add a note","Добавить заметку"));line.setTextColor(0xE6FFFFFF);}
         else {line.setText(preview);if(done){line.setPaintFlags(line.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);line.setTextColor(0xE6FFFFFF);}}
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.topMargin=Math.round(4*density);
-        col.addView(line,lp);card.addView(col,new FrameLayout.LayoutParams(-1,-1));
-        card.setContentDescription(headerTitle.getText()+", "+line.getText());
+        col.addView(line,lp);
+        col.addView(countTv,new LinearLayout.LayoutParams(-1,-2));
+        card.addView(col,new FrameLayout.LayoutParams(-1,-1));
+        card.setContentDescription(headerTitle.getText()+", "+line.getText()+ (countTv.getVisibility()==View.VISIBLE?", "+countTv.getText():""));
         card.setOnClickListener(v->showNotesModal(host));
         return card;
     }

@@ -1534,7 +1534,7 @@ public final class HomeDashboard {
             int screenH,
             float unit,
             final List<View> outCards) {
-        return buildDashboardViewInternal(host, outCards, null);
+        return buildDashboardViewInternal(host, outCards, null, Math.round(40f * unit));
     }
 
     public static FrameLayout buildRow(
@@ -1547,7 +1547,7 @@ public final class HomeDashboard {
         FrameLayout wrap = new FrameLayout(host);
         wrap.setClipChildren(false);
         wrap.setClipToPadding(false);
-        LinearLayout box = (LinearLayout) buildDashboardViewInternal(host, outCards, null);
+        LinearLayout box = (LinearLayout) buildDashboardViewInternal(host, outCards, null, side);
         box.setPadding(side, 0, side, 0);
         wrap.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1555,27 +1555,22 @@ public final class HomeDashboard {
     }
 
     public static View buildDashboardView(final MainActivity host, final NavBridge nav) {
-        return buildDashboardViewInternal(host, null, nav);
+        return buildDashboardViewInternal(host, null, nav, Math.round(40f * Ui.unit(host)));
     }
 
     private static View buildDashboardViewInternal(
             final MainActivity host,
             final List<View> outCards,
-            final NavBridge nav) {
+            final NavBridge nav, final int side) {
         LinearLayout outer = new LinearLayout(host);
         outer.setOrientation(LinearLayout.HORIZONTAL);
         outer.setGravity(Gravity.CENTER_VERTICAL);
-        outer.setClipChildren(false);
-        outer.setClipToPadding(false);
-
-        LinearLayout row = new LinearLayout(host);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setClipChildren(false);
-        row.setClipToPadding(false);
+        outer.setClipChildren(true);
+        outer.setClipToPadding(true);
 
         final List<View> cards = new ArrayList<View>();
         final List<String> enabledIds = getEnabledWidgetOrder(host);
+        final List<String> renderedIds = new ArrayList<>();
         for (int i = 0; i < enabledIds.size(); i++) {
             final String wid = enabledIds.get(i);
             final View card = createWidgetCardById(host, wid, nav);
@@ -1605,55 +1600,82 @@ public final class HomeDashboard {
                 wig.start();
             }
             cards.add(card);
+            renderedIds.add(wid);
         }
         if (outCards != null) {
             outCards.clear();
             outCards.addAll(cards);
         }
 
-        // The dashboard historically used raw density-based dp, so on some 1080p/4K TV
-        // firmware its widgets stayed 720p-sized even while the dock scaled with Ui.unit.
-        // Normalize the native 1280x720 card geometry to the actual display exactly once.
+        // Each page contains four independent native cards; subsequent pages retain
+        // the user's order and are reached by remote focus rather than tiny clipping.
+        // Match the actual viewport, including the parent shelf's safe side margins.
         float density = Math.max(.25f, host.getResources().getDisplayMetrics().density);
         float dashboardScale = Math.max(.5f, Math.min(4f, Ui.unit(host) / ((4f/3f) * density)));
-        int screenW = Math.round(host.screenW / dashboardScale);
-        int sidePad = dp(host, 48);
-        int gap = dp(host, 14);
-        int count = Math.max(1, cards.size());
-        int totalAvailW = screenW - sidePad * 2 - gap * (Math.min(4, count) - 1);
-        int cardW = count <= 4
-                ? Math.min(dp(host, 290), Math.max(dp(host, 180), totalAvailW / count))
-                : dp(host, 252);
-        int cardH = dp(host, 96);
-        int vpnW = dp(host, 124);
-        if (enabledIds.size() >= 4 && enabledIds.subList(0,4).contains(WIDGET_VPN)) {
-            int fit = (screenW - 2*sidePad - 3*gap - vpnW) / 3;
-            cardW = Math.min(cardW, Math.max(dp(host,160),fit));
-        }
+        final int cardH = dp(host,112);
+        final int gap = Math.max(1,Math.round(dp(host,12)*dashboardScale));
+        final int pad = Math.max(1,Math.round(dp(host,5)*dashboardScale));
+        final int viewport = Math.max(1,host.screenW-2*Math.max(0,side));
+        final int pageH=Math.round(cardH*dashboardScale)+2*pad;
+        final android.widget.HorizontalScrollView hsv=new android.widget.HorizontalScrollView(host);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hsv.setClipChildren(true);
+        hsv.setClipToPadding(true);
+        hsv.setFocusable(false);
+        hsv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        final LinearLayout pages=new LinearLayout(host);
+        pages.setOrientation(LinearLayout.HORIZONTAL);
+        pages.setClipChildren(false);
+        pages.setClipToPadding(false);
+        hsv.addView(pages,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,pageH));
+        outer.addView(hsv,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,pageH));
 
-        for (int i = 0; i < cards.size(); i++) {
-            final int idx = i;
-            final View card = cards.get(i);
-            int thisW=WIDGET_VPN.equals(enabledIds.get(i))?Math.min(vpnW,cardW):cardW;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    Math.round(thisW*dashboardScale),Math.round(cardH*dashboardScale));
-            if (i > 0) lp.leftMargin = Math.round(gap*dashboardScale);
-            if (Math.abs(dashboardScale-1f)<.015f) {
+        LinearLayout row=null;
+        float pageWeight=0f;
+        int available=0, remaining=0, pageEnd=0;
+        for (int i=0;i<cards.size();i++) {
+            final int idx=i;
+            final View card=cards.get(i);
+            final int page=i/4;
+            if (i%4==0) {
+                pageEnd=Math.min(i+4,cards.size());
+                pageWeight=0f;
+                for(int k=i;k<pageEnd;k++)pageWeight+=widgetWeight(renderedIds.get(k));
+                available=Math.max(1,viewport-2*pad-gap*(pageEnd-i-1));
+                // Short final pages use their normal widths and do not inflate one widget.
+                if(pageEnd-i<4)available=Math.min(available,Math.round(pageWeight*Ui.unit(host)));
+                remaining=available;
+                row=new LinearLayout(host);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+                row.setClipChildren(false);row.setClipToPadding(false);
+                row.setPadding(pad,pad,pad,pad);
+                pages.addView(row,new LinearLayout.LayoutParams(viewport,pageH));
+            }
+            int pixelW=i==pageEnd-1?remaining:Math.round(available*widgetWeight(renderedIds.get(i))/pageWeight);
+            remaining-=pixelW;
+            int nativeW=Math.max(1,Math.round(pixelW/dashboardScale));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(pixelW,Math.round(cardH*dashboardScale));
+            if(i%4!=0)lp.leftMargin=gap;
+            if(Math.abs(dashboardScale-1f)<.015f) {
                 row.addView(card,lp);
             } else {
-                // Transform a non-focusable container, not the card. Its original white
-                // focus ring, liquid glass, child typography and focus lift stay intact;
-                // dynamic text / note edits remain in the native coordinate space.
                 FrameLayout slot=new FrameLayout(host);
                 slot.setClipChildren(false);slot.setClipToPadding(false);slot.setFocusable(false);
                 FrameLayout nativeSize=new FrameLayout(host);
                 nativeSize.setClipChildren(false);nativeSize.setClipToPadding(false);nativeSize.setFocusable(false);
                 nativeSize.setPivotX(0);nativeSize.setPivotY(0);
                 nativeSize.setScaleX(dashboardScale);nativeSize.setScaleY(dashboardScale);
-                nativeSize.addView(card,new FrameLayout.LayoutParams(thisW,cardH,Gravity.TOP|Gravity.START));
-                slot.addView(nativeSize,new FrameLayout.LayoutParams(thisW,cardH,Gravity.TOP|Gravity.START));
+                nativeSize.addView(card,new FrameLayout.LayoutParams(nativeW,cardH,Gravity.TOP|Gravity.START));
+                slot.addView(nativeSize,new FrameLayout.LayoutParams(nativeW,cardH,Gravity.TOP|Gravity.START));
                 row.addView(slot,lp);
             }
+            final View.OnFocusChangeListener previous=card.getOnFocusChangeListener();
+            card.setOnFocusChangeListener((v,has)->{
+                if(previous!=null)previous.onFocusChange(v,has);
+                if(has)hsv.post(()->{if(v.hasFocus())hsv.smoothScrollTo(page*viewport,0);});
+            });
 
             if (nav != null) {
                 card.setOnKeyListener(new View.OnKeyListener() {
@@ -1704,21 +1726,15 @@ public final class HomeDashboard {
             }
         }
 
-        if (count > 4) {
-            android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(host);
-            hsv.setHorizontalScrollBarEnabled(false);
-            hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            hsv.setClipChildren(false);
-            hsv.setClipToPadding(false);
-            int pad = Math.round(dp(host, 6)*dashboardScale);
-            row.setPadding(pad, pad, pad, pad);
-            hsv.addView(row, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            outer.addView(hsv, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            return outer;
-        }
-        return row;
+        return outer;
+    }
+
+    private static float widgetWeight(String id) {
+        if(WIDGET_NOTES.equals(id))return 212f;
+        if(WIDGET_WEATHER.equals(id))return 193f;
+        if(WIDGET_RATES.equals(id))return 317.5f;
+        if(WIDGET_VPN.equals(id))return 119.5f;
+        return 212f;
     }
 
     private static View createWidgetCardById(MainActivity host, String id, NavBridge nav) {
@@ -1791,13 +1807,13 @@ public final class HomeDashboard {
                 });
             }
         };
-        float r = dp(host, 15);
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                r, 0xB51B1E26, host.glassSource, host.screenW, host.screenH, host.unit);
-        // Quiet material for every widget; bright rim is reserved for actual remote focus.
-        glass.lens = dp(host, 3);
-        glass.rimStrength = 0.14f;
-        card.setBackground(glass);
+        float r=dp(host,18);
+        // Dark, restrained neutral glass: one native gradient, no blur or thick rim.
+        GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xDC3F4A5D,0xF0222B3A});
+        surface.setCornerRadius(r);
+        surface.setStroke(Math.max(1,dp(host,1)),0x19FFFFFF);
+        card.setBackground(surface);
 
         final GradientDrawable focusRing = new GradientDrawable();
         focusRing.setCornerRadius(r);
@@ -1806,15 +1822,15 @@ public final class HomeDashboard {
 
         card.setFocusable(true);
         card.setFocusableInTouchMode(false);
-        card.setPadding(dp(host, 12), dp(host, 8), dp(host, 12), dp(host, 8));
+        card.setPadding(dp(host, 17), dp(host, 12), dp(host, 17), dp(host, 12));
         card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 card.setForeground(hasFocus ? focusRing : null);
                 v.animate().cancel();
                 v.animate()
-                        .scaleX(hasFocus ? 1.035f : 1.0f)
-                        .scaleY(hasFocus ? 1.035f : 1.0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
                         .translationY(hasFocus ? -dp(host, 2) : 0f)
                         .translationZ(hasFocus ? dp(host, 8) : 0f)
                         .setDuration(150)
@@ -1831,7 +1847,8 @@ public final class HomeDashboard {
         }
         headerTitle.setText(text);
         headerTitle.setTextColor(0xE6FFFFFF);
-        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        headerTitle.setIncludeFontPadding(false);
         headerTitle.setTypeface(Ui.font(host, "semibold"));
         headerTitle.setLetterSpacing(0.015f);
         headerTitle.setSingleLine(true);
@@ -1996,7 +2013,7 @@ public final class HomeDashboard {
 
         final TextView badgeTv = new TextView(host);
         badgeTv.setTextColor(0xFF34D399);
-        badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         badgeTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         head.addView(badgeTv);
 
@@ -2078,7 +2095,7 @@ public final class HomeDashboard {
                     String prefix = m.isFav ? "★ " : "";
                     teams.setText(prefix + m.homeTeam + " - " + m.awayTeam);
                     teams.setTextColor(m.isFav ? 0xFFFDE047 : Color.WHITE);
-                    teams.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.2f);
+                    teams.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                     teams.setTypeface(Typeface.create("sans-serif-medium", i == 0 ? Typeface.BOLD : Typeface.NORMAL));
                     teams.setSingleLine(true);
                     teams.setEllipsize(TextUtils.TruncateAt.END);
@@ -2101,7 +2118,7 @@ public final class HomeDashboard {
                         right.setText(m.statusText != null && !m.statusText.isEmpty() ? m.statusText : "VS");
                         right.setTextColor(0x99FFFFFF);
                     }
-                    right.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.8f);
+                    right.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
                     right.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
                     LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2296,31 +2313,39 @@ public final class HomeDashboard {
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head = new LinearLayout(host);
         head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
+        final ImageView weatherGlyph=new ImageView(host);
+        int glyphSize=dp(host,17);
+        weatherGlyph.setImageBitmap(Glyphs.get("cloud",glyphSize,0xE6FFFFFF));
+        weatherGlyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams glyphLp=new LinearLayout.LayoutParams(glyphSize,glyphSize);
+        glyphLp.setMarginEnd(dp(host,7));head.addView(weatherGlyph,glyphLp);
         TextView headerTitle=new TextView(host);
-        styleUnifiedWidgetHeader(host,null,headerTitle,I18n.resourceString(host,R.string.text_weather));
+        String weatherLabel=I18n.resourceString(host,R.string.text_weather);
+        styleUnifiedWidgetHeader(host,null,headerTitle,weatherLabel);
         head.addView(headerTitle,new LinearLayout.LayoutParams(0,-2,1));
         final TextView freshness=new TextView(host);
-        freshness.setTextColor(0xE6FFFFFF);freshness.setTextSize(TypedValue.COMPLEX_UNIT_SP,9.5f);
-        freshness.setSingleLine(true);freshness.setEllipsize(TextUtils.TruncateAt.END);
+        freshness.setTextColor(0xE6FFFFFF);freshness.setTextSize(TypedValue.COMPLEX_UNIT_SP,11.5f);
+        freshness.setIncludeFontPadding(false);freshness.setSingleLine(true);freshness.setEllipsize(TextUtils.TruncateAt.END);
         head.addView(freshness,new LinearLayout.LayoutParams(-2,-2));
         col.addView(head,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout body = new LinearLayout(host);
         body.setOrientation(LinearLayout.HORIZONTAL);body.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,0,1);blp.topMargin=dp(host,4);
         col.addView(body,blp);
-        final Weather.WeatherIconView iconView=new Weather.WeatherIconView(host);
-        body.addView(iconView,new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
-        LinearLayout metrics=new LinearLayout(host);metrics.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMarginStart(dp(host,10));body.addView(metrics,p);
         final TextView tempTv=new TextView(host);
-        tempTv.setTextColor(Color.WHITE);tempTv.setTypeface(Ui.font(host,"semibold"));tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,25f);
-        tempTv.setSingleLine(true);tempTv.setEllipsize(TextUtils.TruncateAt.END);metrics.addView(tempTv);
-        final TextView condTv=new TextView(host);condTv.setTextColor(0xE6FFFFFF);condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,11.5f);
-        condTv.setTypeface(Ui.font(host,"regular"));condTv.setSingleLine(true);condTv.setEllipsize(TextUtils.TruncateAt.END);metrics.addView(condTv);
+        tempTv.setTextColor(Color.WHITE);tempTv.setTypeface(Ui.font(host,"semibold"));tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,35f);
+        tempTv.setIncludeFontPadding(false);tempTv.setSingleLine(true);tempTv.setEllipsize(TextUtils.TruncateAt.END);
+        body.addView(tempTv,new LinearLayout.LayoutParams(-2,-2));
+        final Weather.WeatherIconView iconView=new Weather.WeatherIconView(host);
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(dp(host,34),dp(host,34));
+        ilp.setMarginStart(dp(host,9));body.addView(iconView,ilp);
+        final TextView condTv=new TextView(host);condTv.setTextColor(0xDCE7EDF7);condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,13.5f);
+        condTv.setTypeface(Ui.font(host,"regular"));condTv.setIncludeFontPadding(false);condTv.setSingleLine(true);condTv.setEllipsize(TextUtils.TruncateAt.END);col.addView(condTv,new LinearLayout.LayoutParams(-1,-2));
         card.addView(col,new FrameLayout.LayoutParams(-1,-1));
         final Runnable bindWeather=()->{
             Weather.Data w=Weather.cached(host);
             if(w==null){
+                headerTitle.setText(weatherLabel);
                 freshness.setText(Weather.isRefreshing()?I18n.resourceString(host,R.string.text_weather_updating):"");
                 iconView.setVisibility(View.GONE);tempTv.setText("—");
                 condTv.setText(UnvrslUtilities.s(host,"No weather data","Нет данных"));
@@ -2328,11 +2353,12 @@ public final class HomeDashboard {
                 iconView.setVisibility(View.VISIBLE);iconView.setType(Weather.iconType(w.code));
                 tempTv.setText(Weather.formatTemp(host,w.temp));
                 String place=w.place!=null?w.place.trim():"";
-                condTv.setText(Weather.codeText(host,w.code)+(place.isEmpty()?"":" · "+place));
+                headerTitle.setText(weatherLabel+(place.isEmpty()?"":" · "+place));
+                condTv.setText(Weather.codeText(host,w.code));
                 freshness.setText(Weather.stale(host)?UnvrslUtilities.s(host,"Cached","Кэш"):"");
             }
             freshness.setVisibility(freshness.length()==0?View.GONE:View.VISIBLE);
-            card.setContentDescription(headerTitle.getText()+", "+tempTv.getText()+", "+condTv.getText()+
+            card.setContentDescription(weatherLabel+", "+headerTitle.getText()+", "+tempTv.getText()+", "+condTv.getText()+
                     (freshness.length()==0?"":", "+freshness.getText()));
         };
         bindWeather.run();registerCardRefresher(card,bindWeather);

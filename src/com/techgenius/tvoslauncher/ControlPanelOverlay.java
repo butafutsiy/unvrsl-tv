@@ -272,7 +272,7 @@ public final class ControlPanelOverlay {
             } else {
                 blurBg.setBackgroundColor(0x780B0D14);
             }
-            blurBg.setColorFilter(0x74000000, android.graphics.PorterDuff.Mode.SRC_OVER);
+            blurBg.setColorFilter(0x59000000, android.graphics.PorterDuff.Mode.SRC_OVER);
             layer.addView(blurBg, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else if (blurryMode) {
@@ -346,7 +346,7 @@ public final class ControlPanelOverlay {
         wlp.gravity = Gravity.TOP | Gravity.END;
         if (blurryMode && android.os.Build.VERSION.SDK_INT >= 31) {
             try {
-                wlp.setBlurBehindRadius(dp(unit, 48));
+                wlp.setBlurBehindRadius(dp(unit, 24));
             } catch (Throwable ignored) {}
         }
 
@@ -438,11 +438,12 @@ public final class ControlPanelOverlay {
             MainActivity.LiquidGlass.Backdrop glassSource,
             int screenW,
             int screenH) {
-        MainActivity.LiquidGlass.Backdrop bgSrc = glassSource != null ? glassSource : () -> null;
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                radius, 0x24FFFFFF, bgSrc, screenW, screenH, unit).adaptive().darker(0x59);
-        glass.lens = dp(unit, 7);
-        return glass;
+        // One calm neutral material, rather than a bright separate glass rim
+        // around every control. The outer panel supplies the depth; focus owns the highlight.
+        GradientDrawable surface = new GradientDrawable();
+        surface.setCornerRadius(radius);
+        surface.setColor(isBlurryBgMode(c) ? 0xFF2C323B : 0xE82C323B);
+        return surface;
     }
 
     /**
@@ -461,13 +462,16 @@ public final class ControlPanelOverlay {
             Runnable onSettings,
             Runnable onSearch) {
 
-        int col = dp(unit, 141);
-        boolean showUtilities = isItemEnabled(c, ITEM_NOTES) || isItemEnabled(c, ITEM_RATES) || isItemEnabled(c, ITEM_VPN);
-        int gap = dp(unit, showUtilities ? 9 : 11);
-        int cap = dp(unit, showUtilities ? 48 : 56);
-        int small = (2 * col + gap - 3 * gap) / 4;
+        // TV design units (960 × 540 reference). Keep all controls inside the
+        // overscan-safe screen even with every optional row and active media.
+        int gap = dp(unit, 8);
+        int col = dp(unit, 198);
+        int cap = dp(unit, 51);
+        int small = dp(unit, 48);
         int w = 2 * col + gap;
-        int pad = 0;
+        int pad = dp(unit, 10);
+        int heading = dp(unit, 24);
+        int contentTop = pad + heading;
 
         if (MediaWatchService.granted(c)) {
             MediaWatchService.ensureSessionTracking(c);
@@ -476,6 +480,24 @@ public final class ControlPanelOverlay {
         final FrameLayout panel = new FrameLayout(c);
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
+        GradientDrawable shell = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                isBlurryBgMode(c)
+                        ? new int[]{0xF321252D, 0xF31B1F27}
+                        : new int[]{0xD921252D, 0xD91B1F27});
+        shell.setCornerRadius(dp(unit, 20));
+        panel.setBackground(shell);
+        TextView headingView = new TextView(c);
+        headingView.setText(I18n.resourceString(c, R.string.text_control_center));
+        headingView.setTextColor(0xF5FFFFFF);
+        headingView.setTypeface(Ui.font(c, "semibold"));
+        Ui.textSize(headingView, 16.5f);
+        headingView.setIncludeFontPadding(false);
+        headingView.setGravity(Gravity.TOP | Gravity.START);
+        headingView.setSingleLine(true);
+        FrameLayout.LayoutParams headerLp = new FrameLayout.LayoutParams(w, heading);
+        headerLp.leftMargin = pad + dp(unit, 4);
+        headerLp.topMargin = pad;
+        panel.addView(headingView, headerLp);
 
         final class CapsuleSpec {
             final String glyph;
@@ -556,7 +578,7 @@ public final class ControlPanelOverlay {
                     false));
         }
 
-        final int mediaH = dp(unit, 62);
+        final int mediaH = dp(unit, 58);
         final boolean mediaEnabled = isItemEnabled(c, ITEM_MEDIA_CONTROLS);
         final MediaWatchService.ActiveMedia initialMedia = mediaEnabled
                 ? MediaWatchService.getActiveMedia(c)
@@ -567,7 +589,7 @@ public final class ControlPanelOverlay {
             int colIdx = i % 2;
             int rowIdx = i / 2;
             int x = pad + colIdx * (col + gap);
-            int y = pad + rowIdx * (cap + gap);
+            int y = contentTop + rowIdx * (cap + gap);
             View tile = cs.isMemory
                     ? makeMemoryRingTile(c, panel, x, y, col, cap, unit, screenW, screenH, glassSource)
                     : makeTile(c, panel, x, y, col, cap, unit, screenW, screenH, glassSource,
@@ -581,6 +603,12 @@ public final class ControlPanelOverlay {
         String[] itemKeys = {ITEM_INPUTS, ITEM_MAPPER, ITEM_SETTINGS, ITEM_SEARCH};
         String[] icons = {"input", "remote", "gear", "search"};
         Runnable[] actions = {onInputs, onButtonMapper, onSettings, onSearch};
+        String[] shortTitles = {
+                I18n.resourceString(c, R.string.text_inputs),
+                I18n.resourceString(c, R.string.text_button_mapper_bed8af),
+                I18n.resourceString(c, R.string.text_settings),
+                I18n.resourceString(c, R.string.text_search_946f53)
+        };
         List<Integer> enabledSmallIdx = new ArrayList<>();
         for (int i = 0; i < itemKeys.length; i++) {
             if (isItemEnabled(c, itemKeys[i])) {
@@ -601,8 +629,8 @@ public final class ControlPanelOverlay {
                 int i = enabledSmallIdx.get(sIdx);
                 int thisW = btnW + (sIdx < rem ? 1 : 0);
                 final Runnable act = actions[i];
-                View compactTile=makeTile(c, panel, curX, pad + y4Raw, thisW, small, unit, screenW, screenH, glassSource,
-                        icons[i], null, null, v -> {
+                View compactTile=makeShortcutTile(c, panel, curX, contentTop + y4Raw, thisW, small, unit,
+                        screenW, screenH, glassSource, icons[i], shortTitles[i], () -> {
                             if (act != null) act.run();
                         });
                 compactTile.setContentDescription(getItemTitle(c,itemKeys[i]));
@@ -615,25 +643,25 @@ public final class ControlPanelOverlay {
                 ? (y4Raw + small)
                 : Math.max(0, capsuleRows * (cap + gap) - gap);
 
-        // One compact, native-glass row. Existing weather and media positions remain below it.
+        // Shared utility row; keep source status and user visibility preferences.
         List<String> utilities = new ArrayList<>();
         if (isItemEnabled(c, ITEM_NOTES)) utilities.add(ITEM_NOTES);
         if (isItemEnabled(c, ITEM_RATES)) utilities.add(ITEM_RATES);
         if (isItemEnabled(c, ITEM_VPN)) utilities.add(ITEM_VPN);
         if (!utilities.isEmpty()) {
             int y = baseH > 0 ? baseH + gap : 0;
-            int h = dp(unit, 55);
+            int h = dp(unit, 54);
             int total = w - (utilities.size() - 1) * gap;
-            int curX = 0;
+            int curX = pad;
             for (int i = 0; i < utilities.size(); i++) {
                 String k = utilities.get(i);
                 int thisW = total / utilities.size() + (i < total % utilities.size() ? 1 : 0);
                 String glyph = ITEM_NOTES.equals(k) ? "notes" : ITEM_RATES.equals(k) ? "rates" : "shield";
                 String title = getItemTitle(c, k);
                 Status status = ITEM_NOTES.equals(k) ? () -> UnvrslUtilities.s(c,"List & memo","Список")
-                        : ITEM_RATES.equals(k) ? () -> "USD · EUR" : () -> UnvrslUtilities.vpnShort(c);
+                        : ITEM_RATES.equals(k) ? () -> UnvrslUtilities.s(c,"Details","Подробнее") : () -> UnvrslUtilities.vpnShort(c);
                 int action = ITEM_NOTES.equals(k) ? UnvrslUtilities.NOTES : ITEM_RATES.equals(k) ? UnvrslUtilities.RATES : UnvrslUtilities.VPN;
-                outCells.add(makeUtilityTile(c, panel, curX, y, thisW, h, unit, screenW, screenH,
+                outCells.add(makeUtilityTile(c, panel, curX, contentTop + y, thisW, h, unit, screenW, screenH,
                         glassSource, glyph, title, status, () -> {
                             dismissAll(c);
                             UnvrslUtilities.open(c, action);
@@ -645,8 +673,8 @@ public final class ControlPanelOverlay {
 
         if (isItemEnabled(c, ITEM_WEATHER_PANEL)) {
             int yWeatherRaw = baseH > 0 ? (baseH + gap) : 0;
-            int weatherH = dp(unit, 66);
-            View weatherTile = makeWeatherPanelTile(c, panel, pad, pad + yWeatherRaw, w, weatherH, unit, screenW, screenH, glassSource);
+            int weatherH = dp(unit, 62);
+            View weatherTile = makeWeatherPanelTile(c, panel, pad, contentTop + yWeatherRaw, w, weatherH, unit, screenW, screenH, glassSource);
             outCells.add(weatherTile);
             baseH = yWeatherRaw + weatherH;
         }
@@ -655,7 +683,7 @@ public final class ControlPanelOverlay {
 
         if (mediaEnabled) {
             final MediaControlsHolder mediaHolder = buildMediaControlBar(
-                    c, panel, pad, pad + yMediaRaw, w, mediaH, unit, screenW, screenH, glassSource);
+                    c, panel, pad, contentTop + yMediaRaw, w, mediaH, unit, screenW, screenH, glassSource);
             outCells.addAll(mediaHolder.focusables);
             final boolean[] showingMedia = {initialMedia != null};
             if (initialMedia != null) {
@@ -666,7 +694,7 @@ public final class ControlPanelOverlay {
             }
 
             int totalH = showingMedia[0] ? (yMediaRaw + mediaH) : finalBaseH;
-            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(w + 2 * pad, totalH + 2 * pad, Gravity.CENTER_VERTICAL | Gravity.END);
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(w + 2 * pad, totalH + 2 * pad + heading, Gravity.CENTER_VERTICAL | Gravity.END);
             plp.topMargin = 0;
             plp.bottomMargin = 0;
             plp.rightMargin = dp(unit, 28);
@@ -693,7 +721,7 @@ public final class ControlPanelOverlay {
                     }
                     ViewGroup.LayoutParams curPlp = panel.getLayoutParams();
                     if (curPlp != null) {
-                        curPlp.height = (shouldShow ? (yMediaRaw + mediaH) : finalBaseH) + 2 * pad;
+                        curPlp.height = (shouldShow ? (yMediaRaw + mediaH) : finalBaseH) + 2 * pad + heading;
                         panel.setLayoutParams(curPlp);
                     }
                 }
@@ -716,7 +744,7 @@ public final class ControlPanelOverlay {
                 }
             });
         } else {
-            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(w + 2 * pad, finalBaseH + 2 * pad, Gravity.CENTER_VERTICAL | Gravity.END);
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(w + 2 * pad, finalBaseH + 2 * pad + heading, Gravity.CENTER_VERTICAL | Gravity.END);
             plp.topMargin = 0;
             plp.bottomMargin = 0;
             plp.rightMargin = dp(unit, 28);
@@ -824,7 +852,7 @@ public final class ControlPanelOverlay {
             int screenH,
             MainActivity.LiquidGlass.Backdrop glassSource) {
 
-        float radius = dp(unit, 18);
+        float radius = dp(unit, 12);
         LinearLayout bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -858,18 +886,20 @@ public final class ControlPanelOverlay {
         tclp.leftMargin = dp(unit, 8);
 
         final TextView titleTv = new TextView(c);
-        Ui.textSize(titleTv, 12f);
+        Ui.textSize(titleTv, 14f);
         titleTv.setTypeface(Ui.font(c, "semibold"));
         titleTv.setTextColor(Color.WHITE);
         titleTv.setSingleLine(true);
+        titleTv.setIncludeFontPadding(false);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(titleTv);
 
         final TextView subTv = new TextView(c);
-        Ui.textSize(subTv, 10f);
+        Ui.textSize(subTv, 12f);
         subTv.setTypeface(Ui.font(c, "regular"));
         subTv.setTextColor(0xCCFFFFFF);
         subTv.setSingleLine(true);
+        subTv.setIncludeFontPadding(false);
         subTv.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(subTv);
 
@@ -989,7 +1019,7 @@ public final class ControlPanelOverlay {
             int screenH,
             MainActivity.LiquidGlass.Backdrop glassSource) {
 
-        float radius = dp(unit, 18);
+        float radius = dp(unit, 12);
         final android.graphics.drawable.Drawable idleBg =
                 createControlTileBg(c, radius, unit, glassSource, screenW, screenH);
 
@@ -1015,18 +1045,18 @@ public final class ControlPanelOverlay {
         ltlp.leftMargin = dp(unit, 8);
 
         final TextView curTitleTv = new TextView(c);
-        Ui.textSize(curTitleTv, 13f);
+        Ui.textSize(curTitleTv, 14.5f);
         curTitleTv.setTypeface(Ui.font(c, "semibold"));
         curTitleTv.setTextColor(Color.WHITE);
-        curTitleTv.setSingleLine(true);
+        curTitleTv.setMaxLines(2);
         curTitleTv.setEllipsize(TextUtils.TruncateAt.END);
         leftTexts.addView(curTitleTv);
 
         final TextView curSubTv = new TextView(c);
-        Ui.textSize(curSubTv, 10f);
+        Ui.textSize(curSubTv, 12f);
         curSubTv.setTypeface(Ui.font(c, "regular"));
-        curSubTv.setTextColor(0xD9FFFFFF);
-        curSubTv.setSingleLine(true);
+        curSubTv.setTextColor(0xBFFFFFFF);
+        curSubTv.setMaxLines(2);
         curSubTv.setEllipsize(TextUtils.TruncateAt.END);
         leftTexts.addView(curSubTv);
 
@@ -1055,18 +1085,18 @@ public final class ControlPanelOverlay {
         rtlp.leftMargin = dp(unit, 8);
 
         final TextView tomTitleTv = new TextView(c);
-        Ui.textSize(tomTitleTv, 11.5f);
+        Ui.textSize(tomTitleTv, 14.5f);
         tomTitleTv.setTypeface(Ui.font(c, "semibold"));
         tomTitleTv.setTextColor(Color.WHITE);
-        tomTitleTv.setSingleLine(true);
+        tomTitleTv.setMaxLines(2);
         tomTitleTv.setEllipsize(TextUtils.TruncateAt.END);
         rightTexts.addView(tomTitleTv);
 
         final TextView tomSubTv = new TextView(c);
-        Ui.textSize(tomSubTv, 10f);
+        Ui.textSize(tomSubTv, 12f);
         tomSubTv.setTypeface(Ui.font(c, "regular"));
-        tomSubTv.setTextColor(0xD9FFFFFF);
-        tomSubTv.setSingleLine(true);
+        tomSubTv.setTextColor(0xBFFFFFFF);
+        tomSubTv.setMaxLines(2);
         tomSubTv.setEllipsize(TextUtils.TruncateAt.END);
         rightTexts.addView(tomSubTv);
 
@@ -1101,6 +1131,10 @@ public final class ControlPanelOverlay {
                 tomSubTv.setText(Weather.codeText(c, d.code));
             }
         };
+        curTitleTv.setIncludeFontPadding(false);
+        curSubTv.setIncludeFontPadding(false);
+        tomTitleTv.setIncludeFontPadding(false);
+        tomSubTv.setIncludeFontPadding(false);
         bindWeatherData.run();
         if (Weather.cached(c) == null) {
             Weather.refresh(c, false, () -> MAIN.post(bindWeatherData));
@@ -1113,9 +1147,9 @@ public final class ControlPanelOverlay {
         bar.setOnFocusChangeListener((v, has) -> {
             bar.setBackground(has ? whiteFocus : idleBg);
             curTitleTv.setTextColor(has ? 0xFF111114 : Color.WHITE);
-            curSubTv.setTextColor(has ? 0xB3111114 : 0xD9FFFFFF);
+            curSubTv.setTextColor(has ? 0xB3111114 : 0xBFFFFFFF);
             tomTitleTv.setTextColor(has ? 0xFF111114 : Color.WHITE);
-            tomSubTv.setTextColor(has ? 0xB3111114 : 0xD9FFFFFF);
+            tomSubTv.setTextColor(has ? 0xB3111114 : 0xBFFFFFFF);
             div.setBackgroundColor(has ? 0x26111114 : 0x2EFFFFFF);
             v.animate().scaleX(has ? 1.035f : 1f).scaleY(has ? 1.035f : 1f)
                     .setDuration(180).setInterpolator(MainActivity.LIFT).start();
@@ -1293,25 +1327,24 @@ public final class ControlPanelOverlay {
             View.OnLongClickListener longClick) {
 
         boolean iconOnly = title == null;
-        float radius = iconOnly ? dp(unit, 16) : h / 2f;
+        float radius = dp(unit, 12);
 
         final android.graphics.drawable.Drawable idleBg =
                 createControlTileBg(c, radius, unit, glassSource, screenW, screenH);
 
         LinearLayout t = new LinearLayout(c);
         t.setOrientation(LinearLayout.HORIZONTAL);
-        t.setGravity(Gravity.CENTER);
+        t.setGravity(iconOnly ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         t.setBackground(idleBg);
         t.setFocusable(true);
         t.setClickable(true);
-        t.setPadding(iconOnly ? 0 : dp(unit, 14), 0, iconOnly ? 0 : dp(unit, 12), 0);
+        t.setPadding(iconOnly ? 0 : dp(unit, 14), dp(unit, 2), iconOnly ? 0 : dp(unit, 12), dp(unit, 2));
 
-        int gs = iconOnly ? dp(unit, 26) : dp(unit, 25);
+        int gs = iconOnly ? dp(unit, 25) : dp(unit, 24);
         ImageView gi = new ImageView(c);
-        int baseIconColor = ("wifi".equals(glyph) || "bluetooth".equals(glyph)) ? 0xFF0A84FF
-                : "ambient".equals(glyph) ? 0xFFFFD60A
-                : "power".equals(glyph) ? 0xFFFF453A
-                : Color.WHITE;
+        // The icon indicates the action, not an inferred on/off state.
+        // Show actual connection and toggle status only in the live subtitle.
+        int baseIconColor = "power".equals(glyph) ? 0xFFFF8B84 : Color.WHITE;
         gi.setImageBitmap(Glyphs.get(glyph, gs, baseIconColor));
         t.addView(gi, new LinearLayout.LayoutParams(gs, gs));
 
@@ -1323,24 +1356,28 @@ public final class ControlPanelOverlay {
             texts.setGravity(Gravity.START);
 
             TextView tt = new TextView(c);
-            Ui.textSize(tt, 12.5f);
+            Ui.textSize(tt, 14.5f);
             tt.setTypeface(Ui.font(c, "semibold"));
             tt.setTextColor(Color.WHITE);
             tt.setText(title);
-            tt.setSingleLine(true);
-            tt.setEllipsize(TextUtils.TruncateAt.END);
+            tt.setIncludeFontPadding(false);
+            tt.setMaxLines(2);
+            tt.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             titleRef[0] = tt;
             texts.addView(tt);
 
             if (status != null) {
                 sub = new TextView(c);
-                Ui.textSize(sub, 10.5f);
+                Ui.textSize(sub, 12f);
                 sub.setTypeface(Ui.font(c, "regular"));
-                sub.setTextColor(0xD9FFFFFF);
+                sub.setTextColor(0xBFFFFFFF);
                 sub.setText(status.get());
                 sub.setSingleLine(true);
+                sub.setIncludeFontPadding(false);
                 sub.setEllipsize(TextUtils.TruncateAt.END);
-                texts.addView(sub);
+                LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+                subLp.topMargin = dp(unit, 3);
+                texts.addView(sub, subLp);
             }
 
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1353,10 +1390,7 @@ public final class ControlPanelOverlay {
         white.setCornerRadius(radius);
         white.setColor(0xF7FFFFFF);
 
-        final int focusIconColor = ("wifi".equals(glyph) || "bluetooth".equals(glyph)) ? 0xFF0A84FF
-                : "ambient".equals(glyph) ? 0xFFD97706
-                : "power".equals(glyph) ? 0xFFD7372A
-                : 0xFF111114;
+        final int focusIconColor = "power".equals(glyph) ? 0xFFB32C28 : 0xFF111114;
         final android.graphics.Bitmap baseBmp = Glyphs.get(glyph, gs, baseIconColor);
         final android.graphics.Bitmap focusBmp = Glyphs.get(glyph, gs, focusIconColor);
 
@@ -1368,15 +1402,20 @@ public final class ControlPanelOverlay {
                 tt.setTextColor(has ? 0xFF111114 : Color.WHITE);
             }
             if (subRef != null) {
-                subRef.setTextColor(has ? 0xB3111114 : 0xD9FFFFFF);
+                subRef.setTextColor(has ? 0xB3111114 : 0xBFFFFFFF);
             }
             v.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f)
                     .setDuration(180).setInterpolator(MainActivity.LIFT).start();
         });
 
         t.setOnClickListener(v -> {
-            click.onClick(v);
-            if (subRef != null && status != null) subRef.setText(status.get());
+            if (click != null) click.onClick(v);
+            if (subRef != null && status != null) {
+                subRef.setText(status.get());
+                if ("moon".equals(glyph)) t.postDelayed(() -> {
+                    if (t.isAttachedToWindow()) subRef.setText(status.get());
+                }, 450);
+            }
         });
         if (longClick != null) {
             t.setLongClickable(true);
@@ -1390,6 +1429,48 @@ public final class ControlPanelOverlay {
         return t;
     }
 
+    // A compact icon + short label keeps secondary actions discoverable from the sofa.
+    private static View makeShortcutTile(Context c, FrameLayout panel, int x, int y, int w, int h,
+            float unit, int screenW, int screenH, MainActivity.LiquidGlass.Backdrop glassSource,
+            String glyph, String title, Runnable click) {
+        LinearLayout tile = new LinearLayout(c);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        tile.setPadding(dp(unit,4),dp(unit,3),dp(unit,4),dp(unit,3));
+        final float radius = dp(unit,12);
+        final android.graphics.drawable.Drawable idle = createControlTileBg(c,radius,unit,glassSource,screenW,screenH);
+        final GradientDrawable focused = new GradientDrawable();
+        focused.setColor(0xF7FFFFFF); focused.setCornerRadius(radius);
+        final int gs=dp(unit,21);
+        ImageView icon = new ImageView(c);
+        icon.setImageBitmap(Glyphs.get(glyph,gs,Color.WHITE));
+        tile.addView(icon,new LinearLayout.LayoutParams(gs,gs));
+        TextView label=new TextView(c);
+        Ui.textSize(label,11.5f);
+        label.setTypeface(Ui.font(c,"medium"));
+        label.setText(title);
+        label.setIncludeFontPadding(false);
+        label.setMaxLines(2);
+        label.setGravity(Gravity.CENTER);
+        label.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);tlp.topMargin=dp(unit,2);
+        tile.addView(label,tlp);
+        tile.setBackground(idle);
+        tile.setOnFocusChangeListener((v,has)->{
+            v.setBackground(has?focused:idle);
+            label.setTextColor(has?0xFF111114:Color.WHITE);
+            icon.setImageBitmap(Glyphs.get(glyph,gs,has?0xFF111114:Color.WHITE));
+            v.animate().scaleX(has?1.025f:1f).scaleY(has?1.025f:1f)
+                    .setDuration(150).setInterpolator(MainActivity.EASE).start();
+        });
+        tile.setOnClickListener(v->click.run());
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(w,h);
+        lp.leftMargin=x;lp.topMargin=y;panel.addView(tile,lp);
+        return tile;
+    }
+
     private static View makeUtilityTile(Context c, FrameLayout panel, int x, int y, int w, int h,
             float unit, int screenW, int screenH, MainActivity.LiquidGlass.Backdrop glassSource,
             String glyph, String title, Status status, Runnable click) {
@@ -1398,23 +1479,25 @@ public final class ControlPanelOverlay {
         tile.setGravity(Gravity.CENTER);
         tile.setFocusable(true);
         tile.setClickable(true);
-        float radius = dp(unit, 16);
+        float radius = dp(unit, 12);
         final android.graphics.drawable.Drawable idle = createControlTileBg(c,radius,unit,glassSource,screenW,screenH);
         final GradientDrawable focused = new GradientDrawable();
         focused.setColor(0xF7FFFFFF); focused.setCornerRadius(radius);
         int gs=dp(unit,17);
         ImageView icon=new ImageView(c); icon.setImageBitmap(Glyphs.get(glyph,gs,Color.WHITE));
         tile.addView(icon,new LinearLayout.LayoutParams(gs,gs));
-        TextView name=new TextView(c);Ui.textSize(name,11.5f);name.setTypeface(Ui.font(c,"semibold"));name.setText(title);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);name.setTextColor(Color.WHITE);
-        tile.addView(name,new LinearLayout.LayoutParams(-2,-2));
-        TextView sub=new TextView(c);Ui.textSize(sub,9.5f);sub.setTypeface(Ui.font(c,"regular"));sub.setSingleLine(true);sub.setEllipsize(TextUtils.TruncateAt.END);sub.setTextColor(0xD9FFFFFF);
-        tile.addView(sub,new LinearLayout.LayoutParams(-2,-2));
+        TextView name=new TextView(c);Ui.textSize(name,13f);name.setTypeface(Ui.font(c,"semibold"));name.setText(title);name.setSingleLine(true);name.setIncludeFontPadding(false);name.setEllipsize(TextUtils.TruncateAt.END);name.setTextColor(Color.WHITE);name.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(unit,4),dp(unit,3),dp(unit,4),dp(unit,3));
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1,-2);nameLp.topMargin=dp(unit,3);
+        tile.addView(name,nameLp);
+        TextView sub=new TextView(c);Ui.textSize(sub,11.5f);sub.setTypeface(Ui.font(c,"regular"));sub.setSingleLine(true);sub.setIncludeFontPadding(false);sub.setEllipsize(TextUtils.TruncateAt.END);sub.setTextColor(0xBFFFFFFF);sub.setGravity(Gravity.CENTER);
+        tile.addView(sub,new LinearLayout.LayoutParams(-1,-2));
         tile.setBackground(idle);
         Runnable bind=()->{String value=status.get();sub.setText(value);tile.setContentDescription(title+", "+value);
             int tint="shield".equals(glyph)&&UnvrslUtilities.vpnState(c)==1?0xFF30D158:(tile.hasFocus()?0xFF111114:Color.WHITE);
             icon.setImageBitmap(Glyphs.get(glyph,gs,tint));};
         tile.setOnFocusChangeListener((v,has)->{
-            v.setBackground(has?focused:idle);name.setTextColor(has?0xFF111114:Color.WHITE);sub.setTextColor(has?0xB3111114:0xD9FFFFFF);bind.run();
+            v.setBackground(has?focused:idle);name.setTextColor(has?0xFF111114:Color.WHITE);sub.setTextColor(has?0xB3111114:0xBFFFFFFF);bind.run();
             v.animate().scaleX(has?1.05f:1f).scaleY(has?1.05f:1f).setDuration(180).setInterpolator(MainActivity.LIFT).start();
         });
         tile.setOnClickListener(v->click.run());
@@ -1527,7 +1610,7 @@ public final class ControlPanelOverlay {
             if (ssid == null || ssid.contains("unknown ssid")) return I18n.resourceString(c, R.string.text_connected);
             return ssid.replace("\"", "");
         } catch (Exception e) {
-            return I18n.resourceString(c, R.string.text_connected);
+            return "—"; // Unknown is not a confirmed network connection.
         }
     }
 
@@ -1555,7 +1638,7 @@ public final class ControlPanelOverlay {
                 return I18n.resourceString(c, R.string.status_on);
             }
         } catch (Exception ignored) { }
-        return I18n.resourceString(c, R.string.text_settings);
+        return "—"; // Device/permission unavailable; do not imply an enabled radio.
     }
 
     public static float memoryUsed(Context c) {
@@ -1698,8 +1781,7 @@ public final class ControlPanelOverlay {
 
             textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
             textPaint.setTypeface(Ui.font(c, "semibold"));
-            textPaint.setTextSize(android.util.TypedValue.applyDimension(
-                    android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f, c.getResources().getDisplayMetrics()));
+            textPaint.setTextSize(10.5f * unit);
             updateColors();
         }
 
@@ -1792,7 +1874,7 @@ public final class ControlPanelOverlay {
             int screenH,
             MainActivity.LiquidGlass.Backdrop glassSource) {
 
-        float radius = h / 2f;
+        float radius = dp(unit, 12);
         final android.graphics.drawable.Drawable idleBg =
                 createControlTileBg(c, radius, unit, glassSource, screenW, screenH);
 
@@ -1814,21 +1896,24 @@ public final class ControlPanelOverlay {
         texts.setGravity(Gravity.START);
 
         final TextView titleTv = new TextView(c);
-        Ui.textSize(titleTv, 12f);
+        Ui.textSize(titleTv, 14.5f);
         titleTv.setTypeface(Ui.font(c, "semibold"));
         titleTv.setTextColor(Color.WHITE);
         titleTv.setText(I18n.resourceString(c, R.string.text_memory));
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setIncludeFontPadding(false);
+        titleTv.setMaxLines(2);
         texts.addView(titleTv);
 
         final TextView subTv = new TextView(c);
-        Ui.textSize(subTv, 10f);
+        Ui.textSize(subTv, 12f);
         subTv.setTypeface(Ui.font(c, "regular"));
-        subTv.setTextColor(0xD9FFFFFF);
+        subTv.setTextColor(0xBFFFFFFF);
         subTv.setSingleLine(true);
+        subTv.setIncludeFontPadding(false);
         subTv.setEllipsize(TextUtils.TruncateAt.END);
-        texts.addView(subTv);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+        subLp.topMargin = dp(unit, 3);
+        texts.addView(subTv, subLp);
 
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(unit, 8);
@@ -1847,7 +1932,7 @@ public final class ControlPanelOverlay {
             if (highlighted) {
                 subTv.setTextColor(focused ? 0xFF059669 : 0xFF34D399);
             } else {
-                subTv.setTextColor(focused ? 0xB3111114 : 0xD9FFFFFF);
+                subTv.setTextColor(focused ? 0xB3111114 : 0xBFFFFFFF);
             }
         };
 
@@ -2048,9 +2133,16 @@ public final class ControlPanelOverlay {
     }
 
     public static String dndState(Context c) {
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
-        return nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL
-                ? I18n.resourceString(c, R.string.status_on) : I18n.resourceString(c, R.string.status_off);
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (nm == null) return "—";
+            int f = nm.getCurrentInterruptionFilter();
+            if (f == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) return "—";
+            return f > NotificationManager.INTERRUPTION_FILTER_ALL
+                    ? I18n.resourceString(c, R.string.status_on) : I18n.resourceString(c, R.string.status_off);
+        } catch (Exception ignored) {
+            return "—";
+        }
     }
 
     public static void toggleDnd(Context c) {

@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
 
     static final PathInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
     /** tvOS focused icon is ~1.2x its resting size (303x183 vs 248x148 px in Apple's reference). */
-    static final float FOCUS_SCALE = 1.2f;
+    static final float FOCUS_SCALE = 1.10f;
     /** Focus lift with a slight spring, like tvOS. */
     static final android.view.animation.OvershootInterpolator LIFT =
             new android.view.animation.OvershootInterpolator(1.3f);
@@ -184,6 +184,7 @@ public class MainActivity extends Activity {
     ImageView heroLogo;
     TextView heroTitle, heroMeta, heroOverview, heroRemove;
     TextView brandWordmark;
+    TextView dockFocusLabel, allAppsFooter, networkLabel;
     GradientDrawable heroRemoveBg;
     boolean removeSelected;
     /** tvOS-style capsule button: glass when idle, solid white with dark text when focused. */
@@ -298,8 +299,8 @@ public class MainActivity extends Activity {
         // Apple tvOS style geometry: slightly larger app cards and rounder squircle-like corners
         // for both app icons (~16% of card width) and the frosted glass dock, with symmetrical
         // horizontal and vertical padding so focused edge cards never crowd the dock rim.
-        dockOuter = dp(18);
-        dockInset = dp(24);
+        dockOuter = dp(34);
+        dockInset = dp(12);
         side = dockOuter + dockInset;
         recomputeClassicTileGeometry();
         dockPadV = dp(19);
@@ -842,7 +843,7 @@ public class MainActivity extends Activity {
 
         // tvOS 26 status row (per Apple's Control Center reference): plain time, then a glass
         // Control Center button and the profile avatar; each turns white/lifts when focused.
-        int btn = dp(34);
+        int btn = dp(29);
         clockBox = new LinearLayout(this);
         clockBox.setOrientation(LinearLayout.HORIZONTAL);
         clockBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -867,10 +868,13 @@ public class MainActivity extends Activity {
         timeChip.setGravity(Gravity.CENTER_VERTICAL);
         timeChip.setPadding(dp(12), 0, dp(14), 0);
         LiquidGlass chipGlass = new LiquidGlass(btn / 2f, 0x1F000000, glassSource, screenW, screenH, unit).adaptive();
-        chipGlass.lens = dp(4);
+        chipGlass.lens = dp(1); chipGlass.rimStrength=.20f; chipGlass.darker(80);
         timeChip.setBackground(chipGlass);
         timeChipView = timeChip;
         timeChip.addView(netIcon, nlp);
+        networkLabel=text(11.5f,Ui.font(this,"medium"),1f);
+        networkLabel.setGravity(Gravity.CENTER_VERTICAL);networkLabel.setSingleLine(true);
+        networkLabel.setVisibility(View.GONE);timeChip.addView(networkLabel);
         timeChip.addView(time);
         clockBox.addView(timeChip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btn));
 
@@ -879,7 +883,7 @@ public class MainActivity extends Activity {
         classicWeatherButton.setScaleType(ImageView.ScaleType.CENTER);
         classicWeatherButton.setImageBitmap(Glyphs.get("cloud", dp(19), Color.WHITE));
         LiquidGlass cwxGlass = new LiquidGlass(btn / 2f, 0x1F000000, glassSource, screenW, screenH, unit).adaptive();
-        cwxGlass.lens = dp(4);
+        cwxGlass.lens = dp(1); cwxGlass.rimStrength=.20f; cwxGlass.darker(80);
         classicWeatherButton.setBackground(cwxGlass);
         classicWeatherButton.setFocusable(true);
         classicWeatherButton.setClickable(true);
@@ -902,7 +906,7 @@ public class MainActivity extends Activity {
         refreshButton.setScaleType(ImageView.ScaleType.CENTER);
         refreshButton.setImageBitmap(Glyphs.get("refresh", dp(20), Color.WHITE));
         LiquidGlass rfGlass = new LiquidGlass(btn / 2f, 0x1F000000, glassSource, screenW, screenH, unit).adaptive();
-        rfGlass.lens = dp(4);
+        rfGlass.lens = dp(1); rfGlass.rimStrength=.20f; rfGlass.darker(80);
         refreshButton.setBackground(rfGlass);
         refreshButton.setFocusable(true);
         refreshButton.setClickable(true);
@@ -925,7 +929,7 @@ public class MainActivity extends Activity {
         searchButton.setScaleType(ImageView.ScaleType.CENTER);
         searchButton.setImageBitmap(Glyphs.get("search", dp(20), Color.WHITE));
         LiquidGlass seGlass = new LiquidGlass(btn / 2f, 0x1F000000, glassSource, screenW, screenH, unit).adaptive();
-        seGlass.lens = dp(4);
+        seGlass.lens = dp(1); seGlass.rimStrength=.20f; seGlass.darker(80);
         searchButton.setBackground(seGlass);
         searchButton.setFocusable(true);
         searchButton.setClickable(true);
@@ -948,7 +952,7 @@ public class MainActivity extends Activity {
         ccButton.setScaleType(ImageView.ScaleType.CENTER);
         ccButton.setImageBitmap(Glyphs.get("controls", dp(20), Color.WHITE));
         LiquidGlass ccGlass = new LiquidGlass(btn / 2f, 0x1F000000, glassSource, screenW, screenH, unit).adaptive();
-        ccGlass.lens = dp(4);
+        ccGlass.lens = dp(1); ccGlass.rimStrength=.20f; ccGlass.darker(80);
         ccButton.setBackground(ccGlass);
         ccButton.setFocusable(true);
         ccButton.setClickable(true);
@@ -1003,7 +1007,7 @@ public class MainActivity extends Activity {
         clockBox.setClipToPadding(false);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, btn + 2 * grow, Gravity.TOP | Gravity.END);
-        clp.topMargin = dp(24) - grow;
+        clp.topMargin = dp(30) - grow;
         clp.rightMargin = dockOuter - grow;
         root.addView(clockBox, clp);
         watchNetwork();
@@ -1040,13 +1044,13 @@ public class MainActivity extends Activity {
         android.text.SpannableString wordmark=new android.text.SpannableString("UNVRSL TV");
         wordmark.setSpan(new android.text.style.SuperscriptSpan(),6,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         wordmark.setSpan(new android.text.style.RelativeSizeSpan(.58f),6,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        brandWordmark.setText(wordmark);brandWordmark.setTypeface(Ui.font(this,"semibold"));Ui.textSize(brandWordmark,20);
-        brandWordmark.setLetterSpacing(.035f);brandWordmark.setTextColor(0xF2FFFFFF);
-        brandWordmark.setShadowLayer(dp(4),0,dp(1),0xBB000000);
+        brandWordmark.setText(wordmark);brandWordmark.setTypeface(Typeface.create(Ui.font(this,"semibold"),Typeface.BOLD_ITALIC));Ui.textSize(brandWordmark,18);
+        brandWordmark.setLetterSpacing(.01f);brandWordmark.setTextColor(0xF2FFFFFF);
+        brandWordmark.setShadowLayer(dp(1.5f),0,dp(1),0x77000000);
         brandWordmark.setFocusable(false);brandWordmark.setClickable(false);
         brandWordmark.setSingleLine(true);brandWordmark.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout.LayoutParams brandLp=new FrameLayout.LayoutParams(-2,btn,Gravity.TOP|Gravity.START);
-        brandLp.leftMargin=dockOuter;brandLp.topMargin=dp(24);
+        brandLp.leftMargin=dp(46);brandLp.topMargin=dp(30);
         root.addView(brandWordmark,brandLp);
         refreshBrandWordmark();
 
@@ -1082,7 +1086,9 @@ public class MainActivity extends Activity {
         }
         boolean bigClock = Scenes.isClassicBigClockEnabled(this);
         if (timeChipView != null) {
-            timeChipView.setVisibility(bigClock ? View.GONE : View.VISIBLE);
+            timeChipView.setVisibility(View.VISIBLE);
+            statusClock.setVisibility(bigClock?View.GONE:View.VISIBLE);
+            if(networkLabel!=null)networkLabel.setVisibility(bigClock?View.VISIBLE:View.GONE);
         }
         boolean showWxShortcut = bigClock && SceneHome.isWeatherShortcutEnabled(this) && Weather.enabled(this);
         if (classicWeatherButton != null) {
@@ -1195,15 +1201,15 @@ public class MainActivity extends Activity {
             radius = dp(15);
             labelH = dp(26);
             currentDockCols = Math.min(10, Math.max(6, (screenW - 2 * side + gap) / (tileW + gap)));
-            shelfH = (int) (screenH * 0.77f);
+            shelfH = (int) (screenH * 0.69f);
         } else {
-            gap = dp(24);
+            gap = dp(15);
             tileW = (screenW - 2 * side - (COLS - 1) * gap) / COLS;
             tileH = tileW * 3 / 5;
             labelH = dp(30);
             radius = Math.round(tileW * 0.118f);
             currentDockCols = COLS;
-            shelfH = (int) (screenH * 0.72f);
+            shelfH = (int) (screenH * 0.668f);
         }
         View shelfChild = (content != null && content.getChildCount() > 0) ? content.getChildAt(0) : null;
         if (shelfChild != null && shelfChild.getLayoutParams() != null && shelfChild.getLayoutParams().height != shelfH) {
@@ -1221,9 +1227,8 @@ public class MainActivity extends Activity {
         int cols = Math.max(1, currentDockCols);
         int focusGrowX = Math.round(tileW * (FOCUS_SCALE - 1f) / 2f);
         int focusGrowY = Math.round(tileH * (FOCUS_SCALE - 1f) / 2f);
-        int focusedRimMargin = dp(12);
-        int dockPadH = focusGrowX + focusedRimMargin;
-        int dockPadVScaled = focusGrowY + focusedRimMargin;
+        int dockPadH = focusGrowX + dp(8);
+        int dockPadVScaled = focusGrowY + dp(12);
 
         effectiveOtherApps.addAll(otherApps);
         if (folderMode && effectiveOtherApps.isEmpty()) {
@@ -1237,7 +1242,7 @@ public class MainActivity extends Activity {
         }
         // Like tvOS, the home grid has no big title; only the folder gets a header.
         titleBox.setVisibility(folderMode ? View.VISIBLE : View.GONE);
-        chevron.setVisibility(folderMode ? View.GONE : View.VISIBLE);
+        chevron.setVisibility(View.GONE); // a separate All Apps footer replaces the stray floating chevron
         shelfTitle.setText(I18n.resourceString(this, R.string.text_other_apps_bdcc9c));
         shelfHint.setText(I18n.resourceString(this, R.string.text_back_to_return_hold_ok_for_options));
 
@@ -1246,12 +1251,14 @@ public class MainActivity extends Activity {
         content.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         while (content.getChildCount() > 1) content.removeViewAt(1);
         tiles.clear();
+        dockFocusLabel=null;allAppsFooter=null;
         LinearLayout row = null;
         int rowInnerW = cols * tileW + (cols - 1) * gap;
         for (int i = 0; i < shown.size(); i++) {
             boolean inDockRow = hasDock() && i < cols;
             boolean startNewRow = (i % cols == 0);
             if (startNewRow) {
+                if (i==cols && hasDock()) addDockFooter();
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setClipChildren(false);
@@ -1262,7 +1269,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     rlp.gravity = Gravity.CENTER_HORIZONTAL;
-                    rlp.bottomMargin = dockGapBelow();
+                    rlp.bottomMargin = 0;
                     row.setBackground(dockBackground());
                     dockRow = row;
                     content.addView(row, rlp);
@@ -1279,6 +1286,7 @@ public class MainActivity extends Activity {
             if (!startNewRow) lp.leftMargin = gap;
             row.addView(makeCell(shown.get(i), i, inDockRow, tileW, tileH, radius, labelH), lp);
         }
+        if (hasDock() && shown.size()<=cols) addDockFooter();
         content.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
     }
 
@@ -1291,6 +1299,7 @@ public class MainActivity extends Activity {
         tile.setFocusable(true);
         tile.setClickable(true);
         tile.setLongClickable(true);
+        tile.setContentDescription(a.label);
 
         final boolean squareMode = cardW == cardH;
         final Drawable focusRing;
@@ -1380,13 +1389,15 @@ public class MainActivity extends Activity {
                 tile.addView(iv, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
             }
 
-            // tvOS focus has no outline ring: a soft top sheen on the hardware-cached tile.
+            // A single, crisp focus ring on the selected app only, visible from couch distance.
             topSheen = new View(this);
             topSheen.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{0x1AFFFFFF, 0x00FFFFFF}));
             topSheen.setAlpha(0f);
             tile.addView(topSheen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, cardH / 2, Gravity.TOP));
-            focusRing = null;
+            GradientDrawable ring=new GradientDrawable();
+            ring.setColor(Color.TRANSPARENT);ring.setCornerRadius(cardRadius);
+            ring.setStroke(Math.max(2,dp(1.5f)),0xF5FFFFFF);focusRing=ring;
         }
 
         TextView label = text(15, Ui.font(this, "medium"), 0f);
@@ -1401,6 +1412,9 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener((v, has) -> {
             if (focusRing != null) {
                 v.setForeground(has ? focusRing : null);
+            }
+            if (inDock && dockFocusLabel!=null) {
+                if(has) updateDockFooterLabel(index,a.label); else dockFocusLabel.setAlpha(0f);
             }
             if (has) {
                 cell.setTranslationZ(dp(10));
@@ -1670,7 +1684,7 @@ public class MainActivity extends Activity {
      * Settings gets the silver card with a drawn gear, like tvOS.
      */
     Bitmap tvosCard(AppEntry e) {
-        int w = 360, h = 216;
+        int w = 420, h = 252;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
@@ -1679,8 +1693,8 @@ public class MainActivity extends Activity {
         boolean spotify = "com.spotify.tv.android".equals(e.pkg) || "com.spotify.music".equals(e.pkg);
         int top, bottom;
         if (settings) {                                  // tvOS Settings: silver
-            top = 0xFFE9E9EE;
-            bottom = 0xFFAFAFB8;
+            top = 0xFF404B60;
+            bottom = 0xFF272E3E;
         } else if (playStore) {                          // Play Store: clean white background
             top = 0xFFFFFFFF;
             bottom = 0xFFF2F2F7;
@@ -1690,16 +1704,16 @@ public class MainActivity extends Activity {
         } else {                                         // vivid gradient in the app's own hue
             float[] hsv = new float[3];
             Color.colorToHSV(e.color, hsv);
-            float sat = hsv[1] < 0.15f ? 0.12f : 0.7f;   // greys stay neutral
-            top = Color.HSVToColor(new float[]{hsv[0], sat * 0.85f, 0.92f});
-            bottom = Color.HSVToColor(new float[]{(hsv[0] + 8f) % 360f, Math.min(1f, sat * 1.15f), sat < 0.2f ? 0.42f : 0.68f});
+            float sat = hsv[1] < 0.15f ? 0.10f : Math.min(.38f,hsv[1]*.6f);
+            top = Color.HSVToColor(new float[]{hsv[0], sat, 0.36f});
+            bottom = Color.HSVToColor(new float[]{hsv[0], sat, 0.20f});
         }
         p.setShader(new LinearGradient(0, 0, 0, h, top, bottom, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
 
         if (settings) {
-            drawGear(c, w / 2f, h / 2f, h * 0.27f, 0xFF4A4A52, 0xFFD2D2D9);
+            drawGear(c, w / 2f, h / 2f, h * 0.25f, 0xFFE7ECF5, 0xFF333B4B);
             return b;
         }
         if (playStore) {
@@ -1739,22 +1753,19 @@ public class MainActivity extends Activity {
                 return b;
             }
         }
-        Bitmap glyph = whiteGlyph(e, (int) (h * 0.5f));
-        if (glyph != null) {
-            // Soft drop shadow under the glyph, like tvOS system icons.
-            Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            sp.setColorFilter(new android.graphics.PorterDuffColorFilter(0x38000000, android.graphics.PorterDuff.Mode.SRC_IN));
-            sp.setMaskFilter(new android.graphics.BlurMaskFilter(h * 0.025f, android.graphics.BlurMaskFilter.Blur.NORMAL));
-            float x = (w - glyph.getWidth()) / 2f, y = (h - glyph.getHeight()) / 2f;
-            c.drawBitmap(glyph.extractAlpha(), x, y + h * 0.015f, sp);
-            c.drawBitmap(glyph, x, y, new Paint(Paint.FILTER_BITMAP_FLAG));
-        } else if (e.icon != null) {
-            int sz = (int) (h * 0.46f);
-            Rect old = e.icon.copyBounds();
-            e.icon.setBounds((w - sz) / 2, (h - sz) / 2, (w + sz) / 2, (h + sz) / 2);
-            e.icon.draw(c);
-            e.icon.setBounds(old);
+        // Draw the app's actual coloured icon, not a flattened white silhouette.
+        // Generated banners are only the fallback when the package has no real banner.
+        if (e.icon != null) {
+            int sz=(int)(h*.49f),cy=(int)(h*.40f);
+            Rect old=e.icon.copyBounds();e.icon.setBounds((w-sz)/2,cy-sz/2,(w+sz)/2,cy+sz/2);
+            e.icon.draw(c);e.icon.setBounds(old);
         }
+        android.text.TextPaint labelPaint=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        labelPaint.setTypeface(Ui.font(this,"semibold"));labelPaint.setColor(0xF5FFFFFF);
+        labelPaint.setTextSize(h*.105f);labelPaint.setTextAlign(Paint.Align.CENTER);
+        String label=e.label!=null?e.label:"";
+        String display=TextUtils.ellipsize(label,labelPaint,w*.86f,TextUtils.TruncateAt.END).toString();
+        c.drawText(display,w/2f,h*.82f,labelPaint);
         return b;
     }
 
@@ -1818,19 +1829,53 @@ public class MainActivity extends Activity {
         return !folderMode;
     }
 
-    int dockGapBelow() {
-        return dp(20);
+    int dockPadVertical() {
+        return Math.round(tileH*(FOCUS_SCALE-1f)/2f)+dp(12);
     }
 
-    /** Frosted glass dock (tvOS): lush rounded corner radius, translucent fill, sheen and rim. */
+    /** At rest the next grid row starts below the visible screen, not half cut-off. */
+    int dockFooterHeight() {
+        return Math.max(dp(40), screenH-(shelfH+tileH+2*dockPadVertical())+dp(8));
+    }
+
+    int dockGapBelow() { return dockFooterHeight(); }
+
+    void addDockFooter() {
+        FrameLayout f=new FrameLayout(this);
+        f.setClipChildren(false);
+        dockFocusLabel=text(14f,Ui.font(this,"semibold"),0f);
+        dockFocusLabel.setSingleLine(true);dockFocusLabel.setEllipsize(TextUtils.TruncateAt.END);
+        dockFocusLabel.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(tileW,dp(30),Gravity.TOP|Gravity.START);
+        lp.leftMargin=side;lp.topMargin=dp(3);f.addView(dockFocusLabel,lp);
+        allAppsFooter=text(12.5f,Ui.font(this,"medium"),.86f);
+        allAppsFooter.setText(I18n.resourceString(this,R.string.bm_open_all_apps));
+        allAppsFooter.setPadding(dp(13),0,dp(13),0);allAppsFooter.setGravity(Gravity.CENTER);
+        allAppsFooter.setFocusable(true);allAppsFooter.setClickable(true);
+        FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(-2,dp(29),Gravity.TOP|Gravity.END);
+        ap.rightMargin=dockOuter;ap.topMargin=dp(35);f.addView(allAppsFooter,ap);
+        GradientDrawable hot=new GradientDrawable(); hot.setCornerRadius(dp(15));hot.setColor(0xF5FFFFFF);
+        allAppsFooter.setOnFocusChangeListener((v,has)->{
+            v.setBackground(has?hot:null);allAppsFooter.setTextColor(has?0xFF171B22:0xD6FFFFFF);
+        });
+        allAppsFooter.setOnClickListener(v->openAllAppsFromShortcut());
+        content.addView(f,new LinearLayout.LayoutParams(-1,dockFooterHeight()));
+    }
+
+    void updateDockFooterLabel(int index,String name) {
+        if(dockFocusLabel==null||index>=Math.max(1,currentDockCols))return;
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)dockFocusLabel.getLayoutParams();
+        lp.leftMargin=side+index*(tileW+gap);
+        dockFocusLabel.setLayoutParams(lp);dockFocusLabel.setText(name);dockFocusLabel.setAlpha(1f);
+    }
+
+    /** Restrained tonal dock, preserving real artwork and focus only on active tiles. */
     Drawable dockBackground() {
-        boolean compact = Scenes.isClassicCompactDockEnabled(this);
-        float dockRad = compact ? (radius + dp(12)) : Math.min(dp(30), radius + dp(14));
-        LiquidGlass g = new LiquidGlass(dockRad, 0x16FFFFFF, glassSource, screenW, screenH, unit);
-        g.clearDockGlass = true;
-        g.lens = dp(15);
-        g.rimStrength = 0.82f;
-        return g;
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xD1364255,0xED1C2431});
+        bg.setCornerRadius(dp(19));
+        bg.setStroke(Math.max(1,dp(.65f)),0x1FFFFFFF);
+        return bg;
     }
 
     Bitmap grainBitmap;
@@ -2986,7 +3031,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.START);
-        dlp.bottomMargin = dp(16);
+        dlp.bottomMargin = dp(13);
         shelf.addView(classicDashboardBox, dlp);
     }
 
@@ -3498,6 +3543,13 @@ public class MainActivity extends Activity {
             }
             return false;
         }
+        if(f==allAppsFooter && allAppsFooter!=null) {
+            if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP||k==KeyEvent.KEYCODE_BACK){
+                if(down)focusIndex(Math.min(focusedIndex,Math.max(0,currentDockCols-1)));return true;
+            }
+            if(k==KeyEvent.KEYCODE_DPAD_RIGHT)return true;
+            if(k==KeyEvent.KEYCODE_DPAD_DOWN){if(down&&tiles.size()>currentDockCols)focusIndex(Math.min(currentDockCols,tiles.size()-1));return true;}
+        }
         int i = tiles.indexOf(f);
         if (i >= 0) {
             int cols = Math.max(1, currentDockCols);
@@ -3506,7 +3558,10 @@ public class MainActivity extends Activity {
                 return true;
             }
             if (k == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (down && i + 1 < tiles.size()) focusIndex(i + 1);
+                if (down) {
+                    if(!folderMode&&i==Math.min(cols,tiles.size())-1&&allAppsFooter!=null)allAppsFooter.requestFocus();
+                    else if(i+1<tiles.size())focusIndex(i+1);
+                }
                 return true;
             }
             if (k == KeyEvent.KEYCODE_DPAD_UP) {
@@ -3536,7 +3591,7 @@ public class MainActivity extends Activity {
                     int totalGridRows = (tiles.size() + cols - 1) / cols;
                     if (curGridRow + 1 < totalGridRows) {
                         focusIndex(Math.min(i + cols, tiles.size() - 1));
-                    }
+                    } else if(curGridRow==0&&!folderMode&&allAppsFooter!=null)allAppsFooter.requestFocus();
                 }
                 return true;
             }
@@ -3955,7 +4010,7 @@ public class MainActivity extends Activity {
      */
     void scrollToRow(int row) {
         int focusGrowY = Math.round(tileH * (FOCUS_SCALE - 1f) / 2f);
-        int dockPadVScaled = focusGrowY + dp(12);
+        int dockPadVScaled = dockPadVertical();
         int rowH = tileH + labelH + gap / 2;
         int rowTop = !hasDock() ? shelfH + row * rowH
                 : row == 0 ? shelfH
@@ -4876,7 +4931,7 @@ public class MainActivity extends Activity {
         layer.setClipChildren(false);
         boolean blurryBg = ControlPanelOverlay.isBlurryBgMode(this);
         if (blurryBg) {
-            addBlurredBackdrop(layer, 0x80000000);
+            addBlurredBackdrop(layer, 0x66000000, true);
         } else {
             View dim = new View(this);
             dim.setBackgroundColor(0x38000000);
@@ -5348,6 +5403,7 @@ public class MainActivity extends Activity {
         netEthernet = eth;
         netBars = bars;
         netIcon.setImageBitmap(netGlyph(state, eth, bars, dp(20)));
+        if(networkLabel!=null)networkLabel.setText(state!=2?I18n.resourceString(this,state==0?R.string.network_offline:R.string.network_no_internet):eth?"LAN":nc!=null&&nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":I18n.resourceString(this,R.string.network_online));
         netIcon.setContentDescription(I18n.resourceString(this, state == 2 ? R.string.network_online
                 : state == 1 ? R.string.network_no_internet : R.string.network_offline));
         // Back online: refresh what needs the internet (including Live News & Home Dashboard widgets!).
@@ -5900,7 +5956,9 @@ public class MainActivity extends Activity {
      * The whole Home Screen (artwork, dock, cards, status row) blurred and dimmed behind an overlay:
      * a quarter-size snapshot taken once when the overlay opens, then blurred off the GPU path.
      */
-    void addBlurredBackdrop(FrameLayout layer, int dim) {
+    void addBlurredBackdrop(FrameLayout layer, int dim) { addBlurredBackdrop(layer,dim,false); }
+
+    void addBlurredBackdrop(FrameLayout layer, int dim, boolean gentle) {
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.FIT_XY);
         boolean bakedDim = false;
@@ -5910,7 +5968,7 @@ public class MainActivity extends Activity {
             Canvas c = new Canvas(snap);
             c.scale(w / (float) screenW, h / (float) screenH);
             root.draw(c);
-            Bitmap blurred = Ui.blur(snap, w / 2, h / 2, 4, 3);
+            Bitmap blurred = gentle ? Ui.blur(snap,w,h,2,2) : Ui.blur(snap, w / 2, h / 2, 4, 3);
             snap.recycle();
             if (blurred != null) {
                 new Canvas(blurred).drawColor(dim);

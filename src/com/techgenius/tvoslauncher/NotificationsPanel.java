@@ -66,6 +66,12 @@ final class NotificationsPanel {
         this.rootContainer.setOrientation(LinearLayout.VERTICAL);
         this.rootContainer.setClipChildren(false);
         this.rootContainer.setClipToPadding(false);
+        this.rootContainer.setPadding(dp(10),dp(10),dp(10),dp(10));
+        GradientDrawable shell = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                blurryBg ? new int[]{0xF321252D,0xF31B1F27}
+                         : new int[]{0xD921252D,0xD91B1F27});
+        shell.setCornerRadius(dp(20));
+        this.rootContainer.setBackground(shell);
         I18n.keepLtr(host, this.rootContainer);
 
         // Header row
@@ -76,7 +82,7 @@ final class NotificationsPanel {
         header.setClipToPadding(false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.bottomMargin = dp(12);
+        hlp.bottomMargin = dp(8);
 
         ImageView bellIv = new ImageView(host);
         bellIv.setImageBitmap(Glyphs.get("bell", dp(18), 0xF2FFFFFF));
@@ -88,8 +94,8 @@ final class NotificationsPanel {
         title.setText(I18n.resourceString(host, R.string.notifications_title));
         title.setTextColor(0xF2FFFFFF);
         title.setTypeface(Ui.font(host, "semibold"));
-        Ui.textSize(title, 16f);
-        title.setShadowLayer(dp(8), 0, dp(2), 0x99000000);
+        Ui.textSize(title, 16.5f);
+        title.setIncludeFontPadding(false);
         header.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -113,12 +119,9 @@ final class NotificationsPanel {
         settingsBtn.setFocusableInTouchMode(true);
         settingsBtn.setClickable(true);
         settingsBtn.setContentDescription(I18n.resourceString(host, R.string.settings_notif_hidden_apps));
-        final MainActivity.LiquidGlass gearGlass = new MainActivity.LiquidGlass(
-                dp(14), 0x22FFFFFF, blurryBg ? host.glassSource : () -> null, host.screenW, host.screenH, host.unit)
-                .adaptive().darker(blurryBg ? 0x52 : 0x3E);
-        gearGlass.lens = dp(5);
+        final GradientDrawable gearGlass = surface(10, false);
         final GradientDrawable gearFocusBg = new GradientDrawable();
-        gearFocusBg.setShape(GradientDrawable.OVAL);
+        gearFocusBg.setCornerRadius(dp(10));
         gearFocusBg.setColor(0xF7FFFFFF);
         final Bitmap gearIconNormal = Glyphs.get("gear", dp(19), 0xE6FFFFFF);
         final Bitmap gearIconFocus = Glyphs.get("gear", dp(19), 0xFF111318);
@@ -151,16 +154,14 @@ final class NotificationsPanel {
         clearAllBtn.setText(I18n.resourceString(host, R.string.notifications_clear_all));
         clearAllBtn.setTextColor(0xE6FFFFFF);
         clearAllBtn.setTypeface(Ui.font(host, "semibold"));
-        Ui.textSize(clearAllBtn, 12f);
+        Ui.textSize(clearAllBtn, 12.5f);
+        clearAllBtn.setIncludeFontPadding(false);
         clearAllBtn.setFocusable(true);
         clearAllBtn.setClickable(true);
         clearAllBtn.setPadding(dp(13), dp(6), dp(13), dp(6));
-        final MainActivity.LiquidGlass clearGlass = new MainActivity.LiquidGlass(
-                dp(15), 0x22FFFFFF, blurryBg ? host.glassSource : () -> null, host.screenW, host.screenH, host.unit)
-                .adaptive().darker(blurryBg ? 0x52 : 0x3E);
-        clearGlass.lens = dp(5);
+        final GradientDrawable clearGlass = surface(10, false);
         final GradientDrawable clearFocusBg = new GradientDrawable();
-        clearFocusBg.setCornerRadius(dp(15));
+        clearFocusBg.setCornerRadius(dp(10));
         clearFocusBg.setColor(0xF7FFFFFF);
         clearAllBtn.setBackground(clearGlass);
         clearAllBtn.setOnFocusChangeListener((v, has) -> {
@@ -259,7 +260,7 @@ final class NotificationsPanel {
         }
         clearAllBtn.setVisibility(anyClearable ? View.VISIBLE : View.GONE);
 
-        final int maxListH = Math.max(dp(180), maxHeight - dp(46));
+        final int maxListH = Math.max(dp(100), maxHeight - dp(65));
         final ScrollView sv = new ScrollView(host) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -325,17 +326,20 @@ final class NotificationsPanel {
         }
     }
 
+    private GradientDrawable surface(int radius, boolean secondary) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(radius));
+        d.setColor(secondary ? 0xFF3B4450 : blurryBg ? 0xFF2C323B : 0xE82C323B);
+        return d;
+    }
+
     private void buildAccessNeededCard() {
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClipChildren(false);
         card.setClipToPadding(false);
         card.setPadding(dp(18), dp(18), dp(18), dp(18));
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                dp(22), 0x24FFFFFF, blurryBg ? host.glassSource : () -> null, host.screenW, host.screenH, host.unit)
-                .adaptive().darker(blurryBg ? 0x59 : 0x45);
-        glass.lens = dp(7);
-        card.setBackground(glass);
+        card.setBackground(surface(12, false));
 
         FrameLayout badge = new FrameLayout(host);
         GradientDrawable badgeBg = new GradientDrawable();
@@ -361,7 +365,7 @@ final class NotificationsPanel {
         desc.setText(I18n.resourceString(host, R.string.notifications_access_desc));
         desc.setTextColor(0xB0FFFFFF);
         desc.setTypeface(Ui.font(host, "regular"));
-        Ui.textSize(desc, 12f);
+        Ui.textSize(desc, 13f);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dlp.topMargin = dp(5);
@@ -372,16 +376,15 @@ final class NotificationsPanel {
         btn.setText(I18n.resourceString(host, R.string.notifications_enable_btn));
         btn.setTextColor(0xFFFFFFFF);
         btn.setTypeface(Ui.font(host, "semibold"));
-        Ui.textSize(btn, 12.5f);
+        Ui.textSize(btn, 13f);
+        btn.setIncludeFontPadding(false);
         btn.setGravity(Gravity.CENTER);
         btn.setFocusable(true);
         btn.setClickable(true);
         btn.setPadding(dp(16), dp(9), dp(16), dp(9));
-        final MainActivity.LiquidGlass btnGlass = new MainActivity.LiquidGlass(
-                dp(18), 0x2FFFFFFF, blurryBg ? host.glassSource : () -> null, host.screenW, host.screenH, host.unit)
-                .adaptive().darker(blurryBg ? 0x45 : 0x35);
+        final GradientDrawable btnGlass = surface(10, true);
         final GradientDrawable btnFocusBg = new GradientDrawable();
-        btnFocusBg.setCornerRadius(dp(18));
+        btnFocusBg.setCornerRadius(dp(10));
         btnFocusBg.setColor(0xF7FFFFFF);
         btn.setBackground(btnGlass);
         btn.setOnFocusChangeListener((v, has) -> {
@@ -407,11 +410,7 @@ final class NotificationsPanel {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(18), dp(18), dp(18), dp(18));
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                dp(22), 0x1EFFFFFF, blurryBg ? host.glassSource : () -> null, host.screenW, host.screenH, host.unit)
-                .adaptive().darker(blurryBg ? 0x59 : 0x45);
-        glass.lens = dp(7);
-        card.setBackground(glass);
+        card.setBackground(surface(12, false));
 
         FrameLayout badge = new FrameLayout(host);
         GradientDrawable badgeBg = new GradientDrawable();
@@ -432,14 +431,14 @@ final class NotificationsPanel {
         title.setText(I18n.resourceString(host, R.string.notifications_empty_title));
         title.setTextColor(0xD8FFFFFF);
         title.setTypeface(Ui.font(host, "semibold"));
-        Ui.textSize(title, 13.5f);
+        Ui.textSize(title, 14.5f);
         col.addView(title);
 
         TextView sub = new TextView(host);
         sub.setText(I18n.resourceString(host, R.string.notifications_empty_desc));
-        sub.setTextColor(0x88FFFFFF);
+        sub.setTextColor(0xBFFFFFFF);
         sub.setTypeface(Ui.font(host, "regular"));
-        Ui.textSize(sub, 11.5f);
+        Ui.textSize(sub, 12.5f);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = dp(2);
@@ -460,12 +459,9 @@ final class NotificationsPanel {
         card.setClipChildren(false);
         card.setClipToPadding(false);
 
-        final MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                dp(20), 0x24FFFFFF, blurryBg ? host.glassSource : () -> null, host.screenW, host.screenH, host.unit)
-                .adaptive().darker(blurryBg ? 0x59 : 0x45);
-        glass.lens = dp(7);
+        final GradientDrawable glass = surface(12, false);
         final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setCornerRadius(dp(20));
+        focusBg.setCornerRadius(dp(12));
         focusBg.setColor(0xF7FFFFFF);
         card.setBackground(glass);
 
@@ -501,18 +497,18 @@ final class NotificationsPanel {
 
         final TextView appTv = new TextView(host);
         appTv.setText(item.appName != null ? item.appName : "");
-        appTv.setTextColor(0x9EFFFFFF);
+        appTv.setTextColor(0xBFFFFFFF);
         appTv.setTypeface(Ui.font(host, "semibold"));
-        Ui.textSize(appTv, 11f);
+        Ui.textSize(appTv, 12f);
         appTv.setSingleLine(true);
         appTv.setEllipsize(TextUtils.TruncateAt.END);
         metaRow.addView(appTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final TextView timeTv = new TextView(host);
         timeTv.setText(formatRelativeTime(item.postTime));
-        timeTv.setTextColor(0x88FFFFFF);
+        timeTv.setTextColor(0xBFFFFFFF);
         timeTv.setTypeface(Ui.font(host, "medium"));
-        Ui.textSize(timeTv, 10.5f);
+        Ui.textSize(timeTv, 11.5f);
         timeTv.setSingleLine(true);
         LinearLayout.LayoutParams timeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -527,8 +523,8 @@ final class NotificationsPanel {
             titleTv.setText(item.title);
             titleTv.setTextColor(0xF5FFFFFF);
             titleTv.setTypeface(Ui.font(host, "semibold"));
-            Ui.textSize(titleTv, 13.5f);
-            titleTv.setMaxLines(1);
+            Ui.textSize(titleTv, 14.5f);
+            titleTv.setMaxLines(2);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -544,7 +540,7 @@ final class NotificationsPanel {
             bodyTv.setText(item.text);
             bodyTv.setTextColor(0xC2FFFFFF);
             bodyTv.setTypeface(Ui.font(host, "regular"));
-            Ui.textSize(bodyTv, 12f);
+            Ui.textSize(bodyTv, 13f);
             bodyTv.setMaxLines(2);
             bodyTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams bdl = new LinearLayout.LayoutParams(
@@ -559,8 +555,8 @@ final class NotificationsPanel {
 
         card.setOnFocusChangeListener((v, has) -> {
             card.setBackground(has ? focusBg : glass);
-            appTv.setTextColor(has ? 0x99111318 : 0x9EFFFFFF);
-            timeTv.setTextColor(has ? 0x80111318 : 0x88FFFFFF);
+            appTv.setTextColor(has ? 0xB3111318 : 0xBFFFFFFF);
+            timeTv.setTextColor(has ? 0xB3111318 : 0xBFFFFFFF);
             if (titleTv != null) titleTv.setTextColor(has ? 0xFF111318 : 0xF5FFFFFF);
             if (bodyTv != null) bodyTv.setTextColor(has ? 0xCC111318 : 0xC2FFFFFF);
             v.setTranslationZ(has ? dp(6) : 0);

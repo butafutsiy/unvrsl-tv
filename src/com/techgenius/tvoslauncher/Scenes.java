@@ -450,7 +450,7 @@ public final class Scenes {
 
     public static boolean isShowGreetingEnabled(Context c) {
         if (c == null) return true;
-        return prefs(c).getBoolean("show_greeting_line", true);
+        return prefs(c).getBoolean("show_greeting_line", isScenesLook(c)); // preserve explicit preference; Classic defaults to date only
     }
 
     public static void setShowGreetingEnabled(Context c, boolean enabled) {
@@ -1985,7 +1985,7 @@ public final class Scenes {
             boolean isRounded = CLOCK_STYLE_ROUNDED.equals(style);
 
             android.graphics.Typeface tf = isDuo
-                    ? Ui.font(ctx, "medium")
+                    ? Ui.font(ctx, classicClockOnlyMode ? "semibold" : "medium")
                     : isRounded
                     ? Ui.font(ctx, "clock_rounded")
                     : Ui.font(ctx, "clock");
@@ -2013,9 +2013,9 @@ public final class Scenes {
             }
 
             String timeStr = formatTime(ctx);
-            float baseClockSizeU = classicClockOnlyMode ? 186f : sp.clockSizeU;
-            float clockPx = (isRounded ? baseClockSizeU * 0.78f : isDuo ? baseClockSizeU * 0.84f : baseClockSizeU) * u;
-            float scaleY = isRounded ? 1.24f : isDuo ? 1.24f : 1.0f;
+            float baseClockSizeU = classicClockOnlyMode ? 105f : sp.clockSizeU;
+            float clockPx = (classicClockOnlyMode ? baseClockSizeU : isRounded ? baseClockSizeU * 0.78f : isDuo ? baseClockSizeU * 0.84f : baseClockSizeU) * u;
+            float scaleY = classicClockOnlyMode ? 1f : (isRounded || isDuo ? 1.24f : 1f);
             float letterSp = isDuo ? 0.01f : isRounded ? -0.01f : -0.02f;
 
             clockFillPaint.setTextSize(clockPx);
@@ -2030,7 +2030,7 @@ public final class Scenes {
             clockShadowPaint.setLetterSpacing(letterSp);
 
             float greetPx = 12.5f * u;
-            float datePx = 13.5f * u;
+            float datePx = (classicClockOnlyMode ? 14f : 13.5f) * u;
             String defClockPos = getDefaultClockPos(ctx);
             boolean useUserClockPos;
             String activeClockPos;
@@ -2056,14 +2056,14 @@ public final class Scenes {
             float topOffsetU = isRightAligned ? 62f : 19f;
             float baseDateTopU = (classicClockOnlyMode || smallClockMode) ? 45f : sp.dateTopU;
             float baseClockTopU = classicClockOnlyMode ? 68f : sp.clockTopU;
-            float dateBaselineY = Math.max((46f + topOffsetU) * u, (baseDateTopU + topOffsetU) * u);
+            float dateBaselineY = classicClockOnlyMode ? 102f*u : Math.max((46f + topOffsetU) * u, (baseDateTopU + topOffsetU) * u);
             float greetBaselineY = dateBaselineY - (18.5f * u);
 
             clockFillPaint.getTextBounds("0847", 0, 4, digitBounds);
             float rawCapH = Math.max(clockPx * 0.68f, -digitBounds.top);
             float visualCapH = rawCapH * scaleY;
             float minClockTopY = dateBaselineY + (14f * u);
-            float clockVisualTopY = Math.max((baseClockTopU + topOffsetU) * u, minClockTopY);
+            float clockVisualTopY = classicClockOnlyMode ? 120f*u : Math.max((baseClockTopU + topOffsetU) * u, minClockTopY);
             float baselineY = clockVisualTopY + visualCapH;
 
             float textW = measureClockWidth(timeStr, clockFillPaint, u, isDuo, isRounded);
@@ -2199,7 +2199,7 @@ public final class Scenes {
                     greetPaint.clearShadowLayer();
                 } else {
                     greetPaint.setColor(Color.argb(215, 240, 242, 248));
-                    greetPaint.setShadowLayer(7f * u, 0f, 1.5f * u, Color.argb(135, 0, 0, 0));
+                    greetPaint.setShadowLayer((classicClockOnlyMode?1.8f:7f) * u, 0f, 1.0f * u, Color.argb(135, 0, 0, 0));
                 }
                 float greetW = greetPaint.measureText(greeting);
                 float greetX;
@@ -2219,7 +2219,7 @@ public final class Scenes {
 
             String dateStr = I18n.formatSceneDate(ctx, new Date());
             String fullHeader = dateStr;
-            if (weatherTemp != null && !weatherTemp.isEmpty()) {
+            if (weatherTemp != null && !weatherTemp.isEmpty() && (!classicClockOnlyMode || !HomeDashboard.isEnabled(ctx) || !HomeDashboard.isWidgetWeatherEnabled(ctx))) {
                 String wxDesc = weatherDesc != null && !weatherDesc.isEmpty()
                         ? " " + weatherDesc : "";
                 fullHeader = dateStr + "   ·   " + weatherTemp + wxDesc;
@@ -2231,7 +2231,7 @@ public final class Scenes {
                 datePaint.clearShadowLayer();
             } else {
                 datePaint.setColor(Color.argb(246, 248, 248, 252));
-                datePaint.setShadowLayer(8f * u, 0f, 1.5f * u, Color.argb(145, 0, 0, 0));
+                datePaint.setShadowLayer((classicClockOnlyMode?1.8f:8f) * u, 0f, 1.0f * u, Color.argb(145, 0, 0, 0));
             }
             float dateW = datePaint.measureText(fullHeader);
             float dateX;
@@ -2301,6 +2301,7 @@ public final class Scenes {
         private final Matrix duoScaleMatrix = new Matrix();
 
         private static final float DUO_SCALE_X = 0.80f;
+        private float clockDuoScaleX(){return classicClockOnlyMode?1f:DUO_SCALE_X;}
 
         private void appendDuoTextPath(TextPaint paint, String str, float destX, float baselineY,
                                        float scaleY, android.graphics.Path outPath) {
@@ -2317,7 +2318,7 @@ public final class Scenes {
                 duoSubPath.addPath(digit);
             }
             duoScaleMatrix.reset();
-            duoScaleMatrix.setScale(DUO_SCALE_X, scaleY, 0f, baselineY);
+            duoScaleMatrix.setScale(clockDuoScaleX(), scaleY, 0f, baselineY);
             duoScaleMatrix.postTranslate(destX, 0f);
             duoSubPath.transform(duoScaleMatrix);
             outPath.addPath(duoSubPath);
@@ -2337,7 +2338,7 @@ public final class Scenes {
             if (colonIdx < 0) return paint.measureText(timeStr);
             String hrs = timeStr.substring(0, colonIdx);
             String mins = timeStr.substring(colonIdx + 1);
-            float sx = isDuo ? DUO_SCALE_X : 1f;
+            float sx = isDuo ? clockDuoScaleX() : 1f;
             float colonSpace = (isDuo ? 20f : 24f) * u;
             float digitsW = isDuo ? (hrs.length() + mins.length()) * duoDigitSlot(paint)
                     : paint.measureText(hrs) + paint.measureText(mins);
@@ -2356,9 +2357,9 @@ public final class Scenes {
             int colonIdx = (isDuo || isRounded) ? timeStr.indexOf(':') : -1;
             boolean isUncoveredBg = classicClockOnlyMode || ls == null || ls.fg == null;
 
-            if (!customColor && !wet && isUncoveredBg && ls != null && ls.dockGlass) {
+            if ((classicClockOnlyMode || (!customColor && !wet && isUncoveredBg && ls != null && ls.dockGlass)) && ls!=null) {
                 drawDockGlassClock(canvas, timeStr, startX, baselineY, scaleY, rawCapH, clockPx, u,
-                        isDuo, colonIdx, fillP, ls.clockLum >= .50f);
+                        isDuo, colonIdx, fillP, ls.clockLum >= .50f,customColor);
                 return;
             }
 
@@ -2368,7 +2369,7 @@ public final class Scenes {
                 // Duo proportions and true-circle colon dots.
                 String hrs = timeStr.substring(0, colonIdx);
                 String mins = timeStr.substring(colonIdx + 1);
-                float hrsW = hrs.length() * duoDigitSlot(fillP) * DUO_SCALE_X;
+                float hrsW = hrs.length() * duoDigitSlot(fillP) * clockDuoScaleX();
                 float colonSpace = 20f * u;
                 float colonCx = startX + hrsW + colonSpace * 0.5f;
                 float minsX = startX + hrsW + colonSpace;
@@ -2378,7 +2379,7 @@ public final class Scenes {
                 appendDuoTextPath(fillP, mins, minsX, baselineY, scaleY, duoClockPath);
 
                 float visualCapH = rawCapH * scaleY;
-                float dotR = visualCapH * 0.048f;
+                float dotR = classicClockOnlyMode ? clockPx*.064f : visualCapH * 0.048f;
                 float dotY1 = baselineY - visualCapH * 0.65f;
                 float dotY2 = baselineY - visualCapH * 0.36f;
                 duoClockPath.addCircle(colonCx, dotY1, dotR, android.graphics.Path.Direction.CW);
@@ -2479,19 +2480,19 @@ public final class Scenes {
          */
         private void drawDockGlassClock(Canvas canvas, String timeStr, float startX, float baselineY,
                                         float scaleY, float rawCapH, float clockPx, float u,
-                                        boolean isDuo, int colonIdx, TextPaint fillP, boolean bright) {
+                                        boolean isDuo, int colonIdx, TextPaint fillP, boolean bright, boolean customColor) {
             android.graphics.Path path = new android.graphics.Path();
             if (isDuo && colonIdx >= 0) {
                 String hrs = timeStr.substring(0, colonIdx);
                 String mins = timeStr.substring(colonIdx + 1);
-                float hrsW = hrs.length() * duoDigitSlot(fillP) * DUO_SCALE_X;
+                float hrsW = hrs.length() * duoDigitSlot(fillP) * clockDuoScaleX();
                 float colonSpace = 20f * u;
                 float colonCx = startX + hrsW + colonSpace * 0.5f;
                 float minsX = startX + hrsW + colonSpace;
                 appendDuoTextPath(fillP, hrs, startX, baselineY, scaleY, path);
                 appendDuoTextPath(fillP, mins, minsX, baselineY, scaleY, path);
                 float visualCapH = rawCapH * scaleY;
-                float dotR = visualCapH * 0.048f;
+                float dotR = classicClockOnlyMode ? clockPx*.064f : visualCapH * 0.048f;
                 path.addCircle(colonCx, baselineY - visualCapH * 0.65f, dotR, android.graphics.Path.Direction.CW);
                 path.addCircle(colonCx, baselineY - visualCapH * 0.36f, dotR, android.graphics.Path.Direction.CW);
             } else if (colonIdx >= 0) {
@@ -2524,6 +2525,10 @@ public final class Scenes {
                 }
             }
 
+            if(classicClockOnlyMode && customColor){
+                // Chosen solid/gradient colour is retained, no heavy decorative double outline.
+                fillP.setAlpha(255);canvas.drawPath(path,fillP);return;
+            }
             // At final display resolution, keep the digits themselves crisp. A soft,
             // high-opacity frost over the original wallpaper tint looks like a single
             // glass surface, not hollow outlined type. Adapt the body to bright scenes.
@@ -2540,8 +2545,8 @@ public final class Scenes {
             canvas.drawPath(path, fillP);
 
             clockFrostPaint.setShader(new LinearGradient(0f, bounds.top, 0f, bounds.bottom,
-                    bright ? 0xC13A434F : 0xD6F1F4FC,
-                    bright ? 0xD1272D38 : 0xB8BCCBE7, Shader.TileMode.CLAMP));
+                    bright ? 0xC13A434F : (classicClockOnlyMode?0xECF5F7FF:0xD6F1F4FC),
+                    bright ? 0xD1272D38 : (classicClockOnlyMode?0xD6D0D9EF:0xB8BCCBE7), Shader.TileMode.CLAMP));
             clockFrostPaint.setAlpha(255);
             canvas.drawPath(path, clockFrostPaint);
 
@@ -2549,7 +2554,7 @@ public final class Scenes {
             clockStrokePaint.setShader(null);
             clockStrokePaint.setColor(bright ? 0x42FFFFFF : 0x4AFFFFFF);
             clockStrokePaint.setStrokeWidth(Math.max(.75f, .65f * u));
-            canvas.drawPath(path, clockStrokePaint);
+            if(!classicClockOnlyMode)canvas.drawPath(path, clockStrokePaint);
         }
 
         private void drawCenterCrop(Canvas canvas, Bitmap bmp, int viewW, int viewH) {
