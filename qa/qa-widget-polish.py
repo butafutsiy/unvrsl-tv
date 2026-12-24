@@ -215,14 +215,23 @@ def main():
     shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
     key("DPAD_UP");t=shot("30-bright-home-720p");widget_bounds(t)
     req(find(t,"UNVRSL TV") is not None,"Wordmark missing on bright 720p Home")
-    shell("am","start","-W","-n",PKG+"/com.techgenius.tvoslauncher.SettingsActivity","--es","page","look")
-    tap("Appearance and scenes");time.sleep(1.0)
-    if any("Appearance and scenes" in f[2] for f in focus(tree())):key("DPAD_RIGHT")
-    tap("Big Clock (Night Scene style)",limit=22)
-    # Toggling rebuilds the settings list and may return focus to the sidebar.
-    tap("Appearance and scenes");time.sleep(1.0)
-    if any("Appearance and scenes" in f[2] for f in focus(tree())):key("DPAD_RIGHT")
-    tap("Clock",limit=18)
+    def clock_setting(label, suffix):
+        # The public Settings entry supports a scroll offset. Use it first, and
+        # navigate focus with the actual remote if the sought row is not visible.
+        shell("am","start","-W","-n",PKG+"/com.techgenius.tvoslauncher.SettingsActivity","--es","page","look","--ei","scroll_y","300")
+        time.sleep(2);t=shot("30-settings-"+suffix)
+        for attempt in range(10):
+            n=find(t,label)
+            if n is not None:
+                l,top,r,b=map(int,re.findall(r"-?\d+",n.get("bounds","")))
+                if r>l and b>top:
+                    shell("input","tap",(l+r)//2,(top+b)//2);time.sleep(.8);return
+            # Scroll the actual settings content, not the sidebar. No prefs mutation.
+            start_y,end_y=(310,600) if attempt<3 else (600,310)
+            shell("input","swipe",1000,start_y,1000,end_y,350);time.sleep(.7);t=tree()
+        raise RuntimeError("Could not reach "+label+": "+str(labels(t)))
+    clock_setting("Big Clock (Night Scene style)","big")
+    clock_setting("Clock","format")
     t=shot("31-small-clock-settings")
     req("24 hour" in labels(t),"24-hour clock setting failed")
     shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
