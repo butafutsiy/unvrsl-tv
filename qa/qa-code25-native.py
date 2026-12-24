@@ -263,7 +263,7 @@ def catalog_flow():
     req(("!"+FIXPKG) in hidden.get("order","").splitlines(),"Hidden package not persisted")
     req(FIXPKG not in hidden.get("favorites","").splitlines(),"Hidden package stayed pinned")
     key("BACK",1.2);settings_open();key("DPAD_DOWN",.5);key("DPAD_CENTER",1)
-    seek_row("скрытые","приложения")
+    for _ in range(5):key("DPAD_DOWN",.35)
     key("DPAD_CENTER",1.5);txt=snap_ocr("catalog-hidden")
     assert_text(txt,"скрытые","вернуть","qa")
     key("DPAD_CENTER",1.3)
@@ -307,7 +307,7 @@ def tap_native(label):
         time.sleep(.5)
     raise RuntimeError("Missing native button "+label)
 def widgets_open():
-    settings_open();seek_row("виджеты");key("DPAD_CENTER",1.3)
+    settings_open();seq("DPAD_DOWN","DPAD_DOWN");key("DPAD_CENTER",1.3)
     assert_text(snap_ocr("widgets-"+str(time.monotonic_ns())),"виджеты","часы")
 def centered_weather(im,tag):
     w,h=im.size
@@ -323,12 +323,12 @@ def centered_weather(im,tag):
     req("погода" not in cards,"Duplicate weather card while inline mode enabled")
     return True
 def set_inline_weather(enable):
-    widgets_open();seek_row("погода","часами");key("DPAD_CENTER",1.0)
+    widgets_open();key("DPAD_DOWN",.45);key("DPAD_CENTER",1.0)
     p=read_prefs("unvrsl_dashboard_v1");req(p.get("center_weather")==("true" if enable else "false"),"Inline weather toggle did not persist")
     close_to_home()
 def widget_prefs():
     # Open the native widgets page, then actual user note editor.
-    widgets_open();seek_row("заметки");key("DPAD_CENTER",1)
+    widgets_open();seq("DPAD_DOWN","DPAD_DOWN");key("DPAD_CENTER",1)
     assert_text(snap_ocr("widgets-note-settings"),"заметки","заметки","предпросмотр")
     key("DPAD_DOWN");key("DPAD_CENTER",1.2)
     t=native_tree();req(find_node(t,"Сохранить") is not None,"Native note editor missing")
@@ -345,19 +345,19 @@ def widget_prefs():
     req(read_prefs("unvrsl_dashboard_v1").get("note")=="Code25NativeNote","New widget note lost after restart")
     frame("home-widget-note-private-restart")
     # Explicit preview opt-in and reversal through native widget settings.
-    widgets_open();seek_row("заметки");key("DPAD_CENTER",1.1)
+    widgets_open();seq("DPAD_DOWN","DPAD_DOWN");key("DPAD_CENTER",1.1)
     seq("DPAD_DOWN","DPAD_DOWN");key("DPAD_CENTER",1.1)
     req(read_prefs("unvrsl_dashboard_v1").get("note_preview")=="true","Preview opt-in not persisted")
     close_to_home()
     public=ocr_img(frame("note-visible-opt-in",3),"note-visible-opt-in")
     assert_text(public,"code25nativenote","code25native")
     # Return to private default and independently verify center clock toggle.
-    widgets_open();seek_row("заметки");key("DPAD_CENTER",1)
+    widgets_open();seq("DPAD_DOWN","DPAD_DOWN");key("DPAD_CENTER",1)
     seq("DPAD_DOWN","DPAD_DOWN");key("DPAD_CENTER",1)
     req(read_prefs("unvrsl_dashboard_v1").get("note_preview")=="false","Preview opt-out not persisted")
     key("BACK",.8) # widgets root
     for _ in range(8):key("DPAD_UP",.15)
-    seek_row("часы","центру");key("DPAD_CENTER",.8)
+    key("DPAD_CENTER",.8)
     req(read_prefs("unvrsl_dashboard_v1").get("center_clock")=="false","Clock toggle off not persisted")
     close_to_home();clock_off=frame("center-clock-off",2);weather_metric(clock_off,"clock-off",False)
     w,h=clock_off.size
@@ -376,10 +376,11 @@ def widget_prefs():
     bottom_delta=abs(lum(.15,.468,.23,.474)-lum(.15,.479,.23,.485))
     req(max(edge_delta,bottom_delta)>5,"Widget card glass/fallback surface invisible")
     (OUT/"alternate-clock-visual.json").write_text(json.dumps({"focusWhiteFraction":white,"cardEdgeDelta":edge_delta,"cardBottomDelta":bottom_delta}))
-    widgets_open();seek_row("часы","центру");key("DPAD_CENTER",1)
+    widgets_open();key("DPAD_CENTER",1)
     req(read_prefs("unvrsl_dashboard_v1").get("center_clock")=="true","Clock toggle on not persisted")
     # Reorder widgets from actual native settings; restore original order.
-    seek_row("порядок","карточек");key("DPAD_CENTER",.9);assert_text(snap_ocr("widget-order"),"порядок","заметки")
+    for _ in range(6):key("DPAD_DOWN",.3)
+    key("DPAD_CENTER",.9);assert_text(snap_ocr("widget-order"),"порядок","заметки")
     key("DPAD_RIGHT",.7)
     moved=read_prefs("unvrsl_dashboard_v1").get("order","")
     req(moved.startswith("weather,notes"),"Widget order move right not persisted")

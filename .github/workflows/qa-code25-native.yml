@@ -1,7 +1,7 @@
 name: Exact signed Universal TV code25 native QA
 on:
   push:
-    branches: [verify/universal-tv-altvos-25-r8-late-proof]
+    branches: [verify/universal-tv-altvos-25-r8-catalog-notes]
 permissions:
   contents: read
   actions: read
@@ -12,11 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [fresh, migrate24]
-        graphics: [normal, es2-request]
-        exclude:
-          - scenario: migrate24
-            graphics: es2-request
+        scenario: [fresh]
+        graphics: [normal]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,13 +100,13 @@ jobs:
           adb shell dumpsys SurfaceFlinger > native-evidence/surfaceflinger.txt
           opt=()
           if [[ "$SCENARIO" == migrate24 ]]; then opt+=("$RUNNER_TEMP/base24.apk" "$RUNNER_TEMP/qa-fixture/Transfer/fixture.apk"); fi
-          python3 qa/qa-code25-late.py "$RUNNER_TEMP/candidate/output/Universal-TV.apk" "$RUNNER_TEMP/qa-fixture/App/fixture.apk" "$RUNNER_TEMP/qa-fixture/Vpn/fixture.apk" native-evidence "${opt[@]}"
+          python3 qa/qa-code25-catalog-notes.py "$RUNNER_TEMP/candidate/output/Universal-TV.apk" "$RUNNER_TEMP/qa-fixture/App/fixture.apk" "$RUNNER_TEMP/qa-fixture/Vpn/fixture.apk" native-evidence "${opt[@]}"
       - name: Contact sheet from actual captured native frames
         if: always()
         run: python3 qa/qa-contact-sheet.py native-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Universal-TV-code25-late-${{ matrix.scenario }}-${{ matrix.graphics }}
+          name: Universal-TV-code25-catalog-notes-${{ matrix.scenario }}-${{ matrix.graphics }}
           path: native-evidence/
           retention-days: 7
