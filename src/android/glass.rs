@@ -1,6 +1,7 @@
 mod damage;
 mod es2;
 mod optics;
+mod widgets;
 use super::{Android, Launcher};
 use jni::objects::JValue;
 use slint::Model;
@@ -146,6 +147,7 @@ impl BasicWall {
     fn release_dock(&mut self, ui: &Launcher) {
         if let Some(dock) = self.dock.take() {
             ui.set_es2_dock(Image::default());
+            ui.set_widget_glass(slint::ModelRc::default());
             dock.release(&self.gl);
         }
     }
@@ -237,6 +239,7 @@ impl Resume {
         let mut slot = self.surface.borrow_mut();
         let Some(surface) = slot.as_mut() else { return };
         stop_movie(android);
+        surface.widgets.clear(&surface.gl, ui);
         surface.set_parked(true);
         surface.streaming = false;
         surface.last = None;
@@ -365,7 +368,8 @@ pub(super) fn install(
                         Optics::detach(&ui);
                         ui.set_glass_ready(false);
                         ui.set_glass(Image::default());
-                        if let Some(surface) = glass.take() {
+                        if let Some(mut surface) = glass.take() {
+                            surface.widgets.clear(&surface.gl, &ui);
                             stop_movie(&android);
                             surface.release();
                         }
@@ -381,7 +385,8 @@ pub(super) fn install(
                 Optics::detach(&ui);
                 ui.set_glass_ready(false);
                 ui.set_glass(Image::default());
-                if let Some(surface) = glass.take() {
+                if let Some(mut surface) = glass.take() {
+                    surface.widgets.clear(&surface.gl, &ui);
                     stop_movie(&android);
                     surface.release();
                 }
@@ -485,6 +490,8 @@ struct Glass {
     gradient: Option<Gradient>,
     artwork: Option<Gradient>,
     panel: glow::UniformLocation,
+    widget_mode: glow::UniformLocation,
+    widgets: widgets::WidgetGlass,
     crop: glow::UniformLocation,
     scene: glow::UniformLocation,
     lower: glow::UniformLocation,
@@ -621,8 +628,9 @@ impl Glass {
                 program(&gl, src)?
             };
             let cleanup = || gl.delete_program(bg);
-            let (Some(panel), Some(crop), Some(scene), Some(lower), Some(entrance), Some(layer)) = (
+            let (Some(panel), Some(widget_mode), Some(crop), Some(scene), Some(lower), Some(entrance), Some(layer)) = (
                 gl.get_uniform_location(bg, "panel"),
+                gl.get_uniform_location(bg, "widgetMode"),
                 gl.get_uniform_location(bg, "crop"),
                 gl.get_uniform_location(bg, "scene"),
                 gl.get_uniform_location(bg, "lower"),
@@ -673,6 +681,8 @@ impl Glass {
                 artwork: Gradient::new(&gl, true),
                 gl,
                 panel,
+                widget_mode,
+                widgets: widgets::WidgetGlass::default(),
                 crop,
                 scene,
                 lower,
@@ -732,6 +742,7 @@ impl Glass {
         self.set_parked(false);
         // Keep processing wallpaper uploads and video shutdown even under Settings.
         if ui.get_settings_opaque() && !ui.get_check_wall() && !self.streaming {
+            self.widgets.clear(&self.gl,ui);
             if let Some(damage) = &mut self.damage {
                 damage.reset();
             }
@@ -888,6 +899,25 @@ impl Glass {
                 gl.use_program(Some(self.background));
                 gl.bind_texture(glow::TEXTURE_2D, images[0]);
             }
+            // The very same backdrop shader and existing offscreen framebuffer
+            // produce four small glass crops. Always reset state before Dock.
+            gl.uniform_1_f32(Some(&self.widget_mode),1.);
+            self.widgets.render(gl,ui,scene,|target,crop| {
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER,Some(self.framebuffer));
+                gl.framebuffer_texture_2d(glow::DRAW_FRAMEBUFFER,glow::COLOR_ATTACHMENT0,glow::TEXTURE_2D,Some(target),0);
+                if gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER)!=glow::FRAMEBUFFER_COMPLETE {
+                    return Err("Incomplete widget framebuffer".into());
+                }
+                gl.viewport(0,0,widgets::SIZE[0],widgets::SIZE[1]);
+                gl.uniform_4_f32_slice(Some(&self.crop),&crop);
+                gl.uniform_4_f32(Some(&self.panel),crop[2]*w as f32/(crop[3]*h as f32),0.50,0.,crop[1]);
+                gl.draw_arrays(glow::TRIANGLES,0,3);
+                Ok(())
+            });
+            gl.uniform_1_f32(Some(&self.widget_mode),0.);
+            gl.uniform_4_f32(Some(&self.crop),0.,0.,0.,0.);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER,None);
+            gl.viewport(0,0,w,h);
             if scene.width > 0.
                 && scene.height > 0.
                 && scene.top + scene.height > 0.
@@ -998,7 +1028,8 @@ impl Glass {
         }
     }
 
-    fn release(self) {
+    fn release(mut self) {
+        self.widgets.release(&self.gl);
         unsafe {
             self.gl.delete_framebuffer(self.framebuffer);
             if let Some(lenses) = self.optics {

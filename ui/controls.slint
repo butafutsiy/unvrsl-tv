@@ -81,7 +81,7 @@ export component Controls inherits Rectangle {
         color:#ffffffc9;font-size:root.u*0.17;vertical-alignment:center;
     }
     TouchArea {}
-    for id in [4,5,8,10,1]: Rectangle {
+    for id in [4,5,8,10,1,11]: Rectangle {
         property <bool> current:root.selected==id;
         property <color> ink:current ? #171917 : #ffffffe0;
         property <Lens> lens:root.lenses[id];
@@ -94,12 +94,12 @@ export component Controls inherits Rectangle {
         height:root.u*lens.h*scale;
         border-radius:self.height/2;
         background:current ? #fafaf8f5 : root.optics ? transparent : root.tint.mix(#40443f,0.28).transparentize(0.20);
-        property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : "Настройки";
+        property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : id==11 ? "Настройки телевизора" : "Настройки лаунчера";
         property <string> status:id==4 ? root.network : id==5 ? (root.vpn-status=="Не обнаружен" ? "Не виден" : root.vpn-status) : "";
         Symbol {
-            action:id==4 ? 4 : id==5 ? 17 : id==8 ? 14 : id==10 ? 13 : 1;
+            action:id==4 ? 4 : id==5 ? 17 : id==8 ? 14 : id==10 ? 13 : id==11 ? 15 : 1;
             ink:((id==4 && root.network!="Нет сети") || (id==5 && root.vpn-status=="Активен")) && !parent.current ? #00eaff : parent.ink;
-            x:id==1 ? root.u*0.22 : root.u*0.19;
+            x:(id==1 || id==11) ? root.u*0.22 : root.u*0.19;
             y:(parent.height - self.height)/2;
             width:root.u*0.33;height:self.width;
             stroke-width:self.width*0.085;

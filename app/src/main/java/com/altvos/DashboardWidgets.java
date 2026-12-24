@@ -73,7 +73,7 @@ final class DashboardWidgets {
         if(!centerWeatherActive())return "";
         JSONObject d=cached("weather");
         boolean valid=d.has("temperature") && city().equals(d.optString("query"));
-        return DashboardPolicy.weatherCaption(valid?d.optInt("temperature"):null, d.optString("condition"),status("weather",d,60*MINUTE));
+        return DashboardPolicy.weatherCaption(city(),valid?d.optInt("temperature"):null,status("weather",d,60*MINUTE));
     }
     boolean enabled(String id){return prefs.getBoolean("show_"+id,true);}
     private String order(){return prefs.getString("order","notes,weather,rates,news");}

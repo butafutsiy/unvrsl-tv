@@ -98,14 +98,15 @@ fn move_between_rows_and_cancel() {
 }
 
 pub(crate) fn panel_move(current: i32, dx: i32, dy: i32) -> i32 {
-    // Native Control Center: two rows of compact tiles, one full-width settings.
-    // 4 Wi-Fi / 5 VPN; 8 Bluetooth / 10 HDMI; 1 Settings.
+    // Native Control Center: two rows of compact tiles, two full-width settings destinations.
+    // 4 Wi-Fi / 5 VPN; 8 Bluetooth / 10 HDMI; 1 Launcher / 11 TV.
     let links = match current {
         4 => [4, 5, 4, 8],
         5 => [4, 5, 5, 10],
         8 => [8, 10, 4, 1],
         10 => [8, 10, 5, 1],
-        1 => [1, 1, 8, 1],
+        1 => [1, 1, 8, 11],
+        11 => [11, 11, 1, 11],
         _ => return 1,
     };
     let direction = match (dx, dy) {
@@ -128,8 +129,10 @@ fn all_controls_reachable() {
         }
         i += 1;
     }
-    assert_eq!(seen.len(), 5);
-    assert!(seen.iter().all(|i| [1,4,5,8,10].contains(i)));
+    assert_eq!(seen.len(), 6);
+    assert!(seen.iter().all(|i| [1,4,5,8,10,11].contains(i)));
+    assert_eq!(panel_move(1,0,1),11);
+    assert_eq!(panel_move(11,0,-1),1);
 }
 
 // The first six tiles of the old saved order become favorites on the first

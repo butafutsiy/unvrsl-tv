@@ -23,9 +23,9 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.showCard("weather",true,false);
         assert !DashboardPolicy.showCard("weather",false,false);
         assert DashboardPolicy.showCard("notes",true,true);
-        assert DashboardPolicy.weatherCaption(-30,"Ясно","").equals("-30° · Ясно");
-        assert DashboardPolicy.weatherCaption(-30,"Ясно","Из кэша").equals("-30° · Ясно · Из кэша");
-        assert DashboardPolicy.weatherCaption(null,"","Нет данных").equals("Погода: Нет данных");
+        assert DashboardPolicy.weatherCaption("Иркутск",-31,"").equals("Иркутск -31°");
+        assert DashboardPolicy.weatherCaption("Иркутск",-31,"Из кэша").equals("Иркутск -31° · Из кэша");
+        assert DashboardPolicy.weatherCaption("Иркутск",null,"Нет данных").equals("Иркутск · Нет данных");
         System.out.println("Dashboard policy tests passed");
     }
 }

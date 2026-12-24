@@ -154,6 +154,13 @@ impl Android {
         })
     }
 
+    fn navigation_sound(&self, dx: i32, dy: i32) {
+        let _ = self.call(|env, activity| {
+            env.call_method(activity, "navigationSound", "(II)V",
+                &[JValue::Int(dx), JValue::Int(dy)])?.v()
+        });
+    }
+
     fn caption(&self, method: &str) -> JniResult<String> {
         self.call(|env, activity| {
             let time = JString::from(
@@ -883,6 +890,7 @@ impl State {
                 self.prepare_shelf(ui);
                 self.origin = None;
                 ui.set_moving(false);
+                self.android.navigation_sound(0, 0);
             } else {
                 ui.set_message("Не удалось сохранить порядок".into());
             }
@@ -911,6 +919,8 @@ impl State {
                 .unwrap_or(false)
             {
                 ui.set_message("Не удалось открыть карточку".into());
+            } else {
+                self.android.navigation_sound(0, 0);
             }
             return;
         }
@@ -930,6 +940,7 @@ impl State {
                         );
                     }
                     ui.set_launching(true);
+                    self.android.navigation_sound(0, 0);
                     return;
                 }
                 self.refresh(ui);
@@ -938,6 +949,7 @@ impl State {
             Focus::Profile => {
                 self.loader.refresh_panel(ui);
                 ui.set_panel(1);
+                self.android.navigation_sound(0, 0);
             }
             Focus::None => (),
         }
@@ -1152,23 +1164,31 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 let mut state = state.borrow_mut();
                 ui.set_message("".into());
                 if ui.get_panel() >= 0 {
-                    ui.set_panel(crate::grid::panel_move(ui.get_panel(), dx, dy));
+                    let before = ui.get_panel();
+                    let after = crate::grid::panel_move(before, dx, dy);
+                    if before != after {
+                        ui.set_panel(after);
+                        state.android.navigation_sound(dx, dy);
+                    }
                     return;
                 }
                 if state.library && dy < 0 && state.origin.is_none()
                     && matches!(state.focus, Focus::App(i) if i < COLUMNS)
                 {
                     state.close_library(&ui);
+                    state.android.navigation_sound(dx, dy);
                     return;
                 }
                 if state.library && dy < 0 && state.focus == Focus::None {
                     state.close_library(&ui);
+                    state.android.navigation_sound(dx, dy);
                     return;
                 }
                 if !state.library && dy > 0 && state.origin.is_none()
                     && (matches!(state.focus, Focus::App(_)) || state.favorite_count == 0)
                 {
                     state.open_library(&ui);
+                    if state.library { state.android.navigation_sound(dx, dy); }
                     return;
                 }
                 if !state.library && dy < 0
@@ -1201,7 +1221,16 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     _ => next,
                 };
                 state.sync_focus(&ui);
+                state.android.navigation_sound(dx, dy);
             }
+        }
+    });
+    ui.on_navigation_feedback({
+        let state = state.clone();
+        move |dx, dy| {
+            // Slint-owned selections (widgets and quick/settings lists) invoke
+            // this only when their visible focus changes, or on an accepted OK.
+            if let Ok(s) = state.try_borrow() { s.android.navigation_sound(dx, dy); }
         }
     });
     ui.on_open_library({
@@ -1336,6 +1365,13 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     s.close_library(&ui);
                 } else if i == 1 {
                     s.open_settings(&ui);
+                } else if i == 11 {
+                    let ok = s.android.call(|env, a| {
+                        let action = env.new_string("tvSettings")?;
+                        env.call_method(a, "settingsApply", "(Ljava/lang/String;I)Z", &[JValue::Object(&action), JValue::Int(0)])?.z()
+                    }).unwrap_or(false);
+                    if ok { ui.set_quick(-1); ui.set_panel(-1); }
+                    else { ui.set_message("Настройки телевизора недоступны на этом устройстве".into()); }
                 } else if i == 5 {
                     let ok = s.android.call(|env, a| {
                         let action = env.new_string("vpn:open")?;
@@ -1383,6 +1419,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = ui.upgrade() {
                 if ui.get_panel() >= 0 {
+                    state.borrow().android.navigation_sound(0, 0);
                     ui.invoke_control(ui.get_panel());
                 } else {
                     state.borrow_mut().activate(&ui);

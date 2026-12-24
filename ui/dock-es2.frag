@@ -12,6 +12,7 @@ uniform vec3 lower;
 uniform vec4 crop;
 uniform vec4 layer; // expansion, wall brightness (-1 for gradient), dimming, aspect
 uniform vec4 panel; // aspect ratio, glint, dimming, vertical position
+uniform float widgetMode;
 
 // Sample the scene at the refracted point, without an intermediate blur pass.
 vec3 scene(vec2 p) {
@@ -30,15 +31,16 @@ vec3 scene(vec2 p) {
 void main() {
     vec2 axis = vec2(panel.x, 1.0);
     vec2 side = min(uv, 1.0-uv) * axis;
-    const float r = (184.0 * 0.24 + 23.0) / 230.0;
+    float r = mix((184.0 * 0.24 + 23.0) / 230.0,0.24,widgetMode);
+    float n = mix(2.32,2.54,widgetMode);
     vec2 q = max(1.0-side/r, 0.0);
     float d = min(side.x, side.y);
     vec2 normal = side.x < side.y ? vec2(1.,0.) : vec2(0.,1.);
     if (min(q.x,q.y) > 0.0) {
-        vec2 grad = pow(q, vec2(1.32));
-        float norm = pow(dot(grad,q), 1.0/2.32);
+        vec2 grad = pow(q, vec2(n - 1.0));
+        float norm = pow(dot(grad,q), 1.0/n);
         normal = grad / max(length(grad), 0.0001);
-        d = r*(1.0-norm)*pow(norm,1.32)/max(length(grad),0.0001);
+        d = r*(1.0-norm)*pow(norm,n-1.0)/max(length(grad),0.0001);
     }
     normal *= sign(0.5-uv);
     float coverage = smoothstep(0.0,1.0/194.0,d);
@@ -49,6 +51,7 @@ void main() {
     vec2 pixel = crop.zw / axis;
     vec2 p = crop.xy + uv*crop.zw + normal*pixel*(0.183*bend);
     vec3 color = scene(p);
+    if (widgetMode > 0.5) color *= mix(0.86,0.43,smoothstep(0.12,0.82,dot(color,vec3(0.2126,0.7152,0.0722))));
     color = color*0.945 + vec3(0.029,0.034,0.041);
     if (d < 0.145) {
         float dx = panel.y-uv.x;
@@ -63,5 +66,5 @@ void main() {
         color += bend*(0.042+0.039*facing+0.065*focus);
         color += rim*(0.13+0.28*spec+0.19*focus)*(0.8+0.2*facing);
     }
-    gl_FragColor = vec4(clamp(color,0.0,1.0),coverage*(0.68+0.32*slope));
+    gl_FragColor = vec4(clamp(color,0.0,1.0),coverage*(widgetMode > 0.5 ? (0.94+0.06*slope) : (0.68+0.32*slope)));
 }

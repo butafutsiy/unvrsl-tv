@@ -33,10 +33,11 @@ final class DashboardPolicy {
     static boolean showCard(String id,boolean enabled,boolean inlineWeather) {
         return enabled && !(inlineWeather && "weather".equals(id));
     }
-    static String weatherCaption(Integer temperature,String condition,String status) {
-        if (temperature==null) return "Погода: " + (status==null || status.isEmpty()?"нет данных":status);
-        String out=temperature+"°";
-        if(condition!=null&&!condition.isEmpty())out+=" · "+limit(condition,24);
+    static String weatherCaption(String city,Integer temperature,String status) {
+        String place=limit(city,24).trim();
+        if(place.isEmpty())place="Погода";
+        if(temperature==null)return place+" · "+(status==null||status.isEmpty()?"нет данных":limit(status,16));
+        String out=place+" "+temperature+"°";
         if(status!=null&&!status.isEmpty())out+=" · "+limit(status,16);
         return out;
     }

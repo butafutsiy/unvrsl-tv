@@ -93,6 +93,7 @@ final class DeviceSettings {
     }
 
     private Intent intent(String action) {
+        if (action.equals("tvSettings")) return preferred(new Intent(Settings.ACTION_SETTINGS), TV, ANDROID);
         if (action.startsWith("app:")) return preferred(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", action.substring(4), null)), W2 ? ANDROID : TV, W2 ? TV : ANDROID);
         if (action.equals(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
@@ -248,6 +249,7 @@ final class DeviceSettings {
                 toggle("Рекомендации Top Shelf", "shelf");
                 toggle("Фон YouTube", "youtube");
                 toggle("Увеличение плиток", "zoom");
+                toggle("Звуки навигации", "navigationSounds");
                 page("Приложения Android", "apps");
                 add("Скрытые приложения", "", "hidden");
                 system("Главный экран по умолчанию", Settings.ACTION_HOME_SETTINGS);

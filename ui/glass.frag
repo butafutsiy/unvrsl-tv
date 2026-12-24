@@ -3,11 +3,12 @@
 #include "liquid-glass.glsl"
 uniform vec4 crop;
 uniform vec4 panel;
+uniform float widgetMode; // 0 original dock; 1 legible real backdrop widget material
 
 vec4 dockGlass() {
     // Same G2 superellipse as corners::dock. Distances are in panel heights.
-    const float r = (184. * 0.24 + 23.) / 230.;
-    const float n = 2.32;
+    float r = mix((184. * 0.24 + 23.) / 230., .24, widgetMode);
+    float n = mix(2.32, 2.54, widgetMode);
     vec2 side = min(uv, 1. - uv) * vec2(panel.x, 1.);
     vec2 q = max(1. - side / r, 0.);
     float d = min(side.x, side.y);
@@ -24,6 +25,15 @@ vec4 dockGlass() {
     float slope = glassSlope(d);
     vec2 scale = crop.zw / vec2(panel.x, 1.);
     vec2 p = crop.xy + uv * crop.zw + normal * scale * glassOffset(slope);
-    return liquidGlass(backgroundAt(p), normal, d, slope, coverage,
+    vec3 sampleColor=backgroundAt(p);
+    if (widgetMode > .5) {
+        float lum=dot(sampleColor,vec3(.2126,.7152,.0722));
+        // Preserve the actual sampled color/refraction; attenuate only enough
+        // to keep a white TV label readable against snow or bright custom art.
+        sampleColor *= mix(.86,.43,smoothstep(.12,.82,lum));
+    }
+    vec4 result=liquidGlass(sampleColor, normal, d, slope, coverage,
                        panel.y - uv.x, panel.w, 1.-panel.z);
+    if (widgetMode > .5) result.a=coverage*(.94+.06*slope);
+    return result;
 }

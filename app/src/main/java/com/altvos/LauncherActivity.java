@@ -28,6 +28,32 @@ public final class LauncherActivity extends NativeActivity {
 
     private SetupAssistant setup;
 
+    // Native system click/focus sounds only. Never change stream volume, mute,
+    // sound settings, or substitute an asset on devices without these effects.
+    private long lastNavigationSound = -1000L;
+    public synchronized void navigationSound(int dx, int dy) {
+        if (!hasWindowFocus() || isFinishing() || isDestroyed()) return;
+        try {
+            if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE)
+                    .getBoolean("navigationSounds", true)
+                    || Settings.System.getInt(getContentResolver(),
+                        Settings.System.SOUND_EFFECTS_ENABLED, 1) == 0) return;
+            final long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastNavigationSound < 100L) return;
+            final android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+            if (audio == null) return;
+            final int effect = dx < 0 ? android.media.AudioManager.FX_FOCUS_NAVIGATION_LEFT
+                    : dx > 0 ? android.media.AudioManager.FX_FOCUS_NAVIGATION_RIGHT
+                    : dy < 0 ? android.media.AudioManager.FX_FOCUS_NAVIGATION_UP
+                    : dy > 0 ? android.media.AudioManager.FX_FOCUS_NAVIGATION_DOWN
+                    : android.media.AudioManager.FX_KEY_CLICK;
+            lastNavigationSound = now;
+            audio.playSoundEffect(effect);
+        } catch (RuntimeException unavailable) {
+            // OEM firmware may omit sound effects; remain silent.
+        }
+    }
+
     public int setupAction(int command) {
         if (command >= 0) {
             setup.state = SetupFlow.WAITING;
@@ -64,9 +90,14 @@ public final class LauncherActivity extends NativeActivity {
     public DashboardWidgets.Card[] dashboardCards() { return dashboard().cards(); }
     public boolean dashboardCenterClock() { return dashboard().centerClock(); }
     public String dashboardDate() {
-        String date = new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(new java.util.Date());
+        java.util.Locale locale = java.util.Locale.getDefault();
+        String date = new java.text.SimpleDateFormat("EEEE, d MMMM", locale).format(new java.util.Date());
+        if (!date.isEmpty()) date = date.substring(0,1).toUpperCase(locale) + date.substring(1);
         String weather = dashboard().centerWeatherCaption();
         return weather.isEmpty() ? date : date + "  ·  " + weather;
+    }
+    public String dashboardClockText() {
+        return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date());
     }
 
     public DeviceSettings.Row[] settingsRows(String page) {
@@ -107,7 +138,7 @@ public final class LauncherActivity extends NativeActivity {
 
         AppEntry() {
             packageName = "com.unvrsl.tv.universal.settings";
-            title = "Настройки";
+            title = "Настройки лаунчера";
             activityName = category = "";
             info = null;
             revision = 0;

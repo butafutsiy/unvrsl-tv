@@ -123,7 +123,7 @@ impl State {
         ui.set_panel(-1);
         self.settings.stack = vec![Page {
             id: "root".into(),
-            title: "Настройки".into(),
+            title: "Настройки лаунчера".into(),
             selected: 0,
         }];
         self.show_page(ui, 0);

@@ -30,6 +30,7 @@ impl Android {
             }
         }
         if let Ok(date)=self.caption("dashboardDate") { ui.set_dashboard_date(date.into()); }
+        if let Ok(clock)=self.caption("dashboardClockText") { ui.set_dashboard_clock(clock.into()); }
     }
 }
 
