@@ -1985,7 +1985,7 @@ public final class Scenes {
             boolean isRounded = CLOCK_STYLE_ROUNDED.equals(style);
 
             android.graphics.Typeface tf = isDuo
-                    ? Ui.font(ctx, "clock_duo")
+                    ? Ui.font(ctx, "medium")
                     : isRounded
                     ? Ui.font(ctx, "clock_rounded")
                     : Ui.font(ctx, "clock");
@@ -1996,7 +1996,7 @@ public final class Scenes {
             clockShadowPaint.setTypeface(tf);
 
             if (android.os.Build.VERSION.SDK_INT >= 26) {
-                String varSettings = isDuo ? "'wght' 410, 'wdth' 80" : null;
+                String varSettings = null;
                 clockFillPaint.setFontVariationSettings(varSettings);
                 clockWetPaint.setFontVariationSettings(varSettings);
                 clockFrostPaint.setFontVariationSettings(varSettings);
@@ -2009,7 +2009,7 @@ public final class Scenes {
             for (TextPaint p : new TextPaint[]{clockFillPaint, clockWetPaint, clockFrostPaint,
                     clockStrokePaint, clockShadowPaint}) {
                 p.setPathEffect(null);
-                p.setFontFeatureSettings("tnum");
+                p.setFontFeatureSettings(isDuo ? "'tnum' 0" : "tnum");
             }
 
             String timeStr = formatTime(ctx);
@@ -2300,18 +2300,35 @@ public final class Scenes {
         private final android.graphics.Path duoSubPath = new android.graphics.Path();
         private final Matrix duoScaleMatrix = new Matrix();
 
-        private static final float DUO_SCALE_X = 0.91f;
+        private static final float DUO_SCALE_X = 0.80f;
 
         private void appendDuoTextPath(TextPaint paint, String str, float destX, float baselineY,
                                        float scaleY, android.graphics.Path outPath) {
             duoSubPath.reset();
-            // The font supplies winding and holes; never merge individual digit contours.
-            paint.getTextPath(str, 0, str.length(), 0f, baselineY, duoSubPath);
+            // Keep the clean proportional numeral shapes, with equal optical slots.
+            // Inter's tabular alternative adds a heavy foot to 1; position proportional
+            // glyphs natively instead, retaining stable width as minutes change.
+            float slot = duoDigitSlot(paint);
+            android.graphics.Path digit = new android.graphics.Path();
+            for (int i = 0; i < str.length(); i++) {
+                float adv = paint.measureText(str, i, i + 1);
+                digit.reset();
+                paint.getTextPath(str, i, i + 1, i * slot + (slot - adv) * .5f, baselineY, digit);
+                duoSubPath.addPath(digit);
+            }
             duoScaleMatrix.reset();
             duoScaleMatrix.setScale(DUO_SCALE_X, scaleY, 0f, baselineY);
             duoScaleMatrix.postTranslate(destX, 0f);
             duoSubPath.transform(duoScaleMatrix);
             outPath.addPath(duoSubPath);
+        }
+
+        private static float duoDigitSlot(TextPaint paint) {
+            float slot = 0f;
+            for (char c = '0'; c <= '9'; c++) {
+                slot = Math.max(slot, paint.measureText(String.valueOf(c)));
+            }
+            return slot;
         }
 
         private float measureClockWidth(String timeStr, TextPaint paint, float u, boolean isDuo, boolean isRounded) {
@@ -2322,7 +2339,9 @@ public final class Scenes {
             String mins = timeStr.substring(colonIdx + 1);
             float sx = isDuo ? DUO_SCALE_X : 1f;
             float colonSpace = (isDuo ? 20f : 24f) * u;
-            return (paint.measureText(hrs) + paint.measureText(mins)) * sx + colonSpace;
+            float digitsW = isDuo ? (hrs.length() + mins.length()) * duoDigitSlot(paint)
+                    : paint.measureText(hrs) + paint.measureText(mins);
+            return digitsW * sx + colonSpace;
         }
 
         /**
@@ -2345,11 +2364,11 @@ public final class Scenes {
 
             if (isDuo && colonIdx >= 0) {
                 // iPhone Duo Lock Screen Clock (matching duo.png 12:08):
-                // Bahnschrift Condensed with unmodified native glyph outlines, scaled to tall narrow
+                // Inter Medium (OFL) with unmodified native glyph outlines, scaled to tall narrow
                 // Duo proportions and true-circle colon dots.
                 String hrs = timeStr.substring(0, colonIdx);
                 String mins = timeStr.substring(colonIdx + 1);
-                float hrsW = fillP.measureText(hrs) * DUO_SCALE_X;
+                float hrsW = hrs.length() * duoDigitSlot(fillP) * DUO_SCALE_X;
                 float colonSpace = 20f * u;
                 float colonCx = startX + hrsW + colonSpace * 0.5f;
                 float minsX = startX + hrsW + colonSpace;
@@ -2465,7 +2484,7 @@ public final class Scenes {
             if (isDuo && colonIdx >= 0) {
                 String hrs = timeStr.substring(0, colonIdx);
                 String mins = timeStr.substring(colonIdx + 1);
-                float hrsW = fillP.measureText(hrs) * DUO_SCALE_X;
+                float hrsW = hrs.length() * duoDigitSlot(fillP) * DUO_SCALE_X;
                 float colonSpace = 20f * u;
                 float colonCx = startX + hrsW + colonSpace * 0.5f;
                 float minsX = startX + hrsW + colonSpace;
@@ -2521,8 +2540,8 @@ public final class Scenes {
             canvas.drawPath(path, fillP);
 
             clockFrostPaint.setShader(new LinearGradient(0f, bounds.top, 0f, bounds.bottom,
-                    bright ? 0xD9333945 : 0xEAF5F7FF,
-                    bright ? 0xEA252B35 : 0xD2CCD7F0, Shader.TileMode.CLAMP));
+                    bright ? 0xC13A434F : 0xD6F1F4FC,
+                    bright ? 0xD1272D38 : 0xB8BCCBE7, Shader.TileMode.CLAMP));
             clockFrostPaint.setAlpha(255);
             canvas.drawPath(path, clockFrostPaint);
 
