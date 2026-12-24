@@ -27,6 +27,19 @@ final class DashboardPolicy {
         int count = value.codePointCount(0, value.length());
         return count > length ? value.substring(0, value.offsetByCodePoints(0, length)) : value;
     }
+    static boolean inlineWeather(boolean clockEnabled,boolean centered,boolean inlineEnabled) {
+        return clockEnabled && centered && inlineEnabled;
+    }
+    static boolean showCard(String id,boolean enabled,boolean inlineWeather) {
+        return enabled && !(inlineWeather && "weather".equals(id));
+    }
+    static String weatherCaption(Integer temperature,String condition,String status) {
+        if (temperature==null) return "Погода: " + (status==null || status.isEmpty()?"нет данных":status);
+        String out=temperature+"°";
+        if(condition!=null&&!condition.isEmpty())out+=" · "+limit(condition,24);
+        if(status!=null&&!status.isEmpty())out+=" · "+limit(status,16);
+        return out;
+    }
     static boolean stale(long now, long received, long maxAge) {
         return received <= 0 || received > now + 60_000 || now - received > maxAge;
     }

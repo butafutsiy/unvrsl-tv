@@ -37,6 +37,7 @@ final class DashboardWidgets {
     private static final String WEATHER_SEARCH = "https://geocoding-api.open-meteo.com/v1/search?count=5&language=ru&format=json&name=";
     private final LauncherActivity host;
     private final SharedPreferences prefs;
+    private final SharedPreferences launcherPrefs;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final long[] lastAttempt = new long[3];
     private final boolean[] running = new boolean[3];
@@ -51,6 +52,7 @@ final class DashboardWidgets {
     DashboardWidgets(LauncherActivity host) {
         this.host=host;
         prefs=host.getSharedPreferences("unvrsl_dashboard_v1",0);
+        launcherPrefs=host.getSharedPreferences("unvrsl_altvos_v040",0);
     }
     String note() {return prefs.getString("note","");}
     void setNote(String value) {prefs.edit().putString("note",DashboardPolicy.limit(value,2000)).apply();}
@@ -65,6 +67,14 @@ final class DashboardWidgets {
         refresh(false);
     }
     boolean centerClock(){return prefs.getBoolean("center_clock",true);}
+    boolean centerWeather(){return prefs.getBoolean("center_weather",true);}
+    private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(launcherPrefs.getBoolean("clock",true),centerClock(),centerWeather());}
+    String centerWeatherCaption(){
+        if(!centerWeatherActive())return "";
+        JSONObject d=cached("weather");
+        boolean valid=d.has("temperature") && city().equals(d.optString("query"));
+        return DashboardPolicy.weatherCaption(valid?d.optInt("temperature"):null, d.optString("condition"),status("weather",d,60*MINUTE));
+    }
     boolean enabled(String id){return prefs.getBoolean("show_"+id,true);}
     private String order(){return prefs.getString("order","notes,weather,rates,news");}
     private static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";default:return "";}}
@@ -79,7 +89,8 @@ final class DashboardWidgets {
     Card[] cards(){
         refresh(false);
         ArrayList<Card> rows=new ArrayList<>();
-        for(String id:DashboardPolicy.order(order())) if(enabled(id)){
+        boolean inline=centerWeatherActive();
+        for(String id:DashboardPolicy.order(order())) if(DashboardPolicy.showCard(id,enabled(id),inline)){
             JSONObject d=cached(id);
             switch(id){
                 case "notes":
@@ -101,7 +112,7 @@ final class DashboardWidgets {
     }
     void refresh(boolean forced) {refreshOne("weather",forced);refreshOne("rates",forced);refreshOne("news",forced);}
     private void refreshOne(String id,boolean forced) {
-        if(closed||!enabled(id)&&!forced)return;
+        if(closed||(!enabled(id)&&!(id.equals("weather")&&centerWeatherActive())&&!forced))return;
         int n=id.equals("weather")?0:id.equals("rates")?1:2;
         long now=System.currentTimeMillis();
         synchronized(this){
@@ -209,13 +220,15 @@ final class DashboardWidgets {
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
         if(page.equals("widgets")){
             rows.add(row("Часы по центру",centerClock()?"Вкл.":"Выкл.","widget:clock"));
-            for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),enabled(id)?"Вкл.":"Выкл.","page:widgets-"+id));
+            rows.add(row("Погода рядом с часами",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
+            for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),id.equals("weather")&&centerWeatherActive()?"У часов":enabled(id)?"Вкл.":"Выкл.","page:widgets-"+id));
             rows.add(row("Порядок карточек","","page:widgets-order"));
         }else if(page.equals("widgets-order")){
             int index=0;for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · ←/→","widget:move:"+id));
         }else{
             String id=page.substring("widgets-".length());if(!DashboardPolicy.IDS.contains(id))return new DeviceSettings.Row[]{row("Недоступно","","")};
-            rows.add(row("На главном экране",enabled(id)?"Вкл.":"Выкл.","widget:show:"+id));
+            rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",enabled(id)?"Вкл.":"Выкл.","widget:show:"+id));
+            if(id.equals("weather")&&centerWeatherActive())rows.add(row("Сейчас погода","У часов",""));
             if(id.equals("notes")){
                 rows.add(row("Текст заметки",note().isEmpty()?"Пусто":"На этом ТВ","widget:note"));
                 rows.add(row("Предпросмотр",notePreview()?"Вкл.":"Выкл.","widget:notePreview"));
@@ -237,6 +250,7 @@ final class DashboardWidgets {
     }
     boolean apply(String action,int direction){
         if(action.equals("widget:clock")){prefs.edit().putBoolean("center_clock",!centerClock()).apply();return true;}
+        if(action.equals("widget:clockWeather")){prefs.edit().putBoolean("center_weather",!centerWeather()).apply();refresh(false);return true;}
         if(action.equals("widget:notePreview")){setNotePreview(!notePreview());return true;}
         if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id))return false;prefs.edit().putBoolean("show_"+id,!enabled(id)).apply();return true;}
         if(action.startsWith("widget:move:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||direction==0)return false;prefs.edit().putString("order",DashboardPolicy.move(order(),id,direction)).apply();return true;}

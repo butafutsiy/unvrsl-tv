@@ -64,7 +64,9 @@ public final class LauncherActivity extends NativeActivity {
     public DashboardWidgets.Card[] dashboardCards() { return dashboard().cards(); }
     public boolean dashboardCenterClock() { return dashboard().centerClock(); }
     public String dashboardDate() {
-        return new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(new java.util.Date());
+        String date = new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(new java.util.Date());
+        String weather = dashboard().centerWeatherCaption();
+        return weather.isEmpty() ? date : date + "  ·  " + weather;
     }
 
     public DeviceSettings.Row[] settingsRows(String page) {

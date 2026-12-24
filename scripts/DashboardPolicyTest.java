@@ -15,6 +15,17 @@ public final class DashboardPolicyTest {
         assert !DashboardPolicy.allowedNewsLink("http://habr.com/ru/news/");
         assert DashboardPolicy.weather(71).equals("Снег");
         assert DashboardPolicy.number(1234.56, 2).equals("1 234,56");
+        assert DashboardPolicy.inlineWeather(true,true,true);
+        assert !DashboardPolicy.inlineWeather(false,true,true);
+        assert !DashboardPolicy.inlineWeather(true,false,true);
+        assert !DashboardPolicy.inlineWeather(true,true,false);
+        assert !DashboardPolicy.showCard("weather",true,true);
+        assert DashboardPolicy.showCard("weather",true,false);
+        assert !DashboardPolicy.showCard("weather",false,false);
+        assert DashboardPolicy.showCard("notes",true,true);
+        assert DashboardPolicy.weatherCaption(-30,"Ясно","").equals("-30° · Ясно");
+        assert DashboardPolicy.weatherCaption(-30,"Ясно","Из кэша").equals("-30° · Ясно · Из кэша");
+        assert DashboardPolicy.weatherCaption(null,"","Нет данных").equals("Погода: Нет данных");
         System.out.println("Dashboard policy tests passed");
     }
 }
