@@ -37,11 +37,16 @@ def r9_main():
     result=identity_proof()
     old_home=stable_initial_home()
     if BASE is not None:
+        # Explicit preferred HOME is synthetic disposable-emulator baseline only.
+        # This is not a user takeover and does not bypass Android APK confirmation.
+        shell("cmd","package","set-home-activity",old_home)
+        req(current_home()==old_home,"Could not establish existing preferred external HOME")
         req("Success" in run("adb","install",FIX).decode(),"Fixture install failed")
         result["migration"]=native_migrate()
-        req(current_home()==old_home,"External HOME changed during exact in-place migration")
-        result["home_preserved"]=True
-        (OUT/"r9-migration-result.json").write_text(json.dumps(result,indent=2));print(json.dumps(result));return
+        result["home_before"]=old_home;result["home_after"]=current_home()
+        result["home_preserved"]=result["home_after"]==old_home
+        (OUT/"r9-migration-result.json").write_text(json.dumps(result,indent=2));print(json.dumps(result))
+        req(result["home_preserved"],"Explicit external HOME changed during native in-place upgrade");return
     req("Success" in run("adb","install",APK).decode(),"Exact candidate install failed")
     launch();t=snap_ocr("r9-intro",5,(1280,720));assert_text(t,"настройка","продолж")
     key("BACK",2)
