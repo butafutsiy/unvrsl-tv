@@ -11,7 +11,7 @@ export component Dashboard inherits Rectangle {
     in property <int> selected:-1;
     in property <color> tint;
     callback choose(int);
-    property <length> card-width:min(u*3.48,(self.width-u*1.50-u*0.18*max(0,cards.length - 1))/max(1,cards.length));
+    property <length> card-width:min(u*3.48,(self.width - u*1.50 - u*0.18*max(0,cards.length - 1))/max(1,cards.length));
     property <length> row-width:cards.length*card-width+max(0,cards.length - 1)*u*0.18;
     property <length> card-height:u*1.62;
 
@@ -35,26 +35,26 @@ export component Dashboard inherits Rectangle {
         property <color> ink:bright?#27252b:#ffffffed;
         property <color> secondary:bright?#45545c:#ffffffbf;
         width:root.card-width*scale;height:root.card-height*scale;
-        x:(root.width-root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width-self.width)/2;
-        y:root.u*(root.center-clock?2.45:1.55)+(root.card-height-self.height)/2;
+        x:(root.width - root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width - self.width)/2;
+        y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
         Image {
             source:root.masks[2];width:parent.width;height:parent.height;image-fit:fill;
             colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.28).transparentize(0.14);
         }
         Image {source:root.masks[3];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:1;}
         Text {
-            x:root.u*0.20;y:root.u*0.16;width:parent.width-root.u*0.40;height:root.u*0.31;
+            x:root.u*0.20;y:root.u*0.16;width:parent.width - root.u*0.40;height:root.u*0.31;
             text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;overflow:elide;
         }
         Text {
-            x:root.u*0.20;y:root.u*0.52;width:parent.width-root.u*0.40;
+            x:root.u*0.20;y:root.u*0.52;width:parent.width - root.u*0.40;
             height:root.u*0.64;text:card.value;color:parent.ink;
             font-size:root.u*(card.id=="weather"?0.48:card.id=="rates"?0.35:0.29);
             font-weight:600;wrap:card.id=="news"||card.id=="notes"?word-wrap:no-wrap;
             overflow:elide;vertical-alignment:center;
         }
         Text {
-            x:root.u*0.20;y:root.u*1.18;width:parent.width-root.u*0.40;height:root.u*0.28;
+            x:root.u*0.20;y:root.u*1.18;width:parent.width - root.u*0.40;height:root.u*0.28;
             text:card.status==""?card.detail:card.status+" · "+card.detail;
             color:parent.secondary;font-size:root.u*0.18;overflow:elide;vertical-alignment:center;
         }
