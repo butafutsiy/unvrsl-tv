@@ -1,0 +1,70 @@
+name: Promote verified bridge 23 to old OTA after real code23->24 network gate
+on:
+  push:
+    branches: [release/universal-tv-altvos-promote-old]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NETWORK_RUN: '51544272382'
+      NETWORK_SHA: e28081f63b22b0b58c765d08c77849140360d70e
+      STAGE_RUN: '51541472212'
+      BRIDGE_HASH: 18a9c76bfb66a1a7fef428f5b3c6047a75d04ac096b9d4555c38fd0b33920122
+      ALT_HASH: 5704dbebac35c257e4e9afb196e50c60b738635c986ebb5c703eb94c991c2521
+      ALT_SIZE: '111868698'
+      ALT_COMMIT: b47bce41d29937742fe164129c3c41ea0fd25a97
+      OLD_HASH: 9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+    steps:
+      - name: Verify native public OTA gate, immutable assets, and current old metadata
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NETWORK_RUN" | jq -e --arg sha "$NETWORK_SHA" '.head_sha==$sha and .head_branch=="verify/universal-tv-altvos-network" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGE_RUN" | jq -e '.head_branch=="release/universal-tv-altvos-24-stage" and .conclusion=="success"' >/dev/null
+          gh run download "$NETWORK_RUN" --repo "$GITHUB_REPOSITORY" --name Universal-TV-code24-public-network-verified --dir evidence/network
+          jq -e --arg b "$BRIDGE_HASH" --arg a "$ALT_HASH" --arg c "$CERT" --argjson size "$ALT_SIZE" '.actual_network_v2 and .bridge==$b and .candidate==$a and .signer==$c and .size==$size and .versionCode==24 and .bridgeVersionCode==23 and .package=="com.unvrsl.tv.universal" and .oldUid==.currentUid and .native_permission_and_confirmation and .exact_installed_hash and .current_version_self_check and .home_preserved and .stock_preserved' evidence/network/network-ota-result.json >/dev/null
+          public=https://github.com/butafutsiy/unvrsl-tv/releases/download
+          fetch(){ curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 4 --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 600 "$1" -o "$2"; }
+          fetch "$public/universal-tv-ota/update.json" evidence/old-manifest-backup.json
+          jq -e --arg hash "$OLD_HASH" '.versionCode==20 and .sha256==$hash and .package=="com.unvrsl.tv.universal"' evidence/old-manifest-backup.json >/dev/null
+          fetch "$public/universal-tv-code-23/update.json" evidence/bridge-manifest.json
+          fetch "$public/universal-tv-code-24/update.json" evidence/alt-manifest.json
+          fetch "$public/universal-tv-ota-v2/update.json" evidence/next-manifest.json
+          cmp evidence/alt-manifest.json evidence/next-manifest.json
+          jq -e --arg hash "$BRIDGE_HASH" --arg cert "$CERT" '.versionCode==23 and .versionName=="2.5.0-universal.4" and .sha256==$hash and .size==7427745 and .signer==$cert and .package=="com.unvrsl.tv.universal" and .apkUrl=="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-23/Universal-TV.apk"' evidence/bridge-manifest.json >/dev/null
+          jq -e --arg hash "$ALT_HASH" --arg cert "$CERT" --argjson size "$ALT_SIZE" '.versionCode==24 and .versionName=="3.0.0" and .sha256==$hash and .size==$size and .signer==$cert and .package=="com.unvrsl.tv.universal" and .apkUrl=="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-24/Universal-TV.apk"' evidence/next-manifest.json >/dev/null
+          fetch "$public/universal-tv-code-23/Universal-TV.apk" "$RUNNER_TEMP/bridge.apk"
+          fetch "$public/universal-tv-code-24/Universal-TV.apk" "$RUNNER_TEMP/alt.apk"
+          echo "$BRIDGE_HASH  $RUNNER_TEMP/bridge.apk" | sha256sum --strict -c -
+          echo "$ALT_HASH  $RUNNER_TEMP/alt.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s "$RUNNER_TEMP/bridge.apk")" == 7427745 && "$(stat -c %s "$RUNNER_TEMP/alt.apk")" == "$ALT_SIZE" ]]
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/universal-tv-code-24" | jq -e --arg sha "$ALT_COMMIT" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e '.object.sha=="1363985325a83c4284dd27b0ef5543ec9383ee1f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/archive/universal-tv-pre-altvos-main" | jq -e '.object.sha=="1363985325a83c4284dd27b0ef5543ec9383ee1f"' >/dev/null
+      - name: Switch ONLY the old rolling manifest to small transition APK
+        run: |
+          set -euo pipefail
+          cp evidence/bridge-manifest.json update.json
+          gh release upload universal-tv-ota update.json --repo "$GITHUB_REPOSITORY" --clobber
+          public=https://github.com/butafutsiy/unvrsl-tv/releases/download
+          # A CDN can briefly return 404 or the previous revision; verify actual bytes.
+          confirmed=0
+          for i in {1..20}; do
+            if curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --max-time 30 "$public/universal-tv-ota/update.json" -o evidence/public-old-after.json && cmp update.json evidence/public-old-after.json; then confirmed=1; break; fi
+            sleep 10
+          done
+          [[ "$confirmed" == 1 ]]
+          curl --silent --show-error --retry 5 --fail --location --proto '=https' --proto-redir '=https' "$public/universal-tv-ota-v2/update.json" -o evidence/public-v2-after.json
+          cmp evidence/next-manifest.json evidence/public-v2-after.json
+          echo "Public channels verified: old → signed 23 bridge; v2 → signed 24 altvOS. No source branch or Alpha changes."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UNVRSL-TV-altvos-old-channel-promotion-evidence
+          path: evidence/
+          retention-days: 30
