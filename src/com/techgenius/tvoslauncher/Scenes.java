@@ -2015,6 +2015,14 @@ public final class Scenes {
             String timeStr = formatTime(ctx);
             float baseClockSizeU = classicClockOnlyMode ? 105f : sp.clockSizeU;
             float clockPx = (classicClockOnlyMode ? baseClockSizeU : isRounded ? baseClockSizeU * 0.78f : isDuo ? baseClockSizeU * 0.84f : baseClockSizeU) * u;
+            // Equal optical cap height across Classic presets. Each retains its native
+            // silhouette; particularly tall font metrics do not grow the clock region.
+            if(classicClockOnlyMode){
+                clockFillPaint.setTextSize(clockPx);
+                clockFillPaint.getTextBounds("0847",0,4,digitBounds);
+                float cap=-digitBounds.top;
+                if(cap>79f*u)clockPx*=79f*u/cap;
+            }
             float scaleY = classicClockOnlyMode ? 1f : (isRounded || isDuo ? 1.24f : 1f);
             float letterSp = isDuo ? 0.01f : isRounded ? -0.01f : -0.02f;
 

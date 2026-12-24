@@ -1821,6 +1821,7 @@ public final class HomeDashboard {
         focusRing.setStroke(dp(host, 2), Color.WHITE);
 
         card.setFocusable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)card.setDefaultFocusHighlightEnabled(false);
         card.setFocusableInTouchMode(false);
         card.setPadding(dp(host, 17), dp(host, 12), dp(host, 17), dp(host, 12));
         card.setOnFocusChangeListener(new View.OnFocusChangeListener() {

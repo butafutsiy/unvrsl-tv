@@ -1337,6 +1337,7 @@ public final class ControlPanelOverlay {
         t.setGravity(iconOnly ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         t.setBackground(idleBg);
         t.setFocusable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)t.setDefaultFocusHighlightEnabled(false);
         t.setClickable(true);
         t.setPadding(iconOnly ? 0 : dp(unit, 14), dp(unit, 2), iconOnly ? 0 : dp(unit, 12), dp(unit, 2));
 
@@ -1437,6 +1438,7 @@ public final class ControlPanelOverlay {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setFocusable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)tile.setDefaultFocusHighlightEnabled(false);
         tile.setClickable(true);
         tile.setPadding(dp(unit,4),dp(unit,3),dp(unit,4),dp(unit,3));
         final float radius = dp(unit,12);
@@ -1478,6 +1480,7 @@ public final class ControlPanelOverlay {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setFocusable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)tile.setDefaultFocusHighlightEnabled(false);
         tile.setClickable(true);
         float radius = dp(unit, 12);
         final android.graphics.drawable.Drawable idle = createControlTileBg(c,radius,unit,glassSource,screenW,screenH);
@@ -1883,6 +1886,7 @@ public final class ControlPanelOverlay {
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setBackground(idleBg);
         t.setFocusable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)t.setDefaultFocusHighlightEnabled(false);
         t.setClickable(true);
         t.setLongClickable(true);
         t.setPadding(dp(unit, 10), 0, dp(unit, 12), 0);

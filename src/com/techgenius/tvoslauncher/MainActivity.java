@@ -1297,6 +1297,7 @@ public class MainActivity extends Activity {
 
         FrameLayout tile = new FrameLayout(this);
         tile.setFocusable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)tile.setDefaultFocusHighlightEnabled(false);
         tile.setClickable(true);
         tile.setLongClickable(true);
         tile.setContentDescription(a.label);
@@ -1852,6 +1853,7 @@ public class MainActivity extends Activity {
         allAppsFooter.setText(I18n.resourceString(this,R.string.bm_open_all_apps));
         allAppsFooter.setPadding(dp(13),0,dp(13),0);allAppsFooter.setGravity(Gravity.CENTER);
         allAppsFooter.setFocusable(true);allAppsFooter.setClickable(true);
+        if(android.os.Build.VERSION.SDK_INT>=26)allAppsFooter.setDefaultFocusHighlightEnabled(false);
         FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(-2,dp(29),Gravity.TOP|Gravity.END);
         ap.rightMargin=dockOuter;ap.topMargin=dp(35);f.addView(allAppsFooter,ap);
         GradientDrawable hot=new GradientDrawable(); hot.setCornerRadius(dp(15));hot.setColor(0xF5FFFFFF);
