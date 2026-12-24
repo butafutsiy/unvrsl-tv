@@ -86,17 +86,25 @@ def clock_transaction(tag,base=2):
     result.update(sizeAndPositionStaged=True,styleStaged=True,hideAndShowStaged=True,cancelAndBackPreserved=True,applyPersistedAfterColdStart=True)
     return result
 def widget_labels(im,tag):
-    w,h=im.size;crop=im.crop((int(w*.04),int(h*.385),int(w*.96),int(h*.475)))
-    path=OUT/(tag+"-labels.png");crop.resize((crop.width*3,crop.height*3)).save(path)
-    raw=run("tesseract",path,"stdout","-l","rus+eng","--psm","11","tsv").decode("utf8","replace")
+    from PIL import ImageOps,ImageStat
+    from difflib import SequenceMatcher
+    w,h=im.size
+    # Native centered geometry: three cards span .16,.39,.62; two .275,.505.
+    # Per-card OCR avoids mixing inverted selected label with ordinary white labels.
+    xs=(.275,.505) if tag.endswith("-hidden") else (.16,.39,.62)
+    names=("заметки","курсы","новости")
+    mapping=str.maketrans({"3":"з","a":"а","m":"м","e":"е","t":"т","k":"к","h":"н","y":"у","p":"р","c":"с","o":"о","b":"в","i":"и","n":"п","r":"г","l":"л"})
     found=[]
-    for line in raw.splitlines()[1:]:
-        a=line.split("\t")
-        if len(a)<12:continue
-        txt=a[11].casefold()
-        for word in ("заметки","курсы","новости"):
-            if word in txt:found.append((int(a[6]),word))
-    return [v for _,v in sorted(found)]
+    for i,x in enumerate(xs):
+        crop=im.crop((int(w*(x+.010)),int(h*.405),int(w*(x+.19)),int(h*.456))).convert("L")
+        if ImageStat.Stat(crop).median[0]>170:crop=ImageOps.invert(crop)
+        path=OUT/(tag+"-label-"+str(i)+".png");crop.resize((crop.width*4,crop.height*4)).save(path)
+        raw=run("tesseract",path,"stdout","-l","rus+eng","--psm","7").decode("utf8","replace").casefold()
+        normalized=re.sub(r"[^а-яё]","",raw.replace("bl","ы").translate(mapping))
+        score,name=max((SequenceMatcher(None,normalized,n).ratio(),n) for n in names)
+        req(score>=.60,"Actual card label unreadable at slot "+str(i)+": "+raw)
+        found.append(name)
+    return found
 def widget_transaction(tag):
     widgets_open();preview();before=prefs();select(0);frame(tag+"-widget-mode")
     adjust(1,1,2);base=frame(tag+"-rates-selected",1)
