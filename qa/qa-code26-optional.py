@@ -34,7 +34,9 @@ def vpn_native():
     key("DPAD_CENTER",2)
     req(fg("com.android.settings") or fg("com.android.tv.settings"),"Expected actual Android VPN Settings")
     req(any((x.get("text") or "").casefold()=="vpn" for x in native_tree().iter("node")),"VPN system page absent")
-    frame("vpn-native-"+str(time.monotonic_ns()))
+    # Actual Settings is predominantly white and valid; do not apply launcher
+    # nonblank dark-graphics variance heuristic to external native pages.
+    (OUT/("vpn-native-"+str(time.monotonic_ns())+".png")).write_bytes(run("adb","exec-out","screencap","-p"))
     key("BACK",1);launch();close_to_home()
 def vpn_card_position():
     widget("vpn");pref("vpn_placement",0,"0");seek_row("размещение");key("DPAD_RIGHT",.7);pref("vpn_placement",1)
@@ -58,11 +60,11 @@ def vpn_card_position():
     # Readback of selected native row, visual check mark must be captured.
     frame("vpn-client-selected-check")
     close_to_home();start_fresh();seq("DPAD_UP","DPAD_RIGHT","DPAD_RIGHT","DPAD_RIGHT")
-    key("DPAD_CENTER",1.5);wait_fg(VPNPKG);frame("vpn-card-selected-client")
+    key("DPAD_CENTER",1.5);wait_fg(VPNPKG);(OUT/"vpn-card-selected-client.png").write_bytes(run("adb","exec-out","screencap","-p"))
     key("BACK");launch();widget("vpn");seek_row("размещение");key("DPAD_RIGHT",.8);pref("vpn_placement",0)
     close_to_home();start_fresh();frame("vpn-cc-only-home")
     cc_open();seq("DPAD_UP","DPAD_RIGHT","DPAD_UP");key("DPAD_CENTER",1.5)
-    wait_fg(VPNPKG);frame("vpn-cc-only-selected-client")
+    wait_fg(VPNPKG);(OUT/"vpn-cc-only-selected-client.png").write_bytes(run("adb","exec-out","screencap","-p"))
     key("BACK");launch();close_to_home()
     return {"vpnTopNativeSettings":True,"vpnCardNativeSettings":True,"vpnCardExplicitClient":True,"vpnCcOnlyExplicitClient":True,"vpnFixtureTunnel":False}
 def happ_state():
