@@ -49,9 +49,12 @@ export component Dashboard inherits Rectangle {
             text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;wrap:no-wrap;overflow:elide;vertical-alignment:center;
         }
         Text {
-            x:root.u*0.23;y:root.u*0.57;width:parent.width - root.u*0.46;
-            height:root.u*0.55;text:card.value;color:parent.ink;
-            font-size:root.u*(card.id=="weather"?0.48:card.id=="rates"?0.35:0.29);
+            // The font's line height is larger than its nominal point size.
+            // Reserve enough height even on the 720p TV canvas so elision
+            // never suppresses a short temperature (e.g. -30°).
+            x:root.u*0.23;y:root.u*0.53;width:parent.width - root.u*0.46;
+            height:root.u*0.66;text:card.value;color:parent.ink;
+            font-size:root.u*(card.id=="weather"?0.39:card.id=="rates"?0.35:0.29);
             font-weight:600;wrap:no-wrap;
             overflow:elide;vertical-alignment:center;
         }
