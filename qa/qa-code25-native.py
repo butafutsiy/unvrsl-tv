@@ -155,9 +155,13 @@ def navigation_audio():
     close_to_home();return True
 def distinct_settings():
     cc_open()
-    t=snap_ocr("cc-distinct-launcher-tv")
-    assert_text(t,"настройки лаунчера")
-    assert_text(t,"настройки телевизора")
+    im=frame("cc-distinct-launcher-tv")
+    w,h=im.size
+    launch_row=im.crop((int(w*.773),int(h*.447),int(w*.956),int(h*.489)))
+    tv_row=im.crop((int(w*.776),int(h*.548),int(w*.955),int(h*.589)))
+    a=ocr_img(launch_row.resize((launch_row.width*3,launch_row.height*3)),"cc-launcher-row",psm="7")
+    b=ocr_img(tv_row.resize((tv_row.width*3,tv_row.height*3)),"cc-tv-row",psm="7")
+    assert_text(a,"лаунчера");assert_text(b,"телевизора")
     # Native Control Center starts focused on launcher settings; Down opens TV row.
     key("DPAD_DOWN",.6);key("DPAD_CENTER",2)
     req(fg("com.android.settings") or fg("com.android.tv.settings"),"TV settings is not actual Android system UI")
@@ -338,6 +342,18 @@ def widget_prefs():
     top=clock_off.crop((int(w*.77),int(h*.035),int(w*.98),int(h*.12)))
     txt=ocr_img(top.resize((top.width*3,top.height*3)),"alternate-top-clock",psm="7")
     req(re.search(r"\d{1,2}:\d{2}",txt),"Alternate top-right native time missing: "+txt)
+    pill=clock_off.crop((int(w*.858),int(h*.055),int(w*.94),int(h*.105)))
+    white=sum(1 for r,g,b in pill.getdata() if min(r,g,b)>200)/(pill.width*pill.height)
+    req(white>.50,"Focused alternate clock has no visible white focus pill")
+    def lum(x0,y0,x1,y1):
+        c=clock_off.crop((int(w*x0),int(h*y0),int(w*x1),int(h*y1)))
+        r,g,b=ImageStat.Stat(c).mean;return .2126*r+.7152*g+.0722*b
+    # R6 ES2 log showed framebuffer GL_INVALID_ENUM and invisible card surfaces.
+    # Compare actual first-card edge versus immediately adjacent wallpaper.
+    edge_delta=abs(lum(.049,.34,.052,.44)-lum(.038,.34,.041,.44))
+    bottom_delta=abs(lum(.15,.468,.23,.474)-lum(.15,.479,.23,.485))
+    req(max(edge_delta,bottom_delta)>5,"Widget card glass/fallback surface invisible")
+    (OUT/"alternate-clock-visual.json").write_text(json.dumps({"focusWhiteFraction":white,"cardEdgeDelta":edge_delta,"cardBottomDelta":bottom_delta}))
     widgets_open();seek_row("часы","центру");key("DPAD_CENTER",1)
     req(read_prefs("unvrsl_dashboard_v1").get("center_clock")=="true","Clock toggle on not persisted")
     # Reorder widgets from actual native settings; restore original order.

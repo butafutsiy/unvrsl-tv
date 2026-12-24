@@ -190,7 +190,24 @@ try:
             result.update(brightClockDarkInk=clock_ink,brightDateDarkInk=date_ink,brightFooterDarkInk=footer_ink)
             # Real native control center/library visual evidence against this same wallpaper.
             for _ in range(5):key(19);time.sleep(.12)
-            key(23);time.sleep(1.0);save("tv-bright-control-center.png")
+            key(23);time.sleep(1.0);cc_path=save("tv-bright-control-center.png")
+            cc_image=Image.open(cc_path).convert("RGB");w,h=cc_image.size
+            # These native label positions are taken from the actual 6-control CC geometry.
+            # Require both physical pixel separation and legible text on white/mixed wallpaper.
+            cc_areas=(("header",(.737,.04,.85,.085),r"\d{1,2}:\d{2}"),("wifi",(.775,.135,.847,.175),r"wi.?fi"),("bluetooth",(.775,.286,.851,.324),r"bluetooth"),("tv_settings",(.775,.548,.955,.589),r"телевизор"))
+            cc_metrics={}
+            for name,(x0,y0,x1,y1),pattern in cc_areas:
+                region=cc_image.crop((int(w*x0),int(h*y0),int(w*x1),int(h*y1)))
+                values=np.asarray(region,dtype=float);lum=.2126*values[...,0]+.7152*values[...,1]+.0722*values[...,2]
+                p25,p50,p95=map(float,np.percentile(lum,[25,50,95]))
+                assert p50<155 and p95-p25>60,"Bright Control Center insufficient local contrast for "+name
+                with tempfile.TemporaryDirectory() as ocr_dir:
+                    crop=Path(ocr_dir)/"cc.png";region.resize((region.width*4,region.height*4)).save(crop)
+                    read=subprocess.check_output(["tesseract",str(crop),"stdout","-l","rus+eng","--psm","7"],stderr=subprocess.DEVNULL).decode("utf8","replace").casefold()
+                assert re.search(pattern,read),"Actual bright Control Center label unreadable: "+name
+                cc_metrics[name]={"background_median":p50,"ink_separation":p95-p25}
+            result["brightControlCenterReadable"]=True
+            result["brightControlCenterMetrics"]=cc_metrics
             key(4);time.sleep(.6);key(20);time.sleep(.5);key(20);time.sleep(1.0);save("tv-bright-catalog.png")
             key(4);time.sleep(.8)
             # Return to real launcher home through the paired phone, then reset wallpaper.
