@@ -1150,14 +1150,14 @@ export component Launcher inherits Window {
             background:#161b22ee;border-width:max(1px,root.unit*0.006);border-color:#ffffff20;
             Text {text:"Предпросмотр · изменения не сохранены"; color:#ffffffb8;
                 x:root.unit*0.16;y:root.unit*0.01;width:parent.width - root.unit*0.32;
-                height:root.unit*0.29;font-size:root.unit*0.165;vertical-alignment:center;overflow:elide;}
-            for label[i] in ["Часы ↑↓ "+(root.dashboard-clock-size+1)+"/5","Изменить","Отмена","Применить"]: Rectangle {
+                height:root.unit*0.29;font-size:root.unit*0.18;vertical-alignment:center;overflow:elide;}
+            for label[i] in ["Часы +/- "+(root.dashboard-clock-size+1)+"/5","Изменить","Отмена","Применить"]: Rectangle {
                 x:root.unit*(0.12 + i*1.86);y:root.unit*0.32;
                 width:root.unit*1.75;height:root.unit*0.43;border-radius:self.height/2;
                 property <bool> chosen:root.preview-control-index==i;
                 background:chosen ? #ffffff : #ffffff13;
                 Text {text:label;color:parent.chosen ? #162027 : #ffffffee;
-                    font-size:root.unit*0.17;font-weight:600;
+                    font-size:root.unit*0.19;font-weight:600;
                     x:root.unit*0.05;width:parent.width - root.unit*0.10;height:parent.height;
                     horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
                 TouchArea {clicked=>{root.preview-control-index=i;root.appearance-preview(i,i==0 ? 1 : 0);}}
