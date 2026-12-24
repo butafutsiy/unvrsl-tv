@@ -22,10 +22,10 @@ def preview():
     req(fg(PKG),"Preview left native launcher")
 def get_clock(im,center,name):
     w,h=im.size
-    coords=(.26,.205,.74,.395) if center else (.77,.035,.97,.135)
+    coords=(.26,.205,.74,.395) if center else (.83,.045,.946,.105)
     box=im.crop(tuple(int(v*(w if i%2==0 else h)) for i,v in enumerate(coords)))
     # Real centered clock and top right should both remain legible as actual clock.
-    txt=ocr_img(box.resize((box.width*3,box.height*3)),name+"-clock",lang="eng",psm="7")
+    txt=ocr_img(box.resize((box.width*5,box.height*5)),name+"-clock",lang="eng",psm="7")
     req(re.search(r"\d{1,2}:\d{2}",txt),"Unreadable actual native clock: "+txt)
     # Measure bounding box of brighter connected text pixels, not wallpaper geometry.
     pixels=box.load();xs=[];ys=[]

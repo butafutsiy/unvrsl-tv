@@ -32,6 +32,8 @@ def main():
     bad=run(bt/"aapt","dump","badging",APK).decode()
     req("package: name='"+PKG+"' versionCode='26'" in bad,"Wrong candidate identity")
     (OUT/"phone-candidate.txt").write_text(hashlib.sha256(APK.read_bytes()).hexdigest()+"\n"+bad+"\n"+sig)
+    fi=os.environ.get("QA_CATALOGUE_FIXTURE")
+    if fi: req("Success" in run("adb","install",fi).decode(),"Disposable fixture install failed")
     req("Success" in run("adb","install",APK).decode(),"Candidate install failed")
     shell("am","start","-W","-n",ALIAS)
     for _ in range(35):
@@ -39,12 +41,9 @@ def main():
         time.sleep(.8)
     req(fg(),"Launcher not foreground")
     time.sleep(5);key("BACK",2);safe_frame("phone-before-home")
-    fi=os.environ.get("QA_CATALOGUE_FIXTURE")
     if fi:
-        req("Success" in run("adb","install",fi).decode(),"Disposable fixture install failed")
-        shell("am","force-stop",PKG);shell("am","start","-W","-n",ALIAS);time.sleep(4)
-        # Existing fixture's label sorts first in the actual native dock.
-        key("DPAD_DOWN",.5)
+        # Fixture installed before candidate first startup and label sorts first.
+        # Home already focuses first dock tile; Down would enter app catalogue.
         for _ in range(7):key("DPAD_LEFT",.12)
         held=shell("am","instrument","-w","qa.unvrsl.catalogfixture/qa.unvrsl.fixture.HoldInstrumentation")
         req("held=true" in held,"Physical-style held OK failed")
