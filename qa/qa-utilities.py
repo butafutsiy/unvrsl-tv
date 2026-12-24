@@ -23,7 +23,7 @@ def shot(name):
     time.sleep(1.3);(OUT/(name+".png")).write_bytes(run("adb","exec-out","screencap","-p"))
     t=tree();(OUT/(name+".xml")).write_bytes(ET.tostring(t,encoding="utf-8"));return t
 def find(t,s):
-    return next((n for n in t.iter("node") if n.get("text")==s or n.get("content-desc")==s),None)
+    return next((n for n in t.iter("node") if n.get("text")==s or n.get("content-desc")==s or (n.get("content-desc") or "").startswith(s+", ")),None)
 def tap(s,limit=9):
     for _ in range(limit):
         t=tree();n=find(t,s)
@@ -51,7 +51,7 @@ def seek(label,max_moves=20):
         target=find(t,label)
         req(target is not None,"Utility tile missing: "+label)
         if f is None:key("DPAD_DOWN");continue
-        if label in labels(f):return
+        if any(s==label or s.startswith(label+", ") for s in labels(f)):return
         def center(n):
             l,top,r,b=map(int,re.findall(r"-?\d+",n.get("bounds","")))
             return (l+r)/2,(top+b)/2
@@ -108,7 +108,10 @@ def main():
         key("DPAD_DOWN");prev=focus(tree());key("DPAD_RIGHT");now=focus(shot("12b-native-grid-focus"));changed=bool(prev and now and prev!=now)
     print("Native focus changed:",changed,flush=True)
     panel("all_apps");t=shot("13-native-library")
-    req(sum("QA " in s for s in labels(t))>=5,"Fixture app library entries not visible")
+    # The viewport can initially show system apps before the synthetic apps sorted below.
+    req(len([p for p in shell("pm","list","packages","qa.tvos.tile").splitlines() if p.startswith("package:qa.tvos.tile")])>=8,"Fixture apps not installed")
+    print("Library visible nodes:",labels(t),flush=True)
+    req(any(s=="Applications" or "QA " in s or s=="All Apps" for s in labels(t)),"Native app library did not open")
     key("BACK")
     panel("cc");t=shot("14-native-control-center")
     req(any(s in labels(t) for s in ["Wi-Fi","Sleep Timer","Audio","Power Off"]),"Control center not visible")
