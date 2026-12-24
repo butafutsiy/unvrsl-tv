@@ -601,10 +601,12 @@ public final class ControlPanelOverlay {
                 int i = enabledSmallIdx.get(sIdx);
                 int thisW = btnW + (sIdx < rem ? 1 : 0);
                 final Runnable act = actions[i];
-                outCells.add(makeTile(c, panel, curX, pad + y4Raw, thisW, small, unit, screenW, screenH, glassSource,
+                View compactTile=makeTile(c, panel, curX, pad + y4Raw, thisW, small, unit, screenW, screenH, glassSource,
                         icons[i], null, null, v -> {
                             if (act != null) act.run();
-                        }));
+                        });
+                compactTile.setContentDescription(getItemTitle(c,itemKeys[i]));
+                outCells.add(compactTile);
                 curX += thisW + gap;
             }
         }

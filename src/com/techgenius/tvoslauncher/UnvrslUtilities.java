@@ -40,6 +40,8 @@ final class UnvrslUtilities {
     private static int pending; private static long pendingAt;
     static final int NOTES=1, RATES=2, VPN=3, VPN_SETUP=4;
     private static final String CBR="https://www.cbr.ru/scripts/XML_daily.asp";
+    private static final String MIRROR="https://www.cbr-xml-daily.ru/daily_utf8.xml";
+    private static long lastRatesAttempt;
     private UnvrslUtilities() {}
     static String s(Context c,String en,String ru){return I18n.getLang(c).startsWith("ru")?ru:en;}
     private static SharedPreferences ratePrefs(Context c){return c.getSharedPreferences("unvrsl_public_rates",Context.MODE_PRIVATE);}
@@ -132,11 +134,11 @@ final class UnvrslUtilities {
         HomeDashboard.presentNativeGlassDialog(h,d,col);(first==null?system:first).requestFocus();
     }
 
-    private static final class Rates {String date;double usd,eur;}
+    private static final class Rates {String date;double usd,eur;boolean mirror;}
     private interface RateRender {void accept(Rates rates,String status);}
     private static boolean valid(double n){return !Double.isNaN(n)&&!Double.isInfinite(n)&&n>0&&n<1000000;}
     private static String fmt(Context c,double n){return String.format(I18n.getLang(c).startsWith("ru")?new Locale("ru","RU"):Locale.US,"%.2f ₽",n);}
-    private static Rates cached(Context c){try{SharedPreferences p=ratePrefs(c);Rates r=new Rates();r.date=p.getString("date","");r.usd=Double.parseDouble(p.getString("usd",""));r.eur=Double.parseDouble(p.getString("eur",""));return r.date.matches("[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}")&&valid(r.usd)&&valid(r.eur)?r:null;}catch(Exception e){return null;}}
+    private static Rates cached(Context c){try{SharedPreferences p=ratePrefs(c);Rates r=new Rates();r.date=p.getString("date","");r.mirror=p.getBoolean("mirror",false);r.usd=Double.parseDouble(p.getString("usd",""));r.eur=Double.parseDouble(p.getString("eur",""));return r.date.matches("[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}")&&valid(r.usd)&&valid(r.eur)?r:null;}catch(Exception e){return null;}}
     private static Rates parse(byte[] data)throws Exception {
         XmlPullParser x=Xml.newPullParser();x.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false);x.setInput(new ByteArrayInputStream(data),null);
         Rates r=new Rates();String code="";double nominal=0,value=0;
@@ -155,17 +157,21 @@ final class UnvrslUtilities {
         return r;
     }
     private static Rates fetch()throws Exception{
-        URL u=new URL(CBR);
+        try{return fetchFrom(CBR,false);}catch(Exception unavailable){return fetchFrom(MIRROR,true);}
+    }
+    private static Rates fetchFrom(String source,boolean mirrored)throws Exception{
+        URL u=new URL(source);
         for(int i=0;i<3;i++){
-            if(!"https".equals(u.getProtocol())||(!"www.cbr.ru".equals(u.getHost())&&!"cbr.ru".equals(u.getHost()))||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))throw new java.io.IOException("Unexpected source");
+            boolean provider=mirrored?("www.cbr-xml-daily.ru".equals(u.getHost())||"cbr-xml-daily.ru".equals(u.getHost())):("www.cbr.ru".equals(u.getHost())||"cbr.ru".equals(u.getHost()));
+            if(!"https".equals(u.getProtocol())||!provider||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))throw new java.io.IOException("Unexpected source");
             HttpURLConnection conn=(HttpURLConnection)u.openConnection();
             try{
-                conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(5000);conn.setReadTimeout(6000);conn.setRequestProperty("Accept","application/xml, text/xml");
+                conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(5000);conn.setReadTimeout(6000);conn.setRequestProperty("Accept","application/xml, text/xml");conn.setRequestProperty("User-Agent","Universal-TV-CBR-Rates/1.0");
                 int status=conn.getResponseCode();
                 if(status>=300&&status<400){String location=conn.getHeaderField("Location");if(location==null)throw new java.io.IOException("Invalid redirect");u=new URL(u,location);continue;}
                 if(status!=200)throw new java.io.IOException("CBR unavailable");
                 try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                    byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>131072)throw new java.io.IOException("CBR reply too large");out.write(buf,0,n);}return parse(out.toByteArray());
+                    byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>131072)throw new java.io.IOException("CBR reply too large");out.write(buf,0,n);}Rates parsed=parse(out.toByteArray());parsed.mirror=mirrored;return parsed;
                 }
             }finally{conn.disconnect();}
         }
@@ -177,17 +183,29 @@ final class UnvrslUtilities {
         TextView usd=label(h,col,"USD     —",23,Color.WHITE),eur=label(h,col,"EUR     —",23,Color.WHITE);
         TextView info=label(h,col,s(h,"Bank of Russia · official reference rates in RUB per 1 unit","Банк России · официальный курс в ₽ за 1 единицу"),13,0xCCFFFFFF);
         TextView status=label(h,col,"",13,0xCCFFFFFF); final boolean[] working={false};
-        final RateRender render=(r,st)->{usd.setText(r==null?"USD     —":"USD     "+fmt(h,r.usd));eur.setText(r==null?"EUR     —":"EUR     "+fmt(h,r.eur));status.setText((r==null?"":r.date+" · ")+st);};
+        final TextView[] credit={null};
+        final RateRender render=(r,st)->{
+            usd.setText(r==null?"USD     —":"USD     "+fmt(h,r.usd));
+            eur.setText(r==null?"EUR     —":"EUR     "+fmt(h,r.eur));
+            String source=r!=null&&r.mirror?s(h," · public mirror"," · публичное зеркало"):"";
+            status.setText((r==null?"":r.date+" · ")+st+source);
+            if(credit[0]!=null)credit[0].setVisibility(r!=null&&r.mirror?View.VISIBLE:View.GONE);
+        };
         Runnable refresh=()->{
-            if(working[0])return;working[0]=true;render.accept(cached(h),s(h,"Updating…","Обновление…"));
+            if(working[0])return;
+            long time=SystemClock.elapsedRealtime();
+            if(lastRatesAttempt>0&&time-lastRatesAttempt<60000L){render.accept(cached(h),s(h,"Last check less than a minute ago","Последняя проверка менее минуты назад"));return;}
+            lastRatesAttempt=time;working[0]=true;render.accept(cached(h),s(h,"Updating…","Обновление…"));
             IO.execute(()->{
-                Rates r=null;try{r=fetch();ratePrefs(h.getApplicationContext()).edit().putString("date",r.date).putString("usd",Double.toString(r.usd)).putString("eur",Double.toString(r.eur)).apply();}catch(Exception ignored){}
+                Rates r=null;try{r=fetch();ratePrefs(h.getApplicationContext()).edit().putString("date",r.date).putString("usd",Double.toString(r.usd)).putString("eur",Double.toString(r.eur)).putBoolean("mirror",r.mirror).apply();}catch(Exception ignored){}
                 final Rates got=r;MAIN.post(()->{working[0]=false;if(!d.isShowing())return;
                     Rates stored=got==null?cached(h):got;
                     render.accept(stored,got!=null?s(h,"Official daily rate","Официальный курс на дату"):stored==null?s(h,"Unavailable · try again","Нет данных · повторите попытку"):s(h,"Saved data · update unavailable","Сохранённые данные · обновить не удалось"));});
             });
         };
         TextView first=pill(h,col,s(h,"Refresh","Обновить"),refresh);
+        credit[0]=pill(h,col,s(h,"Rates API · cbr-xml-daily.ru","Курсы валют, API · cbr-xml-daily.ru"),()->{d.dismiss();start(h,new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.cbr-xml-daily.ru/")));});
+        credit[0].setVisibility(View.GONE);
         pill(h,col,s(h,"Close","Закрыть"),d::dismiss);
         HomeDashboard.presentNativeGlassDialog(h,d,col);first.requestFocus();refresh.run();
     }

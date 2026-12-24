@@ -146,7 +146,11 @@ def main():
     key("BACK")
     panel("cc");t=shot("23-existing-control-center")
     # Control Center's stock Settings shortcut invokes the launcher SettingsActivity.
-    tap("Settings");t=shot("15-native-settings")
+    # Click focusable gear itself, not the Bluetooth capsule subtitle "Settings".
+    gear=next((n for n in tree().iter("node") if n.get("content-desc")=="Settings" and n.get("focusable")=="true"),None)
+    req(gear is not None,"Control Center Settings shortcut inaccessible")
+    l,top,r,b=map(int,re.findall(r"-?\\d+",gear.get("bounds","")));shell("input","tap",(l+r)//2,(top+b)//2);time.sleep(1.0)
+    t=shot("24-native-settings")
     req("SettingsActivity" in shell("dumpsys","activity","activities") and ("Settings" in labels(t) or "Appearance" in labels(t)),"Native settings not visible")
     req(changed,"D-pad did not move focus in the native dock/grid")
     req(home()==previous,"HOME changed during setup")
