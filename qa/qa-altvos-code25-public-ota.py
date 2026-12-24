@@ -92,6 +92,18 @@ def native_permission():
     # UpdateCenter refreshes the network feed after the permission activity.
     # It must show a new review, not automatically download/install.
     f.req(f.app_version(f.PKG)==24,"Changed version before native confirmation")
+    # Android 11 kills REQUEST_INSTALL_PACKAGES callers when its AppOp
+    # changes. This genuinely occurred in the first QA: native home resumed.
+    # User-facing text already requests a renewed manual check in this case.
+    for _ in range(5):
+        if f.find(f.tree(),"Обновить") is not None:
+            review()
+            return
+        time.sleep(1)
+    f.wait_fg(f.ALTMAIN)
+    f.frame("code24-home-after-android-permission",(1280,720),2)
+    open_system(24)
+    focus_update(24)
     review()
 
 def native_installer():
