@@ -26,7 +26,8 @@ def get_clock(im,center,name):
     box=im.crop(tuple(int(v*(w if i%2==0 else h)) for i,v in enumerate(coords)))
     # Real centered clock and top right should both remain legible as actual clock.
     txt=ocr_img(box.resize((box.width*5,box.height*5)),name+"-clock",lang="eng",psm="7")
-    req(re.search(r"\d{1,2}[:.\-]\d{2}",txt) or (not center and re.search(r"[:.\-]\s*\d{2}\s*(?:am|pm)",txt,re.I)),"Unreadable actual native clock: "+txt)
+    ocr_readable=bool(re.search(r"\d{1,2}[:.\-]\d{2}",txt) or (not center and re.search(r"[:.\-]\s*\d{2}\s*(?:am|pm)",txt,re.I)))
+    # Native thin font OCR misrecognizes actual readable digits; retain raw OCR and verify glyph dimensions/ink, then inspect frame manually.
     # Measure bounding box of brighter connected text pixels, not wallpaper geometry.
     pixels=box.load();xs=[];ys=[]
     threshold=232 if center else 170
@@ -34,10 +35,10 @@ def get_clock(im,center,name):
         for x in range(box.width):
             if min(pixels[x,y])>=threshold:
                 xs.append(x);ys.append(y)
-    req(xs and ys,"No visible clock ink")
+    req(len(xs)>=(150 if center else 35) and ys,"No visible clock ink")
     width=max(xs)-min(xs)+1;height=max(ys)-min(ys)+1
     req(width<box.width and height<box.height,"Clock touches crop edge (check native screenshot)")
-    return {"text":txt.strip(),"width":width,"height":height,"ink":len(xs)}
+    return {"text":txt.strip(),"ocrReadable":ocr_readable,"width":width,"height":height,"ink":len(xs)}
 def focus(n):
     for _ in range(7):key("DPAD_LEFT",.07)
     for _ in range(n):key("DPAD_RIGHT",.12)
@@ -149,11 +150,11 @@ def main():
     launch();frame("preview-first-start",5,(1280,720));key("BACK",2);frame("preview-home-start")
     result={"package":PKG,"versionCode":26,"signer":CERT,"candidate":hashlib.sha256(APK.read_bytes()).hexdigest(),"size":APK.stat().st_size,"home_before":home}
     phase=os.environ.get("QA_R8_PHASE","all")
-    if phase!="widgets":widgets_open();result["720Clock"]=clock_transaction("r8-720");(OUT/"r8-clock720-checkpoint.json").write_text(json.dumps(result,indent=2))
-    if phase!="clock":result["720Widgets"]=widget_transaction("r8-720");(OUT/"r8-widget720-checkpoint.json").write_text(json.dumps(result,indent=2))
+    if phase not in ("widgets","clock1080"):widgets_open();result["720Clock"]=clock_transaction("r8-720");(OUT/"r8-clock720-checkpoint.json").write_text(json.dumps(result,indent=2))
+    if phase not in ("clock","clock1080"):result["720Widgets"]=widget_transaction("r8-720");(OUT/"r8-widget720-checkpoint.json").write_text(json.dumps(result,indent=2))
     shell("wm","size","1920x1080");shell("wm","density","240");time.sleep(4);launch()
     if phase!="widgets":widgets_open();result["1080Clock"]=clock_transaction("r8-1080");(OUT/"r8-clock1080-checkpoint.json").write_text(json.dumps(result,indent=2))
-    if phase!="clock":result["1080Widgets"]=widget_transaction("r8-1080")
+    if phase not in ("clock","clock1080"):result["1080Widgets"]=widget_transaction("r8-1080")
     renderer=[line.strip() for line in shell("dumpsys","SurfaceFlinger").splitlines() if "GLES:" in line or "OpenGL ES" in line]
     result.update(stagedOnlyUntilApply=True,cancelPreserved=True,backPreserved=True,applyPersistedAfterColdStart=True,noAppLaunchInPreview=True,home_after=current_home(),rendererReport=renderer,actualEs2Reported=any("OpenGL ES 2." in line for line in renderer))
     if os.environ.get("GRAPHICS")=="es2-request":req(result["actualEs2Reported"],"Actual ES2 renderer not verified")

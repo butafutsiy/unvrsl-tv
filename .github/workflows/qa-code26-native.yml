@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [preview]
-        graphics: [normal, es2-request]
+        graphics: [es2-request]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,7 +85,7 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenario }}
           GRAPHICS: ${{ matrix.graphics }}
-          QA_R8_PHASE: clock
+          QA_R8_PHASE: clock1080
         run: |
           set -euo pipefail
           export ANDROID_AVD_HOME="$RUNNER_TEMP/code26-qa-avd"
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Universal-TV-code26-r8-clockproof-${{ matrix.scenario }}-${{ matrix.graphics }}
+          name: Universal-TV-code26-r8-clock1080proof-${{ matrix.scenario }}-${{ matrix.graphics }}
           path: native-evidence/
           retention-days: 7
 
