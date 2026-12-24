@@ -226,6 +226,7 @@ final class Weather {
     }
 
     private static boolean busy;
+    static boolean isRefreshing(){return busy;}
 
     /** Fetches in the background when the cache is due; {@code done} runs on the main thread. */
     static void refresh(Context ctx, boolean force, Runnable done) {

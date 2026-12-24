@@ -148,6 +148,9 @@ final class NotesCalendarWidgets {
     // SHARED NOTES WIDGET CARD & MODAL
     // =========================================================================
 
+    static boolean previewEnabled(Context c){return Profiles.homePrefs(c).getBoolean("universal_note_preview",true);}
+    static void setPreviewEnabled(Context c,boolean enabled){Profiles.homePrefs(c).edit().putBoolean("universal_note_preview",enabled).apply();}
+
     static View createNotesWidgetCard(final MainActivity host) {
         final FrameLayout card = HomeDashboard.createBaseGlassCard(host, 0xFFFACC15);
 
@@ -160,7 +163,8 @@ final class NotesCalendarWidgets {
         View dot = new View(host);
         head.addView(dot, new LinearLayout.LayoutParams(dp(host, 6), dp(host, 6)));
         TextView headerTitle = new TextView(host);
-        HomeDashboard.styleUnifiedWidgetHeader(host, dot, headerTitle, getNotesTitle(host));
+        boolean showPreview=previewEnabled(host)&&!host.bootLockActive&&!PinLock.needsBootUnlock(host)&&!PinLock.isShowing();
+        HomeDashboard.styleUnifiedWidgetHeader(host, dot, headerTitle, showPreview?getNotesTitle(host):I18n.resourceString(host,R.string.text_dash_notes));
         head.addView(headerTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView countTv = new TextView(host);
@@ -208,7 +212,9 @@ final class NotesCalendarWidgets {
             countTv.setText("📝");
         }
 
-        if (previewLines.isEmpty()) {
+        if(!showPreview) {
+            TextView hidden=new TextView(host);hidden.setText(UnvrslUtilities.s(host,"Preview hidden · open notes","Текст скрыт · открыть заметки"));hidden.setTextColor(0xEFFFFFFF);hidden.setTextSize(TypedValue.COMPLEX_UNIT_SP,11f);hidden.setMaxLines(2);col.addView(hidden);
+        } else if (previewLines.isEmpty()) {
             TextView emptyTv = new TextView(host);
             emptyTv.setText(I18n.resourceString(host, R.string.notes_empty_card));
             emptyTv.setTextColor(0x9EFFFFFF);
