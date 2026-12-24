@@ -1460,6 +1460,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     ui.on_open_profile({
+        let state = state.clone();
         let ui = ui.as_weak();
         move || {
             if let Some(ui) = ui.upgrade() {
