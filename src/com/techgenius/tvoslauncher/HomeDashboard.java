@@ -1793,9 +1793,10 @@ public final class HomeDashboard {
         };
         float r = dp(host, 15);
         MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                r, 0x5C1E141C, host.glassSource, host.screenW, host.screenH, host.unit);
-        glass.lens = dp(host, 6);
-        glass.rimStrength = 0.42f;
+                r, 0xB51B1E26, host.glassSource, host.screenW, host.screenH, host.unit);
+        // Quiet material for every widget; bright rim is reserved for actual remote focus.
+        glass.lens = dp(host, 3);
+        glass.rimStrength = 0.14f;
         card.setBackground(glass);
 
         final GradientDrawable focusRing = new GradientDrawable();
@@ -1828,11 +1829,11 @@ public final class HomeDashboard {
         if (dot != null) {
             dot.setVisibility(View.GONE);
         }
-        headerTitle.setText(text.toUpperCase(I18n.locale(host)));
+        headerTitle.setText(text);
         headerTitle.setTextColor(0xE6FFFFFF);
-        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         headerTitle.setTypeface(Ui.font(host, "semibold"));
-        headerTitle.setLetterSpacing(0.06f);
+        headerTitle.setLetterSpacing(0.015f);
         headerTitle.setSingleLine(true);
         headerTitle.setEllipsize(TextUtils.TruncateAt.END);
     }
@@ -2291,180 +2292,51 @@ public final class HomeDashboard {
     // -------------------------------------------------------------------------
     private static View createWeatherWidgetCard(final MainActivity host, final NavBridge nav) {
         final FrameLayout card = createBaseGlassCard(host, 0xFFFBBF24);
-
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
-
         LinearLayout head = new LinearLayout(host);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-
-        View dot = new View(host);
-        head.addView(dot, new LinearLayout.LayoutParams(dp(host, 6), dp(host, 6)));
-
-        TextView headerTitle = new TextView(host);
-        styleUnifiedWidgetHeader(host, dot, headerTitle, I18n.resourceString(host, R.string.text_weather));
-        LinearLayout.LayoutParams htlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        htlp.leftMargin = 0;
-        head.addView(headerTitle, htlp);
-
-        final TextView cityTv = new TextView(host);
-        cityTv.setTextColor(0x88FFFFFF);
-        cityTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-        cityTv.setSingleLine(true);
-        cityTv.setEllipsize(TextUtils.TruncateAt.END);
-        head.addView(cityTv);
-
-        col.addView(head, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout mid = new LinearLayout(host);
-        mid.setOrientation(LinearLayout.HORIZONTAL);
-        mid.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        mlp.topMargin = dp(host, 4);
-
-        // Left column: Today
-        LinearLayout todayCol = new LinearLayout(host);
-        todayCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView todayLabelTv = new TextView(host);
-        todayLabelTv.setText(I18n.resourceString(host, R.string.text_today));
-        todayLabelTv.setTextColor(0x99FFFFFF);
-        todayLabelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
-        todayLabelTv.setSingleLine(true);
-        todayCol.addView(todayLabelTv);
-
-        LinearLayout todayRow = new LinearLayout(host);
-        todayRow.setOrientation(LinearLayout.HORIZONTAL);
-        todayRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        trlp.topMargin = dp(host, 2);
-
-        final Weather.WeatherIconView iconView = new Weather.WeatherIconView(host);
-        todayRow.addView(iconView, new LinearLayout.LayoutParams(dp(host, 28), dp(host, 28)));
-
-        LinearLayout tCol = new LinearLayout(host);
-        tCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tclp.leftMargin = dp(host, 6);
-
-        final TextView tempTv = new TextView(host);
-        tempTv.setTextColor(Color.WHITE);
-        tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
-        tempTv.setTypeface(Typeface.create("sans-serif-light", Typeface.BOLD));
-        tempTv.setSingleLine(true);
-        tCol.addView(tempTv);
-
-        final TextView condTv = new TextView(host);
-        condTv.setTextColor(0xCCFFFFFF);
-        condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-        condTv.setSingleLine(true);
-        condTv.setEllipsize(TextUtils.TruncateAt.END);
-        tCol.addView(condTv);
-
-        todayRow.addView(tCol, tclp);
-        todayCol.addView(todayRow, trlp);
-        mid.addView(todayCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        // Vertical divider
-        final View weatherDiv = new View(host);
-        weatherDiv.setBackgroundColor(0x24FFFFFF);
-        LinearLayout.LayoutParams wdlp = new LinearLayout.LayoutParams(Math.max(1, dp(host, 1)), dp(host, 42));
-        wdlp.leftMargin = dp(host, 6);
-        wdlp.rightMargin = dp(host, 6);
-        mid.addView(weatherDiv, wdlp);
-
-        // Right column: Tomorrow
-        final LinearLayout tomCol = new LinearLayout(host);
-        tomCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView tomLabelTv = new TextView(host);
-        tomLabelTv.setText(I18n.resourceString(host, R.string.text_tomorrow_short));
-        tomLabelTv.setTextColor(0x99FFFFFF);
-        tomLabelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
-        tomLabelTv.setSingleLine(true);
-        tomCol.addView(tomLabelTv);
-
-        LinearLayout tomRow = new LinearLayout(host);
-        tomRow.setOrientation(LinearLayout.HORIZONTAL);
-        tomRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams tmrlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tmrlp.topMargin = dp(host, 2);
-
-        final Weather.WeatherIconView tomIconView = new Weather.WeatherIconView(host);
-        tomRow.addView(tomIconView, new LinearLayout.LayoutParams(dp(host, 28), dp(host, 28)));
-
-        LinearLayout tomTCol = new LinearLayout(host);
-        tomTCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams ttclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ttclp.leftMargin = dp(host, 6);
-
-        final TextView tomTempTv = new TextView(host);
-        tomTempTv.setTextColor(Color.WHITE);
-        tomTempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
-        tomTempTv.setTypeface(Typeface.create("sans-serif-light", Typeface.BOLD));
-        tomTempTv.setSingleLine(true);
-        tomTCol.addView(tomTempTv);
-
-        final TextView tomCondTv = new TextView(host);
-        tomCondTv.setTextColor(0xCCFFFFFF);
-        tomCondTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-        tomCondTv.setSingleLine(true);
-        tomCondTv.setEllipsize(TextUtils.TruncateAt.END);
-        tomTCol.addView(tomCondTv);
-
-        tomRow.addView(tomTCol, ttclp);
-        tomCol.addView(tomRow, tmrlp);
-        mid.addView(tomCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        col.addView(mid, mlp);
-
-        card.addView(col, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        final Runnable bindWeather = new Runnable() {
-            @Override
-            public void run() {
-                Weather.Data w = Weather.cached(host);
-                if (w == null) {
-                    tempTv.setText("--°");
-                    condTv.setText(Weather.isRefreshing()?I18n.resourceString(host,R.string.text_weather_updating):UnvrslUtilities.s(host,"No weather data","Нет данных"));
-                    cityTv.setText("");
-                    weatherDiv.setVisibility(View.GONE);
-                    tomCol.setVisibility(View.GONE);
-                    return;
-                }
-                cityTv.setText((w.place != null ? w.place : "")+(Weather.stale(host)?UnvrslUtilities.s(host," · cached"," · кэш"):""));
-                iconView.setType(Weather.iconType(w.code));
-                tempTv.setText(Weather.formatTemp(host, w.temp));
-                condTv.setText(Weather.codeText(host, w.code));
-                if (w.days != null && w.days.size() > 1 && w.days.get(1) != null) {
-                    Weather.Day tm = w.days.get(1);
-                    weatherDiv.setVisibility(View.VISIBLE);
-                    tomCol.setVisibility(View.VISIBLE);
-                    tomIconView.setType(Weather.iconType(tm.code));
-                    tomTempTv.setText(Weather.formatTemp(host, tm.max));
-                    tomCondTv.setText(Weather.codeText(host, tm.code) + " · " + Weather.formatTemp(host, tm.min));
-                } else {
-                    weatherDiv.setVisibility(View.GONE);
-                    tomCol.setVisibility(View.GONE);
-                }
+        head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView headerTitle=new TextView(host);
+        styleUnifiedWidgetHeader(host,null,headerTitle,I18n.resourceString(host,R.string.text_weather));
+        head.addView(headerTitle,new LinearLayout.LayoutParams(0,-2,1));
+        final TextView freshness=new TextView(host);
+        freshness.setTextColor(0xE6FFFFFF);freshness.setTextSize(TypedValue.COMPLEX_UNIT_SP,9.5f);
+        freshness.setSingleLine(true);freshness.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(freshness,new LinearLayout.LayoutParams(-2,-2));
+        col.addView(head,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout body = new LinearLayout(host);
+        body.setOrientation(LinearLayout.HORIZONTAL);body.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,0,1);blp.topMargin=dp(host,4);
+        col.addView(body,blp);
+        final Weather.WeatherIconView iconView=new Weather.WeatherIconView(host);
+        body.addView(iconView,new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
+        LinearLayout metrics=new LinearLayout(host);metrics.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMarginStart(dp(host,10));body.addView(metrics,p);
+        final TextView tempTv=new TextView(host);
+        tempTv.setTextColor(Color.WHITE);tempTv.setTypeface(Ui.font(host,"semibold"));tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,25f);
+        tempTv.setSingleLine(true);tempTv.setEllipsize(TextUtils.TruncateAt.END);metrics.addView(tempTv);
+        final TextView condTv=new TextView(host);condTv.setTextColor(0xE6FFFFFF);condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,11.5f);
+        condTv.setTypeface(Ui.font(host,"regular"));condTv.setSingleLine(true);condTv.setEllipsize(TextUtils.TruncateAt.END);metrics.addView(condTv);
+        card.addView(col,new FrameLayout.LayoutParams(-1,-1));
+        final Runnable bindWeather=()->{
+            Weather.Data w=Weather.cached(host);
+            if(w==null){
+                freshness.setText(Weather.isRefreshing()?I18n.resourceString(host,R.string.text_weather_updating):"");
+                iconView.setVisibility(View.GONE);tempTv.setText("—");
+                condTv.setText(UnvrslUtilities.s(host,"No weather data","Нет данных"));
+            }else{
+                iconView.setVisibility(View.VISIBLE);iconView.setType(Weather.iconType(w.code));
+                tempTv.setText(Weather.formatTemp(host,w.temp));
+                String place=w.place!=null?w.place.trim():"";
+                condTv.setText(Weather.codeText(host,w.code)+(place.isEmpty()?"":" · "+place));
+                freshness.setText(Weather.stale(host)?UnvrslUtilities.s(host,"Cached","Кэш"):"");
             }
+            freshness.setVisibility(freshness.length()==0?View.GONE:View.VISIBLE);
+            card.setContentDescription(headerTitle.getText()+", "+tempTv.getText()+", "+condTv.getText()+
+                    (freshness.length()==0?"":", "+freshness.getText()));
         };
-
-        bindWeather.run();
-        registerCardRefresher(card, bindWeather);
-        card.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (nav != null) nav.onOpenWeather();
-                else host.showWeather();
-            }
-        });
+        bindWeather.run();registerCardRefresher(card,bindWeather);
+        card.setOnClickListener(v->{if(nav!=null)nav.onOpenWeather();else host.showWeather();});
         return card;
     }
 

@@ -152,102 +152,45 @@ final class NotesCalendarWidgets {
     static void setPreviewEnabled(Context c,boolean enabled){Profiles.homePrefs(c).edit().putBoolean("universal_note_preview",enabled).apply();}
 
     static View createNotesWidgetCard(final MainActivity host) {
-        final FrameLayout card = HomeDashboard.createBaseGlassCard(host, 0xFFFACC15);
-
-        LinearLayout col = new LinearLayout(host);
-        col.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout head = new LinearLayout(host);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(host);
-        head.addView(dot, new LinearLayout.LayoutParams(dp(host, 6), dp(host, 6)));
-        TextView headerTitle = new TextView(host);
+        final FrameLayout card=HomeDashboard.createBaseGlassCard(host,0xFFFACC15);
+        LinearLayout col=new LinearLayout(host);col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout head=new LinearLayout(host);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView glyph=new android.widget.ImageView(host);int size=dp(host,14);
+        glyph.setImageBitmap(Glyphs.get("notes",size,0xE6FFFFFF));glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(dp(host,6));head.addView(glyph,glp);
         boolean showPreview=previewEnabled(host)&&!host.bootLockActive&&!PinLock.needsBootUnlock(host)&&!PinLock.isShowing();
-        HomeDashboard.styleUnifiedWidgetHeader(host, dot, headerTitle, showPreview?getNotesTitle(host):I18n.resourceString(host,R.string.text_dash_notes));
-        head.addView(headerTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView headerTitle=new TextView(host);
+        HomeDashboard.styleUnifiedWidgetHeader(host,null,headerTitle,showPreview?getNotesTitle(host):I18n.resourceString(host,R.string.text_dash_notes));
+        head.addView(headerTitle,new LinearLayout.LayoutParams(0,-2,1));
+        TextView countTv=new TextView(host);
+        countTv.setTextColor(0xE6FFFFFF);countTv.setTextSize(TypedValue.COMPLEX_UNIT_SP,9.5f);
+        countTv.setTypeface(Ui.font(host,"medium"));countTv.setSingleLine(true);countTv.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(countTv,new LinearLayout.LayoutParams(-2,-2));
+        col.addView(head,new LinearLayout.LayoutParams(-1,-2));
 
-        TextView countTv = new TextView(host);
-        countTv.setTextColor(0xA8FDE047);
-        countTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.8f);
-        countTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        countTv.setSingleLine(true);
-        head.addView(countTv);
-
-        col.addView(head, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        List<NoteItem> items = getNoteItems(host);
-        String freeText = getNotesFreeText(host).trim();
-
-        int remaining = 0;
-        List<String> previewLines = new ArrayList<>();
-        for (NoteItem it : items) {
-            if (!it.done) {
-                remaining++;
-                if (previewLines.size() < 3) previewLines.add("\u25CB  " + it.text);
-            }
+        // One legible glance; the full note/list and its existing privacy settings stay behind OK.
+        List<NoteItem> items=getNoteItems(host);
+        String freeText=getNotesFreeText(host).trim();
+        int remaining=0;String preview="";boolean done=false;
+        if(showPreview){
+            for(NoteItem it:items)if(!it.done){remaining++;if(preview.isEmpty())preview=it.text;}
+            if(preview.isEmpty())for(String ln:freeText.split("\\r?\\n"))if(!ln.trim().isEmpty()){preview=ln.trim();break;}
+            if(preview.isEmpty())for(NoteItem it:items)if(it.done){preview=it.text;done=true;break;}
         }
-        if (previewLines.size() < 3) {
-            for (NoteItem it : items) {
-                if (it.done && previewLines.size() < 3) {
-                    previewLines.add("\u2713  " + it.text);
-                }
-            }
-        }
-        if (previewLines.size() < 3 && !freeText.isEmpty()) {
-            for (String ln : freeText.split("\\r?\\n")) {
-                String tr = ln.trim();
-                if (!tr.isEmpty() && previewLines.size() < 3) {
-                    previewLines.add(tr);
-                }
-            }
-        }
-
-        if (remaining > 0) {
-            countTv.setText(I18n.resourceString(host, R.string.notes_remaining_count, remaining));
-        } else if (!items.isEmpty()) {
-            countTv.setText(I18n.resourceString(host, R.string.notes_all_done));
-        } else {
-            countTv.setText("📝");
-        }
-
-        if(!showPreview) {
-            TextView hidden=new TextView(host);hidden.setText(UnvrslUtilities.s(host,"Preview hidden · open notes","Текст скрыт · открыть заметки"));hidden.setTextColor(0xEFFFFFFF);hidden.setTextSize(TypedValue.COMPLEX_UNIT_SP,11f);hidden.setMaxLines(2);col.addView(hidden);
-        } else if (previewLines.isEmpty()) {
-            TextView emptyTv = new TextView(host);
-            emptyTv.setText(I18n.resourceString(host, R.string.notes_empty_card));
-            emptyTv.setTextColor(0x9EFFFFFF);
-            emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            emptyTv.setMaxLines(3);
-            emptyTv.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            elp.topMargin = dp(host, 6);
-            col.addView(emptyTv, elp);
-        } else {
-            for (int i = 0; i < previewLines.size(); i++) {
-                String line = previewLines.get(i);
-                boolean isDone = line.startsWith("\u2713");
-                TextView rowTv = new TextView(host);
-                rowTv.setText(line);
-                rowTv.setTextColor(isDone ? 0x7AFFFFFF : 0xF2FFFFFF);
-                rowTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-                rowTv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-                rowTv.setSingleLine(true);
-                rowTv.setEllipsize(TextUtils.TruncateAt.END);
-                if (isDone) rowTv.setPaintFlags(rowTv.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rlp.topMargin = i == 0 ? dp(host, 5) : dp(host, 2);
-                col.addView(rowTv, rlp);
-            }
-        }
-
-        card.addView(col, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        card.setOnClickListener(v -> showNotesModal(host));
+        if(!showPreview)countTv.setVisibility(View.GONE);
+        else if(remaining>0)countTv.setText(I18n.resourceString(host,R.string.notes_remaining_count,remaining));
+        else if(!items.isEmpty())countTv.setText(I18n.resourceString(host,R.string.notes_all_done));
+        else countTv.setVisibility(View.GONE);
+        final TextView line=new TextView(host);line.setTypeface(Ui.font(host,"regular"));line.setTextColor(0xFFFFFFFF);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP,14f);line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        if(!showPreview){line.setText(UnvrslUtilities.s(host,"Preview hidden","Текст скрыт"));line.setTextColor(0xE6FFFFFF);}
+        else if(preview.isEmpty()){line.setText(UnvrslUtilities.s(host,"Add a note","Добавить заметку"));line.setTextColor(0xE6FFFFFF);}
+        else {line.setText(preview);if(done){line.setPaintFlags(line.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);line.setTextColor(0xE6FFFFFF);}}
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.topMargin=dp(host,4);
+        col.addView(line,lp);card.addView(col,new FrameLayout.LayoutParams(-1,-1));
+        card.setContentDescription(headerTitle.getText()+", "+line.getText());
+        card.setOnClickListener(v->showNotesModal(host));
         return card;
     }
 

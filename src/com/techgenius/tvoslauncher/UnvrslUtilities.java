@@ -133,14 +133,18 @@ final class UnvrslUtilities {
 
     static View createVpnWidget(MainActivity host){
         android.widget.FrameLayout card=HomeDashboard.createBaseGlassCard(host,0xFF30D158);
-        LinearLayout col=new LinearLayout(host);col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);
+        LinearLayout col=new LinearLayout(host);col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout head=new LinearLayout(host);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
+        int size=Math.round(14*host.getResources().getDisplayMetrics().density);
+        android.widget.ImageView shield=new android.widget.ImageView(host);shield.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(6*host.getResources().getDisplayMetrics().density));head.addView(shield,glp);
         TextView header=new TextView(host);HomeDashboard.styleUnifiedWidgetHeader(host,null,header,"VPN");
-        col.addView(header);
-        android.widget.ImageView shield=new android.widget.ImageView(host);int size=Math.round(20*host.unit);
-        col.addView(shield,new LinearLayout.LayoutParams(size,size));
-        TextView state=new TextView(host);state.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,13);state.setTypeface(Ui.font(host,"semibold"));state.setSingleLine(true);state.setEllipsize(android.text.TextUtils.TruncateAt.END);col.addView(state);
+        head.addView(header,new LinearLayout.LayoutParams(0,-2,1));col.addView(head,new LinearLayout.LayoutParams(-1,-2));
+        TextView state=new TextView(host);state.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,18f);
+        state.setTypeface(Ui.font(host,"semibold"));state.setMaxLines(2);state.setEllipsize(android.text.TextUtils.TruncateAt.END);state.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,0,1);slp.topMargin=Math.round(4*host.getResources().getDisplayMetrics().density);col.addView(state,slp);
         card.addView(col,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        Runnable bind=()->{int now=vpnState(host);state.setText(vpnShort(host));int color=now==1?0xFF30D158:0xE6FFFFFF;state.setTextColor(color);shield.setImageBitmap(Glyphs.get("shield",size,color));card.setContentDescription("VPN, "+state.getText());};
+        Runnable bind=()->{int now=vpnState(host);state.setText(vpnShort(host));int color=now==1?0xFF30D158:0xFFFFFFFF;state.setTextColor(color);shield.setImageBitmap(Glyphs.get("shield",size,now==1?color:0xE6FFFFFF));card.setContentDescription("VPN, "+state.getText());};
         Runnable tick=new Runnable(){@Override public void run(){if(!card.isAttachedToWindow())return;if(host.resumed&&card.isShown())bind.run();card.postDelayed(this,2500);}};
         card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){public void onViewAttachedToWindow(View v){card.removeCallbacks(tick);card.post(tick);}public void onViewDetachedFromWindow(View v){card.removeCallbacks(tick);}});
         card.setOnClickListener(v->open(host,VPN));bind.run();return card;

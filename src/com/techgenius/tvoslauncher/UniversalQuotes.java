@@ -184,20 +184,46 @@ final class UniversalQuotes {
         return state+s(c,"CBR","ЦБ")+(hasCrypto?" + Kraken":"")+" · "+(hasCrypto?dateTime(c,r.marketAt):r.date);
     }
     private static TextView txt(MainActivity h,String text,float sp,int color){TextView v=new TextView(h);v.setText(text);v.setTextColor(color);v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,sp);v.setTypeface(Ui.font(h,"regular"));v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);return v;}
+    private static String glanceState(Context c,Snapshot r,List<String> items) {
+        boolean hasCrypto=false;for(String code:items)hasCrypto|=crypto(code);
+        if(r.fiat.isEmpty()&&r.market.isEmpty())return fetching?s(c,"Updating","Обновление"):s(c,"No data","Нет данных");
+        if(!connected(c))return s(c,"Offline","Офлайн");
+        boolean stale=r.fiat.isEmpty()||age(r.fiatAt)>FIAT_TTL||(hasCrypto&&(r.market.isEmpty()||age(r.marketAt)>CRYPTO_TTL));
+        return stale?s(c,"Cached","Кэш"):"";
+    }
     static View card(MainActivity h){
-        FrameLayout card=HomeDashboard.createBaseGlassCard(h,0xFF60A5FA);LinearLayout col=new LinearLayout(h);col.setOrientation(LinearLayout.VERTICAL);
-        TextView header=txt(h,"",9,Color.WHITE);HomeDashboard.styleUnifiedWidgetHeader(h,null,header,s(h,"Exchange rates","Курсы валют"));col.addView(header);
-        LinearLayout values=new LinearLayout(h);values.setOrientation(LinearLayout.VERTICAL);col.addView(values,new LinearLayout.LayoutParams(-1,0,1));
-        TextView footer=txt(h,"",8,0xBFFFFFFF);col.addView(footer);
-        card.addView(col,new FrameLayout.LayoutParams(-1,-1));
+        FrameLayout card=HomeDashboard.createBaseGlassCard(h,0xFF60A5FA);
+        LinearLayout col=new LinearLayout(h);col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout head=new LinearLayout(h);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
+        int size=Math.round(14*h.getResources().getDisplayMetrics().density);
+        android.widget.ImageView glyph=new android.widget.ImageView(h);
+        glyph.setImageBitmap(Glyphs.get("rates",size,0xE6FFFFFF));glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(6*h.getResources().getDisplayMetrics().density));head.addView(glyph,glp);
+        TextView header=txt(h,"",10.5f,Color.WHITE);
+        HomeDashboard.styleUnifiedWidgetHeader(h,null,header,s(h,"Exchange rates","Курсы валют"));
+        head.addView(header,new LinearLayout.LayoutParams(0,-2,1));
+        TextView freshness=txt(h,"",9.5f,0xE6FFFFFF);head.addView(freshness,new LinearLayout.LayoutParams(-2,-2));
+        col.addView(head,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout values=new LinearLayout(h);values.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,0,1);vlp.topMargin=Math.round(3*h.getResources().getDisplayMetrics().density);
+        col.addView(values,vlp);card.addView(col,new FrameLayout.LayoutParams(-1,-1));
         Runnable bind=()->{
             Snapshot r=read(h);List<String> selection=selected(h);values.removeAllViews();
-            for(int i=0;i<selection.size();i+=2){LinearLayout row=new LinearLayout(h);row.setGravity(Gravity.CENTER_VERTICAL);row.setOrientation(LinearLayout.HORIZONTAL);
-                for(int k=i;k<Math.min(i+2,selection.size());k++){String code=selection.get(k);TextView t=txt(h,code+"  "+value(h,r,code,true),10.5f,Color.WHITE);
-                    row.addView(t,new LinearLayout.LayoutParams(0,-2,1));}
-                if(i+1==selection.size())row.addView(new View(h),new LinearLayout.LayoutParams(0,-2,1));values.addView(row,new LinearLayout.LayoutParams(-1,0,1));
+            for(int i=0;i<selection.size();i+=2){
+                LinearLayout row=new LinearLayout(h);row.setGravity(Gravity.CENTER_VERTICAL);row.setOrientation(LinearLayout.HORIZONTAL);
+                for(int k=i;k<Math.min(i+2,selection.size());k++){
+                    String code=selection.get(k);TextView t=txt(h,code+"  "+value(h,r,code,true),12f,Color.WHITE);
+                    t.setTypeface(Ui.font(h,"medium"));t.setIncludeFontPadding(false);
+                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+                    if(k==i)p.setMarginEnd(Math.round(5*h.getResources().getDisplayMetrics().density));
+                    row.addView(t,p);
+                }
+                if(i+1==selection.size())row.addView(new View(h),new LinearLayout.LayoutParams(0,-2,1));
+                values.addView(row,new LinearLayout.LayoutParams(-1,0,1));
             }
-            footer.setText(status(h,r,selection));card.setContentDescription(s(h,"Exchange rates","Курсы валют")+", "+footer.getText());
+            freshness.setText(glanceState(h,r,selection));freshness.setVisibility(freshness.length()==0?View.GONE:View.VISIBLE);
+            // Detailed provenance, timestamps, exact values and symbol selection remain in the native dialog.
+            card.setContentDescription(s(h,"Exchange rates","Курсы валют")+", "+status(h,r,selection));
         };
         Runnable check=new Runnable(){@Override public void run(){if(!card.isAttachedToWindow())return;
             if(h.resumed&&card.isShown()&&card.getGlobalVisibleRect(new Rect()))refresh(h,false,()->{if(card.isAttachedToWindow())bind.run();});

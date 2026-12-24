@@ -183,6 +183,7 @@ public class MainActivity extends Activity {
     LinearLayout heroInfo, heroDots;
     ImageView heroLogo;
     TextView heroTitle, heroMeta, heroOverview, heroRemove;
+    TextView brandWordmark;
     GradientDrawable heroRemoveBg;
     boolean removeSelected;
     /** tvOS-style capsule button: glass when idle, solid white with dark text when focused. */
@@ -781,6 +782,7 @@ public class MainActivity extends Activity {
                 float wa = weatherAlpha();
                 if (Math.abs(weatherCard.getAlpha() - wa) > 0.005f) weatherCard.setAlpha(wa);
             }
+            if (brandWordmark != null && !Scenes.isScenesLook(this)) brandWordmark.setAlpha(ca);
             int dockMaxY = shelfH + tileH + 2 * dockPadV;
             if (dockRow != null && (y < dockMaxY || oy < dockMaxY)) {
                 dockRow.invalidate();
@@ -1032,6 +1034,21 @@ public class MainActivity extends Activity {
         root.addView(weatherCard, wlp);
         root.addView(sceneHome.overlay, match());
 
+        // The small noninteractive wordmark uses native type, not a new tile or logo panel.
+        brandWordmark=new TextView(this);
+        android.text.SpannableString wordmark=new android.text.SpannableString("UNVRSL TV");
+        wordmark.setSpan(new android.text.style.SuperscriptSpan(),7,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        wordmark.setSpan(new android.text.style.RelativeSizeSpan(.58f),7,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        brandWordmark.setText(wordmark);brandWordmark.setTypeface(Ui.font(this,"semibold"));Ui.textSize(brandWordmark,20);
+        brandWordmark.setLetterSpacing(.035f);brandWordmark.setTextColor(0xF2FFFFFF);
+        brandWordmark.setShadowLayer(dp(4),0,dp(1),0xBB000000);
+        brandWordmark.setFocusable(false);brandWordmark.setClickable(false);
+        brandWordmark.setSingleLine(true);brandWordmark.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams brandLp=new FrameLayout.LayoutParams(-2,btn,Gravity.TOP|Gravity.START);
+        brandLp.leftMargin=dockOuter;brandLp.topMargin=dp(24);
+        root.addView(brandWordmark,brandLp);
+        refreshBrandWordmark();
+
         launchDimView = new View(this) {
             @Override public boolean hasOverlappingRendering() { return false; }
         };
@@ -1046,12 +1063,21 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    void refreshBrandWordmark() {
+        if(brandWordmark==null)return;
+        boolean scenes=Scenes.isScenesLook(this);
+        boolean clearCorner=scenes||weatherCard==null||weatherCard.getVisibility()!=View.VISIBLE;
+        boolean show=clearCorner&&!ambientShowcase&&!folderMode&&!heroShown;
+        brandWordmark.setVisibility(show?View.VISIBLE:View.GONE);
+        if(show)brandWordmark.setAlpha(scenes?1f:clockAlpha());
+    }
+
     void syncClassicClockAndWeatherUi() {
         boolean scenes = Scenes.isScenesLook(this);
         if (scenes) {
             if (sceneHome != null) sceneHome.sceneView.setClassicClockOnlyMode(false);
             if (classicWeatherButton != null) classicWeatherButton.setVisibility(View.GONE);
-            return;
+            refreshBrandWordmark();return;
         }
         boolean bigClock = Scenes.isClassicBigClockEnabled(this);
         if (timeChipView != null) {
@@ -1085,6 +1111,7 @@ public class MainActivity extends Activity {
                 sceneHome.sceneView.releaseCache();
             }
         }
+        refreshBrandWordmark();
     }
 
     void applyLookMode() {
@@ -2667,6 +2694,7 @@ public class MainActivity extends Activity {
         show = show && !heroItems.isEmpty() && !folderMode;
         if (show == heroShown) return;
         heroShown = show;
+        refreshBrandWordmark();
         if (!Scenes.isScenesLook(this)) {
             glassBg = show && heroBlur != null ? heroBlur : wallBlur;
             invalidateGlass();
@@ -4042,6 +4070,7 @@ public class MainActivity extends Activity {
         if (effectiveOtherApps.isEmpty()) return;
         animateGridSwap(() -> {
             folderMode = true;
+            refreshBrandWordmark();
             setHeroShown(false);
             hideClassicCw();
             hideClassicDashboard();
@@ -4061,6 +4090,7 @@ public class MainActivity extends Activity {
     void exitFolder() {
         animateGridSwap(() -> {
             folderMode = false;
+            refreshBrandWordmark();
             if (!Scenes.isScenesLook(this) && Scenes.isClassicBigClockEnabled(this) && sceneHome != null) {
                 sceneHome.sceneView.animate().alpha(clockAlpha()).setDuration(250).start();
             }
@@ -5555,6 +5585,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(idleRunnable);
         handler.removeCallbacks(lockIdleRunnable);
         ambientShowcase = true;
+        refreshBrandWordmark();
         ambientEnterTime = android.os.SystemClock.uptimeMillis();
         ambientDownKeys.clear();
         if (root != null) root.setKeepScreenOn(true);
@@ -5610,6 +5641,7 @@ public class MainActivity extends Activity {
             }
             applyLookMode();
         }
+        refreshBrandWordmark();
         resetIdle();
         if (wasLock && wasExternal) {
             moveTaskToBack(true);
@@ -5778,6 +5810,7 @@ public class MainActivity extends Activity {
         if (!show && weatherCard.isFocused()) focusTop();
         weatherCard.setVisibility(show ? View.VISIBLE : View.GONE);
         weatherCard.setData(d);
+        refreshBrandWordmark();
         if (show && !weatherCard.isFocused() && launchOverlay == null) weatherCard.setAlpha(weatherAlpha());
     }
 
