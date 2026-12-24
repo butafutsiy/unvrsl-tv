@@ -1037,8 +1037,8 @@ public class MainActivity extends Activity {
         // The small noninteractive wordmark uses native type, not a new tile or logo panel.
         brandWordmark=new TextView(this);
         android.text.SpannableString wordmark=new android.text.SpannableString("UNVRSL TV");
-        wordmark.setSpan(new android.text.style.SuperscriptSpan(),7,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        wordmark.setSpan(new android.text.style.RelativeSizeSpan(.58f),7,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        wordmark.setSpan(new android.text.style.SuperscriptSpan(),6,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        wordmark.setSpan(new android.text.style.RelativeSizeSpan(.58f),6,9,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         brandWordmark.setText(wordmark);brandWordmark.setTypeface(Ui.font(this,"semibold"));Ui.textSize(brandWordmark,20);
         brandWordmark.setLetterSpacing(.035f);brandWordmark.setTextColor(0xF2FFFFFF);
         brandWordmark.setShadowLayer(dp(4),0,dp(1),0xBB000000);

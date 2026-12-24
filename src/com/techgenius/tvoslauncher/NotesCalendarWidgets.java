@@ -155,9 +155,9 @@ final class NotesCalendarWidgets {
         final FrameLayout card=HomeDashboard.createBaseGlassCard(host,0xFFFACC15);
         LinearLayout col=new LinearLayout(host);col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head=new LinearLayout(host);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
-        android.widget.ImageView glyph=new android.widget.ImageView(host);int size=dp(host,14);
+        android.widget.ImageView glyph=new android.widget.ImageView(host);float density=host.getResources().getDisplayMetrics().density;int size=Math.round(14*density);
         glyph.setImageBitmap(Glyphs.get("notes",size,0xE6FFFFFF));glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(dp(host,6));head.addView(glyph,glp);
+        LinearLayout.LayoutParams glp=new LinearLayout.LayoutParams(size,size);glp.setMarginEnd(Math.round(6*density));head.addView(glyph,glp);
         boolean showPreview=previewEnabled(host)&&!host.bootLockActive&&!PinLock.needsBootUnlock(host)&&!PinLock.isShowing();
         TextView headerTitle=new TextView(host);
         HomeDashboard.styleUnifiedWidgetHeader(host,null,headerTitle,showPreview?getNotesTitle(host):I18n.resourceString(host,R.string.text_dash_notes));
@@ -187,7 +187,7 @@ final class NotesCalendarWidgets {
         if(!showPreview){line.setText(UnvrslUtilities.s(host,"Preview hidden","Текст скрыт"));line.setTextColor(0xE6FFFFFF);}
         else if(preview.isEmpty()){line.setText(UnvrslUtilities.s(host,"Add a note","Добавить заметку"));line.setTextColor(0xE6FFFFFF);}
         else {line.setText(preview);if(done){line.setPaintFlags(line.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);line.setTextColor(0xE6FFFFFF);}}
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.topMargin=dp(host,4);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.topMargin=Math.round(4*density);
         col.addView(line,lp);card.addView(col,new FrameLayout.LayoutParams(-1,-1));
         card.setContentDescription(headerTitle.getText()+", "+line.getText());
         card.setOnClickListener(v->showNotesModal(host));
