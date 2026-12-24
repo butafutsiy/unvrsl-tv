@@ -209,10 +209,28 @@ def main():
     t=shot("29-long-note-detail");req("QAHomeWidgetNote"+tail in labels(t),"Long note full content unavailable in details")
     key("BACK")
     if find(tree(),"Save & Close") is not None:tap("Save & Close")
+    # Final-resolution clock evidence under both wallpapers; exercise actual small-clock
+    # preference and 24-hour format instead of mutating the application's storage.
+    shell("wm","size","1280x720");shell("wm","density","160");time.sleep(5)
+    shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
+    key("DPAD_UP");t=shot("30-bright-home-720p");widget_bounds(t)
+    req(find(t,"UNVRSL TV") is not None,"Wordmark missing on bright 720p Home")
+    shell("am","start","-W","-n",PKG+"/com.techgenius.tvoslauncher.SettingsActivity","--es","page","look")
+    tap("Big Clock (Night Scene style)",limit=22);tap("Clock",limit=18)
+    t=shot("31-small-clock-settings")
+    req("24 hour" in labels(t),"24-hour clock setting failed")
+    shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
+    t=shot("32-small-clock-720p")
+    def status_clock(t):
+        return next((n for n in t.iter("node") if re.fullmatch(r"[0-2]?\d:[0-5]\d",n.get("text") or "") and int(re.findall(r"\d+",n.get("bounds",""))[1])<110),None)
+    req(status_clock(t) is not None,"Native compact 24-hour clock missing")
+    shell("wm","size","1920x1080");shell("wm","density","240");time.sleep(5)
+    shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
+    t=shot("33-small-clock-1080p");req(status_clock(t) is not None,"Native compact clock missing at 1080p")
     req(home()==previous,"HOME changed during fixture workflow")
     crash=shell("logcat","-d","-s","AndroidRuntime:E")
     req(not ("FATAL EXCEPTION" in crash and PKG in crash),"Launcher crash in logcat")
-    (OUT/"result.json").write_text(json.dumps({"apk":str(P.name),"sha256":hashlib.sha256(P.read_bytes()).hexdigest(),"home_before":previous,"home_after":home(),"note_preview":True,"symbols_selected":True,"fiat_live":fiat_live,"crypto_live":crypto_live,"offline_cache":True if fiat_live else "no-data path only","vpn_compact":True,"geometry720":geometry720,"geometry1080":geometry1080,"brand_wordmark":True,"bright_backdrop":True,"long_note_full_detail":True},indent=2))
+    (OUT/"result.json").write_text(json.dumps({"apk":str(P.name),"sha256":hashlib.sha256(P.read_bytes()).hexdigest(),"home_before":previous,"home_after":home(),"note_preview":True,"symbols_selected":True,"fiat_live":fiat_live,"crypto_live":crypto_live,"offline_cache":True if fiat_live else "no-data path only","vpn_compact":True,"geometry720":geometry720,"geometry1080":geometry1080,"brand_wordmark":True,"bright_backdrop":True,"long_note_full_detail":True,"bright_720p":True,"native_small_clock_24h_720_1080":True},indent=2))
 if __name__=="__main__":
     try:main()
     except Exception:

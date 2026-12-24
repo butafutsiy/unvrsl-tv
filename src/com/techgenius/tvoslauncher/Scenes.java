@@ -1996,7 +1996,7 @@ public final class Scenes {
             clockShadowPaint.setTypeface(tf);
 
             if (android.os.Build.VERSION.SDK_INT >= 26) {
-                String varSettings = isDuo ? "'wght' 345, 'wdth' 75" : null;
+                String varSettings = isDuo ? "'wght' 405, 'wdth' 75" : null;
                 clockFillPaint.setFontVariationSettings(varSettings);
                 clockWetPaint.setFontVariationSettings(varSettings);
                 clockFrostPaint.setFontVariationSettings(varSettings);
@@ -2004,14 +2004,13 @@ public final class Scenes {
                 clockShadowPaint.setFontVariationSettings(varSettings);
             }
 
-            android.graphics.PathEffect cornerFx = isDuo
-                    ? new android.graphics.CornerPathEffect(3.8f * u)
-                    : null;
-            clockFillPaint.setPathEffect(cornerFx);
-            clockWetPaint.setPathEffect(cornerFx);
-            clockFrostPaint.setPathEffect(cornerFx);
-            clockStrokePaint.setPathEffect(cornerFx);
-            clockShadowPaint.setPathEffect(cornerFx);
+            // Use the font's own outlines. Re-shaping every contour introduced duplicate
+            // rims and distorted open counters; tabular figures keep minute changes stable.
+            for (TextPaint p : new TextPaint[]{clockFillPaint, clockWetPaint, clockFrostPaint,
+                    clockStrokePaint, clockShadowPaint}) {
+                p.setPathEffect(null);
+                p.setFontFeatureSettings("tnum");
+            }
 
             String timeStr = formatTime(ctx);
             float baseClockSizeU = classicClockOnlyMode ? 186f : sp.clockSizeU;
@@ -2067,7 +2066,7 @@ public final class Scenes {
             float clockVisualTopY = Math.max((baseClockTopU + topOffsetU) * u, minClockTopY);
             float baselineY = clockVisualTopY + visualCapH;
 
-            float textW = measureClockWidth(timeStr, clockFillPaint, u, isDuo || isRounded);
+            float textW = measureClockWidth(timeStr, clockFillPaint, u, isDuo, isRounded);
             float clockX;
             if (useUserClockPos) {
                 if (CLOCK_POS_LEFT.equals(activeClockPos)) {
@@ -2299,7 +2298,6 @@ public final class Scenes {
 
         private final android.graphics.Path duoClockPath = new android.graphics.Path();
         private final android.graphics.Path duoSubPath = new android.graphics.Path();
-        private final android.graphics.Path duoCharPath = new android.graphics.Path();
         private final Matrix duoScaleMatrix = new Matrix();
 
         private static final float DUO_SCALE_X = 0.86f;
@@ -2307,57 +2305,8 @@ public final class Scenes {
         private void appendDuoTextPath(TextPaint paint, String str, float destX, float baselineY,
                                        float scaleY, android.graphics.Path outPath) {
             duoSubPath.reset();
-            int len = str.length();
-            RectF cBounds = new RectF();
-            for (int i = 0; i < len; i++) {
-                float advX = i == 0 ? 0f : paint.measureText(str, 0, i);
-                char ch = str.charAt(i);
-                duoCharPath.reset();
-                paint.getTextPath(str, i, i + 1, advX, baselineY, duoCharPath);
-                if (ch != '0' && ch != '8') {
-                    try {
-                        android.graphics.PathMeasure pm = new android.graphics.PathMeasure(duoCharPath, false);
-                        List<android.graphics.Path> contours = new ArrayList<>();
-                        int smallestIdx = -1;
-                        float smallestArea = Float.MAX_VALUE;
-                        do {
-                            android.graphics.Path cp = new android.graphics.Path();
-                            if (pm.getSegment(0f, pm.getLength(), cp, true)) {
-                                cp.close();
-                                cp.computeBounds(cBounds, true);
-                                float area = cBounds.width() * cBounds.height();
-                                if (area > 0f && area < smallestArea) {
-                                    smallestArea = area;
-                                    smallestIdx = contours.size();
-                                }
-                                contours.add(cp);
-                            }
-                        } while (pm.nextContour());
-
-                        if (contours.size() > 1) {
-                            boolean hasHole = (ch == '6' || ch == '9');
-                            android.graphics.Path merged = new android.graphics.Path();
-                            boolean first = true;
-                            for (int c = 0; c < contours.size(); c++) {
-                                if (hasHole && c == smallestIdx) continue;
-                                if (first) {
-                                    merged.set(contours.get(c));
-                                    first = false;
-                                } else {
-                                    merged.op(contours.get(c), android.graphics.Path.Op.UNION);
-                                }
-                            }
-                            if (hasHole && smallestIdx >= 0) {
-                                merged.op(contours.get(smallestIdx), android.graphics.Path.Op.DIFFERENCE);
-                            }
-                            if (!first) {
-                                duoCharPath.set(merged);
-                            }
-                        }
-                    } catch (Exception ignored) { }
-                }
-                duoSubPath.addPath(duoCharPath);
-            }
+            // The font supplies winding and holes; never merge individual digit contours.
+            paint.getTextPath(str, 0, str.length(), 0f, baselineY, duoSubPath);
             duoScaleMatrix.reset();
             duoScaleMatrix.setScale(DUO_SCALE_X, scaleY, 0f, baselineY);
             duoScaleMatrix.postTranslate(destX, 0f);
@@ -2365,15 +2314,14 @@ public final class Scenes {
             outPath.addPath(duoSubPath);
         }
 
-        private float measureClockWidth(String timeStr, TextPaint paint, float u, boolean customColon) {
-            if (!customColon) return paint.measureText(timeStr);
+        private float measureClockWidth(String timeStr, TextPaint paint, float u, boolean isDuo, boolean isRounded) {
+            if (!isDuo && !isRounded) return paint.measureText(timeStr);
             int colonIdx = timeStr.indexOf(':');
             if (colonIdx < 0) return paint.measureText(timeStr);
             String hrs = timeStr.substring(0, colonIdx);
             String mins = timeStr.substring(colonIdx + 1);
-            boolean isDuo = paint.getPathEffect() != null;
             float sx = isDuo ? DUO_SCALE_X : 1f;
-            float colonSpace = (isDuo ? 20f : 22f) * u;
+            float colonSpace = (isDuo ? 20f : 24f) * u;
             return (paint.measureText(hrs) + paint.measureText(mins)) * sx + colonSpace;
         }
 
@@ -2397,8 +2345,8 @@ public final class Scenes {
 
             if (isDuo && colonIdx >= 0) {
                 // iPhone Duo Lock Screen Clock (matching duo.png 12:08):
-                // Bahnschrift Condensed ('wght' 345, 'wdth' 75) unified via Path.Op.UNION, scaled to tall narrow
-                // iOS Duo proportions, with rounded corners and true-circle colon dots.
+                // Bahnschrift Condensed with unmodified native glyph outlines, scaled to tall narrow
+                // Duo proportions and true-circle colon dots.
                 String hrs = timeStr.substring(0, colonIdx);
                 String mins = timeStr.substring(colonIdx + 1);
                 float hrsW = fillP.measureText(hrs) * DUO_SCALE_X;
@@ -2557,24 +2505,32 @@ public final class Scenes {
                 }
             }
 
-            // 1. Soft drop shadow for separation from the wallpaper
-            int shA = clockShadowPaint.getColor() >>> 24;
-            clockShadowPaint.setAlpha(Math.max(24, shA));
+            // At final display resolution, keep the digits themselves crisp. A soft,
+            // high-opacity frost over the original wallpaper tint looks like a single
+            // glass surface, not hollow outlined type. Adapt the body to bright scenes.
+            RectF bounds = new RectF();
+            path.computeBounds(bounds, true);
+            boolean bright = ls.clockLum >= .50f;
+            clockShadowPaint.setShader(null);
+            clockShadowPaint.setColor(bright ? 0x30000000 : 0x48000000);
             canvas.save();
-            canvas.translate(0f, 3f * u);
+            canvas.translate(0f, 1.15f * u);
             canvas.drawPath(path, clockShadowPaint);
             canvas.restore();
 
-            // 2. Glass body: blurred wallpaper + adaptive tint (baked into the shader)
             fillP.setAlpha(255);
             canvas.drawPath(path, fillP);
 
-            // 3. Top glow
+            clockFrostPaint.setShader(new LinearGradient(0f, bounds.top, 0f, bounds.bottom,
+                    bright ? 0xD9333945 : 0xEAF5F7FF,
+                    bright ? 0xEA252B35 : 0xD2CCD7F0, Shader.TileMode.CLAMP));
             clockFrostPaint.setAlpha(255);
             canvas.drawPath(path, clockFrostPaint);
 
-            // 4. Specular rim
-            clockStrokePaint.setAlpha(255);
+            // One fine specular edge only; no second outline or bitmap scaled-up stroke.
+            clockStrokePaint.setShader(null);
+            clockStrokePaint.setColor(bright ? 0x42FFFFFF : 0x4AFFFFFF);
+            clockStrokePaint.setStrokeWidth(Math.max(.75f, .65f * u));
             canvas.drawPath(path, clockStrokePaint);
         }
 

@@ -849,10 +849,12 @@ public class MainActivity extends Activity {
         clockBox.setClipChildren(false);
         TextClock time = new TextClock(this);
         statusClock = time;
-        Ui.textSize(time, 16);
-        time.setTypeface(Ui.font(this, "medium"));
+        Ui.textSize(time, 17);
+        time.setTypeface(Ui.font(this, "semibold"));
+        time.setFontFeatureSettings("tnum");
+        time.setIncludeFontPadding(false);
         time.setTextColor(Color.WHITE);
-        time.setShadowLayer(dp(6), 0, dp(1), 0x66000000);
+        time.setShadowLayer(dp(1.25f), 0, dp(1), 0x99000000);
         updateStatusClockFormat();
         time.setAllCaps(true);
         // Internet status, left of the time: white when online, orange when there is no internet.
@@ -868,7 +870,6 @@ public class MainActivity extends Activity {
         chipGlass.lens = dp(4);
         timeChip.setBackground(chipGlass);
         timeChipView = timeChip;
-        time.setShadowLayer(dp(8), 0, dp(1), 0x99000000);
         timeChip.addView(netIcon, nlp);
         timeChip.addView(time);
         clockBox.addView(timeChip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btn));
