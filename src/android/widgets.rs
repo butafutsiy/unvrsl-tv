@@ -7,13 +7,25 @@ impl Android {
             ui.set_footer_dark_ink(mask&2!=0);
             ui.set_clock_dark_ink(mask&4!=0);
         }
+        let count=ui.get_dashboard_cards().row_count().min(4) as i32;
+        let centered=ui.get_enable_clock()&&ui.get_center_clock();
+        if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetInk","(IZ)I",
+            &[JValue::Int(count),JValue::Bool(u8::from(centered))])?.i()) {
+            let ink=(0..4).map(|i|mask&(1<<i)!=0).collect::<Vec<_>>();
+            let old=ui.get_widget_dark_inks();
+            if old.row_count()!=ink.len() || !old.iter().eq(ink.iter().copied()) {
+                ui.set_widget_dark_inks(ModelRc::new(VecModel::from(ink)));
+            }
+        }
     }
     /// Java owns I/O/cache. The rendering thread only snapshots bounded model rows.
     pub(super) fn refresh_dashboard(&self, ui: &Launcher) {
         if ui.get_setup_page() >= 0 || !ui.get_active() {
             return;
         }
-        self.refresh_wall_ink(ui);
+        if let Ok(style)=self.call(|env,a|env.call_method(a,"dashboardClockStyle","()I",&[])?.i()) {
+            ui.set_dashboard_clock_style(style.clamp(0,2));
+        }
         if let Ok(center) = self.call(|env, a| env.call_method(a,"dashboardCenterClock","()Z",&[])?.z()) {
             if center != ui.get_center_clock() { ui.set_center_clock(center); }
         }
@@ -39,6 +51,7 @@ impl Android {
         }
         if let Ok(date)=self.caption("dashboardDate") { ui.set_dashboard_date(date.into()); }
         if let Ok(clock)=self.caption("dashboardClockText") { ui.set_dashboard_clock(clock.into()); }
+        self.refresh_wall_ink(ui);
     }
 }
 

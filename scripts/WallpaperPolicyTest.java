@@ -41,6 +41,19 @@ public final class WallpaperPolicyTest {
         assert WallpaperPolicy.rgb565(0xffff)==0xffffff;
         assert WallpaperPolicy.rgb565(0xf800)==0xff0000;
         assert WallpaperPolicy.rgb565(0x07e0)==0x00ff00;
+        int[] white=WallpaperPolicy.foregroundLuma(1280,720,(x,y)->0xffffff);
+        int[] dark=WallpaperPolicy.foregroundLuma(1920,1080,(x,y)->0x101419);
+        int[] mixed=WallpaperPolicy.foregroundLuma(1280,720,(x,y)->x<640?0xffffff:0x101419);
+        for(int count=1;count<=4;count++){
+            assert WallpaperPolicy.widgetForegroundMask(white,0,count,true)==(1<<count)-1;
+            assert WallpaperPolicy.widgetForegroundMask(white,0,count,false)==(1<<count)-1;
+            assert WallpaperPolicy.widgetForegroundMask(dark,0,count,true)==0;
+            assert WallpaperPolicy.widgetForegroundMask(dark,0,count,false)==0;
+        }
+        assert WallpaperPolicy.widgetForegroundMask(mixed,0,4,true)==3;
+        assert WallpaperPolicy.widgetForegroundMask(mixed,0,4,false)==3;
+        assert WallpaperPolicy.widgetForegroundMask(new int[3],0,4,true)==0;
+        assert WallpaperPolicy.widgetForegroundMask(white,0,5,true)==0;
         System.out.println("Wallpaper policy tests passed");
     }
 }

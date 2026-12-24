@@ -67,6 +67,8 @@ final class DashboardWidgets {
         refresh(false);
     }
     boolean centerClock(){return prefs.getBoolean("center_clock",true);}
+    int clockStyle(){return DashboardPolicy.clockStyle(prefs.getInt("clock_style",0));}
+    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный"};
     boolean centerWeather(){return prefs.getBoolean("center_weather",true);}
     private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(launcherPrefs.getBoolean("clock",true),centerClock(),centerWeather());}
     String centerWeatherCaption(){
@@ -220,6 +222,7 @@ final class DashboardWidgets {
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
         if(page.equals("widgets")){
             rows.add(row("Часы по центру",centerClock()?"Вкл.":"Выкл.","widget:clock"));
+            rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
             rows.add(row("Погода рядом с часами",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
             for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),id.equals("weather")&&centerWeatherActive()?"У часов":enabled(id)?"Вкл.":"Выкл.","page:widgets-"+id));
             rows.add(row("Порядок карточек","","page:widgets-order"));
@@ -250,6 +253,7 @@ final class DashboardWidgets {
     }
     boolean apply(String action,int direction){
         if(action.equals("widget:clock")){prefs.edit().putBoolean("center_clock",!centerClock()).apply();return true;}
+        if(action.equals("widget:clockStyle")){prefs.edit().putInt("clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction)).apply();return true;}
         if(action.equals("widget:clockWeather")){prefs.edit().putBoolean("center_weather",!centerWeather()).apply();refresh(false);return true;}
         if(action.equals("widget:notePreview")){setNotePreview(!notePreview());return true;}
         if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id))return false;prefs.edit().putBoolean("show_"+id,!enabled(id)).apply();return true;}

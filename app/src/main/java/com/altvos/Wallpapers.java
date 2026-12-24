@@ -35,6 +35,9 @@ final class Wallpapers {
 
     boolean enabled() { return prefs.getBoolean("wall", false); }
     synchronized int foregroundMask() { return enabled()?WallpaperPolicy.foregroundMask(foreground,value("dim")):0; }
+    synchronized int widgetForegroundMask(int count,boolean centered) {
+        return enabled()?WallpaperPolicy.widgetForegroundMask(foreground,value("dim"),count,centered):0;
+    }
     boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
     boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
     int value(String key) { return phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }

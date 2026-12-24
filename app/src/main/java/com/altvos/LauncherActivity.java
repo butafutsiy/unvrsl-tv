@@ -70,6 +70,9 @@ public final class LauncherActivity extends NativeActivity {
         return walls.frame(current, w, h, art, soft);
     }
     public int wallpaperForegroundMask() { return walls==null?0:walls.foregroundMask(); }
+    public int wallpaperWidgetInk(int count,boolean centered) {
+        return walls==null?0:walls.widgetForegroundMask(count,centered);
+    }
     public int wallpaperChanged() {
         return walls.changed.getAndSet(false) ? 2 : walls.needsFrame() ? 1 : 0;
     }
@@ -90,6 +93,7 @@ public final class LauncherActivity extends NativeActivity {
     }
     public DashboardWidgets.Card[] dashboardCards() { return dashboard().cards(); }
     public boolean dashboardCenterClock() { return dashboard().centerClock(); }
+    public int dashboardClockStyle() { return dashboard().clockStyle(); }
     public String dashboardDate() {
         java.util.Locale locale = java.util.Locale.getDefault();
         String date = new java.text.SimpleDateFormat("EEEE, d MMMM", locale).format(new java.util.Date());

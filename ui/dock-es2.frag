@@ -51,7 +51,7 @@ void main() {
     vec2 pixel = crop.zw / axis;
     vec2 p = crop.xy + uv*crop.zw + normal*pixel*(0.183*bend);
     vec3 color = scene(p);
-    if (widgetMode > 0.5) color *= mix(0.86,0.43,smoothstep(0.12,0.82,dot(color,vec3(0.2126,0.7152,0.0722))));
+    // The widget surface transmits the same real wallpaper as the Dock.
     color = color*0.945 + vec3(0.029,0.034,0.041);
     if (d < 0.145) {
         float dx = panel.y-uv.x;
@@ -66,5 +66,5 @@ void main() {
         color += bend*(0.042+0.039*facing+0.065*focus);
         color += rim*(0.13+0.28*spec+0.19*focus)*(0.8+0.2*facing);
     }
-    gl_FragColor = vec4(clamp(color,0.0,1.0),coverage*(widgetMode > 0.5 ? (0.94+0.06*slope) : (0.68+0.32*slope)));
+    gl_FragColor = vec4(clamp(color,0.0,1.0),coverage*(0.68+0.32*slope));
 }

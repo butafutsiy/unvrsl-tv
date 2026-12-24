@@ -10,7 +10,9 @@ final class WallpaperPolicy {
     interface PixelReader { int rgb(int x,int y) throws java.io.IOException; }
     private static final int[][] INK_REGIONS = {{20,80,10,35},{35,65,91,97},{78,98,4,12}};
     static int[] foregroundLuma(int w,int h,PixelReader read) throws java.io.IOException {
-        int[] out=new int[INK_REGIONS.length];
+        // First three samples serve the clock/footer. The next 20 cover
+        // each 1..4-card row with and without centered clock using native geometry.
+        int[] out=new int[23];
         if(w<=0||h<=0)return out;
         for(int i=0;i<INK_REGIONS.length;i++){
             int[] r=INK_REGIONS[i]; int total=0;
@@ -22,7 +24,32 @@ final class WallpaperPolicy {
             }
             out[i]=total/21;
         }
+        final float u=Math.min(w/16f,h/9f),gap=u*.18f;
+        for(int mode=0;mode<2;mode++)for(int n=1;n<=4;n++){
+            float cw=Math.min(u*3.48f,(w-u*1.50f-gap*(n-1))/n);
+            float row=cw*n+gap*(n-1),left=(w-row)/2f;
+            float top=u*(1.10f+(mode==0?2.45f:1.55f)),height=u*1.62f;
+            int base=3+mode*10+n*(n-1)/2;
+            for(int i=0;i<n;i++){
+                int total=0;
+                for(int y=0;y<3;y++)for(int x=0;x<5;x++){
+                    int px=Math.max(0,Math.min(w-1,Math.round(left+i*(cw+gap)+cw*(.12f+.76f*x/4))));
+                    int py=Math.max(0,Math.min(h-1,Math.round(top+height*(.18f+.64f*y/2))));
+                    int rgb=read.rgb(px,py);
+                    total+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
+                }
+                out[base+i]=total/15;
+            }
+        }
         return out;
+    }
+    static int widgetForegroundMask(int[] raw,int dim,int count,boolean centered){
+        if(count<1||count>4)return 0;
+        int base=3+(centered?0:10)+count*(count-1)/2;
+        if(raw.length<base+count)return 0;
+        int factor=10-Math.max(0,Math.min(5,dim)),mask=0;
+        for(int i=0;i<count;i++)if(raw[base+i]*factor>=1250)mask|=1<<i;
+        return mask;
     }
     static int foregroundMask(int[] raw,int dim){
         int factor=10-Math.max(0,Math.min(5,dim)), mask=0;

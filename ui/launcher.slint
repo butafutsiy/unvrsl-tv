@@ -100,10 +100,13 @@ export component Launcher inherits Window {
     in property <[AppTile]> applications;
     in property <[DashboardCard]> dashboard-cards;
     in property <[image]> widget-glass;
+    in property <[bool]> widget-dark-inks;
     out property <bool> dashboard-glass-visible: dashboard-visible && enable-glass && active && opened==0 && setup-opacity==0;
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
     in property <string> dashboard-clock;
+    in property <int> dashboard-clock-style:0;
+    property <int> clock-ink-weight:dashboard-clock-style==1 ? 300 : dashboard-clock-style==2 ? 700 : 500;
     in property <bool> center-dark-ink:false;
     in property <bool> footer-dark-ink:false;
     in property <bool> clock-dark-ink:false;
@@ -264,7 +267,7 @@ export component Launcher inherits Window {
     animate clock-focus {duration:155ms;easing:ease-out;}
     out property <float> clock-height: 0.49 + 0.05*clock-focus;
     out property <float> clock-width: enable-clock && !center-clock ? max(clock-height*2.62,measure.preferred-width/100px*clock-height + clock-height*1.56) : clock-height;
-    measure := Text { visible:false;text:root.clock;font-size:43px;font-weight:500; }
+    measure := Text { visible:false;text:root.clock;font-size:43px;font-weight:root.clock-ink-weight; }
     out property <image> overlay-poster: show-cards && shelf-visible && stories.length>1 && continues!=1 ? stories[1].image : root.masks[4];
     out property <bool> has-poster: show-cards && shelf-visible && stories.length>1 && continues!=1 && stories[1].image.width>0;
     // Positions in the 5.6 x 6.4 top-right crop, shared by Slint and the GPU.
@@ -785,7 +788,8 @@ export component Launcher inherits Window {
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
         u:root.unit;masks:root.masks;glass:root.widget-glass;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        date:root.dashboard-date;clock:root.dashboard-clock;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.widget-index;tint:root.tint;
+        adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;
+        date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
     dock := Image {
@@ -926,7 +930,7 @@ export component Launcher inherits Window {
             width:parent.width - parent.height*1.14;height:parent.height;
             text:root.enable-clock && !root.center-clock ? root.clock : "";
             horizontal-alignment:center; vertical-alignment:center;
-            font-size:parent.height*0.43;font-weight:500;
+            font-size:parent.height*0.43;font-weight:root.clock-ink-weight;
             color:(root.profile-focused || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
         }
         Avatar {

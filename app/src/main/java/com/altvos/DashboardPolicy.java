@@ -27,6 +27,8 @@ final class DashboardPolicy {
         int count = value.codePointCount(0, value.length());
         return count > length ? value.substring(0, value.offsetByCodePoints(0, length)) : value;
     }
+    static int clockStyle(int raw){return raw>=0&&raw<3?raw:0;}
+    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),3);}
     static boolean inlineWeather(boolean clockEnabled,boolean centered,boolean inlineEnabled) {
         return clockEnabled && centered && inlineEnabled;
     }

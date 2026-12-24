@@ -26,6 +26,12 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.weatherCaption("Иркутск",-31,"").equals("Иркутск -31°");
         assert DashboardPolicy.weatherCaption("Иркутск",-31,"Из кэша").equals("Иркутск -31° · Из кэша");
         assert DashboardPolicy.weatherCaption("Иркутск",null,"Нет данных").equals("Иркутск · Нет данных");
+        assert DashboardPolicy.clockStyle(-1)==0;
+        assert DashboardPolicy.clockStyle(3)==0;
+        assert DashboardPolicy.nextClockStyle(0,0)==1;
+        assert DashboardPolicy.nextClockStyle(1,1)==2;
+        assert DashboardPolicy.nextClockStyle(2,1)==0;
+        assert DashboardPolicy.nextClockStyle(0,-1)==2;
         System.out.println("Dashboard policy tests passed");
     }
 }

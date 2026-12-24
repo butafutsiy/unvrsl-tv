@@ -25,15 +25,8 @@ vec4 dockGlass() {
     float slope = glassSlope(d);
     vec2 scale = crop.zw / vec2(panel.x, 1.);
     vec2 p = crop.xy + uv * crop.zw + normal * scale * glassOffset(slope);
-    vec3 sampleColor=backgroundAt(p);
-    if (widgetMode > .5) {
-        float lum=dot(sampleColor,vec3(.2126,.7152,.0722));
-        // Preserve the actual sampled color/refraction; attenuate only enough
-        // to keep a white TV label readable against snow or bright custom art.
-        sampleColor *= mix(.86,.43,smoothstep(.12,.82,lum));
-    }
-    vec4 result=liquidGlass(sampleColor, normal, d, slope, coverage,
+    // Widgets use the identical native Dock transmission, refraction and rim.
+    // Label ink is adaptive outside the shader; never darken the actual art.
+    return liquidGlass(backgroundAt(p), normal, d, slope, coverage,
                        panel.y - uv.x, panel.w, 1.-panel.z);
-    if (widgetMode > .5) result.a=coverage*(.94+.06*slope);
-    return result;
 }

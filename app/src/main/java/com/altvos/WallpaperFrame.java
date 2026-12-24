@@ -80,7 +80,7 @@ final class WallpaperFrame {
         try (RandomAccessFile file = new RandomAccessFile(current, "r")) {
             if (!key.equals(file.readUTF()) || file.length() - file.getFilePointer()
                     != bytes(width) + (soft == 0 ? 0 : bytes(64))) return false;
-            // Read only 63 samples from the existing cached RGB565 frame; no
+            // Read a bounded set of contrast samples from the cached RGB565 frame; no
             // format change and no GL readback. Restore the channel position.
             final long start=file.getFilePointer();
             int[] measured=new int[3];
