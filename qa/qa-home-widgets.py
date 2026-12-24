@@ -60,10 +60,18 @@ def seek(label,max_moves=20):
         if abs(dx)>abs(dy):opts.reverse()
         k=next((z for z in opts if (a,z) not in visited),opts[0]);visited.add((a,k));key(k)
     raise RuntimeError("D-pad did not reach "+label+"; focus="+str(focus(tree())))
+def initial_home():
+    # The Google emulator may briefly resolve SDK Setup during first provisioning.
+    for _ in range(45):
+        h=home()
+        if 'sdksetup' not in h.lower() and 'resolveractivity' not in h.lower() and '/' in h:
+            return h
+        key('HOME');time.sleep(2)
+    raise RuntimeError('No stable original HOME after emulator setup')
 def main():
     req(shell("getprop","ro.kernel.qemu")=="1" or shell("getprop","ro.boot.qemu")=="1","Emulator only")
     req("package:"+PKG not in shell("pm","list","packages",PKG).splitlines(),"Original stock must not be installed")
-    previous=home()
+    previous=initial_home()
     req("ResolverActivity" not in previous and "/" in previous,"Need resolved previous HOME")
     shell("cmd","package","set-home-activity",previous)
     bad=run(BT/"aapt","dump","badging",P).decode()
@@ -156,6 +164,11 @@ def main():
     shell("wm","size","1920x1080");shell("wm","density","240");time.sleep(5)
     shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
     key("DPAD_UP");t=shot("24-home-1080p");geometry1080=widget_bounds(t)
+    for symbol in ("rates","vpn"):
+        width720=geometry720[symbol][2]-geometry720[symbol][0]
+        width1080=geometry1080[symbol][2]-geometry1080[symbol][0]
+        ratio=width1080/width720
+        req(1.38<=ratio<=1.62,"Dashboard did not scale proportionally to 1080p: "+symbol+" "+str(ratio))
     req("QAHomeWidgetNote" in labels(t),"Note not preserved on resolution change")
     seek("Exchange rates");key("DPAD_CENTER");ready("Choose widget symbols");shot("25-rates-1080p");key("BACK")
     req(home()==previous,"HOME changed during fixture workflow")

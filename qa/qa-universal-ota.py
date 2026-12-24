@@ -130,10 +130,18 @@ def no_installer(tag):
     time.sleep(6)
     t=shot("reject-"+tag);req(not any("packageinstaller" in n.get('package','').lower() for n in t.iter("node")),"Unsafe update reached installer")
     req(app_version(PKG)==19,"Unexpected update installed")
+def initial_home():
+    # The Google emulator may briefly resolve SDK Setup during first provisioning.
+    for _ in range(45):
+        h=home()
+        if 'sdksetup' not in h.lower() and 'resolveractivity' not in h.lower() and '/' in h:
+            return h
+        key('HOME');time.sleep(2)
+    raise RuntimeError('No stable original HOME after emulator setup')
 def main():
     req(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1',"Only disposable Android")
     req(not installed(PKG) and not installed(STOCK),"Fresh emulator required")
-    prev=home();shell('cmd','package','set-home-activity',prev)
+    prev=initial_home();shell('cmd','package','set-home-activity',prev)
     req('Success' in run('adb','install',OFFICIAL).decode(),"Stock install failed")
     if home()!=prev:shell('cmd','package','set-home-activity',prev)
     stock_before=identity(STOCK);stock_digest=installed_hash(STOCK)

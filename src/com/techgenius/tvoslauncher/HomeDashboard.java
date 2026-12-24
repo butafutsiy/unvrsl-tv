@@ -1611,7 +1611,12 @@ public final class HomeDashboard {
             outCards.addAll(cards);
         }
 
-        int screenW = host.getResources().getDisplayMetrics().widthPixels;
+        // The dashboard historically used raw density-based dp, so on some 1080p/4K TV
+        // firmware its widgets stayed 720p-sized even while the dock scaled with Ui.unit.
+        // Normalize the native 1280x720 card geometry to the actual display exactly once.
+        float density = Math.max(.25f, host.getResources().getDisplayMetrics().density);
+        float dashboardScale = Math.max(.5f, Math.min(4f, Ui.unit(host) / ((4f/3f) * density)));
+        int screenW = Math.round(host.screenW / dashboardScale);
         int sidePad = dp(host, 48);
         int gap = dp(host, 14);
         int count = Math.max(1, cards.size());
@@ -1630,9 +1635,25 @@ public final class HomeDashboard {
             final int idx = i;
             final View card = cards.get(i);
             int thisW=WIDGET_VPN.equals(enabledIds.get(i))?Math.min(vpnW,cardW):cardW;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(thisW, cardH);
-            if (i > 0) lp.leftMargin = gap;
-            row.addView(card, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    Math.round(thisW*dashboardScale),Math.round(cardH*dashboardScale));
+            if (i > 0) lp.leftMargin = Math.round(gap*dashboardScale);
+            if (Math.abs(dashboardScale-1f)<.015f) {
+                row.addView(card,lp);
+            } else {
+                // Transform a non-focusable container, not the card. Its original white
+                // focus ring, liquid glass, child typography and focus lift stay intact;
+                // dynamic text / note edits remain in the native coordinate space.
+                FrameLayout slot=new FrameLayout(host);
+                slot.setClipChildren(false);slot.setClipToPadding(false);slot.setFocusable(false);
+                FrameLayout nativeSize=new FrameLayout(host);
+                nativeSize.setClipChildren(false);nativeSize.setClipToPadding(false);nativeSize.setFocusable(false);
+                nativeSize.setPivotX(0);nativeSize.setPivotY(0);
+                nativeSize.setScaleX(dashboardScale);nativeSize.setScaleY(dashboardScale);
+                nativeSize.addView(card,new FrameLayout.LayoutParams(thisW,cardH,Gravity.TOP|Gravity.START));
+                slot.addView(nativeSize,new FrameLayout.LayoutParams(thisW,cardH,Gravity.TOP|Gravity.START));
+                row.addView(slot,lp);
+            }
 
             if (nav != null) {
                 card.setOnKeyListener(new View.OnKeyListener() {
@@ -1689,7 +1710,7 @@ public final class HomeDashboard {
             hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
             hsv.setClipChildren(false);
             hsv.setClipToPadding(false);
-            int pad = dp(host, 6);
+            int pad = Math.round(dp(host, 6)*dashboardScale);
             row.setPadding(pad, pad, pad, pad);
             hsv.addView(row, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
