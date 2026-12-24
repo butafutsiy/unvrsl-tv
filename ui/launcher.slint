@@ -912,11 +912,13 @@ export component Launcher inherits Window {
         y: root.unit*0.445;
         height:root.unit*root.clock-height;
         width:root.unit*root.clock-width;
-        background:root.optics-ready ? transparent : root.profile-focused ? #fffffff2 : root.tint.mix(#606563,0.50).transparentize(0.23);
+        // Keep a visible native focus pill even if a borrowed optical
+        // texture is unavailable or transparent on this GPU.
+        background:root.profile-focused ? #fffffff2 : root.optics-ready ? transparent : root.tint.mix(#606563,0.50).transparentize(0.23);
         border-width:root.optics-ready ? 0px : root.unit*0.009;
         border-color:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
-        if root.optics-ready: Image {
+        if root.optics-ready && !root.profile-focused: Image {
             source:root.clock-glass;width:parent.width;height:parent.height;image-fit:fill;
         }
         time := Text {

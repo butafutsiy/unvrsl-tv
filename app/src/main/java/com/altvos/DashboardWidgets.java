@@ -224,7 +224,7 @@ final class DashboardWidgets {
             for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),id.equals("weather")&&centerWeatherActive()?"У часов":enabled(id)?"Вкл.":"Выкл.","page:widgets-"+id));
             rows.add(row("Порядок карточек","","page:widgets-order"));
         }else if(page.equals("widgets-order")){
-            int index=0;for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · ←/→","widget:move:"+id));
+            int index=0;for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · < / >","widget:move:"+id));
         }else{
             String id=page.substring("widgets-".length());if(!DashboardPolicy.IDS.contains(id))return new DeviceSettings.Row[]{row("Недоступно","","")};
             rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",enabled(id)?"Вкл.":"Выкл.","widget:show:"+id));

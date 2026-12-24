@@ -261,6 +261,23 @@ impl Resume {
     }
 }
 
+// Some TV/emulator drivers advertise a host ES3 string while rejecting the
+// actual ES3 framebuffer enums. Probe the current context without changing
+// its binding. A failed probe uses the genuine existing GLES2 implementation.
+fn supports_es3(gl:&Context)->bool {
+    if gl.version().major<3 {return false;}
+    unsafe {
+        // At setup only; discard stale context errors before the capability test.
+        for _ in 0..8 { if gl.get_error()==glow::NO_ERROR {break;} }
+        let major=gl.get_parameter_i32(glow::MAJOR_VERSION);
+        if gl.get_error()!=glow::NO_ERROR || major<3 {return false;}
+        let current=gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING);
+        if gl.get_error()!=glow::NO_ERROR {return false;}
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER,current);
+        gl.get_error()==glow::NO_ERROR
+    }
+}
+
 pub(super) fn install(
     ui: &Launcher,
     android: Arc<Android>,
@@ -322,8 +339,17 @@ pub(super) fn install(
         match state {
             RenderingState::RenderingSetup => {
                 let gl = unsafe { Context::from_loader_function_cstr(get_proc_address) };
-                resume.es3.set(gl.version().major >= 3);
-                if gl.version().major < 3 {
+                let es3=supports_es3(&gl);
+                resume.es3.set(es3);
+                if !es3 {
+                    eprintln!("Native glass: GLES2 compatible framebuffer path");
+                    prepare=false;
+                    ui.set_prepare_controls(false);
+                    Optics::detach(&ui);
+                    ui.set_glass_ready(false);
+                    ui.set_es2_panel_ready(false);
+                    ui.set_es2_dock(Image::default());
+                    ui.set_widget_glass(slint::ModelRc::default());
                     basic = Some(BasicWall {
                         dock: None,
                         dock_failed: false,
@@ -535,9 +561,9 @@ fn link_program(gl: &Context, vertex: &str, fragment: &str) -> Result<glow::Prog
             gl.attach_shader(program, shader);
             gl.delete_shader(shader);
         }
-        if gl.version().major < 3 {
-            gl.bind_attrib_location(program, 0, "position");
-        }
+        // The GLES2 shaders use location zero even on a driver whose host
+        // version string advertises ES3. An unused attribute is harmless.
+        gl.bind_attrib_location(program, 0, "position");
         gl.link_program(program);
         if !gl.get_program_link_status(program) {
             let error = gl.get_program_info_log(program);
@@ -913,6 +939,8 @@ impl Glass {
                 gl.uniform_4_f32_slice(Some(&self.crop),&crop);
                 gl.uniform_4_f32(Some(&self.panel),crop[2]*w as f32/(crop[3]*h as f32),0.50,0.,crop[1]);
                 gl.draw_arrays(glow::TRIANGLES,0,3);
+                let error=gl.get_error();
+                if error!=glow::NO_ERROR {return Err(format!("Widget draw GL {error:#x}"));}
                 Ok(())
             });
             gl.uniform_1_f32(Some(&self.widget_mode),0.);

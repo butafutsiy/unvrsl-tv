@@ -164,6 +164,8 @@ impl Dock {
                 gl.uniform_1_f32(Some(&self.widget_mode),1.);
                 gl.draw_arrays(glow::TRIANGLES,0,3);
                 gl.uniform_1_f32(Some(&self.widget_mode),0.);
+                let error=gl.get_error();
+                if error!=glow::NO_ERROR {return Err(format!("ES2 widget draw GL {error:#x}"));}
                 Ok(())
             })
         });

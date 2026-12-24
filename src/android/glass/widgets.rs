@@ -52,8 +52,9 @@ impl WidgetGlass {
         if allocate { self.clear(gl,ui); }
         let result=(|| {
             if allocate {
-                let format=if gl.version().major>=3 { glow::RGBA8 } else { glow::RGBA };
-                for _ in 0..count { self.textures.push(rgba_texture(gl,SIZE[0],SIZE[1],None,format)?); }
+                // The unsized RGBA/UNSIGNED_BYTE format is valid on ES2 and ES3.
+                // Do not infer a supported storage format from a host version string.
+                for _ in 0..count {self.textures.push(rgba_texture(gl,SIZE[0],SIZE[1],None,glow::RGBA)?);}
             }
             for (&t,crop) in self.textures.iter().zip(crops) { draw(t,crop)?; }
             Ok::<(),String>(())

@@ -43,11 +43,13 @@ export component Dashboard inherits Rectangle {
         x:(root.width - root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width - self.width)/2;
         y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
-        if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
-        if !self.optical: Image {
+        // The original mask remains behind the optical image as a fail-safe
+        // for drivers that advertise a texture but return transparent pixels.
+        Image {
             source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
             colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.28).transparentize(0.22);
         }
+        if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
         if !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
         Text {
             x:root.u*0.23;y:root.u*0.17;width:parent.width - root.u*0.46;height:root.u*0.33;
