@@ -1,7 +1,7 @@
 name: Exact signed Universal TV code25 native QA
 on:
   push:
-    branches: [verify/universal-tv-altvos-25-r9-migration-retry]
+    branches: [verify/universal-tv-altvos-25-r9-selected-home]
 permissions:
   contents: read
   actions: read

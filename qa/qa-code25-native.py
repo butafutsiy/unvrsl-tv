@@ -399,6 +399,15 @@ def installed_hash():
 def native_migrate():
     req(hashlib.sha256(BASE.read_bytes()).hexdigest()=="5704dbebac35c257e4e9afb196e50c60b738635c986ebb5c703eb94c991c2521" and BASE.stat().st_size==111868698,"Wrong exact code24 baseline")
     req("Success" in run("adb","install",BASE).decode(),"Baseline install failed")
+    # Explicitly model an existing user-selected UNVRSL HOME *after* code24 is
+    # installed, on this disposable AVD only. Actual candidate installation
+    # below still requires native Android confirmation.
+    try:shell("cmd","role","add-role-holder","--user","0","android.app.role.HOME",PKG)
+    except sp.CalledProcessError:pass
+    shell("cmd","package","set-home-activity",ALIAS)
+    preferred_before=current_home()
+    req(preferred_before.startswith(PKG+"/"),"Could not establish existing selected code24 HOME")
+    (OUT/"prior24-role-dump.txt").write_text(shell("dumpsys","role"))
     id_before=identity();launch()
     assert_text(snap_ocr("prior24-intro",5,(1280,720)),"настройка","продолж")
     key("BACK",2);frame("prior24-home",4)
@@ -441,6 +450,9 @@ def native_migrate():
         time.sleep(1)
     else:raise RuntimeError("Native Android PackageInstaller did not open")
     req("versionCode=24" in shell("dumpsys","package",PKG),"Target replaced without installer confirmation")
+    immediately_before=current_home()
+    req(immediately_before==preferred_before,"Selected existing HOME changed before native update")
+    (OUT/"prior24-home-before-update.txt").write_text(immediately_before)
     frame("migration-native-confirmation");click_node(n)
     for _ in range(90):
         if "versionCode=25" in shell("dumpsys","package",PKG):break
@@ -475,7 +487,9 @@ def native_migrate():
     req(read_prefs().get("glass")=="true","New native Glass setting did not restore")
     close_to_home()
     frame("migration-home-after",3)
-    return {"old_uid":id_before,"current_uid":identity(),"old_setup_preferences_preserved":True,"old_glass_setting_preserved":True,"native_installer":True}
+    preferred_after=current_home()
+    (OUT/"after25-role-dump.txt").write_text(shell("dumpsys","role"))
+    return {"old_uid":id_before,"current_uid":identity(),"old_setup_preferences_preserved":True,"old_glass_setting_preserved":True,"native_installer":True,"home_before_upgrade":immediately_before,"home_after_upgrade":preferred_after,"home_preserved":preferred_after==immediately_before}
 def main():
     req(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1',"Only disposable Android")
     digest=hashlib.sha256(APK.read_bytes()).hexdigest()
