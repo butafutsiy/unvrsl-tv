@@ -235,6 +235,9 @@ def start_alt(alias=False):
     # dumpsys short component may include class name without package prefix
     wait_fg(PKG+"/com.altvos.LauncherActivity")
 def smoke_alt():
+    # The disposable native-installer transfer app was launched earlier; clear
+    # its test-only task so the subsequent genuine app launch has a fresh root.
+    shell("am","force-stop","qa.unvrsl.filetransfer")
     shell("am","force-stop",PKG);start_alt(alias=True)
     setup=frame("alt24-720-intro",(1280,720),5)
     intro=ocr("alt24-720-intro")
@@ -270,7 +273,19 @@ def smoke_alt():
     key_alt("DPAD_LEFT");key_alt("DPAD_CENTER",5)
     wait_fg("qa.unvrsl.filetransfer/.TransferActivity")
     shot("alt24-launched-real-app")
-    key_alt("BACK",2);wait_fg(PKG+"/com.altvos.LauncherActivity")
+    key_alt("BACK",2)
+    return_route="back"
+    if not is_foreground(PKG+"/com.altvos.LauncherActivity"):
+        # A previous installer task can remain in Android's task stack.
+        # Test the selected HOME route when this launcher is actually HOME;
+        # otherwise re-enter its normal public launcher activity explicitly.
+        if home()==MAIN:
+            key_alt("HOME",2)
+            return_route="home"
+        else:
+            start_alt(alias=True)
+            return_route="launcher-reentry"
+    wait_fg(PKG+"/com.altvos.LauncherActivity")
     # From the dock's first row Up reaches the real profile. A second Up is
     # harmless; OK then opens the native Control Centre in the Slint canvas.
     for _ in range(4):key_alt("DPAD_UP",.3)
@@ -309,7 +324,7 @@ def smoke_alt():
     req("altvOS could not start:" not in logs,"Native renderer startup error")
     req(not re.search(r'(?s)FATAL EXCEPTION:.{0,600}Process: '+re.escape(PKG),logs),"Launcher native Java exception")
     req(not re.search(r'Fatal signal.*(?:'+re.escape(PKG)+r'|altvos)',logs),"Launcher native fatal signal")
-    return {"legacy_alias_launch":True,"direct_activity_launch":True,"setup_native_frame":True,"optional_permission_prompt_observed":permission_requested,"setup_deferred":True,"dpad_focus_visual_change":True,"actual_app_launched":True,"control_centre_720_1080":True,"system_settings_update_entry_visible":True,"renderer_report":gl,"actual_es2_reported":any("OpenGL ES 2." in s for s in gl),"graphics_note":"SurfaceFlinger renderer reported; does not by itself prove app-private GLES context or OEM low-end performance."}
+    return {"legacy_alias_launch":True,"direct_activity_launch":True,"setup_native_frame":True,"optional_permission_prompt_observed":permission_requested,"setup_deferred":True,"dpad_focus_visual_change":True,"actual_app_launched":True,"app_return_route":return_route,"control_centre_720_1080":True,"system_settings_update_entry_visible":True,"renderer_report":gl,"actual_es2_reported":any("OpenGL ES 2." in s for s in gl),"graphics_note":"SurfaceFlinger renderer reported; does not by itself prove app-private GLES context or OEM low-end performance."}
 
 def main():
     req(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1',"Only disposable Android")
