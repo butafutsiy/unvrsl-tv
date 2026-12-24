@@ -35,8 +35,8 @@ public final class AppUpdater {
     static final String APP_ID = "com.unvrsl.tv.universal";
     static final String CERT = "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff";
     static final String RELEASE_ROOT = "https://github.com/butafutsiy/unvrsl-tv/releases/download/";
-    static final String MANIFEST = RELEASE_ROOT + "universal-tv-ota/update.json";
-    static final int MAX_BYTES = 32 * 1024 * 1024;
+    static final String MANIFEST = RELEASE_ROOT + "universal-tv-ota-v2/update.json";
+    static final int MAX_BYTES = 160 * 1024 * 1024;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile boolean checking, downloading;
     private static volatile Manifest available;
@@ -60,7 +60,7 @@ public final class AppUpdater {
         try { return packageInfo(c).versionName; } catch(Exception e) { return ""; }
     }
     public static String getCachedLatestVersion(Context c) {
-        return prefs(c).getString("verified_latest_version", "");
+        return prefs(c).getString("verified_latest_version_v2", "");
     }
     public static String getCachedDownloadUrl(Context c) {
         return available == null ? "" : available.url;
@@ -179,11 +179,12 @@ public final class AppUpdater {
             boolean ok=false,newer=false; String err=null,v="",url="";
             try {
                 Manifest m=requestManifest(); PackageInfo p=packageInfo(app);
+                if (m.code >= 24 && Build.VERSION.SDK_INT < 26) throw new IOException("Universal TV 3 requires Android 8 or newer");
                 if (!APP_ID.equals(app.getPackageName()) || !CERT.equals(signer(p))) throw new IOException("Wrong installed signer");
                 available=m; v=m.version; url=m.url; newer=m.code>code(p); ok=true;
-                prefs(app).edit().putString("verified_latest_version",v).apply();
+                prefs(app).edit().putString("verified_latest_version_v2",v).apply();
             } catch(Exception e) { available=null; err=e.getMessage(); }
-            prefs(app).edit().putLong("last_check_ms",System.currentTimeMillis()).apply();
+            prefs(app).edit().putLong("last_check_ms_v2",System.currentTimeMillis()).apply();
             checking=false;
             final boolean success=ok, update=newer; final String ver=v,address=url,error=err;
             if (callback!=null) MAIN.post(() -> callback.onResult(success,ver,address,update,error));
@@ -194,7 +195,7 @@ public final class AppUpdater {
     private static void toast(Context c,int id) { Toast.makeText(c,t(c,id),Toast.LENGTH_LONG).show(); }
     public static void checkAutoUpdateIfNeeded(Activity a) {
         if (a==null || !isAutoUpdateEnabled(a) || checking || downloading) return;
-        if(System.currentTimeMillis()-prefs(a).getLong("last_check_ms",0)<15*60*1000L)return;
+        if(System.currentTimeMillis()-prefs(a).getLong("last_check_ms_v2",0)<15*60*1000L)return;
         checkForUpdates(a,(success,v,url,newer,error)->{
             if(success&&newer&&live(a))showUpdateAvailableDialog(a,v,url,getCachedChangelog(a),null);
         });

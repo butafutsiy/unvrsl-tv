@@ -23,7 +23,7 @@ rm -rf build && mkdir -p build/gen build/classes build/dex
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -o build/linked.apk -I "$JAR" --manifest AndroidManifest.xml --custom-package com.techgenius.tvoslauncher \
     -A assets --java build/gen --min-sdk-version 23 --target-sdk-version 34 \
-    --version-code "${VERSION_CODE:-22}" --version-name "${VERSION_NAME:-2.5.0-universal.3}" build/res.zip
+    --version-code "${VERSION_CODE:-23}" --version-name "${VERSION_NAME:-2.5.0-universal.4}" build/res.zip
 
 find res -type f -name 'provider_*' | while read -r f; do
     base="$(basename "$f")"
