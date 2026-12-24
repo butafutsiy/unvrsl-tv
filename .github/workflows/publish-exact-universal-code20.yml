@@ -1,0 +1,89 @@
+name: Publish exact verified Universal TV code 20 without rebuilding
+on:
+  push:
+    branches: [release/universal-tv-code-20]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: universal-tv-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: '1363985325a83c4284dd27b0ef5543ec9383ee1f'
+      SOURCE_RUN: '51490005080'
+      SIGNED_ARTIFACT: '17728859918'
+      WIDGET_ARTIFACT: '17729312547'
+      APK_SHA: '9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab'
+      APK_SIZE: '7423649'
+      CERT: '6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff'
+      RELEASE_TAG: 'universal-tv-code-20'
+      APK_URL: 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk'
+      MANIFEST_URL: 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota/update.json'
+    steps:
+      - name: Require exact green source workflow and tests
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > evidence/source-run.json
+          jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch=="candidate/universal-tv-1" and .head_repository.full_name==$repo and .path==".github/workflows/qa-and-build-universal.yml" and .status=="completed" and .conclusion=="success"' evidence/source-run.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs" > evidence/source-jobs.json
+          jq -e '(.jobs | any(.name=="signed_candidate" and .conclusion=="success")) and (.jobs|any(.name=="home_widgets" and .conclusion=="success"))' evidence/source-jobs.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" > evidence/source-artifacts.json
+          jq -e --argjson apk "$SIGNED_ARTIFACT" --argjson ui "$WIDGET_ARTIFACT" '(.artifacts|any(.id==$apk and .name=="Universal-TV-signed-candidate" and .expired==false)) and (.artifacts|any(.id==$ui and .name=="Universal-TV-home-widget-verified" and .expired==false))' evidence/source-artifacts.json >/dev/null
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" -n Universal-TV-signed-candidate -D candidate
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" -n Universal-TV-home-widget-verified -D widgets
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          echo "$APK_SHA  candidate/output/Universal-TV.apk" | sha256sum --strict -c -
+          [[ "$(stat -c '%s' candidate/output/Universal-TV.apk)" == "$APK_SIZE" ]]
+          jq -e --arg sha "$APK_SHA" --arg cert "$CERT" --argjson size "$APK_SIZE" --arg url "$APK_URL" '.schema==1 and .package=="com.unvrsl.tv.universal" and .versionCode==20 and .versionName=="2.5.0-universal.1" and .sha256==$sha and .size==$size and .signer==$cert and .apkUrl==$url' candidate/output/update.json >/dev/null
+          jq -e --arg sha "$APK_SHA" --arg cert "$CERT" --argjson size "$APK_SIZE" '.candidate==$sha and .size==$size and .package=="com.unvrsl.tv.universal" and .versionCode==20 and .cert==$cert and .stock_preserved and .home_preserved and .positive_native_installer and (.rejected|length)==9 and .oldUid==.currentUid' candidate/evidence/result.json >/dev/null
+          jq -e --arg sha "$APK_SHA" '.sha256==$sha and .note_preview and .symbols_selected and .fiat_live and .crypto_live and .offline_cache==true and .vpn_compact and .home_before==.home_after' widgets/result.json >/dev/null
+          cp candidate/evidence/result.json evidence/ota-result.json
+          cp widgets/result.json evidence/home-result.json
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;34.0.0" >/dev/null
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs candidate/output/Universal-TV.apk > evidence/apk-signature.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" evidence/apk-signature.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging candidate/output/Universal-TV.apk > evidence/apk-badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='20' versionName='2.5.0-universal.1'" evidence/apk-badging.txt
+      - name: Publish immutable release, verify public bytes, publish update manifest last
+        run: |
+          set -euo pipefail
+          # Refuse to overwrite existing release/tag assets or a newer OTA channel.
+          for tag in "$RELEASE_TAG" universal-tv-ota; do
+            if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release already exists: $tag. Refusing overwrite."
+              exit 1
+            fi
+            if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "Tag already exists: $tag. Refusing overwrite."
+              exit 1
+            fi
+          done
+          gh release create "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --latest=false --title 'Universal TV 2.5.0-universal.1' --notes 'First separately signed Universal TV release, based on tvOS Launcher v2.5.0 by techgenius (Apache-2.0). Native profile setup, Notes, Weather, compact VPN, configurable fiat and crypto widgets. Installs as a separate Android app; choose Home manually. Exact signed APK verified in Android test run 51490005080.' candidate/output/Universal-TV.apk candidate/output/SHA256SUMS.txt
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets,targetCommitish > evidence/immutable-release.json
+          jq -e --arg sha "$SOURCE_SHA" --argjson size "$APK_SIZE" '.tagName=="universal-tv-code-20" and .isDraft==false and .targetCommitish==$sha and any(.assets[]; .name=="Universal-TV.apk" and .size==$size)' evidence/immutable-release.json >/dev/null
+          curl --retry 5 --retry-all-errors --fail --location --proto '=https' --proto-redir '=https' "$APK_URL" -o "$RUNNER_TEMP/public.apk"
+          echo "$APK_SHA  $RUNNER_TEMP/public.apk" | sha256sum --strict -c -
+          [[ "$(stat -c '%s' "$RUNNER_TEMP/public.apk")" == "$APK_SIZE" ]]
+          sha256sum "$RUNNER_TEMP/public.apk" > evidence/public-apk-sha256.txt
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/public.apk" | tee evidence/public-apk-cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" evidence/public-apk-cert.txt
+          # User-authorized rolling channel is metadata only; the manifest's APK URL is fixed to the immutable release above.
+          gh release create universal-tv-ota -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --latest=false --title 'Universal TV verified update channel' --notes 'Rolling metadata for the separately signed Universal TV Android app. APK is hosted on its immutable version release.' candidate/output/update.json
+          curl --retry 5 --retry-all-errors --fail --location --proto '=https' --proto-redir '=https' "$MANIFEST_URL" -o evidence/public-update.json
+          cmp candidate/output/update.json evidence/public-update.json
+          gh release view universal-tv-ota -R "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets,targetCommitish > evidence/ota-release.json
+          jq -e --arg sha "$APK_SHA" --arg url "$APK_URL" '.sha256==$sha and .apkUrl==$url and .package=="com.unvrsl.tv.universal" and .versionCode==20' evidence/public-update.json >/dev/null
+          echo "Published exact verified Universal TV APK: $APK_SHA ($APK_SIZE bytes)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-publication-evidence
+          path: evidence
+          retention-days: 30
