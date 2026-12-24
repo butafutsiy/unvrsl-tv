@@ -75,7 +75,7 @@ def main():
     req("ResolverActivity" not in previous and "/" in previous,"Need resolved previous HOME")
     shell("cmd","package","set-home-activity",previous)
     bad=run(BT/"aapt","dump","badging",P).decode()
-    req("name='"+PKG+"'" in bad and "versionName='2.5.0-universal.1'" in bad,"Wrong stock package/version")
+    req("name='"+PKG+"'" in bad and "versionCode='21' versionName='2.5.0-universal.2'" in bad,"Wrong stock package/version")
     sign=run(BT/"apksigner","verify","--print-certs",P).decode()
     (OUT/"apk-badging.txt").write_text(bad);(OUT/"apk-signature.txt").write_text(sign)
     shell("pm","list","packages","qa.tvos")
