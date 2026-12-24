@@ -1,0 +1,123 @@
+name: Promote validated Alpha48 artifact without rebuilding
+on:
+  push:
+    branches: [ota/publish-verified-alpha48]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: clean-engine-refs/heads/clean-engine-2
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'butafutsiy/unvrsl-tv' && github.ref == 'refs/heads/ota/publish-verified-alpha48'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Validate immutable source, read-only migration evidence and exact Android artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: '35326cd165cda0fc73ba9422f71bbb78a7d20cf1'
+          BUILD: '51493810324'
+          TEST: '51494339043'
+          QA_SHA: '2151e43944c05c37faf040df489d89f045de47a8'
+          EXPECTED: 'ce2e72cd6c8829784eb970d6eea4d05b711a8b0d962046c947ce47bba27ba39e'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          oldhash=7aa8926365909ee514f1ff57a5b9823003a847e07df8a2519118086c7ad66ea8
+          signer=6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+          mkdir -p old signed tested new
+          gh api "repos/$repo/actions/runs/$BUILD" | jq -e --arg s "$SOURCE" --arg r "$repo" '.conclusion=="success" and .head_sha==$s and .head_repository.full_name==$r and .head_branch=="ota/alpha48-universal-bridge" and .path==".github/workflows/clean-engine.yml"' >/dev/null
+          gh api "repos/$repo/actions/runs/$TEST" | jq -e --arg s "$QA_SHA" --arg r "$repo" '.conclusion=="success" and .head_sha==$s and .head_repository.full_name==$r and .head_branch=="qa/alpha48-universal-bridge" and .path==".github/workflows/qa-alpha48-universal.yml"' >/dev/null
+          gh api "repos/$repo/git/ref/heads/clean-engine-2" | jq -e '.object.sha=="68b49fa94480d13acab01413375552d1ce325dcc"' >/dev/null
+          gh api "repos/$repo/actions/runs/$BUILD/artifacts" | jq -e '[.artifacts[] | select(.id==17729328877 and .name=="UNVRSL-TV-2-build" and (.expired|not))] | length==1' >/dev/null
+          gh run download "$BUILD" --repo "$repo" -n UNVRSL-TV-2-build -D signed
+          gh run download "$TEST" --repo "$repo" -n Alpha48-verified-from-66 -D tested
+          gh api "repos/$repo/actions/runs/$TEST/artifacts" | jq -e '([.artifacts[]|select(.expired|not)|.id]|sort)==([17729859861,17730259237]|sort)' >/dev/null
+          gh run download "$TEST" --repo "$repo" -n Alpha48-verified-from-65 -D direct65
+          cmp tested/source.json direct65/source.json
+          cmp tested/signed-build-sha256.txt direct65/signed-build-sha256.txt
+          for report in tested/result.json direct65/result.json; do
+            jq -e --arg h "9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab" --arg s "$signer" --arg n "$EXPECTED" '.androidInstallerConfirmed==true and .oldNoteAndThemePreserved==true and .manualHomeChoiceNotActivatedAutomatically==true and .before==.after and (.before.uid|length)>0 and .before.uid==.afterUniversal.uid and .before.firstInstallTime==.afterUniversal.firstInstallTime and .before.home==.explicitOldHomeChoice and (.afterUniversal.home|startswith("com.unvrsl.tv.universal/")|not) and .universalReference==.installedUniversal and .installedUniversal.package=="com.unvrsl.tv.universal" and .installedUniversal.sha256==$h and .installedUniversal.signer==$s and .installedUniversal.code==20 and .installedUniversal.name=="2.5.0-universal.1" and .candidate.sha256==$n' "$report" >/dev/null
+          done
+          jq -e '.baseline.code==65 and .baseline.sha256=="cca7ddfc225f702d56940913d19df1d503ceda290d531d734c2155e0c2ae2f66" and .originalCoexistsUnchanged==false' direct65/result.json >/dev/null
+          jq -e '.originalCoexistsUnchanged==true and .originalBefore==.originalAfter and .originalBefore.package=="com.techgenius.tvoslauncher" and .originalBefore.sha256=="43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691" and .originalBefore.signer=="34353c4376b1f0c0576d22335169d92082d170061a13e9bc8637c5ac8140a59f"' tested/result.json >/dev/null
+          # Never publish a bridge to a missing or changed immutable target.
+          gh release download universal-tv-code-20 --repo "$repo" -p Universal-TV.apk --output target.apk
+          echo "9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab  target.apk" | sha256sum --strict -c -
+          test "$(stat -c '%s' target.apk)" == 7423649
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs target.apk | tee universal-cert.txt
+          mapfile -t target_signers < <(grep -F 'certificate SHA-256 digest:' universal-cert.txt)
+          [[ "${#target_signers[@]}" -eq 1 && "${target_signers[0]}" == "Signer #1 certificate SHA-256 digest: $signer" ]]
+          (cd signed && sha256sum --strict -c SHA256SUMS.txt)
+          jq -e --arg s "$SOURCE" --argjson n "$BUILD" '.head_sha==$s and .id==$n' tested/source.json >/dev/null
+          jq -e --arg h "$EXPECTED" --arg oh "$oldhash" --arg cert "$signer" '.before==.after and (.before.uid | length)>0 and .baseline.sha256==$oh and .baseline.code==66 and .candidate.code==67 and .candidate.size==1109092 and .candidate.name=="2.0.0-alpha48" and .candidate.sha256==$h and .candidate.signer==$cert and .candidate.package=="com.unvrsl.tv.next"' tested/result.json >/dev/null
+          test "$(sha256sum signed/UNVRSL-TV-SIGNED.apk | cut -d' ' -f1)" = "$EXPECTED"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs signed/UNVRSL-TV-SIGNED.apk | tee public-cert.txt
+          mapfile -t signers < <(grep -F 'certificate SHA-256 digest:' public-cert.txt)
+          [[ "${#signers[@]}" -eq 1 && "${signers[0]}" == 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' ]] || { echo "::error::Producer signer mismatch"; exit 1; }
+          cp signed/UNVRSL-TV-SIGNED.apk new/unvrsl-tv.apk
+          jq -c '.candidate | {versionCode:.code,versionName:.name,packageName:.package,size,sha256,certificateSha256:.signer}' tested/result.json > new/unvrsl-update.json
+          test "$(stat -c '%s' new/unvrsl-tv.apk)" = "$(jq -r '.size' new/unvrsl-update.json)"
+          gh release download unvrsl-tv-2-ota --repo "$repo" -p unvrsl-tv.apk -p unvrsl-update.json -D old
+          jq -e --arg h "$oldhash" --arg cert "$signer" '.versionCode==66 and .size==1108976 and .sha256==$h and .certificateSha256==$cert and .packageName=="com.unvrsl.tv.next"' old/unvrsl-update.json >/dev/null
+          test "$(sha256sum old/unvrsl-tv.apk | cut -d' ' -f1)" = "$oldhash"
+      - name: Keep the verified previous official pair before changing either asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: previous-official-Alpha47-pair
+          path: old
+          retention-days: 30
+      - name: Replace binary, verify server bytes, advertise manifest last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: 'ce2e72cd6c8829784eb970d6eea4d05b711a8b0d962046c947ce47bba27ba39e'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"; tag=unvrsl-tv-2-ota; base="https://github.com/$repo/releases/download/$tag"
+          # Independent of the repository working tree; uses only the signed and validated bytes above.
+          fetch(){ curl --proto '=https' --proto-redir '=https' -fLsS --retry 2 --connect-timeout 10 --max-time 60 "$1" -o "$2"; }
+          check_asset(){ local url=$1 want=$2 slice="$RUNNER_TEMP/ota-readback"
+            for j in {1..6}; do
+              if fetch "$url" "$slice" && cmp -s "$want" "$slice"; then return 0; fi
+              sleep 3
+            done
+            return 1
+          }
+          # The installed client hard-codes two independent URLs. Never advertise new metadata before
+          # verified APK bytes exist. Old clients safely reject a hash mismatch during propagation.
+          restore_on_error(){ local status=$?; trap - ERR; set +e
+            gh release upload "$tag" old/unvrsl-tv.apk --repo "$repo" --clobber
+            gh release upload "$tag" old/unvrsl-update.json --repo "$repo" --clobber
+            check_asset "$base/unvrsl-tv.apk?recovery=$GITHUB_RUN_ID" old/unvrsl-tv.apk || echo '::error::Verify recovery APK manually'
+            check_asset "$base/unvrsl-update.json?recovery=$GITHUB_RUN_ID" old/unvrsl-update.json || echo '::error::Verify recovery manifest manually'
+            exit "$status"
+          }
+          trap restore_on_error ERR
+          gh release upload "$tag" new/unvrsl-tv.apk --repo "$repo" --clobber
+          check_asset "$base/unvrsl-tv.apk?verify=$GITHUB_RUN_ID" new/unvrsl-tv.apk
+          gh release upload "$tag" new/unvrsl-update.json --repo "$repo" --clobber
+          check_asset "$base/unvrsl-update.json?verify=$GITHUB_RUN_ID" new/unvrsl-update.json
+          # The API assets themselves must independently read back consistently even when an edge is stale.
+          mkdir public-readback
+          gh release download "$tag" --repo "$repo" -p unvrsl-tv.apk -p unvrsl-update.json -D public-readback
+          cmp new/unvrsl-update.json public-readback/unvrsl-update.json
+          echo "$EXPECTED  public-readback/unvrsl-tv.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs public-readback/unvrsl-tv.apk | tee public-cert.txt
+          mapfile -t signers < <(grep -F 'certificate SHA-256 digest:' public-cert.txt)
+          [[ "${#signers[@]}" -eq 1 && "${signers[0]}" == 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' ]] || { echo "::error::Producer signer mismatch"; exit 1; }
+          cat public-readback/unvrsl-update.json >> "$GITHUB_STEP_SUMMARY"
+          trap - ERR
+          # A temporarily stale CDN edge must not downgrade an already valid published pair.
+          if check_asset "$base/unvrsl-update.json" new/unvrsl-update.json && check_asset "$base/unvrsl-tv.apk" new/unvrsl-tv.apk; then
+            echo "Production API and both unparameterized client URLs match." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Release API verifies; unparameterized CDN still propagating. Recheck client URLs before notifying."
+            exit 1
+          fi
