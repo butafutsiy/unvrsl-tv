@@ -56,7 +56,7 @@ export component Dashboard inherits Rectangle {
     property <float> total-weight:max(1,cards.length)+0.5*root.preceding-wide(cards.length);
     property <length> card-width:min(u*3.48,(self.width - u*1.50 - u*0.18*max(0,cards.length - 1))/total-weight);
     property <length> row-width:cards.length==0?0px:total-weight*card-width+max(0,cards.length - 1)*u*0.18;
-    property <length> row-left: alignment==0?u*0.75:alignment==2?self.width-u*0.75-row-width:(self.width-row-width)/2;
+    property <length> row-left: alignment==0?u*0.75:alignment==2?self.width - u*0.75 - row-width:(self.width - row-width)/2;
     property <length> card-height:u*1.62;
 
     // Large anchoring never moves the row of cards: the same reserved clock
@@ -106,7 +106,7 @@ export component Dashboard inherits Rectangle {
         property <bool> boost:!bright && adaptive-dark!=root.global-dark;
         property <color> halo:root.global-dark?#ffffffc0:#17242dcc;
         width:base-width*scale;height:root.card-height*scale;clip:true;
-        x:root.row-left+(i+0.5*root.preceding-wide(i))*root.card-width+i*root.u*0.18+(base-width-self.width)/2;
+        x:root.row-left+(i+0.5*root.preceding-wide(i))*root.card-width+i*root.u*0.18+(base-width - self.width)/2;
         y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
         property <bool> has-art:card.id=="spotify" && root.spotify-artwork.width>0;
         property <length> text-edge:has-art ? root.u*1.22 : root.u*0.23;

@@ -74,7 +74,7 @@ component Tile inherits Rectangle {
             width:parent.width;height:parent.height;
             Path {
                 width:parent.height*0.42;height:self.width;
-                x:(parent.width-self.width)/2;y:parent.height*0.08;
+                x:(parent.width - self.width)/2;y:parent.height*0.08;
                 viewbox-width:24;viewbox-height:24;stroke:#ffffffef;stroke-width:1.9px;fill:transparent;
                 commands:root.vpn-status=="Активен" ?
                     "M12 2L21 6V12C21 18 16 21 12 23C8 21 3 18 3 12V6Z M8 12L11 15L16 9"
@@ -757,8 +757,8 @@ export component Launcher inherits Window {
     }
     if root.shelf-visible && root.render-hero<root.applications.length && root.applications[root.render-hero].vpn: Rectangle {
         width:root.unit*5.2;height:root.unit*3.6;
-        x:(root.width-self.width)/2;y:root.unit*1.5;
-        Path {width:root.unit*1.5;height:self.width;x:(parent.width-self.width)/2;y:root.unit*0.14;
+        x:(root.width - self.width)/2;y:root.unit*1.5;
+        Path {width:root.unit*1.5;height:self.width;x:(parent.width - self.width)/2;y:root.unit*0.14;
             viewbox-width:24;viewbox-height:24;stroke:#ffffffef;stroke-width:1.9px;fill:transparent;
             commands:root.vpn-status=="Активен" ?
              "M12 2L21 6V12C21 18 16 21 12 23C8 21 3 18 3 12V6Z M8 12L11 15L16 9"
