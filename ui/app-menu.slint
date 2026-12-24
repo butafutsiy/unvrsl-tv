@@ -12,7 +12,7 @@ export component AppMenu inherits Rectangle {
     background: #080a10a6;
     TouchArea { clicked => {root.close();} }
     sheet := Rectangle {
-        width: root.u * (root.restoring ? 6.2 : 4.65);
+        width: root.u * (root.restoring ? 6.2 : 5.3);
         height: root.u * (1.13 + max(1,min(6,root.entries.length)) * 0.68);
         x: (root.width - self.width)/2;
         y: (root.height - self.height)/2;

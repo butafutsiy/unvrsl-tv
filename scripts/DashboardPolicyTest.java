@@ -1,0 +1,20 @@
+package com.altvos;
+
+public final class DashboardPolicyTest {
+    public static void main(String[] args) {
+        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news]");
+        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news");
+        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news");
+        assert DashboardPolicy.limit("A😀B", 2).equals("A😀");
+        assert DashboardPolicy.stale(100_000, 0, 1000);
+        assert DashboardPolicy.stale(100_000, 50_000, 1000);
+        assert !DashboardPolicy.stale(100_000, 99_500, 1000);
+        assert DashboardPolicy.allowedNewsLink("https://habr.com/ru/news/1234/");
+        assert !DashboardPolicy.allowedNewsLink("https://habr.com.evil.example/ru/news/");
+        assert !DashboardPolicy.allowedNewsLink("https://habr.com@evil.example/ru/news/");
+        assert !DashboardPolicy.allowedNewsLink("http://habr.com/ru/news/");
+        assert DashboardPolicy.weather(71).equals("Снег");
+        assert DashboardPolicy.number(1234.56, 2).equals("1 234,56");
+        System.out.println("Dashboard policy tests passed");
+    }
+}

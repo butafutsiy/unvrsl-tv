@@ -19,9 +19,10 @@ slint::include_modules!();
 mod glass;
 mod settings;
 mod setup;
+mod widgets;
 
 mod loader;
-use crate::window::{COLUMNS, priority, resident};
+use crate::window::{COLUMNS, priority};
 use loader::{Job, Loader, Output, Pixels, Poster};
 const ICON_SIZE: u32 = 160;
 static WALLPAPER: &[u8; 1920 * 1080 * 4] =
@@ -96,7 +97,7 @@ impl Android {
         result
     }
 
-    fn apps(&self) -> JniResult<(Vec<App>, Hidden<App>)> {
+    fn apps(&self) -> JniResult<(Vec<App>, Hidden<App>, usize)> {
         self.call(|env, activity| {
             let entries = env
                 .call_method(
@@ -141,7 +142,15 @@ impl Android {
                 let tile = visible.remove(i);
                 visible.insert(visible.len().min(COLUMNS - 1), tile);
             }
-            Ok((visible, hidden))
+            let favorites = JString::from(
+                env.call_method(activity, "favoritePackages", "()Ljava/lang/String;", &[])?.l()?
+            );
+            let favorites: String = env.get_string(&favorites)?.into();
+            let count = crate::grid::arrange_favorites(
+                &mut visible, (favorites != "-").then_some(favorites.as_str()), COLUMNS,
+                |app| &app.package
+            );
+            Ok((visible, hidden, count))
         })
     }
 
@@ -372,6 +381,9 @@ struct State {
     window: Range<usize>,
     focus: Focus,
     apps: Vec<App>,
+    favorite_count: usize,
+    library: bool,
+    home_package: String,
     hidden: Hidden<App>,
     shelf: String,
     models: std::collections::VecDeque<(String, ModelRc<Story>, i32, std::time::Instant)>,
@@ -388,25 +400,30 @@ impl State {
         ui.set_active(true);
         self.android.preferences(ui);
         self.android.avatar(ui);
+        self.android.refresh_dashboard(ui);
         self.show_page(ui, ui.get_setting_index());
         self.refresh_quick(ui);
 
         match self.android.apps() {
-            Ok((mut apps, hidden)) => {
+            Ok((mut apps, hidden, favorite_count)) => {
+                self.favorite_count = favorite_count;
+                let focus_count = if self.library { apps.len() } else { favorite_count };
                 let retained = match self.focus {
                     Focus::App(index) => self.apps.get(index).and_then(|selected| {
                         apps.iter().position(|app| app.package == selected.package)
                     }),
                     _ => None,
                 };
-                self.focus = self.focus.after_refresh(retained, apps.len(), true);
+                self.focus = self.focus.after_refresh(
+                    retained.filter(|i| *i < focus_count), focus_count, !self.library
+                );
                 let row = match self.focus {
                     Focus::App(i) => i / COLUMNS,
                     _ => 0,
                 };
                 let previous: std::collections::HashMap<_, _> =
                     self.apps.iter().map(|a| (a.package.as_str(), a)).collect();
-                let range = resident(row, apps.len());
+                let range = crate::grid::catalogue_window(self.library,row,apps.len(),favorite_count,COLUMNS);
                 for slot in (0..range.start.min(COLUMNS)).chain(range) {
                     let app = &mut apps[slot];
                     if let Some(old) = previous
@@ -429,7 +446,8 @@ impl State {
                     Focus::App(index) => Some(index),
                     _ => None,
                 };
-                self.focus = self.focus.after_refresh(retained, self.apps.len(), true);
+                let count = if self.library { self.apps.len() } else { self.favorite_count };
+                self.focus = self.focus.after_refresh(retained.filter(|i| *i < count), count, !self.library);
                 ui.set_message("Не удалось обновить список приложений".into());
             }
         }
@@ -449,7 +467,7 @@ impl State {
             Focus::App(i) => i / COLUMNS,
             _ => 0,
         };
-        let keep = resident(row, self.apps.len());
+        let keep = crate::grid::catalogue_window(self.library,row,self.apps.len(),self.favorite_count,COLUMNS);
         let tiles: Vec<_> = self
             .apps
             .iter_mut()
@@ -465,6 +483,7 @@ impl State {
             .collect();
         invalidate_grid(ui);
         ui.set_applications(ModelRc::new(VecModel::from(tiles)));
+        ui.set_favorite_count(self.favorite_count as i32);
         self.prepare_shelf(ui);
         for app in self.hidden.items_mut() {
             app.icon = Image::default();
@@ -486,7 +505,7 @@ impl State {
         let dock: Vec<_> = self
             .apps
             .iter()
-            .take(COLUMNS)
+            .take(self.favorite_count)
             .filter(|_| ui.get_enable_shelf())
             .map(|a| a.package.as_str())
             .collect();
@@ -513,16 +532,18 @@ impl State {
         let Some(hidden_index) = self.hidden.hide(&mut self.apps, index) else {
             return;
         };
+        let previous_count = self.favorite_count;
+        if index < self.favorite_count { self.favorite_count -= 1; }
         if self.save().is_err() {
             self.hidden.restore(&mut self.apps, hidden_index);
+            self.favorite_count = previous_count;
             ui.set_message("Не удалось скрыть приложение".into());
             return;
         }
-        self.focus = if self.apps.is_empty() {
-            Focus::Profile
-        } else {
-            Focus::App(index.min(self.apps.len() - 1))
-        };
+        let count = if self.library { self.apps.len() } else { self.favorite_count };
+        self.focus = if count == 0 {
+            if self.library { Focus::None } else { Focus::Profile }
+        } else { Focus::App(index.min(count - 1)) };
         self.rebuild(ui);
         self.sync_focus(ui);
     }
@@ -531,14 +552,18 @@ impl State {
         let Some(slot) = self.hidden.restore(&mut self.apps, index) else {
             return;
         };
+        let restored = slot.max(self.favorite_count);
+        if restored != slot { crate::grid::relocate(&mut self.apps, slot, restored); }
         if self.save().is_err() {
+            if restored != slot { crate::grid::relocate(&mut self.apps, restored, slot); }
             self.hidden.hide(&mut self.apps, slot);
             ui.set_message("Не удалось вернуть приложение".into());
             return;
         }
         // Keep the same Dock selection while the list is open.
-        if slot <= self.selected {
-            self.selected = (self.selected + 1).min(COLUMNS - 1);
+        if restored <= self.selected && self.library {
+            self.selected = (self.selected + 1).min(self.apps.len().saturating_sub(1));
+            self.focus = Focus::App(self.selected);
         }
         self.rebuild(ui);
         ui.set_hidden_index(index.min(self.hidden.items().len().saturating_sub(1)) as i32);
@@ -672,7 +697,7 @@ impl State {
             _ => 0,
         };
         let next = if self.visible {
-            resident(row, self.apps.len())
+            crate::grid::catalogue_window(self.library,row,self.apps.len(),self.favorite_count,COLUMNS)
         } else {
             0..0
         };
@@ -703,10 +728,15 @@ impl State {
         }
         if let Focus::App(i) = self.focus {
             self.selected = i;
+            if !self.library && i < self.favorite_count {
+                self.home_package = self.apps[i].package.clone();
+            }
         }
+        ui.set_library_open(self.library);
+        ui.set_favorite_count(self.favorite_count as i32);
         let app = self.apps.get(self.selected);
         let pkg = app
-            .filter(|_| self.visible && row == 0)
+            .filter(|_| self.visible && !self.library && self.selected < self.favorite_count)
             .map(|a| a.package.as_str())
             .unwrap_or("");
         let changed = self.shelf != pkg;
@@ -767,9 +797,7 @@ impl State {
             }
         }
         ui.set_hero(app.map_or(0, |a| a.id as i32));
-        if row == 0 {
-            ui.set_column(self.selected as i32);
-        }
+        if !self.library { ui.set_column(self.selected as i32); }
         ui.set_profile_focused(self.focus == Focus::Profile);
         ui.set_focused_index(match self.focus {
             Focus::App(index) => index as i32,
@@ -782,16 +810,63 @@ impl State {
 
     fn save(&self) -> JniResult<()> {
         let order = self.hidden.order(&self.apps, |a| &a.package);
+        let favorites = self.apps.iter().take(self.favorite_count)
+            .map(|app| app.package.as_str()).collect::<Vec<_>>().join("\n");
         self.android.call(|env, a| {
             let value = env.new_string(order)?;
+            let pinned = env.new_string(favorites)?;
             env.call_method(
                 a,
-                "saveOrder",
-                "(Ljava/lang/String;)V",
-                &[JValue::Object(&value)],
+                "saveCatalogue",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(&value), JValue::Object(&pinned)],
             )?
             .v()
         })
+    }
+
+    fn open_library(&mut self, ui: &Launcher) {
+        if self.library || self.origin.is_some() || !self.visible || ui.get_launching()
+            || !ui.get_settings_title().is_empty() || ui.get_panel() >= 0 || ui.get_setup_page() >= 0
+            || ui.get_action_index() >= 0 || ui.get_hidden_index() >= 0
+        { return; }
+        self.library = true;
+        ui.set_card(-1);
+        ui.invoke_close_menus();
+        self.focus = if self.apps.is_empty() { Focus::None } else {
+            Focus::App(if self.favorite_count < self.apps.len() { self.favorite_count }
+                else { self.selected.min(self.apps.len() - 1) })
+        };
+        self.sync_focus(ui);
+    }
+
+    fn close_library(&mut self, ui: &Launcher) {
+        if self.origin.is_some() { self.cancel(ui); }
+        self.library = false;
+        ui.invoke_close_menus();
+        self.selected = self.apps.iter().take(self.favorite_count)
+            .position(|a| a.package == self.home_package).unwrap_or(0);
+        self.focus = if self.favorite_count == 0 { Focus::Profile } else { Focus::App(self.selected) };
+        self.sync_focus(ui);
+    }
+
+    fn toggle_favorite(&mut self, ui: &Launcher) {
+        let Focus::App(index) = self.focus else { return };
+        if self.origin.is_some() { return; }
+        let previous = self.favorite_count;
+        let Some((to,count)) = crate::grid::favorite_toggle(&mut self.apps,index,previous,COLUMNS) else {return};
+        self.favorite_count = count;
+        if self.save().is_err() {
+            crate::grid::relocate(&mut self.apps,to,index);
+            self.favorite_count = previous;
+            ui.set_message("Не удалось сохранить избранное".into());
+            return;
+        }
+        if self.library { self.focus = Focus::App(to); }
+        else if count == 0 { self.focus = Focus::Profile; }
+        else { self.focus = Focus::App(index.min(count - 1)); }
+        self.rebuild(ui);
+        self.sync_focus(ui);
     }
 
     fn cancel(&mut self, ui: &Launcher) {
@@ -862,7 +937,7 @@ impl State {
             }
             Focus::Profile => {
                 self.loader.refresh_panel(ui);
-                ui.set_panel(if ui.get_optics_ready() { 1 } else { 3 });
+                ui.set_panel(1);
             }
             Focus::None => (),
         }
@@ -887,6 +962,9 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         window: 0..0,
         focus: Focus::None,
         apps: Vec::new(),
+        favorite_count: 0,
+        library: false,
+        home_package: String::new(),
         hidden: Hidden::new(),
         shelf: String::new(),
         models: Default::default(),
@@ -1057,6 +1135,15 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_widget_action({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |id| {
+            if let Some(ui) = weak.upgrade() {
+                state.borrow_mut().open_dashboard_card(&ui, id.as_str());
+            }
+        }
+    });
     ui.on_move_focus({
         let state = state.clone();
         let ui = ui.as_weak();
@@ -1068,7 +1155,24 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_panel(crate::grid::panel_move(ui.get_panel(), dx, dy));
                     return;
                 }
-                if dy < 0
+                if state.library && dy < 0 && state.origin.is_none()
+                    && matches!(state.focus, Focus::App(i) if i < COLUMNS)
+                {
+                    state.close_library(&ui);
+                    return;
+                }
+                if state.library && dy < 0 && state.focus == Focus::None {
+                    state.close_library(&ui);
+                    return;
+                }
+                if !state.library && dy > 0 && state.origin.is_none()
+                    && (matches!(state.focus, Focus::App(_)) || state.favorite_count == 0)
+                {
+                    state.open_library(&ui);
+                    return;
+                }
+                if !state.library && dy < 0
+                    && (!ui.get_enable_clock() || !ui.get_center_clock()) && ui.get_dashboard_cards().row_count()==0
                     && ui.get_offer_listings()
                     && matches!(state.focus, Focus::App(_))
                     && state.origin.is_none()
@@ -1080,15 +1184,17 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 let start = state.focus;
-                let next = start.move_by(dx, dy, COLUMNS, state.apps.len(), state.origin.is_none());
+                let count = if state.library { state.apps.len() } else { state.favorite_count };
+                let next = start.move_by(dx, dy, COLUMNS, count, !state.library && state.origin.is_none());
                 if start == next {
                     return;
                 }
                 state.focus = match (start, next) {
                     (Focus::Profile, Focus::App(_)) => {
-                        Focus::App(state.selected.min(state.apps.len() - 1))
+                        Focus::App(state.selected.min(count - 1))
                     }
                     (Focus::App(from), Focus::App(to)) if state.origin.is_some() => {
+                        if (from < state.favorite_count) != (to < state.favorite_count) { return; }
                         state.relocate(&ui, from, to);
                         next
                     }
@@ -1097,6 +1203,21 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 state.sync_focus(&ui);
             }
         }
+    });
+    ui.on_open_library({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || { if let Some(ui) = weak.upgrade() { state.borrow_mut().open_library(&ui); } }
+    });
+    ui.on_close_library({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || { if let Some(ui) = weak.upgrade() { state.borrow_mut().close_library(&ui); } }
+    });
+    ui.on_toggle_favorite({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || { if let Some(ui) = weak.upgrade() { state.borrow_mut().toggle_favorite(&ui); } }
     });
     ui.on_hide_app({
         let weak = ui.as_weak();
@@ -1212,13 +1333,17 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_hidden_index(0);
                 } else if i == 0 {
                     ui.set_panel(-1);
-                    if !s.apps.is_empty() {
-                        s.focus = Focus::App(s.selected.min(s.apps.len() - 1));
-                    }
-                    s.sync_focus(&ui);
+                    s.close_library(&ui);
                 } else if i == 1 {
                     s.open_settings(&ui);
-                } else if (2..=11).contains(&i) {
+                } else if i == 5 {
+                    let ok = s.android.call(|env, a| {
+                        let action = env.new_string("vpn:open")?;
+                        env.call_method(a, "settingsApply", "(Ljava/lang/String;I)Z", &[JValue::Object(&action), JValue::Int(0)])?.z()
+                    }).unwrap_or(false);
+                    if ok { ui.set_quick(-1); ui.set_panel(-1); }
+                    else { ui.set_message("VPN недоступен на этом устройстве".into()); }
+                } else if [4,8,10].contains(&i) {
                     ui.set_panel(i);
                     if ui.get_optics_ready() && i == 4 {
                         let _ = s
@@ -1271,7 +1396,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         move |index| {
             if let Some(ui) = ui.upgrade() {
                 let mut state = state.borrow_mut();
-                if state.origin.is_some() {
+                let count = if state.library { state.apps.len() } else { state.favorite_count };
+                if state.origin.is_some() || index < 0 || index as usize >= count {
                     return;
                 }
                 state.focus = Focus::App(index as usize);
@@ -1300,6 +1426,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if ui.get_quick() >= 0 {
                     s.refresh_quick(&ui);
+                } else if ui.get_panel() >= 0 {
+                    s.loader.refresh_panel(&ui);
                 }
                 if !ui.get_playing()
                     && !ui.get_pending()
@@ -1312,6 +1440,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 {
                     s.sync_focus_inner(&ui, true);
                 }
+                s.android.refresh_dashboard(&ui);
+                s.refresh_dashboard_page(&ui);
                 drop(s);
                 if let Ok(time) = state.borrow().android.caption("clockText") {
                     if ui.get_clock() != time.as_str() {
@@ -1340,6 +1470,43 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 state.focus = Focus::Profile;
                 state.sync_focus(&ui);
                 state.activate(&ui);
+            }
+        }
+    });
+
+    // The local phone never injects Android input. Existing launcher callbacks are
+    // reused only on the ordinary, foreground Home/library surface.
+    let phone_timer = slint::Timer::default();
+    phone_timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(100), {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let (command, real_app) = {
+                let s = state.borrow();
+                let home = s.visible && ui.get_active() && ui.get_setup_page() < 0
+                    && ui.get_settings_title().is_empty() && ui.get_panel() < 0
+                    && ui.get_card() < 0 && !ui.get_playing() && !ui.get_launching()
+                    && ui.get_widget_index() < 0 && !ui.get_expanded()
+                    && ui.get_action_index() < 0 && ui.get_hidden_index() < 0
+                    && s.origin.is_none();
+                let real_app = matches!(s.focus, Focus::App(i)
+                    if s.apps.get(i).is_some_and(|app| app.package != settings::PACKAGE));
+                let command = s.android.call(|env, a| {
+                    env.call_method(a, "pollPhoneCommand", "(Z)I", &[JValue::Bool(u8::from(home))])?.i()
+                }).unwrap_or(0);
+                (if home { command } else { 0 }, real_app)
+            };
+            match command {
+                1 => ui.invoke_move_focus(-1, 0),
+                2 => ui.invoke_move_focus(1, 0),
+                // Do not open a privileged permission prompt from a phone command.
+                3 if ui.get_library_open() || !ui.get_offer_listings() => ui.invoke_move_focus(0, -1),
+                4 => ui.invoke_move_focus(0, 1),
+                5 if real_app => ui.invoke_activate(),
+                6 => ui.invoke_close_library(),
+                7 if real_app => ui.invoke_toggle_favorite(),
+                _ => (),
             }
         }
     });

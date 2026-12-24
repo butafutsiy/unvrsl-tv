@@ -64,6 +64,19 @@ impl Android {
 }
 
 impl State {
+    pub(super) fn refresh_dashboard_page(&self, ui: &Launcher) {
+        let section = ui.get_section();
+        if !section.as_str().starts_with("widgets") || ui.get_settings_title().is_empty() { return; }
+        if let Ok(rows) = self.android.settings_rows(section.as_str()) {
+            if rows.is_empty() { return; }
+            let previous = ui.get_settings_rows();
+            if previous.row_count() == rows.len() && previous.iter().eq(rows.iter().cloned()) { return; }
+            let selected = ui.get_setting_index().clamp(0, rows.len().saturating_sub(1) as i32);
+            ui.set_settings_rows(ModelRc::new(VecModel::from(rows)));
+            ui.set_setting_index(selected);
+        }
+    }
+
     pub(super) fn refresh_quick(&self, ui: &Launcher) {
         if ui.get_quick() < 0 {
             return;
@@ -97,6 +110,7 @@ impl State {
             ui.set_quick_index(index.clamp(0, rows.len().saturating_sub(1) as i32));
             ui.set_quick_rows(ModelRc::new(VecModel::from(rows)));
         }
+        ui.set_vpn_status(self.android.caption("vpnStatus").unwrap_or_else(|_| "Неизвестно".to_string()).into());
         ui.set_network(
             self.android
                 .caption("connection")
@@ -161,7 +175,7 @@ impl State {
         let adjustable = matches!(
             row.action.as_str(),
             "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source"
-        );
+        ) || row.action.starts_with("widget:move:");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);
@@ -170,7 +184,22 @@ impl State {
                 return;
             }
         }
-        if row.action == "setup" {
+        if row.action == "hidden" || row.action == "hdmi" {
+            self.settings.stack.clear();
+            ui.set_settings_title("".into());
+            ui.set_settings_rows(ModelRc::default());
+            // Direct transition: invoking the callback here would reborrow
+            // the same RefCell while the Settings state is already borrowed.
+            if row.action == "hidden" {
+                ui.set_panel(12);
+                ui.set_hidden_index(0);
+            } else {
+                ui.set_panel(10);
+                ui.set_quick(10);
+                ui.set_quick_index(0);
+                self.refresh_quick(ui);
+            }
+        } else if row.action == "setup" {
             self.settings.stack.clear();
             ui.set_settings_title("".into());
             ui.set_settings_rows(ModelRc::default());
@@ -205,10 +234,14 @@ impl State {
                 self.setting(ui, -1, 0);
             } else if row.action.starts_with("toggle:")
                 || row.action.starts_with("wall:")
+                || row.action.starts_with("vpn:select:")
+                || row.action.starts_with("phone:")
+                || row.action.starts_with("widget:")
                 || row.action.starts_with("timeout:")
                 || (row.action == "volume" && direction != 0)
             {
                 self.android.preferences(ui);
+                if row.action.starts_with("widget:") { self.android.refresh_dashboard(ui); }
                 if row.action == "toggle:photo" {
                     self.android.avatar(ui);
                 }

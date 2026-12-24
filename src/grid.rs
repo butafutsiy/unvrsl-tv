@@ -98,30 +98,21 @@ fn move_between_rows_and_cancel() {
 }
 
 pub(crate) fn panel_move(current: i32, dx: i32, dy: i32) -> i32 {
-    // Left, right, up and down. The last row opens the hidden apps list.
-    const LINKS: [[i32; 4]; 13] = [
-        [0, 1, 0, 3],
-        [0, 2, 1, 4],
-        [1, 2, 2, 4],
-        [3, 4, 0, 6],
-        [3, 4, 1, 5],
-        [3, 5, 4, 7],
-        [6, 7, 3, 8],
-        [6, 7, 5, 10],
-        [8, 9, 6, 12],
-        [8, 10, 6, 12],
-        [9, 11, 7, 12],
-        [10, 11, 7, 12],
-        [12, 12, 8, 12],
-    ];
+    // Native Control Center: two rows of compact tiles, one full-width settings.
+    // 4 Wi-Fi / 5 VPN; 8 Bluetooth / 10 HDMI; 1 Settings.
+    let links = match current {
+        4 => [4, 5, 4, 8],
+        5 => [4, 5, 5, 10],
+        8 => [8, 10, 4, 1],
+        10 => [8, 10, 5, 1],
+        1 => [1, 1, 8, 1],
+        _ => return 1,
+    };
     let direction = match (dx, dy) {
-        (-1, 0) => 0,
-        (1, 0) => 1,
-        (0, -1) => 2,
-        (0, 1) => 3,
+        (-1, 0) => 0, (1, 0) => 1, (0, -1) => 2, (0, 1) => 3,
         _ => return current,
     };
-    LINKS[current as usize][direction]
+    links[direction]
 }
 
 #[test]
@@ -137,5 +128,67 @@ fn all_controls_reachable() {
         }
         i += 1;
     }
-    assert_eq!(seen.len(), 13);
+    assert_eq!(seen.len(), 5);
+    assert!(seen.iter().all(|i| [1,4,5,8,10].contains(i)));
+}
+
+// The first six tiles of the old saved order become favorites on the first
+// launch only. An explicitly empty favorite list is not mistaken for defaults.
+pub(crate) fn arrange_favorites<T>(apps: &mut [T], saved: Option<&str>, max: usize, key: impl Fn(&T) -> &str) -> usize {
+    let Some(saved) = saved else { return apps.len().min(max) };
+    let names = saved.lines().take(max).collect::<Vec<_>>();
+    apps.sort_by_key(|app| names.iter().position(|name| *name == key(app)).unwrap_or(usize::MAX));
+    apps.iter().take(max).take_while(|app| names.contains(&key(app))).count()
+}
+
+// Returns the new slot and count, preserving order of all other tiles.
+// A full Dock explicitly replaces its last favorite rather than overfilling.
+pub(crate) fn favorite_toggle<T>(apps: &mut Vec<T>, index: usize, count: usize, max: usize) -> Option<(usize, usize)> {
+    if index >= apps.len() || count > apps.len() || count > max || max == 0 { return None }
+    let (to, next_count) = if index < count {
+        (count - 1, count - 1)
+    } else if count == max {
+        (max - 1, count)
+    } else {
+        (count, count + 1)
+    };
+    relocate(apps, index, to);
+    Some((to, next_count))
+}
+
+#[test]
+fn explicit_favorites_survive_refresh_and_empty_dock() {
+    let mut apps = vec!["a","b","c","d","e","f","g"];
+    assert_eq!(arrange_favorites(&mut apps, None, 6, |x| *x), 6);
+    assert_eq!(arrange_favorites(&mut apps, Some("c\na\nmissing"), 6, |x| *x), 2);
+    assert_eq!(&apps[..3], &["c","a","b"]);
+    assert_eq!(arrange_favorites(&mut apps, Some(""), 6, |x| *x), 0);
+}
+
+#[test]
+fn explicit_pin_unpin_and_full_replacement_never_wrap() {
+    let mut apps = vec![0,1,2,3,4,5,6,7];
+    assert_eq!(favorite_toggle(&mut apps, 7, 6, 6), Some((5,6)));
+    assert_eq!(apps, [0,1,2,3,4,7,5,6]);
+    assert_eq!(favorite_toggle(&mut apps, 1, 6, 6), Some((5,5)));
+    assert_eq!(apps, [0,2,3,4,7,1,5,6]);
+    assert_eq!(favorite_toggle(&mut apps, 6, 5, 6), Some((5,6)));
+    assert_eq!(apps, [0,2,3,4,7,5,1,6]);
+}
+
+// Exactly three full rows in the library; Home never keeps nonfavorite rows visible.
+pub(crate) fn catalogue_window(library: bool, row: usize, count: usize, favorites: usize, columns: usize) -> std::ops::Range<usize> {
+    if !library { return 0..favorites.min(count); }
+    let start = (row / 3 * 3 * columns).min(count);
+    start..(start + 3 * columns).min(count)
+}
+
+#[test]
+fn catalogue_residency_matches_complete_pages_and_empty_dock() {
+    assert_eq!(catalogue_window(false,0,100,6,6),0..6);
+    assert_eq!(catalogue_window(false,0,100,0,6),0..0);
+    assert_eq!(catalogue_window(true,0,100,6,6),0..18);
+    assert_eq!(catalogue_window(true,2,100,6,6),0..18);
+    assert_eq!(catalogue_window(true,3,100,6,6),18..36);
+    assert_eq!(catalogue_window(true,3,19,6,6),18..19);
 }

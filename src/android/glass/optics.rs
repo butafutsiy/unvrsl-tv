@@ -277,7 +277,7 @@ impl Optics {
                 }
                 for (i, r) in lenses.iter().enumerate() {
                     if (quick && i >= ui.get_quick_count() as usize)
-                        || (!quick && (i == 0 || i == 2 || (i == 12 && panel < 8)))
+                        || (!quick && (r.w <= 0. || r.h <= 0.))
                     {
                         continue;
                     }
@@ -289,8 +289,6 @@ impl Optics {
                     );
                     let mode = match i {
                         _ if quick => 5.,
-                        1 => 4.,
-                        3 => 2.,
                         _ => 1.,
                     };
                     draw(

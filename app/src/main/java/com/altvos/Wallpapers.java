@@ -33,8 +33,34 @@ final class Wallpapers {
     }
 
     boolean enabled() { return prefs.getBoolean("wall", false); }
-    boolean local() { return prefs.getBoolean("local", false); }
-    int value(String key) { return prefs.getInt(key, 0); }
+    boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
+    boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
+    int value(String key) { return phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }
+
+    // Phone uploads have a separate private slot. Never overwrite the chosen photo album
+    // or change its Wallhaven/category/rotation settings. The staging JPEG is fully sanitized.
+    private File phonePhoto() { return new File(host.getFilesDir(), "phone-custom-wall.jpg"); }
+
+    synchronized boolean phoneImport(File sanitized) {
+        if (closed || importing || sanitized == null || !sanitized.isFile()) return false;
+        if (!sanitized.renameTo(phonePhoto())) return false;
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!phoneActive()) edit.putBoolean("phonePreviousWall", enabled());
+        edit.putBoolean("phoneWall", true).putBoolean("wall", true)
+                .putLong("phoneEpoch", Math.max(System.currentTimeMillis(), prefs.getLong("phoneEpoch", 0) + 1)).apply();
+        invalidate(false);
+        changed.set(true);
+        return true;
+    }
+
+    synchronized void phoneReset() {
+        if (!phoneActive()) return;
+        prefs.edit().remove("phoneWall").putBoolean("wall", prefs.getBoolean("phonePreviousWall", false))
+                .remove("phonePreviousWall").remove("phoneEpoch").apply();
+        invalidate(false);
+        phonePhoto().delete();
+        changed.set(true);
+    }
 
     private void message(String text) {
         host.runOnUiThread(() -> {
@@ -61,6 +87,7 @@ final class Wallpapers {
             case "pick": pick(); return true;
             case "enabled": edit.putBoolean("wall", !enabled()); break;
             case "source":
+                if (phoneActive()) { phoneReset(); return true; }
                 if (!local() && value("count") == 0) { pick(); return true; }
                 edit.putBoolean("local", !local()).putBoolean("wall", true);
                 break;
@@ -126,10 +153,11 @@ final class Wallpapers {
                 importing = false;
                 if (closed) return;
                 if (count == 0) { message("Не удалось открыть выбранные изображения"); return; }
-                prefs.edit().putLong("album", System.currentTimeMillis()).putInt("bank", bank).putInt("count", count).putInt("index", 0)
+                prefs.edit().remove("phoneWall").remove("phonePreviousWall").remove("phoneEpoch").putLong("album", System.currentTimeMillis()).putInt("bank", bank).putInt("count", count).putInt("index", 0)
                         .putBoolean("local", true).putBoolean("wall", true)
                         .putLong("since", System.currentTimeMillis()).apply();
                 invalidate(false);
+                phonePhoto().delete();
                 changed.set(true);
             }
             for (int i = 0; i < MAX_FILES; i++) photo(1 - bank, i).delete();
@@ -188,6 +216,7 @@ final class Wallpapers {
     }
 
     private String frameKey(boolean own, int index, int category, String path) {
+        if (phoneActive()) return "phone:" + prefs.getLong("phoneEpoch", 0);
         return own ? "photo:" + prefs.getLong("album", 0) + ":" + index
                 : "web:" + category + ":" + path;
     }
@@ -201,7 +230,9 @@ final class Wallpapers {
         boolean own = local();
         String path = null;
         try {
-            if (own) {
+            if (phoneActive()) {
+                image = decode(Uri.fromFile(phonePhoto()), w);
+            } else if (own) {
                 index = (index + (next ? 1 : 0)) % value("count");
                 image = decode(Uri.fromFile(photo(value("bank"), index)), w);
             } else if (!next && cache.exists() && category == value("cachedCategory")) {
@@ -253,12 +284,12 @@ final class Wallpapers {
                     message(own ? "Фото недоступно" : "Не удалось загрузить обои Wallhaven");
                 } else {
                     SharedPreferences.Editor edit = prefs.edit();
-                    if (own) edit.putInt("index", index);
+                    if (own && !phoneActive()) edit.putInt("index", index);
                     else if (path != null && temp.renameTo(cache))
                         edit.putString("lastWall", path).putInt("cachedCategory", category);
                     else if (path != null) edit.putString("lastWall", path).remove("cachedCategory");
                     frameCache.publish(prepared);
-                    if (next || path != null) edit.putLong("since", System.currentTimeMillis());
+                    if (!phoneActive() && (next || path != null)) edit.putLong("since", System.currentTimeMillis());
                     edit.apply();
                     advance = false;
                     retry = 0;

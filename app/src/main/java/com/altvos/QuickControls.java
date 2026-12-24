@@ -7,6 +7,12 @@ import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.VpnService;
 import android.location.LocationManager;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -80,6 +86,96 @@ final class QuickControls {
         }
     }
 
+    // VPN state is reported by Android, not a local toggle. Networks invisible
+    // to the launcher (split tunnels / work profiles) cannot be asserted off.
+    String vpnStatus() {
+        try {
+            ConnectivityManager cm = host.getSystemService(ConnectivityManager.class);
+            if (cm == null) return "Неизвестно";
+            Network active = cm.getActiveNetwork();
+            if (active != null) {
+                NetworkCapabilities c = cm.getNetworkCapabilities(active);
+                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "Активен";
+            }
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities c = cm.getNetworkCapabilities(n);
+                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "Активен";
+            }
+            return "Не обнаружен";
+        } catch (RuntimeException unavailable) { return "Неизвестно"; }
+    }
+
+    private SharedPreferences vpnPrefs() {
+        return host.getSharedPreferences("unvrsl_altvos_v040", Activity.MODE_PRIVATE);
+    }
+
+    // Only installed launchable packages able to provide Android VpnService.
+    // No blanket installed-package permission or fabricated provider catalog.
+    private ArrayList<LauncherActivity.AppEntry> vpnClients() {
+        ArrayList<LauncherActivity.AppEntry> result = new ArrayList<>();
+        PackageManager pm = host.getPackageManager();
+        for (LauncherActivity.AppEntry app : host.installedApps()) {
+            if (app.info == null) continue;
+            try {
+                for (ResolveInfo service : pm.queryIntentServices(
+                        new Intent(VpnService.SERVICE_INTERFACE).setPackage(app.packageName), 0)) {
+                    if (service.serviceInfo != null &&
+                            Manifest.permission.BIND_VPN_SERVICE.equals(service.serviceInfo.permission)) {
+                        result.add(app); break;
+                    }
+                }
+            } catch (RuntimeException unavailable) { /* Package disappeared. */ }
+        }
+        result.sort((a,b) -> a.title.compareToIgnoreCase(b.title));
+        return result;
+    }
+
+    String vpnClientName() {
+        String chosen = vpnPrefs().getString("vpnClient", "");
+        for (LauncherActivity.AppEntry a : vpnClients()) if (a.packageName.equals(chosen)) return a.title;
+        return "Android";
+    }
+
+    Row[] vpnRows() {
+        ArrayList<Row> options = new ArrayList<>();
+        String chosen = vpnPrefs().getString("vpnClient", "");
+        ArrayList<LauncherActivity.AppEntry> clients = vpnClients();
+        boolean found = false;
+        for (LauncherActivity.AppEntry a : clients) found |= a.packageName.equals(chosen);
+        options.add(new Row("Настройки VPN Android", found ? "" : "✓", "vpn:select:"));
+        for (LauncherActivity.AppEntry a : clients)
+            options.add(new Row(a.title, a.packageName.equals(chosen) ? "✓" : "", "vpn:select:" + a.packageName));
+        if (clients.isEmpty()) options.add(new Row("Нет доступных VPN-приложений", "", ""));
+        return options.toArray(new Row[0]);
+    }
+
+    boolean vpnApply(String action) {
+        try {
+            if (action.startsWith("select:")) {
+                String candidate = action.substring(7);
+                if (!candidate.isEmpty()) {
+                    boolean found = false;
+                    for (LauncherActivity.AppEntry a : vpnClients()) found |= a.packageName.equals(candidate);
+                    if (!found) return false;
+                }
+                vpnPrefs().edit().putString("vpnClient", candidate).apply();
+                return true;
+            }
+            if ("open".equals(action)) {
+                String chosen = vpnPrefs().getString("vpnClient", "");
+                if (!chosen.isEmpty()) {
+                    for (LauncherActivity.AppEntry a : vpnClients()) {
+                        if (a.packageName.equals(chosen) && host.openApp(a.packageName, a.activityName, a.category))
+                            return true;
+                    }
+                }
+                return host.settings().apply(Settings.ACTION_VPN_SETTINGS, 0)
+                    || host.settings().apply(Settings.ACTION_WIRELESS_SETTINGS, 0);
+            }
+        } catch (RuntimeException unavailable) { return false; }
+        return false;
+    }
+
     private Intent rebootIntent(DeviceSettings settings) {
         Intent restart = new Intent("com.android.tv.settings.REBOOT_DEVICE")
                 .setPackage("com.android.tv.settings");
@@ -135,38 +231,10 @@ final class QuickControls {
         menu.clear();
         try {
             switch (id) {
-                case 2:
-                    for (Row r : settings.list("look")) if (r.action.equals("toggle:photo")) menu.add(r);
-                    for (Row r : settings.list("accounts")) menu.add(r);
-                    break;
-                case 3:
-                    if (panel) { power(settings); break; }
-                    add("Меню питания", PowerMenuService.ready() ? "Готово" : "Настроить", "q:3");
-                    add("Служба питания", PowerMenuService.ready() ? "Вкл." : "Выкл.", Settings.ACTION_ACCESSIBILITY_SETTINGS);
-                    break;
                 case 4: networks(panel); break;
                 case 5:
-                    NotificationManager n = host.getSystemService(NotificationManager.class);
-                    int filter = n.getCurrentInterruptionFilter();
-                    String mode = filter == 1 ? "Выкл." : filter == 2 ? "Приоритет" :
-                            filter == 3 ? "Тишина" : filter == 4 ? "Будильники" : "Неизвестно";
-                    add("Не беспокоить", mode, "");
-                    if (n.isNotificationPolicyAccessGranted()) {
-                        add("Приоритетные", "", "q:priority");
-                        add("Снять ограничение UNVRSL TV", "", "q:normal");
-                    } else add("Разрешить управление", "", Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
-                    section("Правила Android", id);
-                    break;
-                case 6:
-                    for (Row r : settings.list("media")) if (r.label.equals("Громкость")) {
-                        add("Громкость   − / +", r.value, r.action);
-                    }
-                    section("Параметры звука", id);
-                    for (AudioDeviceInfo d : host.getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS))
-                        add("Выход", d.getProductName().toString(), "");
-                    break;
-                case 7:
-                    for (Row r : settings.list("sleep")) menu.add(r);
+                    add("VPN", vpnStatus(), "vpn:open");
+                    add("Выбранный клиент", vpnClientName(), "vpn:open");
                     break;
                 case 8:
                     for (Row r : settings.list("remotes")) menu.add(r);
@@ -180,31 +248,7 @@ final class QuickControls {
                         } else add("Bluetooth", "Выкл.", "q:8");
                     }
                     break;
-                case 9:
-                    for (Row r : settings.list("access")) menu.add(r);
-                    AccessibilityManager manager = host.getSystemService(AccessibilityManager.class);
-                    for (android.accessibilityservice.AccessibilityServiceInfo service :
-                            manager.getEnabledAccessibilityServiceList(-1))
-                        add(service.getResolveInfo().loadLabel(host.getPackageManager()).toString(), "Вкл.", "q:9");
-                    break;
-                case 10:
-                    if (panel) { inputs(); break; }
-                    if (host.hasParentalControls()) section("Родительский контроль", id);
-                    add("Защита устройства", host.getSystemService(android.app.KeyguardManager.class).isDeviceSecure()
-                            ? "Настроена" : "Нет блокировки", Settings.ACTION_SECURITY_SETTINGS);
-                    add("Конфиденциальность", "", Settings.ACTION_PRIVACY_SETTINGS);
-                    break;
-                case 11:
-                    String term = query;
-                    add("Найти приложение", term, "q:search");
-                    section("Поиск Android", id);
-                    if (!term.isEmpty()) {
-                        for (LauncherActivity.AppEntry a : host.installedApps())
-                            if (a.info != null && a.title.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT)))
-                                add(a.title, "", "q:launch:" + a.packageName);
-                        if (menu.size()==2) add("Совпадений нет", "", "");
-                    }
-                    break;
+                case 10: inputs(); break;
             }
         } catch (RuntimeException unavailable) { add("Нет доступа к данным", "", ""); }
         if (menu.isEmpty()) section("Открыть в Android", id);

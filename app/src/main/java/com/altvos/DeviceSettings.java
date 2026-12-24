@@ -146,7 +146,10 @@ final class DeviceSettings {
                 }
             }
         }
-        system("VPN", Settings.ACTION_VPN_SETTINGS);
+        add("VPN", host.quickControls().vpnStatus(), "vpn:open");
+        add("VPN-клиент", host.quickControls().vpnClientName(), "page:vpn-clients");
+        page("Bluetooth и пульты", "remotes");
+        add("HDMI-входы", "", "hdmi");
         system("Беспроводные сети", Settings.ACTION_WIRELESS_SETTINGS);
     }
 
@@ -234,19 +237,30 @@ final class DeviceSettings {
     private void populate(String page) {
         switch (page) {
             case "root":
-                page("Основные", "general");
-                page("Профили и учётные записи", "accounts");
-                page("Видео и аудио", "media");
                 page("Оформление", "look");
-                page("Обои", "wall");
-                page("Заставка и сон", "sleep");
-                page("Уведомления", "notifications");
-                page("Пульты и устройства", "remotes");
-                page("Универсальный доступ", "access");
-                page("Приложения", "apps");
-                page("Сеть", "network");
-                page("Хранилище", "storage");
-                page("Система", "system");
+                page("Главный экран и приложения", "home");
+                page("Виджеты", "widgets");
+                page("Сеть и устройства", "network");
+                page("Телефон", "phone");
+                page("О программе и обновления", "system");
+                break;
+            case "home":
+                toggle("Рекомендации Top Shelf", "shelf");
+                toggle("Фон YouTube", "youtube");
+                toggle("Увеличение плиток", "zoom");
+                page("Приложения Android", "apps");
+                add("Скрытые приложения", "", "hidden");
+                system("Главный экран по умолчанию", Settings.ACTION_HOME_SETTINGS);
+                page("Профили Android", "accounts");
+                break;
+            case "phone":
+                add("Сопряжение с телефоном", host.phone.status(), "phone:pair");
+                add("Отключить телефон", "", "phone:stop");
+                info("Локальная сеть", "Доверенная Wi-Fi / Ethernet");
+                info("Управление", "Главный экран и обои");
+                break;
+            case "vpn-clients":
+                for (Row r : host.quickControls().vpnRows()) rows.add(r);
                 break;
             case "general":
                 page("Об этом устройстве", "about");
@@ -295,14 +309,10 @@ final class DeviceSettings {
                 if (!wall.local() || wall.value("count") > 1) add("Следующие обои", "", "wall:next");
                 break;
             case "look":
-                toggle("Рекомендации Top Shelf", "shelf");
-                toggle("Фирменный фон YouTube", "youtube");
-                toggle("Стеклянная панель Dock", "glass");
-                toggle("Увеличение плиток", "zoom");
-                toggle("Часы на главном экране", "clock");
-                add("Фото из профиля Android", on(prefs.getBoolean("photo", false)
+                page("Обои", "wall");
+                toggle("Стеклянный Dock", "glass");
+                add("Фото профиля Android", on(prefs.getBoolean("photo", false)
                         && host.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED), "toggle:photo");
-                system("Разрешения UNVRSL TV", "app:" + host.getPackageName());
                 break;
             case "media":
                 Display.Mode mode = host.getWindowManager().getDefaultDisplay().getMode();
@@ -356,11 +366,17 @@ final class DeviceSettings {
             case "storage": storage(); break;
             case "system":
                 page("Об этом устройстве", "about");
-                add("Мастер первоначальной настройки", "UNVRSL TV", "setup");
-                add("Проверить обновления", "UNVRSL TV", "update");
-                add("Автопроверка обновлений UNVRSL TV", on(UpdateJob.enabled(host)), "toggle:autoUpdates");
+                add("Первоначальная настройка", "", "setup");
+                add("Проверить обновления", "", "update");
+                add("Автопроверка обновлений", on(UpdateJob.enabled(host)), "toggle:autoUpdates");
                 system("Обновление системы", "android.settings.SYSTEM_UPDATE_SETTINGS");
                 system("Безопасность", Settings.ACTION_SECURITY_SETTINGS);
+                page("Основные настройки Android", "general");
+                page("Экран и звук", "media");
+                page("Хранилище", "storage");
+                page("Спец. возможности Android", "access");
+                page("Уведомления Android", "notifications");
+                page("Сон и заставка Android", "sleep");
                 system("Настройки SlimBOX", "vendor");
                 system("Параметры разработчика", Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
                 info("Перезагрузка и сброс", "В меню Android");
@@ -381,6 +397,8 @@ final class DeviceSettings {
 
     boolean apply(String action, int direction) {
         try {
+            if (action.startsWith("phone:")) return host.phone.apply(action.substring(6));
+            if (action.startsWith("vpn:")) return host.quickControls().vpnApply(action.substring(4));
             if (action.startsWith("wall:")) return host.walls.apply(action.substring(5), direction);
             if (action.equals("update")) {
                 host.runOnUiThread(host.updates::check);

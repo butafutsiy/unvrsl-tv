@@ -1,0 +1,63 @@
+// Reuses the original launcher glass fill/edge masks and focus ink.
+export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string }
+
+export component Dashboard inherits Rectangle {
+    in property <length> u;
+    in property <[image]> masks;
+    in property <[DashboardCard]> cards;
+    in property <bool> center-clock;
+    in property <string> clock;
+    in property <string> date;
+    in property <int> selected:-1;
+    in property <color> tint;
+    callback choose(int);
+    property <length> card-width:min(u*3.48,(self.width-u*1.50-u*0.18*max(0,cards.length - 1))/max(1,cards.length));
+    property <length> row-width:cards.length*card-width+max(0,cards.length - 1)*u*0.18;
+    property <length> card-height:u*1.62;
+
+    if root.center-clock: Rectangle {
+        width:root.width;y:root.u*0.05;height:root.u*2.35;
+        Text {
+            text:root.date; color:#ffffffdb; font-size:root.u*0.33;font-weight:600;
+            width:parent.width;height:root.u*0.53; horizontal-alignment:center; vertical-alignment:center;
+        }
+        Text {
+            text:root.clock;color:white;font-size:root.u*1.22;font-weight:500;letter-spacing:-root.u*0.035;
+            y:root.u*0.45;width:parent.width;height:root.u*1.65;horizontal-alignment:center;vertical-alignment:center;
+        }
+    }
+    for card[i] in root.cards: Rectangle {
+        property <bool> current:i==root.selected;
+        property <float> focus-level:current?1:0;
+        animate focus-level { duration:155ms; easing:ease-out; }
+        property <float> scale:1 + 0.045*focus-level;
+        property <bool> bright:focus-level>0.18;
+        property <color> ink:bright?#27252b:#ffffffed;
+        property <color> secondary:bright?#45545c:#ffffffbf;
+        width:root.card-width*scale;height:root.card-height*scale;
+        x:(root.width-root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width-self.width)/2;
+        y:root.u*(root.center-clock?2.45:1.55)+(root.card-height-self.height)/2;
+        Image {
+            source:root.masks[2];width:parent.width;height:parent.height;image-fit:fill;
+            colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.28).transparentize(0.14);
+        }
+        Image {source:root.masks[3];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:1;}
+        Text {
+            x:root.u*0.20;y:root.u*0.16;width:parent.width-root.u*0.40;height:root.u*0.31;
+            text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;overflow:elide;
+        }
+        Text {
+            x:root.u*0.20;y:root.u*0.52;width:parent.width-root.u*0.40;
+            height:root.u*0.64;text:card.value;color:parent.ink;
+            font-size:root.u*(card.id=="weather"?0.48:card.id=="rates"?0.35:0.29);
+            font-weight:600;wrap:card.id=="news"||card.id=="notes"?word-wrap:no-wrap;
+            overflow:elide;vertical-alignment:center;
+        }
+        Text {
+            x:root.u*0.20;y:root.u*1.18;width:parent.width-root.u*0.40;height:root.u*0.28;
+            text:card.status==""?card.detail:card.status+" · "+card.detail;
+            color:parent.secondary;font-size:root.u*0.18;overflow:elide;vertical-alignment:center;
+        }
+        TouchArea {clicked => { root.choose(i); }}
+    }
+}

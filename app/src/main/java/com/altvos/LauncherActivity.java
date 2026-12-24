@@ -37,6 +37,8 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     final UpdateCenter updates = new UpdateCenter(this);
+    final PhoneCompanion phone = new PhoneCompanion(this);
+    public int pollPhoneCommand(boolean home) { return phone.takeCommand(home); }
     Wallpapers walls;
     public int wallpaperFrame(int current, int w, int h, int art, int soft) {
         return walls.frame(current, w, h, art, soft);
@@ -52,8 +54,21 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     private final QuickControls quick = new QuickControls(this);
+    QuickControls quickControls() { return quick; }
+    public String vpnStatus() { return quick.vpnStatus(); }
+    private DashboardWidgets dashboardWidgets;
+    synchronized DashboardWidgets dashboard() {
+        if (dashboardWidgets == null) dashboardWidgets = new DashboardWidgets(this);
+        return dashboardWidgets;
+    }
+    public DashboardWidgets.Card[] dashboardCards() { return dashboard().cards(); }
+    public boolean dashboardCenterClock() { return dashboard().centerClock(); }
+    public String dashboardDate() {
+        return new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(new java.util.Date());
+    }
 
     public DeviceSettings.Row[] settingsRows(String page) {
+        if (page.equals("widgets") || page.startsWith("widgets-")) return dashboard().rows(page);
         if (page.startsWith("panel") || page.startsWith("quick"))
             return quick.rows(Integer.parseInt(page.substring(5)), settings(), page.startsWith("panel"));
         return settings().list(page);
@@ -74,7 +89,10 @@ public final class LauncherActivity extends NativeActivity {
         updates.result(request, result);
         if (request == QuickControls.ADD) quick.result(result, data);
     }
-    public boolean settingsApply(String action, int direction) { return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction); }
+    public boolean settingsApply(String action, int direction) {
+        if (action.startsWith("widget:")) return dashboard().apply(action, direction);
+        return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction);
+    }
     public int settingsFlags() { return settings().flags(); }
 
     static final class AppEntry {
@@ -196,6 +214,7 @@ public final class LauncherActivity extends NativeActivity {
     private final BroadcastReceiver sleepReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             entrance.set(true);
+            phone.stop();
         }
     };
 
@@ -248,7 +267,7 @@ public final class LauncherActivity extends NativeActivity {
                     }
                     return true;
                 case 4: return settings().apply(Settings.ACTION_WIFI_SETTINGS, 0);
-                case 5: return settings().apply("android.settings.ZEN_MODE_SETTINGS", 0);
+                case 5: return quick.vpnApply("open");
                 case 6: return settings().apply(Settings.ACTION_SOUND_SETTINGS, 0);
                 case 8: return settings().apply(Settings.ACTION_BLUETOOTH_SETTINGS, 0);
                 case 9: return settings().apply(Settings.ACTION_ACCESSIBILITY_SETTINGS, 0);
@@ -291,8 +310,17 @@ public final class LauncherActivity extends NativeActivity {
         return getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getString("order", "");
     }
 
-    public void saveOrder(String value) {
-        if (!order().equals(value)) getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit().putString("order", value).apply();
+    // Distinguish an untouched code24 catalogue from a deliberately empty Dock.
+    public String favoritePackages() {
+        return getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getString("favorites", "-");
+    }
+
+    public void saveCatalogue(String order, String favorites) {
+        if (order().equals(order) && favoritePackages().equals(favorites)) return;
+        // Order and favorite membership change together, never as separate writes.
+        if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit()
+                .putString("order", order).putString("favorites", favorites).commit())
+            throw new IllegalStateException("Could not save catalogue");
     }
 
     private final Shelf shelf = new Shelf();
@@ -345,10 +373,11 @@ public final class LauncherActivity extends NativeActivity {
         return preview.frame(id,path,sound,hold,transform);
     }
     public void stopPreview() { preview.stop(); }
-    @Override protected void onPause() { walls.pause(true); updates.pause(); preview.pause(true); super.onPause(); }
+    @Override protected void onPause() { phone.foreground(false); walls.pause(true); updates.pause(); preview.pause(true); super.onPause(); }
     @Override protected void onResume() {
         walls.pause(false);
         super.onResume();
+        phone.foreground(true);
         preview.pause(false);
         if (setup.state == SetupFlow.CLOSED) updates.resume();
     }
@@ -364,6 +393,8 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     @Override protected void onDestroy() {
+        phone.destroy();
+        if (dashboardWidgets != null) dashboardWidgets.close();
         walls.close();
         updates.destroy();
         preview.destroy();

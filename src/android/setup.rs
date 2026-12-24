@@ -84,6 +84,7 @@ impl State {
             if ui.get_setup_page() >= 0 {
                 ui.set_setup_page(-1);
                 self.android.avatar(ui);
+                self.android.refresh_dashboard(ui);
                 self.sync_focus_inner(ui, true);
             }
             return;

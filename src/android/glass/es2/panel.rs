@@ -242,11 +242,10 @@ impl Panel {
                     if i >= count {
                         break;
                     }
-                } else if i == 0 || i == 2 || (i == 12 && layout.focus < 8) {
+                } else if r.w <= 0. || r.h <= 0. {
                     continue;
                 }
-                let power = layout.rows.is_none() && i == 3;
-                draw([r.x, r.y, r.w, r.h], if power { 2. } else { 1. });
+                draw([r.x, r.y, r.w, r.h], 1.);
             }
         }
         Ok(())

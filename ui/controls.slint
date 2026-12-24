@@ -13,6 +13,7 @@ export component Symbol inherits Path {
         :action==4 ? "M1 8Q12 -1 23 8 M5 12Q12 6 19 12 M8 16Q12 13 16 16 M11 20H13"
         :action==14 ? "M5 5L19 18L12 23V1L19 6L5 19"
         :action==15 ? "M2 4H22V18H2Z M8 21H16 M10 8L15 11L10 14Z"
+        :action==17 ? "M12 2L21 6V12C21 18 16 21 12 23C8 21 3 18 3 12V6Z M8 12L11 15L16 9"
         :action==16 ? "M12 2V16 M6 10L12 16L18 10 M3 16V21H21V16"
         :action==13 ? "M2 6H22V14L18 18H6L2 14Z M6 10H18 M8 10V12 M12 10V12 M16 10V12"
         :action==5 ? "M10 3A9 9 0 1 0 21 15Q9 17 10 3Z"
@@ -69,98 +70,55 @@ export component Controls inherits Rectangle {
     in property <color> tint;
     callback choose(int);
 
-    property <[string]> labels:["Домой","Настройки","Профиль","Выключить","Wi-Fi","Не бес-\nпокоить","Аудио","Таймер\nсна","Геймпады","Доступность",compact ? "HDMI" : parental ? "Родительский контроль" : "Безопасность","Поиск"];
-    property <length> edge:self.width - u*(compact ? 4.15 : 4.04);
+    in property <string> vpn-status: "Не обнаружен";
+    property <length> edge:self.width - u*4.15;
     Text {
-        text:root.clock;x:root.edge+root.u*(root.compact ? 1.42 : 0.04);y:root.u*(root.compact ? 0.515 : 0.40);height:root.u*0.31;
-        color:#ffffffe3;font-size:root.u*0.207;font-weight:500;vertical-alignment:center;
+        text:root.clock;x:root.edge;y:root.u*0.43;height:root.u*0.34;
+        color:#ffffffe3;font-size:root.u*0.24;font-weight:500;vertical-alignment:center;
     }
-    if !root.compact: Text {
-        text:root.today;x:root.edge+root.u*0.82;y:root.u*0.40;height:root.u*0.31;
-        color:#ffffffc9;font-size:root.u*0.151;vertical-alignment:center;
+    Text {
+        text:root.today;x:root.edge+root.u*1.35;y:root.u*0.43;height:root.u*0.34;
+        color:#ffffffc9;font-size:root.u*0.17;vertical-alignment:center;
     }
     TouchArea {}
-    for label[i] in root.labels: Rectangle {
-        property <bool> current:root.selected==i;
-        property <bool> is-circle:i<3 || i>=8;
+    for id in [4,5,8,10,1]: Rectangle {
+        property <bool> current:root.selected==id;
         property <color> ink:current ? #171917 : #ffffffe0;
-        property <length> unit:root.u;
-        property <Lens> lens:root.lenses[i];
+        property <Lens> lens:root.lenses[id];
         property <float> focus-level: current ? 1 : 0;
         animate focus-level {duration:155ms;easing:ease-out;}
-        property <float> scale: 1 + 0.098*focus-level;
-        x:root.width - unit*5.6 + unit*lens.x + (unit*lens.w - self.width)/2;
-        y:unit*lens.y + (unit*lens.h - self.height)/2;
-        width:unit*lens.w*scale;
-        height:unit*lens.h*scale;
-        property <color> glass: root.optics ? transparent : root.tint.mix(#40443f,0.28).transparentize(0.20);
-        border-radius:is-circle ? self.height/2 : 0px;
-        background:!is-circle ? transparent : current ? #fafaf8f5 : i==0 || i==2 ? transparent : glass;
-        border-width:is-circle && current ? unit*0.009 : 0px;
-        border-color:#ffffffaa;
-        if !self.is-circle: Image {
-            source:root.masks[i==3 ? 0 : 2];
-            width:parent.width;height:parent.height;
-            colorize:root.optics ? #fafaf8 : parent.current ? #fafaf8 : parent.glass;
-            opacity:root.optics ? parent.focus-level*0.96 : 1;
+        property <float> scale:1 + 0.045*focus-level;
+        x:root.width - root.u*5.6 + root.u*lens.x + (root.u*lens.w - self.width)/2;
+        y:root.u*lens.y + (root.u*lens.h - self.height)/2;
+        width:root.u*lens.w*scale;
+        height:root.u*lens.h*scale;
+        border-radius:self.height/2;
+        background:current ? #fafaf8f5 : root.optics ? transparent : root.tint.mix(#40443f,0.28).transparentize(0.20);
+        property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : "Настройки";
+        property <string> status:id==4 ? root.network : id==5 ? root.vpn-status : "";
+        Symbol {
+            action:id==4 ? 4 : id==5 ? 17 : id==8 ? 14 : id==10 ? 13 : 1;
+            ink:(id==4 && root.network!="Нет сети" || id==5 && root.vpn-status=="Активен") && !parent.current ? #00eaff : parent.ink;
+            x:id==1 ? root.u*0.22 : root.u*0.19;
+            y:(parent.height - self.height)/2;
+            width:root.u*0.33;height:self.width;
+            stroke-width:self.width*0.085;
+            stroke-line-cap:round;stroke-line-join:round;
         }
-        if !self.is-circle && (!root.optics || self.focus-level>0): Image {
-            source:root.masks[i==3 ? 1 : 3];
-            width:parent.width;height:parent.height;opacity:root.optics ? parent.focus-level : 1;
+        Text {
+            text:parent.label;color:parent.ink;
+            x:root.u*0.63;y:parent.status=="" ? 0px : root.u*0.17;
+            width:parent.width - self.x - root.u*0.12;
+            height:parent.status=="" ? parent.height : root.u*0.29;
+            vertical-alignment:center;font-size:root.u*0.21;font-weight:600;
+            overflow:elide;
         }
-        if i==2: Avatar {
-            width:parent.unit*(root.compact ? 0.28 : 0.34)*parent.scale;height:self.width;
-            x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;photo:root.avatar;
+        if self.status!="": Text {
+            text:parent.status;color:parent.current ? #59635e : #ffffffcf;
+            x:root.u*0.63;y:root.u*0.47;
+            width:parent.width - self.x - root.u*0.10;height:root.u*0.28;
+            vertical-alignment:center;font-size:root.u*0.155;overflow:elide;
         }
-        if i==5: Rectangle {
-            width:parent.unit*0.35;height:self.width;
-            x:parent.unit*0.225;y:(parent.height - self.height)/2;
-            border-radius:self.width/2;background:#92959270;
-        }
-        if i!=2: Symbol {
-            action:i==10 && root.compact ? 13 : i;
-            ink:i==4 && root.network!="Нет сети" ? (root.compact && !parent.current ? #00eaff : #009fff) : parent.ink;
-            x:parent.is-circle || i==3 ? (parent.width - self.width)/2 : parent.unit*0.40 - self.width/2;
-            y:i==3 ? parent.unit*0.34 : (parent.height - self.height)/2;
-            width:parent.unit*parent.scale*(i==3 ? (root.compact ? 0.87 : 0.92) : i<3 ? (root.compact ? 0.26 : 0.235) : i==5 ? 0.2 : i==8 ? 0.50 : 0.37);
-            height:self.width;
-            stroke-width:self.width*(root.compact && i==1 ? 0.105 : i==8 ? 0 : i==4 ? 0.135 : i==3 ? 0.096 : i==6 ? 0.046 : i==7 ? 0.060 : 0.074);
-            stroke-line-cap:round;
-            fill-rule:evenodd;
-            fill:i==5 || i==8 ? self.ink : transparent;
-        }
-        if i==6 || i==7: Path {
-            x:parent.unit*0.40 - self.width/2;y:(parent.height - self.height)/2;
-            width:parent.unit*parent.scale*0.37;height:self.width;
-            viewbox-width:24;viewbox-height:24;fill:parent.ink;
-            commands:i==6 ? "M4 22L12 13L20 22Z" : "M5.7 5.7L13 10.6Q14 14 10.6 13Z";
-        }
-        if i>=3 && i<8: Text {
-            text:label;color:parent.ink;
-            x:i==3 ? 0px : parent.unit*0.713;
-            width:parent.width - self.x;
-            y:i==3 ? parent.height*0.75 : i==4 ? parent.unit*0.15 : 0px;
-            height:i==3 ? parent.unit*0.31 : i==4 ? parent.unit*0.26 : parent.height;
-            horizontal-alignment:i==3 ? center : left;vertical-alignment:center;
-            font-size:parent.unit*0.19*parent.scale;
-        }
-        if i==4: Text {
-            text:root.network;color:parent.current ? #59635e : #ffffffcf;
-            x:parent.unit*0.713;y:parent.unit*0.409;width:parent.width - self.x - parent.unit*0.09;
-            font-size:parent.unit*0.175;overflow:elide;
-        }
-        TouchArea {clicked=>{root.choose(i);}}
-    }
-    if root.selected>=8 && root.selected<12: Text {
-        text:root.labels[root.selected];
-        x:root.edge;width:root.u*3.59;y:root.u*4.76;
-        horizontal-alignment:center;color:white;font-size:root.u*0.19;
-    }
-    if root.selected>=8: Rectangle {
-        x:root.edge;y:root.u*5.18;width:root.u*3.59;height:root.u*0.56;
-        border-radius:self.height/2;background:root.selected==12 ? white : root.optics ? transparent : #ffffff22;
-        Text {text:"Скрытые приложения";color:root.selected==12 ? #191a19 : white;
-            width:parent.width;height:parent.height;horizontal-alignment:center;vertical-alignment:center;font-size:root.u*0.19;}
-        TouchArea {clicked=>{root.choose(12);}}
+        TouchArea {clicked=>{root.choose(id);}}
     }
 }

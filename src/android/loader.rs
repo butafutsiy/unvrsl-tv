@@ -62,6 +62,7 @@ impl Loader {
                             // Binder calls and date formatter initialization can block.
                             // Keep the last snapshot visible while getting fresh values.
                             let network = android.caption("connection").ok();
+                            let vpn = android.caption("vpnStatus").ok();
                             let today = android.caption("dateText").ok();
                             let parental = android
                                 .call(|env, a| {
@@ -77,6 +78,9 @@ impl Loader {
                                     if ui.get_network() != value.as_str() {
                                         ui.set_network(value.into());
                                     }
+                                }
+                                if let Some(value) = vpn {
+                                    if ui.get_vpn_status() != value.as_str() { ui.set_vpn_status(value.into()); }
                                 }
                                 if let Some(value) = today {
                                     if ui.get_today() != value.as_str() {

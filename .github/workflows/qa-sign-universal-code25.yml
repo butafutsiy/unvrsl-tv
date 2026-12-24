@@ -1,7 +1,7 @@
-name: UNVRSL TV altvOS 0.4.0 code24 source build
+name: UNVRSL TV altvOS 0.4.0 code25 source build
 on:
   push:
-    branches: [candidate/universal-tv-altvos]
+    branches: [candidate/universal-tv-altvos-25]
 permissions:
   contents: read
   actions: read
@@ -27,6 +27,11 @@ jobs:
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.WallpaperPolicyTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SetupFlow.java scripts/SetupFlowTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.SetupFlowTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardPolicy.java scripts/DashboardPolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.DashboardPolicyTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneProtocol.java app/src/main/java/io/nayuki/qrcodegen/*.java scripts/PhoneProtocolTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneProtocolTest
+          node --check app/src/main/assets/phone/app.js
           rustup toolchain install stable --profile minimal
           cargo +stable test --locked
   build_candidate:
@@ -68,7 +73,7 @@ jobs:
           set -euo pipefail
           gradle --no-daemon -PallApks=true :app:assembleRelease
           mkdir unsigned inspect
-          for apk in app/build/outputs/apk/release/altvOS-*-3.0.0-release-unsigned.apk; do
+          for apk in app/build/outputs/apk/release/altvOS-*-3.1.0-release-unsigned.apk; do
             b="$(basename "$apk")"
             cp "$apk" "unsigned/$b"
             cp "$apk" "inspect/${b/-unsigned/}"
@@ -78,7 +83,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
-          name: Universal-TV-unsigned-code24
+          name: Universal-TV-unsigned-code25
           path: |
             unsigned/
             evidence/
@@ -93,7 +98,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Universal-TV-unsigned-code24
+          name: Universal-TV-unsigned-code25
           path: input
       - uses: android-actions/setup-android@v3
         with:
@@ -114,9 +119,9 @@ jobs:
           entries={abi:{abi} for abi in expected}
           entries["universal"]=set(expected)
           found=set(Path("unsigned").glob("*.apk"))
-          assert found=={Path(f"unsigned/altvOS-{name}-3.0.0-release-unsigned.apk") for name in entries},found
+          assert found=={Path(f"unsigned/altvOS-{name}-3.1.0-release-unsigned.apk") for name in entries},found
           for name,abis in entries.items():
-            f=Path(f"unsigned/altvOS-{name}-3.0.0-release-unsigned.apk")
+            f=Path(f"unsigned/altvOS-{name}-3.1.0-release-unsigned.apk")
             with ZipFile(f) as z:
               libabis={p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}
               assert libabis==abis,(name,libabis)
@@ -127,7 +132,7 @@ jobs:
           PY
           for apk in unsigned/*.apk; do
             "$bt/aapt" dump badging "$apk" > /tmp/altvos-badging.txt
-            grep -F "package: name='com.unvrsl.tv.universal' versionCode='24' versionName='3.0.0'" /tmp/altvos-badging.txt
+            grep -F "package: name='com.unvrsl.tv.universal' versionCode='25' versionName='3.1.0'" /tmp/altvos-badging.txt
             grep -Fx "sdkVersion:'26'" /tmp/altvos-badging.txt
           done
       - name: Sign exact checked APKs using permanent UNVRSL key
@@ -147,14 +152,14 @@ jobs:
           bt="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p output evidence architecture-apks
           for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
-            input="input/unsigned/altvOS-$abi-3.0.0-release-unsigned.apk"
+            input="input/unsigned/altvOS-$abi-3.1.0-release-unsigned.apk"
             out="architecture-apks/UNVRSL-TV-$abi.apk"
             [[ "$abi" != universal ]] || out="output/Universal-TV.apk"
             "$bt/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$input"
             "$bt/apksigner" verify --verbose --print-certs "$out" > "evidence/signed-$abi.txt"
             grep -Fx 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' "evidence/signed-$abi.txt"
             "$bt/aapt" dump badging "$out" > "evidence/badging-$abi.txt"
-            grep -F "package: name='com.unvrsl.tv.universal' versionCode='24' versionName='3.0.0'" "evidence/badging-$abi.txt"
+            grep -F "package: name='com.unvrsl.tv.universal' versionCode='25' versionName='3.1.0'" "evidence/badging-$abi.txt"
           done
           (cd output && sha256sum Universal-TV.apk > SHA256SUMS.txt)
           (cd architecture-apks && sha256sum *.apk > SHA256SUMS.txt)
@@ -163,14 +168,14 @@ jobs:
           import hashlib,json
           from pathlib import Path
           p=Path("output/Universal-TV.apk")
-          v={"schema":1,"package":"com.unvrsl.tv.universal","signer":"6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff","versionCode":24,"versionName":"3.0.0","size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"apkUrl":"https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-24/Universal-TV.apk","changelog":"UNVRSL TV — новая нативная основа altvOS 0.4.0. Настройки прежнего лаунчера не отображаются в новом интерфейсе."}
+          v={"schema":1,"package":"com.unvrsl.tv.universal","signer":"6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff","versionCode":25,"versionName":"3.1.0","size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"apkUrl":"https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-25/Universal-TV.apk","changelog":"UNVRSL TV — избранное и каталог, часы и локальные виджеты, компактный центр управления, сопряжение телефона и свои обои."}
           assert 10*1024 <= v["size"] <= 160*1024*1024
           Path("output/update.json").write_text(json.dumps(v,ensure_ascii=False,indent=2))
           print(json.dumps(v,ensure_ascii=False,indent=2))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Universal-TV-signed-code24
+          name: Universal-TV-signed-code25
           path: |
             output/
             evidence/
@@ -178,7 +183,7 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: Universal-TV-signed-code24-per-ABI
+          name: Universal-TV-signed-code25-per-ABI
           path: architecture-apks/
           if-no-files-found: error
           retention-days: 7

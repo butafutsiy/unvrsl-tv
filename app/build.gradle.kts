@@ -18,8 +18,8 @@ android {
         applicationId = "com.unvrsl.tv.universal"
         minSdk = minimumAndroidApi
         targetSdk = 35
-        versionCode = 24
-        versionName = "3.0.0"
+        versionCode = 25
+        versionName = "3.1.0"
     }
 
     splits {

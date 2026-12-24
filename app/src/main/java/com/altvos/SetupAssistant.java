@@ -63,10 +63,9 @@ final class SetupAssistant extends SetupFlow {
                 case TV: return granted(LauncherActivity.TV_LISTINGS)
                         || host.getPackageManager().resolveContentProvider("android.media.tv", 0) == null;
                 case PHOTO: return granted(Manifest.permission.READ_CONTACTS);
-                case WRITE: return Settings.System.canWrite(host);
-                case QUIET: return host.getSystemService(NotificationManager.class)
-                        .isNotificationPolicyAccessGranted();
-                case POWER: return PowerMenuService.ready();
+                case WRITE: return true;
+                case QUIET: return true;
+                case POWER: return true;
                 case UPDATE: return host.getPackageManager().canRequestPackageInstalls();
                 case HOME: return home();
             }
@@ -94,15 +93,6 @@ final class SetupAssistant extends SetupFlow {
                 // Explicit opt-in survives a process restart during the permission dialog.
                 prefs.edit().putBoolean("photo", true).apply();
                 host.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST);
-                break;
-            case WRITE:
-                host.startActivityForResult(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, app), REQUEST);
-                break;
-            case QUIET:
-                host.startActivityForResult(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), REQUEST);
-                break;
-            case POWER:
-                host.startActivityForResult(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), REQUEST);
                 break;
             case UPDATE:
                 host.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, app), REQUEST);

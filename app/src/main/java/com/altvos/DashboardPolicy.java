@@ -1,0 +1,56 @@
+package com.altvos;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.net.URI;
+
+/** Pure local dashboard policy, no network/Android dependencies. */
+final class DashboardPolicy {
+    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news");
+    static List<String> order(String raw) {
+        List<String> out = new ArrayList<>();
+        if (raw != null) for (String id : raw.split(",")) if (IDS.contains(id) && !out.contains(id)) out.add(id);
+        for (String id : IDS) if (!out.contains(id)) out.add(id);
+        return out;
+    }
+    static String move(String raw, String id, int direction) {
+        List<String> out = order(raw);
+        int from = out.indexOf(id), to = from + Integer.signum(direction);
+        if (from >= 0 && to >= 0 && to < out.size()) java.util.Collections.swap(out, from, to);
+        return String.join(",", out);
+    }
+    static String limit(String value, int length) {
+        if (value == null) return "";
+        value = value.replace("\u0000", "");
+        int count = value.codePointCount(0, value.length());
+        return count > length ? value.substring(0, value.offsetByCodePoints(0, length)) : value;
+    }
+    static boolean stale(long now, long received, long maxAge) {
+        return received <= 0 || received > now + 60_000 || now - received > maxAge;
+    }
+    static String number(double value, int digits) {
+        if (!Double.isFinite(value) || value < 0) return "—";
+        return String.format(Locale.ROOT, "%,." + digits + "f", value).replace(',', ' ').replace('.', ',');
+    }
+    static boolean allowedNewsLink(String raw) {
+        try {
+            URI uri = URI.create(raw);
+            return "https".equalsIgnoreCase(uri.getScheme()) && "habr.com".equalsIgnoreCase(uri.getHost())
+                && uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443)
+                && uri.getPath() != null && uri.getPath().startsWith("/ru/");
+        } catch (RuntimeException e) { return false; }
+    }
+    static String weather(int code) {
+        if (code == 0) return "Ясно";
+        if (code == 1 || code == 2) return "Малооблачно";
+        if (code == 3) return "Облачно";
+        if (code == 45 || code == 48) return "Туман";
+        if (code >= 51 && code <= 57) return "Морось";
+        if (code >= 61 && code <= 67 || code >= 80 && code <= 82) return "Дождь";
+        if (code >= 71 && code <= 77 || code == 85 || code == 86) return "Снег";
+        if (code == 95 || code == 96 || code == 99) return "Гроза";
+        return "Без описания";
+    }
+}
