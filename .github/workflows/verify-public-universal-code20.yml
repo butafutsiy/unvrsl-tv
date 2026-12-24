@@ -1,0 +1,44 @@
+name: Read back public Universal TV release and future update metadata
+on:
+  push:
+    branches: [qa/universal-tv-code20-live]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: '1363985325a83c4284dd27b0ef5543ec9383ee1f'
+      APK_SHA: '9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab'
+      APK_SIZE: '7423649'
+      CERT: '6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff'
+      APK_URL: 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk'
+      MANIFEST_URL: 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota/update.json'
+    steps:
+      - name: Verify published release metadata and anonymous public download of both assets
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/universal-tv-ota" > evidence/manifest-release.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/universal-tv-code-20" > evidence/apk-release.json
+          jq -e --arg sha "$SOURCE_SHA" '.draft==false and .target_commitish==$sha and any(.assets[];.name=="update.json" and .state=="uploaded")' evidence/manifest-release.json >/dev/null
+          jq -e --arg sha "$SOURCE_SHA" --arg digest "sha256:$APK_SHA" --argjson size "$APK_SIZE" '.draft==false and .target_commitish==$sha and any(.assets[];.name=="Universal-TV.apk" and .state=="uploaded" and .size==$size and .digest==$digest)' evidence/apk-release.json >/dev/null
+          curl --retry 5 --retry-all-errors --fail --location --proto '=https' --proto-redir '=https' "$MANIFEST_URL" -o evidence/public-update.json
+          jq -e --arg sha "$APK_SHA" --argjson size "$APK_SIZE" --arg cert "$CERT" --arg url "$APK_URL" '.schema==1 and .package=="com.unvrsl.tv.universal" and .versionCode==20 and .versionName=="2.5.0-universal.1" and .size==$size and .sha256==$sha and .signer==$cert and .apkUrl==$url' evidence/public-update.json
+          curl --retry 5 --retry-all-errors --fail --location --proto '=https' --proto-redir '=https' "$APK_URL" -o "$RUNNER_TEMP/public.apk"
+          echo "$APK_SHA  $RUNNER_TEMP/public.apk" | sha256sum --strict -c -
+          [[ "$(stat -c '%s' "$RUNNER_TEMP/public.apk")" == "$APK_SIZE" ]]
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;34.0.0" >/dev/null
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/public.apk" > evidence/public-apk-cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" evidence/public-apk-cert.txt
+          sha256sum "$RUNNER_TEMP/public.apk" > evidence/public-apk-sha256.txt
+          echo "PUBLIC OTA VERIFIED $APK_SHA, $APK_SIZE bytes"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-public-readback
+          path: evidence
+          retention-days: 30
