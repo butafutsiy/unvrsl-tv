@@ -9,6 +9,8 @@ impl Android {
         }
         let count=ui.get_dashboard_cards().row_count().min(4) as i32;
         let centered=ui.get_enable_clock()&&ui.get_center_clock();
+        if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperWidgetRowDark","(IZ)Z",
+            &[JValue::Int(count),JValue::Bool(u8::from(centered))])?.z()) {ui.set_widget_row_dark(dark);}
         if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetInk","(IZ)I",
             &[JValue::Int(count),JValue::Bool(u8::from(centered))])?.i()) {
             let ink=(0..4).map(|i|mask&(1<<i)!=0).collect::<Vec<_>>();
@@ -23,6 +25,7 @@ impl Android {
         if ui.get_setup_page() >= 0 || !ui.get_active() {
             return;
         }
+        if let Ok(mode)=self.call(|env,a|env.call_method(a,"dashboardWidgetInkMode","()I",&[])?.i()) {ui.set_widget_ink_mode(mode.clamp(0,2));}
         if let Ok(vpn)=self.call(|env,a|env.call_method(a,"dashboardVpnPlacement","()I",&[])?.i()) {
             ui.set_vpn_placement(vpn.clamp(0,2));
         }

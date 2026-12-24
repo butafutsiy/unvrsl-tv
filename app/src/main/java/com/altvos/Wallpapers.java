@@ -38,6 +38,7 @@ final class Wallpapers {
     synchronized int widgetForegroundMask(int count,boolean centered) {
         return enabled()?WallpaperPolicy.widgetForegroundMask(foreground,value("dim"),count,centered):0;
     }
+    synchronized boolean widgetRowDark(int count,boolean centered) {return enabled()&&WallpaperPolicy.widgetRowDark(foreground,value("dim"),count,centered);}
     boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
     boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
     int value(String key) { return "dim".equals(key)?host.appearance().integer(false,"dim",0):phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }

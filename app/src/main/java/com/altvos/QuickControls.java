@@ -86,9 +86,13 @@ final class QuickControls {
         }
     }
 
-    // VPN state is reported by Android, not a local toggle. Networks invisible
-    // to the launcher (split tunnels / work profiles) cannot be asserted off.
-    String vpnStatus() {
+    // Actual Android network state; not a guessed value or a provider account query.
+    private static final String HAPP_GITHUB="su.happ.proxyutility", HAPP_PLAY="com.happproxy";
+    private static final String HAPP_TOGGLE="happ://toggle_without_ui", ANDROID_VPN="@android";
+    private long lastHappToggle=-10_000, pendingUntil;
+    private String pendingBefore="";
+    private static boolean isHapp(String pkg){return HAPP_GITHUB.equals(pkg)||HAPP_PLAY.equals(pkg);}
+    private String actualVpnStatus() {
         try {
             ConnectivityManager cm = host.getSystemService(ConnectivityManager.class);
             if (cm == null) return "Неизвестно";
@@ -104,24 +108,34 @@ final class QuickControls {
             return "Не обнаружен";
         } catch (RuntimeException unavailable) { return "Неизвестно"; }
     }
-
+    String vpnStatus() {
+        String observed=actualVpnStatus();
+        synchronized(this){
+            if(pendingUntil>android.os.SystemClock.elapsedRealtime()&&observed.equals(pendingBefore))return "Переключение…";
+            pendingUntil=0;pendingBefore="";
+        }
+        return observed;
+    }
     private SharedPreferences vpnPrefs() {
         return host.getSharedPreferences("unvrsl_altvos_v040", Activity.MODE_PRIVATE);
     }
-
-    // Only installed launchable packages able to provide Android VpnService.
-    // No blanket installed-package permission or fabricated provider catalog.
+    private String selectedVpn(){return vpnPrefs().getString("vpnClient", "");}
+    // Happ's documented APK (su.happ.proxyutility) and official Play edition
+    // (com.happproxy). Its actual VpnService is private, not exported, so don't
+    // hide the real launchable Happ merely because service discovery is restricted.
     private ArrayList<LauncherActivity.AppEntry> vpnClients() {
         ArrayList<LauncherActivity.AppEntry> result = new ArrayList<>();
+        HashSet<String> seen=new HashSet<>();
         PackageManager pm = host.getPackageManager();
         for (LauncherActivity.AppEntry app : host.installedApps()) {
-            if (app.info == null) continue;
+            if (app.info == null || seen.contains(app.packageName)) continue;
+            if(isHapp(app.packageName)){result.add(app);seen.add(app.packageName);continue;}
             try {
                 for (ResolveInfo service : pm.queryIntentServices(
                         new Intent(VpnService.SERVICE_INTERFACE).setPackage(app.packageName), 0)) {
                     if (service.serviceInfo != null &&
                             Manifest.permission.BIND_VPN_SERVICE.equals(service.serviceInfo.permission)) {
-                        result.add(app); break;
+                        result.add(app);seen.add(app.packageName);break;
                     }
                 }
             } catch (RuntimeException unavailable) { /* Package disappeared. */ }
@@ -129,31 +143,87 @@ final class QuickControls {
         result.sort((a,b) -> a.title.compareToIgnoreCase(b.title));
         return result;
     }
-
+    private LauncherActivity.AppEntry chosenClient(ArrayList<LauncherActivity.AppEntry> clients){
+        String chosen=selectedVpn();
+        if(ANDROID_VPN.equals(chosen))return null;
+        if(!chosen.isEmpty()){
+            for(LauncherActivity.AppEntry app:clients)if(app.packageName.equals(chosen))return app;
+            return null;
+        }
+        LauncherActivity.AppEntry found=null;
+        for(LauncherActivity.AppEntry app:clients)if(isHapp(app.packageName)){
+            // Avoid toggling an arbitrary edition when both are installed. User
+            // can explicitly choose the one hosting their existing subscription.
+            if(found!=null)return null;
+            found=app;
+        }
+        return found;
+    }
     String vpnClientName() {
-        String chosen = vpnPrefs().getString("vpnClient", "");
-        for (LauncherActivity.AppEntry a : vpnClients()) if (a.packageName.equals(chosen)) return a.title;
+        ArrayList<LauncherActivity.AppEntry> clients=vpnClients();
+        LauncherActivity.AppEntry app=chosenClient(clients);
+        if(app!=null)return app.title;
+        if(!ANDROID_VPN.equals(selectedVpn())){int count=0;for(LauncherActivity.AppEntry a:clients)if(isHapp(a.packageName))count++;if(count>1)return "Выберите Happ";}
         return "Android";
     }
-
+    String vpnActionLabel(){LauncherActivity.AppEntry app=chosenClient(vpnClients());return app!=null&&isHapp(app.packageName)&&happToggleIntent(app.packageName)!=null?"Переключить VPN":"Открыть VPN";}
     Row[] vpnRows() {
         ArrayList<Row> options = new ArrayList<>();
-        String chosen = vpnPrefs().getString("vpnClient", "");
+        String chosen = selectedVpn();
         ArrayList<LauncherActivity.AppEntry> clients = vpnClients();
         boolean found = false;
         for (LauncherActivity.AppEntry a : clients) found |= a.packageName.equals(chosen);
-        options.add(new Row("Настройки VPN Android", found ? "" : "✓", "vpn:select:"));
-        for (LauncherActivity.AppEntry a : clients)
-            options.add(new Row(a.title, a.packageName.equals(chosen) ? "✓" : "", "vpn:select:" + a.packageName));
+        options.add(new Row("Автоматически · Happ",!found&&!ANDROID_VPN.equals(chosen)?"✓":"","vpn:select:"));
+        options.add(new Row("Настройки VPN Android",ANDROID_VPN.equals(chosen)?"✓":"","vpn:select:"+ANDROID_VPN));
+        for (LauncherActivity.AppEntry a : clients){
+            String title=isHapp(a.packageName)?a.title+(HAPP_GITHUB.equals(a.packageName)?" · APK":" · Play"):a.title;
+            options.add(new Row(title, a.packageName.equals(chosen) ? "✓" : "", "vpn:select:" + a.packageName));
+        }
         if (clients.isEmpty()) options.add(new Row("Нет доступных VPN-приложений", "", ""));
         return options.toArray(new Row[0]);
     }
-
+    // The exported host is attested in the official Happ 4.13 installer manifest;
+    // vendor release 4.2 explicitly documents the toggle_without_ui fix. Never
+    // route a URI to an unrelated package or use privileged service actions.
+    private Intent happToggleIntent(String pkg){
+        if(!isHapp(pkg))return null;
+        try{
+            android.net.Uri uri=android.net.Uri.parse(HAPP_TOGGLE);
+            Intent request=new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
+            PackageManager pm=host.getPackageManager();
+            for(ResolveInfo info:pm.queryIntentActivities(request,PackageManager.MATCH_DEFAULT_ONLY|PackageManager.GET_RESOLVED_FILTER)){
+                android.content.pm.ActivityInfo activity=info.activityInfo;
+                if(activity==null||!pkg.equals(activity.packageName)||!activity.exported||!activity.enabled||!activity.applicationInfo.enabled)continue;
+                if(activity.permission!=null&&pm.checkPermission(activity.permission,host.getPackageName())!=PackageManager.PERMISSION_GRANTED)continue;
+                boolean exact=false;
+                if(info.filter!=null&&info.filter.hasDataScheme("happ"))for(int i=0;i<info.filter.countDataAuthorities();i++){
+                    if("toggle_without_ui".equalsIgnoreCase(info.filter.getDataAuthority(i).getHost())){exact=true;break;}
+                }
+                if(!exact&&!activity.name.endsWith(".deeplink.DeeplinkInterceptorActivity"))continue;
+                return request.setClassName(pkg,activity.name);
+            }
+        }catch(RuntimeException unavailable){}
+        return null;
+    }
+    private synchronized boolean dispatchHapp(Intent intent){
+        long now=android.os.SystemClock.elapsedRealtime();
+        // One explicit remote press, one toggle. A fast repeat must not undo it.
+        if(now-lastHappToggle<2500)return true;
+        String before=actualVpnStatus();
+        try{
+            host.startActivity(intent);
+            lastHappToggle=now;pendingUntil=now+4000;pendingBefore=before;
+            return true;
+        }catch(RuntimeException rejected){return false;}
+    }
+    private boolean openClient(LauncherActivity.AppEntry app){
+        return app!=null&&host.openApp(app.packageName,app.activityName,app.category);
+    }
     boolean vpnApply(String action) {
         try {
             if (action.startsWith("select:")) {
                 String candidate = action.substring(7);
-                if (!candidate.isEmpty()) {
+                if (!candidate.isEmpty()&&!ANDROID_VPN.equals(candidate)) {
                     boolean found = false;
                     for (LauncherActivity.AppEntry a : vpnClients()) found |= a.packageName.equals(candidate);
                     if (!found) return false;
@@ -161,16 +231,36 @@ final class QuickControls {
                 vpnPrefs().edit().putString("vpnClient", candidate).apply();
                 return true;
             }
-            if ("open".equals(action)) {
-                String chosen = vpnPrefs().getString("vpnClient", "");
-                if (!chosen.isEmpty()) {
-                    for (LauncherActivity.AppEntry a : vpnClients()) {
-                        if (a.packageName.equals(chosen) && host.openApp(a.packageName, a.activityName, a.category))
-                            return true;
+            if ("open".equals(action)||"app".equals(action)) {
+                ArrayList<LauncherActivity.AppEntry> clients=vpnClients();
+                LauncherActivity.AppEntry chosen=chosenClient(clients);
+                if(chosen==null&&selectedVpn().isEmpty()){
+                    ArrayList<LauncherActivity.AppEntry> happ=new ArrayList<>();
+                    for(LauncherActivity.AppEntry app:clients)if(isHapp(app.packageName))happ.add(app);
+                    if(happ.size()>1){
+                        String[] labels=new String[happ.size()];for(int i=0;i<happ.size();i++)labels[i]=happ.get(i).title+(HAPP_GITHUB.equals(happ.get(i).packageName)?" · APK":" · Play");
+                        host.runOnUiThread(()->{if(!host.isFinishing()&&!host.isDestroyed())new AlertDialog.Builder(host).setTitle("Выберите VPN-клиент").setItems(labels,(d,i)->{
+                            vpnPrefs().edit().putString("vpnClient",happ.get(i).packageName).apply();
+                        }).setNegativeButton("Отмена",null).show();});
+                        return true; // selection only; a subsequent explicit press toggles.
                     }
                 }
-                return host.settings().apply(Settings.ACTION_VPN_SETTINGS, 0)
-                    || host.settings().apply(Settings.ACTION_WIRELESS_SETTINGS, 0);
+                if(chosen!=null){
+                    if("open".equals(action)&&isHapp(chosen.packageName)){
+                        Intent toggle=happToggleIntent(chosen.packageName);
+                        if(toggle!=null&&dispatchHapp(toggle))return true;
+                    }
+                    if(openClient(chosen))return true;
+                }
+                // Some Android TV vendors omit system VPN Settings. Never
+                // dead-end when a single known Happ app can be opened manually.
+                if(host.settings().apply(Settings.ACTION_VPN_SETTINGS,0))return true;
+                LauncherActivity.AppEntry fallback=null;
+                for(LauncherActivity.AppEntry app:clients)if(isHapp(app.packageName)){
+                    if(fallback!=null){fallback=null;break;}fallback=app;
+                }
+                if(openClient(fallback))return true;
+                return host.settings().apply(Settings.ACTION_WIRELESS_SETTINGS, 0);
             }
         } catch (RuntimeException unavailable) { return false; }
         return false;
@@ -234,7 +324,7 @@ final class QuickControls {
                 case 4: networks(panel); break;
                 case 5:
                     add("VPN", vpnStatus(), "vpn:open");
-                    add("Выбранный клиент", vpnClientName(), "vpn:open");
+                    add("Клиент VPN", vpnClientName(), "vpn:app");
                     break;
                 case 8:
                     for (Row r : settings.list("remotes")) menu.add(r);

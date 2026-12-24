@@ -13,13 +13,13 @@ final class PreviewValues {
     void cancel(){active=false;launcher.clear();dashboard.clear();}
     static boolean allowed(boolean dash,String key){
         if(!dash) return java.util.Arrays.asList("glass","zoom","clock","shelf","youtube","navigationSounds","dim").contains(key);
-        if(java.util.Arrays.asList("center_clock","clock_style","clock_size","center_weather","order","vpn_placement","note_preview").contains(key))return true;
+        if(java.util.Arrays.asList("center_clock","clock_style","clock_size","widget_ink_mode","center_weather","order","vpn_placement","note_preview").contains(key))return true;
         return key.startsWith("show_")&&DashboardPolicy.IDS.contains(key.substring(5))&&!key.equals("show_vpn");
     }
     static boolean actionAllowed(String action){
         if("wall:dim".equals(action))return true;
         if(action.startsWith("toggle:"))return allowed(false,action.substring(7))&&!action.equals("toggle:dim");
-        if(java.util.Arrays.asList("widget:clock","widget:clockStyle","widget:clockSize","widget:clockWeather","widget:vpnPlacement","widget:notePreview").contains(action))return true;
+        if(java.util.Arrays.asList("widget:clock","widget:clockStyle","widget:clockSize","widget:inkMode","widget:clockWeather","widget:vpnPlacement","widget:notePreview").contains(action))return true;
         if(action.startsWith("widget:show:"))return allowed(true,"show_"+action.substring(12));
         if(action.startsWith("widget:move:"))return DashboardPolicy.IDS.contains(action.substring(12));
         return false;

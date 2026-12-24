@@ -86,6 +86,7 @@ public final class LauncherActivity extends NativeActivity {
     public int wallpaperWidgetInk(int count,boolean centered) {
         return walls==null?0:walls.widgetForegroundMask(count,centered);
     }
+    public boolean wallpaperWidgetRowDark(int count,boolean centered){return walls!=null&&walls.widgetRowDark(count,centered);}
     public int wallpaperChanged() {
         return walls.changed.getAndSet(false) ? 2 : walls.needsFrame() ? 1 : 0;
     }
@@ -110,6 +111,7 @@ public final class LauncherActivity extends NativeActivity {
     public int dashboardVpnPlacement() { return dashboard().vpnPlacement(); }
     public boolean dashboardCenterClock() { return dashboard().centerClock(); }
     public int dashboardClockStyle() { return dashboard().clockStyle(); }
+    public int dashboardWidgetInkMode(){return dashboard().widgetInkMode();}
     public int dashboardClockSize() { return dashboard().clockSize(); }
     public String dashboardDate() {
         java.util.Locale locale = java.util.Locale.getDefault();

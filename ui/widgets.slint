@@ -1,6 +1,26 @@
 // Reuses the original launcher tile mask and restrained glass highlight.
 export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string }
 
+// Text keeps a coherent row colour. A small contrasting glyph halo only
+// where the wallpaper conflicts with that choice preserves legibility, not
+// an opaque card overlay or a fixed gray glass tint.
+component WidgetCopy inherits Rectangle {
+    in property <string> copy;
+    in property <color> ink;
+    in property <color> halo;
+    in property <bool> boost;
+    in property <length> halo-size;
+    in property <length> type-size;
+    in property <int> type-weight:400;
+    clip:true;
+    if root.boost: Text {text:root.copy;color:root.halo;font-size:root.type-size;font-weight:root.type-weight;
+        x:-root.halo-size;y:-root.halo-size;width:parent.width;height:parent.height;vertical-alignment:center;wrap:no-wrap;overflow:elide;}
+    if root.boost: Text {text:root.copy;color:root.halo;font-size:root.type-size;font-weight:root.type-weight;
+        x:root.halo-size;y:root.halo-size;width:parent.width;height:parent.height;vertical-alignment:center;wrap:no-wrap;overflow:elide;}
+    Text {text:root.copy;color:root.ink;font-size:root.type-size;font-weight:root.type-weight;
+        width:parent.width;height:parent.height;vertical-alignment:center;wrap:no-wrap;overflow:elide;}
+}
+
 export component Dashboard inherits Rectangle {
     in property <length> u;
     in property <[image]> masks;
@@ -9,6 +29,7 @@ export component Dashboard inherits Rectangle {
     in property <bool> glass-enabled:true;
     in property <bool> adaptive-ink:false;
     in property <[bool]> dark-inks;
+    in property <bool> global-dark:false;
     in property <[DashboardCard]> cards;
     in property <bool> center-clock;
     in property <int> clock-style:0;
@@ -46,8 +67,10 @@ export component Dashboard inherits Rectangle {
         property <float> scale:1 + 0.045*focus-level;
         property <bool> bright:focus-level>0.18;
         property <bool> adaptive-dark:root.adaptive-ink && i<root.dark-inks.length && root.dark-inks[i];
-        property <color> ink:(bright || adaptive-dark)?#17242d:#ffffffed;
-        property <color> secondary:(bright || adaptive-dark)?#34434c:#ffffffdf;
+        property <color> ink:(bright || root.global-dark)?#17242d:#ffffffed;
+        property <color> secondary:(bright || root.global-dark)?#34434c:#ffffffdf;
+        property <bool> boost:!bright && adaptive-dark!=root.global-dark;
+        property <color> halo:root.global-dark?#ffffffc0:#17242dcc;
         width:root.card-width*scale;height:root.card-height*scale;clip:true;
         x:(root.width - root.row-width)/2+i*(root.card-width+root.u*0.18)+(root.card-width - self.width)/2;
         y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
@@ -62,28 +85,27 @@ export component Dashboard inherits Rectangle {
         }
         if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
         if !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
-        Text {
+        WidgetCopy {
             x:root.u*0.23;y:root.u*0.17;width:parent.width - root.u*0.46;height:root.u*0.33;
-            text:card.title;color:parent.secondary;font-size:root.u*0.225;font-weight:600;wrap:no-wrap;overflow:elide;vertical-alignment:center;
+            copy:card.title;ink:parent.secondary;type-size:root.u*0.225;type-weight:600;boost:parent.boost;halo:parent.halo;halo-size:max(1px,root.u*0.014);
         }
         if self.has-art: Rectangle {
             x:root.u*0.23;y:root.u*0.56; width:root.u*0.80;height:self.width;clip:true;border-radius:root.u*0.095;
             Image {source:root.spotify-artwork;width:parent.width;height:parent.height;image-fit:cover;}
         }
-        Text {
+        WidgetCopy {
             // The font's line height is larger than its nominal point size.
             // Reserve enough height even on the 720p TV canvas so elision
             // never suppresses a short temperature (e.g. -30°).
             x:parent.text-edge;y:root.u*0.53;width:parent.width - self.x - root.u*0.23;
-            height:root.u*0.66;text:card.value;color:parent.ink;
-            font-size:root.u*(card.id=="weather"?0.39:card.id=="rates"?0.35:0.29);
-            font-weight:600;wrap:no-wrap;
-            overflow:elide;vertical-alignment:center;
+            height:root.u*0.66;copy:card.value;ink:parent.ink;
+            type-size:root.u*(card.id=="weather"?0.39:card.id=="rates"?0.35:0.29);
+            type-weight:600;boost:parent.boost;halo:parent.halo;halo-size:max(1px,root.u*0.014);
         }
-        Text {
+        WidgetCopy {
             x:parent.text-edge;y:root.u*1.20;width:parent.width - self.x - root.u*0.23;height:root.u*0.26;
-            text:card.status==""?card.detail:card.status+" · "+card.detail;
-            color:parent.secondary;font-size:root.u*0.18;wrap:no-wrap;overflow:elide;vertical-alignment:center;
+            copy:card.status==""?card.detail:card.status+" · "+card.detail;
+            ink:parent.secondary;type-size:root.u*0.18;boost:parent.boost;halo:parent.halo;halo-size:max(1px,root.u*0.014);
         }
         TouchArea {clicked => { root.choose(i); }}
     }

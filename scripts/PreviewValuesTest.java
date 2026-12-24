@@ -24,6 +24,7 @@ public final class PreviewValuesTest {
                 &&!PreviewValues.actionAllowed("wall:source")
                 &&!PreviewValues.actionAllowed("wall:pick")
                 &&!PreviewValues.actionAllowed("vpn:open"),"external actions blocked");
+        check(PreviewValues.actionAllowed("widget:inkMode")&&PreviewValues.allowed(true,"widget_ink_mode"),"stage row ink");
         check(PreviewValues.actionAllowed("wall:dim")
                 &&PreviewValues.actionAllowed("widget:move:media")
                 &&PreviewValues.actionAllowed("widget:show:spotify"),"visual actions supported");

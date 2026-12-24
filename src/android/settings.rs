@@ -281,7 +281,7 @@ impl State {
         // A horizontal gesture can adjust a control or navigate, never confirm an action.
         let adjustable = matches!(
             row.action.as_str(),
-            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clockStyle" | "widget:clockSize" | "widget:vpnPlacement"
+            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clockStyle" | "widget:clockSize" | "widget:inkMode" | "widget:vpnPlacement"
         ) || row.action.starts_with("widget:move:");
         if direction != 0 && !adjustable {
             if direction < 0 {

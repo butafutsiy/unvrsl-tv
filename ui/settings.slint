@@ -22,7 +22,7 @@ component SettingsList inherits Rectangle {
         property <bool> current:root.show-focus && i==root.selected;
         property <float> press-level:self.current && root.pressed ? 1 : 0;
         animate press-level {duration:75ms;easing:ease-out;}
-        property <bool> checked:root.interval && row.value=="✓";
+        property <bool> checked:row.value=="✓";
         width:root.u*6.48; height:root.u*0.66;
         x:(parent.width - self.width)/2;
         y:root.u*0.39 + i*parent.pitch - parent.scroll-offset - self.height/2;
@@ -44,7 +44,7 @@ component SettingsList inherits Rectangle {
         property <bool> arrow:(row.action!="" && row.value=="" && (!root.interval || row.action=="write" || row.action=="android.settings.DISPLAY_SETTINGS")) || row.action=="page:interval"
             || row.action=="sleepSettings" || row.action=="timeout:restore";
         Text {
-            x:root.u*0.26;y:0px;width:parent.width - root.u*(parent.arrow ? 1.00 : 0.58) - value.width;
+            x:root.u*0.26;y:0px;width:parent.width - root.u*((parent.arrow || parent.checked) ? 1.00 : 0.58) - value.width;
             height:parent.height;vertical-alignment:center;
             text:row.label;color:parent.ink;font-size:root.u*0.278;wrap:word-wrap;
             font-weight:600;overflow:elide;
@@ -116,10 +116,7 @@ export component Preferences inherits Rectangle {
             text:"UNVRSL TV";font-weight:700;font-size:root.u*0.57;letter-spacing:-root.u*0.022;
             horizontal-alignment:center; vertical-alignment:center;color:#455054;
         }
-        if root.category=="page:system": Image {
-            source:@image-url("gear.png"); width:root.u*3.1; height:self.width;
-        }
-        if !root.interval && root.category!="page:general" && root.category!="page:system" && root.category!="page:about": Path {
+        if !root.interval && root.category!="page:general" && root.category!="page:about": Path {
             width:root.u*2.42;height:self.width;
             x:(parent.width - self.width)/2; y:(parent.height - self.height)/2;
             viewbox-width:24;viewbox-height:24;
@@ -127,12 +124,14 @@ export component Preferences inherits Rectangle {
             commands:root.category=="page:accounts" ? "M7 8A5 5 0 1 1 17 8A5 5 0 1 1 7 8 M3 22C3 12 21 12 21 22"
                 :root.category=="page:media" ? "M2 4H22V18H2Z M8 21H16 M10 8L15 11L10 14Z"
                 :root.category=="page:wall" ? "M2 4H22V20H2Z M2 17L9 10L14 15L17 12L22 17 M16 8A1 1 0 1 1 18 8A1 1 0 1 1 16 8"
-                :root.category=="page:look" ? "M12 2A10 10 0 1 1 12 22A10 10 0 1 1 12 2 M12 2V22 M15 3V21 M18 5V19"
+                :root.category=="page:look" ? "M12 7A5 5 0 1 1 12 17A5 5 0 1 1 12 7 M12 1V4 M12 20V23 M1 12H4 M20 12H23 M4 4L6.5 6.5 M17.5 17.5L20 20 M4 20L6.5 17.5 M17.5 6.5L20 4"
                 :root.category=="page:sleep" ? "M10 3A9 9 0 1 0 21 15Q9 17 10 3Z"
                 :root.category=="page:notifications" ? "M4 17Q6 14 6 9A6 6 0 0 1 18 9Q18 14 20 17Z M10 20Q12 23 14 20"
                 :root.category=="page:remotes" ? "M10 2H14Q17 2 17 5V19Q17 22 14 22H10Q7 22 7 19V5Q7 2 10 2Z M9 8A3 3 0 1 1 15 8A3 3 0 1 1 9 8 M10 14H11 M13 14H14 M10 17H11 M13 17H14"
                 :root.category=="page:access" ? "M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12 M12 5V7 M6 9Q12 11 18 9 M12 10V13L9 18 M12 13L15 18"
-                :root.category=="page:home" || root.category=="page:widgets" || root.category=="page:apps" ? "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z"
+                :root.category=="page:widgets" ? "M3 3H12V21H3Z M16 3H21V10H16Z M16 14H21V21H16Z M5 7H10 M5 10H8"
+                :root.category=="page:home" || root.category=="page:apps" ? "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z"
+                :root.category=="page:system" ? "M21 5V11H15 M21 11A9 9 0 0 0 5 6 M3 19V13H9 M3 13A9 9 0 0 0 19 18"
                 :root.category=="page:phone" ? "M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 19H14"
                 :root.category=="page:network" || root.category=="page:vpn-clients" ? "M1 8Q12 -1 23 8 M5 12Q12 6 19 12 M8 16Q12 13 16 16 M11 20H13"
                 : "M3 15L6 4H18L21 15V20H3Z M3 15H21 M16 17.5H18";

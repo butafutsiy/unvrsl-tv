@@ -109,6 +109,8 @@ final class DashboardWidgets {
     }
     boolean centerClock(){return host.appearance().bool(true,"center_clock",true);}
     int clockStyle(){return DashboardPolicy.clockStyle(host.appearance().integer(true,"clock_style",0));}
+    int widgetInkMode(){return DashboardPolicy.widgetInkMode(host.appearance().integer(true,"widget_ink_mode",0));}
+    private static final String[] WIDGET_INK_MODES={"Авто","Белый","Тёмный"};
     int clockSize(){return DashboardPolicy.clockSize(host.appearance().integer(true,"clock_size",2));}
     private static final String[] CLOCK_SIZES={"Очень маленький","Маленький","Средний","Большой","Очень большой"};
     private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный"};
@@ -169,7 +171,7 @@ final class DashboardWidgets {
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
                 case "vpn":
-                    rows.add(new Card(id,label(id),host.quickControls().vpnStatus(),"Открыть VPN",""));break;
+                    rows.add(new Card(id,label(id),host.quickControls().vpnStatus(),host.quickControls().vpnActionLabel(),""));break;
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
                     rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),120):"—","Хабр · последние новости",status(id,d,6*60*MINUTE)));break;
@@ -293,6 +295,7 @@ final class DashboardWidgets {
             rows.add(row("Погода рядом с часами",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
             for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
             rows.add(row("Порядок карточек",visibleIds().size()+" / 4","page:widgets-order"));
+            rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{
@@ -300,7 +303,7 @@ final class DashboardWidgets {
             if(id.equals("vpn")){
                 rows.add(row("Размещение",VPN_PLACEMENTS[vpnPlacement()],"widget:vpnPlacement"));
                 rows.add(row("Состояние",host.quickControls().vpnStatus(),""));
-                rows.add(row("Открыть VPN",host.quickControls().vpnClientName(),"vpn:open"));
+                rows.add(row("Открыть приложение VPN",host.quickControls().vpnClientName(),"vpn:app"));
                 rows.add(row("Выбрать VPN-клиент","","page:vpn-clients"));
                 if(vpnPlacement()==2&&!visibleIds().contains(id))rows.add(row("Порядок карточек","Вне первых 4","page:widgets-order"));
                 return rows.toArray(new DeviceSettings.Row[0]);
@@ -368,6 +371,7 @@ final class DashboardWidgets {
         if(action.equals("widget:vpnPlacement")){host.appearance().put(true,"vpn_placement",DashboardPolicy.nextVpnPlacement(vpnPlacement(),direction));return true;}
         if(action.equals("widget:clock")){host.appearance().put(true,"center_clock",!centerClock());return true;}
         if(action.equals("widget:clockStyle")){host.appearance().put(true,"clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction));return true;}
+        if(action.equals("widget:inkMode")){host.appearance().put(true,"widget_ink_mode",DashboardPolicy.nextWidgetInkMode(widgetInkMode(),direction));return true;}
         if(action.equals("widget:clockSize")){host.appearance().put(true,"clock_size",DashboardPolicy.nextClockSize(clockSize(),direction));return true;}
         if(action.equals("widget:clockWeather")){host.appearance().put(true,"center_weather",!centerWeather());if(!host.appearancePreviewActive())refresh(false);return true;}
         if(action.equals("widget:notePreview")){host.appearance().put(true,"note_preview",!notePreview());return true;}

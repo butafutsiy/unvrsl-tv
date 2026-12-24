@@ -32,6 +32,8 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.nextClockStyle(1,1)==2;
         assert DashboardPolicy.nextClockStyle(2,1)==0;
         assert DashboardPolicy.nextClockStyle(0,-1)==2;
+        assert DashboardPolicy.widgetInkMode(-1)==0 && DashboardPolicy.widgetInkMode(3)==0;
+        assert DashboardPolicy.nextWidgetInkMode(0,1)==1 && DashboardPolicy.nextWidgetInkMode(1,1)==2 && DashboardPolicy.nextWidgetInkMode(2,1)==0;
         assert DashboardPolicy.vpnPlacement(-1)==0 && DashboardPolicy.vpnPlacement(3)==0;
         assert DashboardPolicy.nextVpnPlacement(0,1)==1 && DashboardPolicy.nextVpnPlacement(1,1)==2 && DashboardPolicy.nextVpnPlacement(2,1)==0;
         assert DashboardPolicy.nextVpnPlacement(0,-1)==2;

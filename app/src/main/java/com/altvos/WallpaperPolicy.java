@@ -51,6 +51,20 @@ final class WallpaperPolicy {
         for(int i=0;i<count;i++)if(raw[base+i]*factor>=1250)mask|=1<<i;
         return mask;
     }
+    // One coherent text colour for the entire unfocused widget row. Use
+    // actual sampled wallpaper geometry; mixed/darker landscapes prefer
+    // white, while a predominantly bright row uses dark ink consistently.
+    static boolean widgetRowDark(int[] raw,int dim,int count,boolean centered){
+        if(count<1||count>4)return false;
+        int base=3+(centered?0:10)+count*(count-1)/2;
+        if(raw.length<base+count)return false;
+        int factor=10-Math.max(0,Math.min(5,dim)),bright=0;
+        int[] luma=new int[count];
+        for(int i=0;i<count;i++){luma[i]=raw[base+i]*factor;if(luma[i]>=1400)bright++;}
+        java.util.Arrays.sort(luma);
+        int median=count%2==1?luma[count/2]:(luma[count/2-1]+luma[count/2])/2;
+        return bright*4>=count*3&&median>=1500;
+    }
     static int foregroundMask(int[] raw,int dim){
         int factor=10-Math.max(0,Math.min(5,dim)), mask=0;
         for(int i=0;i<Math.min(3,raw.length);i++)

@@ -50,6 +50,18 @@ public final class WallpaperPolicyTest {
             assert WallpaperPolicy.widgetForegroundMask(dark,0,count,true)==0;
             assert WallpaperPolicy.widgetForegroundMask(dark,0,count,false)==0;
         }
+        for(int count=1;count<=4;count++){
+            assert WallpaperPolicy.widgetRowDark(white,0,count,true);
+            assert WallpaperPolicy.widgetRowDark(white,0,count,false);
+            assert !WallpaperPolicy.widgetRowDark(dark,0,count,true);
+            assert !WallpaperPolicy.widgetRowDark(dark,0,count,false);
+        }
+        assert !WallpaperPolicy.widgetRowDark(mixed,0,4,true);
+        assert !WallpaperPolicy.widgetRowDark(mixed,0,4,false);
+        assert !WallpaperPolicy.widgetRowDark(white,5,4,true);
+        assert !WallpaperPolicy.widgetRowDark(new int[3],0,4,true);
+        int[] mixedThree=white.clone();mixedThree[8]=50;
+        assert !WallpaperPolicy.widgetRowDark(mixedThree,0,3,true);
         assert WallpaperPolicy.widgetForegroundMask(mixed,0,4,true)==3;
         assert WallpaperPolicy.widgetForegroundMask(mixed,0,4,false)==3;
         assert WallpaperPolicy.widgetForegroundMask(new int[3],0,4,true)==0;

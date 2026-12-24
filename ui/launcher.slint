@@ -103,6 +103,8 @@ export component Launcher inherits Window {
     in property <image> spotify-artwork;
     in-out property <string> spotify-artwork-key;
     in property <[bool]> widget-dark-inks;
+    in property <bool> widget-row-dark:false;
+    in property <int> widget-ink-mode:0;
     out property <bool> dashboard-glass-visible: dashboard-visible && enable-glass && active && opened==0 && setup-opacity==0;
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
@@ -852,7 +854,7 @@ export component Launcher inherits Window {
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;
+        adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? -1 : root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
@@ -984,7 +986,7 @@ export component Launcher inherits Window {
         border-radius:self.height/2; background:self.selected ? #fffffff2 : transparent;
         opacity:0.36 + root.entrance*0.64;
         Symbol { action:17; ink:parent.ink; x:parent.height*0.17; y:parent.height*0.19; width:parent.height*0.60; height:self.width; }
-        Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Неизвестно" ? "VPN · ?" : "VPN · Не виден";
+        Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Переключение…" ? "VPN · …" : root.vpn-status=="Неизвестно" ? "VPN · ?" : "VPN · Не виден";
             x:parent.height*0.90; y:0px; width:parent.width - self.x - parent.height*0.12; height:parent.height;
             color:parent.ink; font-size:root.unit*0.19; font-weight:500; vertical-alignment:center; horizontal-alignment:left; overflow:elide; wrap:no-wrap;
         }

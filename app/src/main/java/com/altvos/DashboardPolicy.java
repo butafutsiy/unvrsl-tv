@@ -36,6 +36,8 @@ final class DashboardPolicy {
         int count = value.codePointCount(0, value.length());
         return count > length ? value.substring(0, value.offsetByCodePoints(0, length)) : value;
     }
+    static int widgetInkMode(int raw){return raw>=0&&raw<=2?raw:0;}
+    static int nextWidgetInkMode(int raw,int direction){return Math.floorMod(widgetInkMode(raw)+(direction<0?-1:1),3);}
     static int clockSize(int raw){return Math.max(0,Math.min(4,raw));}
     static int nextClockSize(int raw,int direction){return clockSize(clockSize(raw)+(direction<0?-1:1));}
     static int clockStyle(int raw){return raw>=0&&raw<3?raw:0;}
