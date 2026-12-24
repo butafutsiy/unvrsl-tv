@@ -156,6 +156,11 @@ def main():
     shell("wm","size","1920x1080");shell("wm","density","240");time.sleep(5)
     shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN);time.sleep(2)
     key("DPAD_UP");t=shot("24-home-1080p");geometry1080=widget_bounds(t)
+    for symbol in ("rates","vpn"):
+        width720=geometry720[symbol][2]-geometry720[symbol][0]
+        width1080=geometry1080[symbol][2]-geometry1080[symbol][0]
+        ratio=width1080/width720
+        req(1.38<=ratio<=1.62,"Dashboard did not scale proportionally to 1080p: "+symbol+" "+str(ratio))
     req("QAHomeWidgetNote" in labels(t),"Note not preserved on resolution change")
     seek("Exchange rates");key("DPAD_CENTER");ready("Choose widget symbols");shot("25-rates-1080p");key("BACK")
     req(home()==previous,"HOME changed during fixture workflow")
