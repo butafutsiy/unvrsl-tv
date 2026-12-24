@@ -12,7 +12,7 @@ final class WallpaperPolicy {
     static int[] foregroundLuma(int w,int h,PixelReader read) throws java.io.IOException {
         // First three samples serve the clock/footer. The next 20 cover
         // each 1..4-card row with and without centered clock using native geometry.
-        int[] out=new int[23];
+        int[] out=new int[24];
         if(w<=0||h<=0)return out;
         for(int i=0;i<INK_REGIONS.length;i++){
             int[] r=INK_REGIONS[i]; int total=0;
@@ -41,6 +41,16 @@ final class WallpaperPolicy {
                 out[base+i]=total/15;
             }
         }
+        // Exact native preview-tray interior: x=.42u..10.32u, y=.19u..1.03u.
+        // Cache restore already recomputes these bounded samples from RGB565.
+        int total=0;
+        for(int y=0;y<3;y++)for(int x=0;x<13;x++){
+            int px=Math.max(0,Math.min(w-1,Math.round(u*(.42f+9.90f*(.06f+.88f*x/12)))));
+            int py=Math.max(0,Math.min(h-1,Math.round(u*(.19f+.84f*(.18f+.64f*y/2)))));
+            int rgb=read.rgb(px,py);
+            total+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
+        }
+        out[23]=total/39;
         return out;
     }
     static int widgetForegroundMask(int[] raw,int dim,int count,boolean centered){
@@ -69,6 +79,7 @@ final class WallpaperPolicy {
         int factor=10-Math.max(0,Math.min(5,dim)), mask=0;
         for(int i=0;i<Math.min(3,raw.length);i++)
             if(raw[i]*factor>=(i==1?1250:1400))mask|=1<<i;
+        if(raw.length>23&&raw[23]*factor>=1400)mask|=8;
         return mask;
     }
     static int rgb565(int pixel) {

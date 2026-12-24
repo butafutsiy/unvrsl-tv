@@ -42,6 +42,41 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.visible("notes,weather,rates,news,vpn,spotify,media",all,true).toString().equals("[notes, rates, news, vpn]");
         assert DashboardPolicy.visible("spotify,vpn,media,notes",all,true).toString().equals("[spotify, vpn, media, notes]");
         assert DashboardPolicy.visible("notes,weather,rates,news",java.util.Arrays.asList("notes","weather","rates","news"),true).toString().equals("[notes, rates, news]");
-        System.out.println("Dashboard policy tests passed");
+        // Preview commands move only enabled, separate cards; hidden slots
+        // remain fixed. Overflow may be promoted without enabling anything else.
+        String raw="notes,weather,rates,news,vpn,spotify,media";
+        java.util.List<String> subset=java.util.Arrays.asList("notes","weather","rates","vpn","media");
+        assert DashboardPolicy.active(raw,subset,true).toString().equals("[notes, rates, vpn, media]");
+        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media");
+        assert DashboardPolicy.moveActive(raw,subset,true,"weather",1)==null;
+        assert DashboardPolicy.moveActive(raw,subset,true,"news",-1)==null;
+        assert DashboardPolicy.moveActive(raw,subset,true,"notes",-1)==null;
+        assert DashboardPolicy.moveActive(raw,subset,true,"media",1)==null;
+        assert DashboardPolicy.moveActive(raw,subset,true,"notes",0)==null;
+        String promoted=DashboardPolicy.moveActive(raw,all,false,"vpn",-1);
+        assert DashboardPolicy.visible(promoted,all,false).contains("vpn");
+        assert !DashboardPolicy.visible(promoted,all,false).contains("news");
+        assert DashboardPolicy.previewVpnToggle(2)==0&&DashboardPolicy.previewVpnToggle(0)==2&&DashboardPolicy.previewVpnToggle(1)==2;
+        assert !DashboardPolicy.previewWeatherToggle(true,false)&&!DashboardPolicy.previewWeatherToggle(false,true)
+                &&!DashboardPolicy.previewWeatherToggle(true,true)&&DashboardPolicy.previewWeatherToggle(false,false);
+        for(int mask=0;mask<128;mask++){
+            java.util.List<String> enabled=new java.util.ArrayList<>();
+            for(int i=0;i<all.size();i++)if((mask&(1<<i))!=0)enabled.add(all.get(i));
+            for(boolean inline:new boolean[]{false,true}){
+                java.util.List<String> before=DashboardPolicy.order(raw);
+                java.util.List<String> active=DashboardPolicy.active(raw,enabled,inline);
+                for(String id:all)for(int delta:new int[]{-1,1}){
+                    String moved=DashboardPolicy.moveActive(raw,enabled,inline,id,delta);
+                    int from=active.indexOf(id),to=from+delta;
+                    if(from<0||to<0||to>=active.size()){assert moved==null;continue;}
+                    java.util.List<String> after=DashboardPolicy.order(moved);
+                    assert DashboardPolicy.active(moved,enabled,inline).indexOf(id)==to;
+                    assert new java.util.HashSet<>(after).equals(new java.util.HashSet<>(before));
+                    for(int i=0;i<before.size();i++)if(!active.contains(before.get(i)))
+                        assert after.get(i).equals(before.get(i));
+                }
+            }
+        }
+        System.out.println("Dashboard policy tests passed (including 7-widget preview order/toggle invariants)");
     }
 }

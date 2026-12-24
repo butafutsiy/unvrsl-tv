@@ -72,6 +72,24 @@ impl State {
         }).unwrap_or(false)
     }
 
+    fn preview_widget_id(ui:&Launcher)->&'static str {
+        const IDS:[&str;7]=["notes","weather","rates","news","vpn","spotify","media"];
+        IDS[ui.get_preview_widget_index().clamp(0,6) as usize]
+    }
+    fn refresh_preview_widget(&self,ui:&Launcher) {
+        let index=ui.get_preview_widget_index().clamp(0,6);
+        if let Ok(value)=self.android.call(|env,a| {
+            let text=JString::from(env.call_method(a,"dashboardPreviewWidgetInfo","(I)Ljava/lang/String;",&[JValue::Int(index)])?.l()?);
+            let result:String=env.get_string(&text)?.into();Ok(result)
+        }) {
+            let mut fields=value.splitn(4,'\n');
+            ui.set_preview_widget_label(fields.next().unwrap_or("Виджет").into());
+            ui.set_preview_widget_state(fields.next().unwrap_or("-").into());
+            ui.set_preview_widget_place(fields.next().unwrap_or("Место -").into());
+            ui.set_preview_widget_visible_index(fields.next().and_then(|v|v.parse::<i32>().ok()).unwrap_or(-1));
+        }
+    }
+
     /// The actual Home model remains in memory behind Settings. Render
     /// override selects its retained Dock app without changing navigable state.
     fn show_appearance_preview(&mut self, ui:&Launcher) {
@@ -89,43 +107,65 @@ impl State {
         ui.set_preview_hero(index.and_then(|i|self.apps.get(i)).map_or(0,|app|app.id as i32));
         ui.set_preview_gear(index.is_some_and(|i|self.apps[i].package==PACKAGE));
         ui.set_preview_youtube(index.is_some_and(|i|self.apps[i].package=="com.google.android.youtube.tv"));
+        if !ui.get_preview_session() {ui.set_preview_widget_mode(false);ui.set_preview_widget_index(0);}
         ui.set_preview_session(true);
-        ui.set_preview_control_index(0);
+        ui.set_preview_control_index(1);
         ui.set_preview_active(true);
         self.android.preferences(ui);
         self.android.refresh_dashboard(ui);
+        self.refresh_preview_widget(ui);
     }
 
     /// D-pad preview commands are scoped to this transaction; no app action
     /// or permission dialog can be reached from the preview controls.
     pub(super) fn appearance_preview(&mut self,ui:&Launcher,control:i32,direction:i32) {
         if !ui.get_preview_session() {return;}
-        if control==0 {
+        if (0..=3).contains(&control) {
             if !ui.get_preview_active() {return;}
             let delta=if direction<0 {-1} else {1};
-            let before=ui.get_dashboard_clock_size();
-            if before+delta<0 || before+delta>4 {return;}
-            let action=if delta<0 {"preview:clock:-1"} else {"preview:clock:1"};
-            if !self.preview_command(action,0) {
-                ui.set_message("Не удалось изменить размер часов".into());
+            if control==0 {
+                ui.set_preview_widget_mode(!ui.get_preview_widget_mode());
+                self.refresh_preview_widget(ui);
+                self.android.navigation_sound(0,0);
                 return;
             }
-            self.android.refresh_dashboard(ui);
-            if before!=ui.get_dashboard_clock_size() {self.android.navigation_sound(0,-delta);}
-            return;
+            if ui.get_preview_widget_mode() {
+                if control==1 {
+                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(7));
+                    self.refresh_preview_widget(ui);self.android.navigation_sound(0,-delta);return;
+                }
+                let id=Self::preview_widget_id(ui);
+                let action=if control==2 {format!("preview:widgetMove:{id}:{delta}")}else{format!("preview:widgetToggle:{id}")};
+                if !self.preview_command(&action,0) {
+                    ui.set_message("Сначала покажите виджет".into());return;
+                }
+                self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
+                self.android.navigation_sound(0,-delta);return;
+            }
+            if control!=3 && !ui.get_enable_clock() {
+                ui.set_message("Сначала выберите положение часов".into());return;
+            }
+            let before_size=ui.get_dashboard_clock_size();
+            if control==1 && (before_size+delta<0 || before_size+delta>4) {return;}
+            let action=match (control,delta) {
+                (1,-1)=>"preview:clock:-1",(1,_)=>"preview:clock:1",
+                (2,-1)=>"preview:style:-1",(2,_)=>"preview:style:1",
+                (3,-1)=>"preview:position:-1",_=>"preview:position:1",
+            };
+            if !self.preview_command(action,0) {ui.set_message("Не удалось изменить часы".into());return;}
+            if control==3 {self.android.preferences(ui);}
+            self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
+            self.android.navigation_sound(0,-delta);return;
         }
-        if control==1 {
+        if control==4 {
             if !ui.get_preview_active() {return;}
-            // Return to the same Settings page, retaining the Java staging map.
-            ui.set_preview_active(false);
-            self.show_page(ui,ui.get_setting_index());
-            return;
+            ui.set_preview_active(false);self.show_page(ui,ui.get_setting_index());return;
         }
-        let action=match control {2=>"preview:cancel",3=>"preview:apply",_=>return};
-        if control==3 && !ui.get_preview_active() {return;}
+        let action=match control {5=>"preview:cancel",6=>"preview:apply",_=>return};
+        if control==6 && !ui.get_preview_active() {return;}
         if !self.preview_command(action,0) {
             // A cancellation from lifecycle may already have occurred in Java.
-            if control!=2 || self.java_preview_active() {
+            if control!=5 || self.java_preview_active() {
                 ui.set_message("Не удалось завершить предпросмотр".into());
                 return;
             }
@@ -249,7 +289,7 @@ impl State {
         ui.set_message("".into());
         if index < 0 {
             if ui.get_preview_session() {
-                self.appearance_preview(ui,2,0);
+                self.appearance_preview(ui,5,0);
                 return;
             }
             self.settings.stack.pop();

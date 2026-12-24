@@ -115,7 +115,16 @@ export component Launcher inherits Window {
     // this same Home renderer; no duplicate tiles, wallpaper or GL surfaces.
     in-out property <bool> preview-session:false;
     in-out property <bool> preview-active:false;
-    in-out property <int> preview-control-index:0;
+    in-out property <int> preview-control-index:1;
+    in-out property <bool> preview-widget-mode:false;
+    in-out property <int> preview-widget-index:0;
+    in property <string> preview-widget-label:"Заметки";
+    in property <string> preview-widget-state:"Вкл.";
+    in property <string> preview-widget-place:"Место -";
+    in property <int> preview-widget-visible-index:-1;
+    in property <image> preview-tray-glass;
+    out property <bool> preview-tray-glass-visible:preview-active && enable-glass && active && setup-opacity==0;
+    in property <bool> preview-tray-dark-ink:false;
     in property <int> preview-focus-index:-1;
     in property <int> preview-hero:0;
     in property <bool> preview-gear:false;
@@ -460,7 +469,7 @@ export component Launcher inherits Window {
     property <length> end-padding: (dock.width - (max(1,favorite-count) - 1)*step - tile-width) / 2;
     property <length> edge-shift: (dock.height - tile-height*dock-zoom) / 2
         + tile-width*(dock-zoom - 1) / 2 - end-padding;
-    property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && (widget-index<0 || preview-active);
+    property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && ((widget-index<0 && !preview-active) || (preview-active && !preview-widget-mode));
     property <int> grid-row: floor(max(0, render-index) / columns);
     // Keep shader/preview state non-home even on the first library row.
     out property <int> focused-row: render-library ? max(1,grid-row) : 0;
@@ -505,17 +514,17 @@ export component Launcher inherits Window {
             }
             if root.preview-active {
                 if event.text==Key.Back || event.text==Key.Escape {
-                    if !event.repeat {root.appearance-preview(2,0);}
+                    if !event.repeat {root.appearance-preview(5,0);}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
                     if (event.text==Key.LeftArrow && root.preview-control-index>0) ||
-                        (event.text==Key.RightArrow && root.preview-control-index<3) {
+                        (event.text==Key.RightArrow && root.preview-control-index<6) {
                         root.navigation-feedback(event.text==Key.LeftArrow ? -1 : 1,0);
-                        root.preview-control-index=clamp(root.preview-control-index + (event.text==Key.LeftArrow ? -1 : 1),0,3);
+                        root.preview-control-index=clamp(root.preview-control-index + (event.text==Key.LeftArrow ? -1 : 1),0,6);
                     }
-                } else if (event.text==Key.UpArrow || event.text==Key.DownArrow) && root.preview-control-index==0 {
-                    root.appearance-preview(0,event.text==Key.UpArrow ? 1 : -1);
+                } else if (event.text==Key.UpArrow || event.text==Key.DownArrow) && root.preview-control-index<=3 {
+                    root.appearance-preview(root.preview-control-index,event.text==Key.UpArrow ? 1 : -1);
                 } else if event.text==Key.Return && !event.repeat {
-                    root.appearance-preview(root.preview-control-index,root.preview-control-index==0 ? 1 : 0);
+                    root.appearance-preview(root.preview-control-index,root.preview-control-index<=3 ? 1 : 0);
                 }
                 return accept;
             }
@@ -855,7 +864,7 @@ export component Launcher inherits Window {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
         adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
-        date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? -1 : root.widget-index;tint:root.tint;
+        date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
     dock := Image {
@@ -913,7 +922,7 @@ export component Launcher inherits Window {
             : entry.slot==0 ? root.edge-shift
             : entry.slot==root.favorite-count - 1 ? -root.edge-shift : 0px;
         animate x, y { duration: root.moving ? 160ms : 0ms; easing:ease-out; }
-        selected: entry.slot == root.render-index && root.card<0 && (root.widget-index<0 || root.preview-active);
+        selected: entry.slot == root.render-index && root.card<0 && ((root.widget-index<0 && !root.preview-active) || (root.preview-active && !root.preview-widget-mode));
         visible: !(self.launching && root.captured && !root.preparing-menu)
             && (root.render-library
                 ? floor(entry.slot/root.columns)>=root.page-row && floor(entry.slot/root.columns)<root.page-row+3
@@ -1145,22 +1154,32 @@ export component Launcher inherits Window {
         width:root.width;height:root.height;
         TouchArea {}
         Rectangle {
+            property <bool> dark:root.custom-wall && root.preview-tray-dark-ink;
+            property <bool> optical:root.preview-tray-glass-visible && root.preview-tray-glass.width>0;
             x:root.unit*0.42;y:root.unit*0.19;
-            width:root.unit*7.6;height:root.unit*0.84;border-radius:root.unit*0.21;
-            background:#161b22ee;border-width:max(1px,root.unit*0.006);border-color:#ffffff20;
-            Text {text:"Предпросмотр · изменения не сохранены"; color:#ffffffb8;
+            width:root.unit*9.90;height:root.unit*0.84;border-radius:root.unit*0.21;
+            background:self.optical ? transparent : self.dark ? #ffffff38 : #ffffff18;
+            border-width:self.optical ? 0px : max(1px,root.unit*0.006);border-color:#ffffff30;
+            if self.optical: Image {source:root.preview-tray-glass;width:parent.width;height:parent.height;image-fit:fill;}
+            Text {text:root.preview-widget-mode ? "Виджеты · Вверх/вниз: выбор, место, видимость · не сохранено" : "Часы · Вверх/вниз: размер, стиль, положение · не сохранено";
+                color:parent.dark ? #34434c : #ffffffd9;
                 x:root.unit*0.16;y:root.unit*0.01;width:parent.width - root.unit*0.32;
                 height:root.unit*0.29;font-size:root.unit*0.18;vertical-alignment:center;overflow:elide;}
-            for label[i] in ["Часы +/- "+(root.dashboard-clock-size+1)+"/5","Изменить","Отмена","Применить"]: Rectangle {
-                x:root.unit*(0.12 + i*1.86);y:root.unit*0.32;
-                width:root.unit*1.75;height:root.unit*0.43;border-radius:self.height/2;
+            for label[i] in [root.preview-widget-mode ? "Виджеты" : "Часы",
+                root.preview-widget-mode ? root.preview-widget-label : "Размер "+(root.dashboard-clock-size+1)+"/5",
+                root.preview-widget-mode ? root.preview-widget-place : root.dashboard-clock-style==1 ? "Тонкий" : root.dashboard-clock-style==2 ? "Жирный" : "Классика",
+                root.preview-widget-mode ? root.preview-widget-state : !root.enable-clock ? "Скрыты" : root.center-clock ? "Центр" : "Справа",
+                "Изменить","Отмена","Применить"]: Rectangle {
+                x:root.unit*(0.11 + i*1.39);y:root.unit*0.32;
+                width:root.unit*1.32;height:root.unit*0.43;border-radius:self.height/2;
                 property <bool> chosen:root.preview-control-index==i;
-                background:chosen ? #ffffff : #ffffff13;
-                Text {text:label;color:parent.chosen ? #162027 : #ffffffee;
-                    font-size:root.unit*0.19;font-weight:600;
-                    x:root.unit*0.05;width:parent.width - root.unit*0.10;height:parent.height;
+                property <bool> dark:parent.dark;
+                background:chosen ? #ffffff : dark ? #17242d18 : #ffffff16;
+                Text {text:label;color:(parent.chosen || parent.dark) ? #162027 : #ffffffee;
+                    font-size:root.unit*0.18;font-weight:600;
+                    x:root.unit*0.045;width:parent.width - root.unit*0.09;height:parent.height;
                     horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
-                TouchArea {clicked=>{root.preview-control-index=i;root.appearance-preview(i,i==0 ? 1 : 0);}}
+                TouchArea {clicked=>{root.preview-control-index=i;root.appearance-preview(i,i<=3 ? 1 : 0);}}
             }
         }
     }

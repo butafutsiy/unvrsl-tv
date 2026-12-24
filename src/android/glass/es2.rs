@@ -33,6 +33,7 @@ pub(super) struct Dock {
     panel: glow::UniformLocation,
     widget_mode: glow::UniformLocation,
     widgets: widgets::WidgetGlass,
+    tray: widgets::TrayGlass,
     tint: glow::UniformLocation,
     lower: glow::UniformLocation,
     crop: glow::UniformLocation,
@@ -77,6 +78,7 @@ impl Dock {
                     panel: loc(lens, "panel")?,
                     widget_mode: loc(lens,"widgetMode")?,
                     widgets: widgets::WidgetGlass::default(),
+                    tray: widgets::TrayGlass::default(),
                     tint: loc(lens, "tint")?,
                     lower: loc(lens, "lower")?,
                     crop: loc(lens, "crop")?,
@@ -102,6 +104,7 @@ impl Dock {
 
     pub(super) fn release(mut self, gl: &Context) {
         self.widgets.release(gl);
+        self.tray.release(gl);
         unsafe {
             for tex in [self.output, self.art] {
                 gl.delete_texture(tex);
@@ -147,12 +150,12 @@ impl Dock {
     fn render_widgets(&mut self, wall:&BasicWall, ui:&Launcher, s:Scene) {
         let gl=&wall.gl;
         let aspect=s.size[0] as f32/s.size[1] as f32;
-        self.widgets.render(gl,ui,s,|tex,crop| {
+        let draw_crop=|tex,crop:[f32;4],size:[i32;2],mode:f32| {
             // render_pass restores Skia pointers, texture bindings and FBO on ES2.
             render_pass::<2>(gl,self.triangle,self.target,||unsafe {
                 gl.framebuffer_texture_2d(glow::FRAMEBUFFER,glow::COLOR_ATTACHMENT0,glow::TEXTURE_2D,Some(tex),0);
                 if gl.check_framebuffer_status(glow::FRAMEBUFFER)!=glow::FRAMEBUFFER_COMPLETE {return Err("Incomplete widget framebuffer".into());}
-                gl.viewport(0,0,widgets::SIZE[0],widgets::SIZE[1]);
+                gl.viewport(0,0,size[0],size[1]);
                 gl.use_program(Some(self.lens));
                 gl.active_texture(glow::TEXTURE1);gl.bind_texture(glow::TEXTURE_2D,Some(self.art));
                 gl.active_texture(glow::TEXTURE0);gl.bind_texture(glow::TEXTURE_2D,if s.wall>0 {wall.texture} else {Some(self.art)});
@@ -161,14 +164,16 @@ impl Dock {
                 gl.uniform_4_f32_slice(Some(&self.crop),&crop);
                 gl.uniform_4_f32(Some(&self.layer),0.76+0.24*s.entrance,if s.wall>0 {1.-s.wall_dim}else{-1.},s.dimming,aspect);
                 gl.uniform_4_f32(Some(&self.panel),crop[2]*aspect/crop[3],0.50,0.,crop[1]);
-                gl.uniform_1_f32(Some(&self.widget_mode),1.);
+                gl.uniform_1_f32(Some(&self.widget_mode),mode);
                 gl.draw_arrays(glow::TRIANGLES,0,3);
                 gl.uniform_1_f32(Some(&self.widget_mode),0.);
                 let error=gl.get_error();
                 if error!=glow::NO_ERROR {return Err(format!("ES2 widget draw GL {error:#x}"));}
                 Ok(())
             })
-        });
+        };
+        self.widgets.render(gl,ui,s,|tex,crop|draw_crop(tex,crop,widgets::SIZE,1.));
+        self.tray.render(gl,ui,s,|tex,crop|draw_crop(tex,crop,widgets::TRAY_SIZE,0.));
     }
 
     fn draw(&self, wall: &BasicWall, s: Scene, focus: f32) -> Result<(), String> {

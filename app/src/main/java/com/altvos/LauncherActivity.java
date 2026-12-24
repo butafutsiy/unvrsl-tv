@@ -113,6 +113,7 @@ public final class LauncherActivity extends NativeActivity {
     public int dashboardClockStyle() { return dashboard().clockStyle(); }
     public int dashboardWidgetInkMode(){return dashboard().widgetInkMode();}
     public int dashboardClockSize() { return dashboard().clockSize(); }
+    public String dashboardPreviewWidgetInfo(int index) { return dashboard().previewWidgetInfo(index); }
     public String dashboardDate() {
         java.util.Locale locale = java.util.Locale.getDefault();
         String date = new java.text.SimpleDateFormat("EEEE, d MMMM", locale).format(new java.util.Date());
@@ -154,6 +155,19 @@ public final class LauncherActivity extends NativeActivity {
             if(!appearancePreviewActive())return false;
             return dashboard().apply("widget:clockSize",action.endsWith(":-1")?-1:1);
         }
+        if("preview:style:-1".equals(action)||"preview:style:1".equals(action)){
+            if(!appearancePreviewActive())return false;
+            return dashboard().apply("widget:clockStyle",action.endsWith(":-1")?-1:1);
+        }
+        if("preview:position:-1".equals(action)||"preview:position:1".equals(action)){
+            if(!appearancePreviewActive())return false;
+            int next=DashboardPolicy.nextClockPosition(appearance().bool(false,"clock",true),dashboard().centerClock(),action.endsWith(":-1")?-1:1);
+            appearance().put(false,"clock",next!=2);
+            if(next!=2)appearance().put(true,"center_clock",next==0);
+            return true;
+        }
+        if(action.startsWith("preview:widgetMove:")||action.startsWith("preview:widgetToggle:"))
+            return dashboard().previewWidgetAction(action);
         if(appearancePreviewActive()&&!PreviewValues.actionAllowed(action))return false;
         if (action.startsWith("widget:")) return dashboard().apply(action, direction);
         return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction);

@@ -33,11 +33,19 @@ public final class WallpaperPolicyTest {
             assert url.contains("&q=") == (i != 0);
         }
         assert WallpaperPolicy.search(2, 1280).endsWith("1280x720&q=mountains");
-        assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1280,720,(x,y)->0xffffff),0)==7;
+        assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1280,720,(x,y)->0xffffff),0)==15;
         assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1920,1080,(x,y)->0x101419),0)==0;
         assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1280,720,(x,y)->y>650?0xffffff:0),0)==2;
         assert WallpaperPolicy.foregroundMask(new int[]{255,255,255},5)==2;
         assert WallpaperPolicy.foregroundMask(new int[]{180,110,220},0)==5;
+        for(int width:new int[]{1280,1920}){
+            int h=width*9/16;
+            int[] brightTray=WallpaperPolicy.foregroundLuma(width,h,(x,y)->x<width*.65&&y<h*.12?0xffffff:0);
+            assert (WallpaperPolicy.foregroundMask(brightTray,0)&8)!=0;
+            assert (WallpaperPolicy.foregroundMask(brightTray,5)&8)==0;
+            int[] darkTray=WallpaperPolicy.foregroundLuma(width,h,(x,y)->x<width*.65&&y<h*.12?0:0xffffff);
+            assert (WallpaperPolicy.foregroundMask(darkTray,0)&8)==0;
+        }
         assert WallpaperPolicy.rgb565(0xffff)==0xffffff;
         assert WallpaperPolicy.rgb565(0xf800)==0xff0000;
         assert WallpaperPolicy.rgb565(0x07e0)==0x00ff00;

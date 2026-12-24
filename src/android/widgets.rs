@@ -6,6 +6,7 @@ impl Android {
             ui.set_center_dark_ink(mask&1!=0);
             ui.set_footer_dark_ink(mask&2!=0);
             ui.set_clock_dark_ink(mask&4!=0);
+            ui.set_preview_tray_dark_ink(mask&8!=0);
         }
         let count=ui.get_dashboard_cards().row_count().min(4) as i32;
         let centered=ui.get_enable_clock()&&ui.get_center_clock();

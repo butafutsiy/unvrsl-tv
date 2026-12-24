@@ -31,6 +31,9 @@ public final class PreviewValuesTest {
         check(DashboardPolicy.clockSize(-1)==0&&DashboardPolicy.clockSize(99)==4
                 &&DashboardPolicy.nextClockSize(0,-1)==0&&DashboardPolicy.nextClockSize(4,1)==4
                 &&DashboardPolicy.nextClockSize(2,-1)==1&&DashboardPolicy.nextClockSize(2,1)==3,"clock clamped");
+        check(DashboardPolicy.clockPosition(true,true)==0&&DashboardPolicy.clockPosition(true,false)==1&&DashboardPolicy.clockPosition(false,true)==2,"center/right/off");
+        check(DashboardPolicy.nextClockPosition(true,true,1)==1&&DashboardPolicy.nextClockPosition(true,false,1)==2&&DashboardPolicy.nextClockPosition(false,false,1)==0,"position cycle");
+        check(DashboardPolicy.nextClockPosition(true,true,-1)==2,"reverse position cycle");
         System.out.println("Preview state and clock size assertions passed");
     }
 }

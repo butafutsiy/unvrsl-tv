@@ -125,10 +125,65 @@ final class DashboardWidgets {
     int vpnPlacement(){return DashboardPolicy.vpnPlacement(host.appearance().integer(true,"vpn_placement",0));}
     private static final String[] VPN_PLACEMENTS={"Только в панели", "Сверху", "Карточка"};
     boolean enabled(String id){return id.equals("vpn")?vpnPlacement()==2:host.appearance().bool(true,"show_"+id,DashboardPolicy.defaultEnabled(id));}
-    private List<String> visibleIds(){
+    private List<String> enabledIds(){
         List<String> selected=new ArrayList<>();
         for(String id:DashboardPolicy.IDS) if(enabled(id))selected.add(id);
-        return DashboardPolicy.visible(order(),selected,centerWeatherActive());
+        return selected;
+    }
+    private List<String> visibleIds(){
+        return DashboardPolicy.visible(order(),enabledIds(),centerWeatherActive());
+    }
+
+    /** Stable native tray record: label, status, active position/count, visible
+     * card index (or -1). Fixed selector order, never provider/private data. */
+    String previewWidgetInfo(int index){
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            if(!stage.active()||index<0||index>=DashboardPolicy.IDS.size())return "";
+            String id=DashboardPolicy.IDS.get(index);
+            List<String> active=DashboardPolicy.active(order(),enabledIds(),centerWeatherActive());
+            int position=active.indexOf(id);
+            int visible=position>=0&&position<DashboardPolicy.MAX_VISIBLE?position:-1;
+            String state;
+            if(id.equals("weather")&&centerWeatherActive())state="У часов";
+            else if(id.equals("vpn")&&vpnPlacement()!=2)
+                state=vpnPlacement()==1?"Сверху":"Только в панели";
+            else if(position<0)state="Скрыт";
+            else state=visible>=0?"На главном":"Вне первых 4";
+            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible;
+        }
+    }
+
+    /** Only explicit staged layout commands. The stage monitor is held across
+     * validation/read/write so onStop/cancel cannot turn a late UI action into
+     * a committed preference mutation. No refresh, consent or provider calls. */
+    boolean previewWidgetAction(String action){
+        if(action==null||action.length()>64)return false;
+        String[] parts=action.split(":",-1);
+        if(parts.length<3||!"preview".equals(parts[0])||!DashboardPolicy.IDS.contains(parts[2]))return false;
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            if(!stage.active())return false;
+            String id=parts[2];
+            if("widgetMove".equals(parts[1])&&parts.length==4){
+                int delta="-1".equals(parts[3])?-1:"1".equals(parts[3])?1:0;
+                String next=DashboardPolicy.moveActive(order(),enabledIds(),centerWeatherActive(),id,delta);
+                if(next==null)return false;
+                stage.put(true,"order",next);
+                return true;
+            }
+            if(!"widgetToggle".equals(parts[1])||parts.length!=3)return false;
+            if(id.equals("vpn")){
+                stage.put(true,"vpn_placement",DashboardPolicy.previewVpnToggle(vpnPlacement()));
+            }else if(id.equals("weather")){
+                // A toggle is about actual visibility, not merely the card flag.
+                // Hide weather in both positions, or re-enable a separate card.
+                boolean shown=DashboardPolicy.previewWeatherToggle(centerWeatherActive(),enabled(id));
+                stage.put(true,"center_weather",false);
+                stage.put(true,"show_weather",shown);
+            }else stage.put(true,"show_"+id,!enabled(id));
+            return true;
+        }
     }
     private String widgetState(String id){
         if(id.equals("vpn"))return vpnPlacement()==2&&!visibleIds().contains(id)?"Вне первых 4":VPN_PLACEMENTS[vpnPlacement()];

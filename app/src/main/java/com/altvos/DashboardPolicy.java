@@ -13,11 +13,32 @@ final class DashboardPolicy {
     static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media").contains(id); }
     static int vpnPlacement(int raw) { return raw>=0 && raw<=2 ? raw : 0; }
     static int nextVpnPlacement(int raw,int direction) { return Math.floorMod(vpnPlacement(raw)+(direction<0?-1:1),3); }
-    static List<String> visible(String raw,List<String> enabled,boolean inlineWeather) {
+    // All enabled separate-card slots, including the overflow beyond Home's
+    // four-card limit. Hidden and inline-weather entries keep their raw slots.
+    static List<String> active(String raw,List<String> enabled,boolean inlineWeather) {
         List<String> out=new ArrayList<>();
-        for(String id:order(raw)) if(showCard(id,enabled.contains(id),inlineWeather) && out.size()<MAX_VISIBLE) out.add(id);
+        for(String id:order(raw)) if(showCard(id,enabled.contains(id),inlineWeather)) out.add(id);
         return out;
     }
+    static List<String> visible(String raw,List<String> enabled,boolean inlineWeather) {
+        List<String> cards=active(raw,enabled,inlineWeather);
+        return new ArrayList<>(cards.subList(0,Math.min(MAX_VISIBLE,cards.size())));
+    }
+    /** Swap only adjacent active cards in catalogue order. A null result
+     * denotes an invalid/blocked move; hidden slots are never shifted. */
+    static String moveActive(String raw,List<String> enabled,boolean inlineWeather,String id,int direction) {
+        if(direction!=-1&&direction!=1)return null;
+        List<String> out=order(raw);
+        List<String> cards=active(raw,enabled,inlineWeather);
+        int from=cards.indexOf(id);
+        int to=from+direction;
+        if(from<0||to<0||to>=cards.size())return null;
+        java.util.Collections.swap(out,out.indexOf(id),out.indexOf(cards.get(to)));
+        return String.join(",",out);
+    }
+    static int previewVpnToggle(int raw){return vpnPlacement(raw)==2?0:2;}
+    static boolean previewWeatherToggle(boolean inline,boolean separate){return !inline&&!separate;}
+
     static List<String> order(String raw) {
         List<String> out = new ArrayList<>();
         if (raw != null) for (String id : raw.split(",")) if (IDS.contains(id) && !out.contains(id)) out.add(id);
@@ -38,6 +59,8 @@ final class DashboardPolicy {
     }
     static int widgetInkMode(int raw){return raw>=0&&raw<=2?raw:0;}
     static int nextWidgetInkMode(int raw,int direction){return Math.floorMod(widgetInkMode(raw)+(direction<0?-1:1),3);}
+    static int clockPosition(boolean shown,boolean center){return !shown?2:center?0:1;}
+    static int nextClockPosition(boolean shown,boolean center,int direction){return Math.floorMod(clockPosition(shown,center)+(direction<0?-1:1),3);}
     static int clockSize(int raw){return Math.max(0,Math.min(4,raw));}
     static int nextClockSize(int raw,int direction){return clockSize(clockSize(raw)+(direction<0?-1:1));}
     static int clockStyle(int raw){return raw>=0&&raw<3?raw:0;}
