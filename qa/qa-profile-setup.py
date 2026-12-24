@@ -101,10 +101,13 @@ def main():
     if home()!=prev:shell("cmd","package","set-home-activity",prev)
     req(home()==prev,"Cannot retain old HOME")
     shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",MAIN)
-    ready("Get Started");key("DPAD_CENTER")
-    check_profile();shot("01-neutral-profile")
+    ready("Get Started");tap("Get Started")
+    check_profile();
+    if not focus(tree()):key("DPAD_UP")
+    shot("01-neutral-profile")
     # Test Back -> welcome -> first-run, not a separate emoji wizard.
-    key("BACK");ready("Get Started");key("DPAD_CENTER");check_profile()
+    key("BACK");ready("Get Started");tap("Get Started");check_profile()
+    if not focus(tree()):key("DPAD_UP")
     focus_row("Name");key("DPAD_DOWN");focus_row("Profile PIN Lock");key("DPAD_DOWN");focus_row("Continue")
     key("DPAD_UP");focus_row("Profile PIN Lock");key("DPAD_UP");focus_row("Name")
     type_long_name();shot("02-long-profile")
@@ -125,7 +128,7 @@ def main():
     # Actual Settings action, not setup's test-only step shortcut.
     shell("am","start","-W","-n",PKG+"/.SettingsActivity","--es","page","quick")
     tap("Run first-time setup again…",limit=18)
-    ready("Get Started");key("DPAD_CENTER");check_profile(LONG);shot("08-repeat-profile")
+    ready("Get Started");tap("Get Started");check_profile(LONG);shot("08-repeat-profile")
     req(home()==prev,"Repeat setup changed system HOME")
     crash=shell("logcat","-d","-s","AndroidRuntime:E")
     req(not ("FATAL EXCEPTION" in crash and PKG in crash),"App crash")
