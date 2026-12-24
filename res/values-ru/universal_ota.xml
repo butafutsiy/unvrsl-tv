@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="universal_ota_auto_check">Автоматическая проверка обновлений</string>
-  <string name="universal_ota_explanation">Universal TV проверяет собственный канал обновлений. Устанавливаются только проверенные обновления этого приложения с подтверждением Android.</string>
-  <string name="universal_ota_confirm">Загрузите проверенное обновление Universal TV и подтвердите установку в Android. Настройки останутся на этом телевизоре.</string>
-  <string name="universal_ota_unknown_source">Разрешите установку из Universal TV в настройках Android. Затем вернитесь и снова выберите «Установить».</string>
-  <string name="universal_ota_settings">Открыть настройки</string>
-</resources>

@@ -1,0 +1,62 @@
+name: Official altvOS 0.4.0 native stock preflight
+on:
+  push:
+    branches: [verify/altvos-stock-preflight]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stock APK and QA fixture
+        run: |
+          set -euo pipefail
+          mkdir -p preflight-evidence
+          curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/glukhsergey/altvOS/releases/download/v0.4.0/altvOS-x86_64-0.4.0-release.apk' -o "$RUNNER_TEMP/stock.apk"
+          echo "a8839dae2fc53a094d69f86d29bfedddc2985791e5aaafb1c3a2981c63f96dd3  $RUNNER_TEMP/stock.apk" | sha256sum --strict -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          python3 -c 'from PIL import Image'
+          bt="$ANDROID_HOME/build-tools/35.0.0"; jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          d="$RUNNER_TEMP/fixture"; mkdir -p "$d/classes" "$d/dex"
+          "$bt/apksigner" verify --print-certs "$RUNNER_TEMP/stock.apk" | tee preflight-evidence/stock-cert.txt
+          "$bt/aapt" dump badging "$RUNNER_TEMP/stock.apk" | tee preflight-evidence/stock-badging.txt
+          "$bt/aapt2" link -I "$jar" --manifest qa/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1 -o "$d/unsigned.apk"
+          javac -encoding UTF-8 --release 11 -classpath "$jar" -d "$d/classes" qa/Fixture.java
+          jar cf "$d/classes.jar" -C "$d/classes" .
+          "$bt/d8" --min-api 23 --lib "$jar" --output "$d/dex" "$d/classes.jar"
+          zip -q -j "$d/unsigned.apk" "$d/dex/classes.dex"
+          "$bt/zipalign" -f 4 "$d/unsigned.apk" "$d/aligned.apk"
+          keytool -genkeypair -keystore "$d/debug.jks" -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Disposable QA Fixture" >/dev/null
+          "$bt/apksigner" sign --ks "$d/debug.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias qa --out "$d/fixture.apk" "$d/aligned.apk"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/altvos-stock-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd"; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 > preflight-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 preflight-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          python3 qa/preflight.py preflight-evidence "$RUNNER_TEMP/stock.apk" "$d/fixture.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: altvos-stock-preflight-native
+          path: preflight-evidence/
+          retention-days: 7
