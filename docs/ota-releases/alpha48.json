@@ -1,0 +1,37 @@
+{
+  "release": "2.0.0-alpha48",
+  "versionCode": 67,
+  "package": "com.unvrsl.tv.next",
+  "size": 1109092,
+  "sha256": "ce2e72cd6c8829784eb970d6eea4d05b711a8b0d962046c947ce47bba27ba39e",
+  "signingCertificateSha256": "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff",
+  "sourceCommit": "35326cd165cda0fc73ba9422f71bbb78a7d20cf1",
+  "sourceBuild": 51493810324,
+  "sourceArtifact": 17729328877,
+  "promotedByRun": 51495224611,
+  "verifiedFrom": {
+    "alpha46": {
+      "versionCode": 65,
+      "sha256": "cca7ddfc225f702d56940913d19df1d503ceda290d531d734c2155e0c2ae2f66",
+      "evidenceArtifact": 17729859861
+    },
+    "alpha47": {
+      "versionCode": 66,
+      "sha256": "7aa8926365909ee514f1ff57a5b9823003a847e07df8a2519118086c7ad66ea8",
+      "evidenceArtifact": 17730259237,
+      "originalTvOsCoexistsUnchanged": true
+    },
+    "testRun": 51494339043,
+    "qaCommit": "2151e43944c05c37faf040df489d89f045de47a8"
+  },
+  "universalSeparatelyInstalled": {
+    "package": "com.unvrsl.tv.universal",
+    "version": "2.5.0-universal.1",
+    "size": 7423649,
+    "versionCode": 20,
+    "sha256": "9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab",
+    "signingCertificateSha256": "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff",
+    "immutableUrl": "https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk"
+  },
+  "scope": "Verified real Android emulator in-place installation from signed Alpha46/47, unchanged old UID/install time/theme/note, Android installer confirmation of exact published Universal, three launchers still present in from47 fixture and default HOME subject to explicit user choice. Old/original data are not transferred to new package. Actual TV not remotely modified."
+}
