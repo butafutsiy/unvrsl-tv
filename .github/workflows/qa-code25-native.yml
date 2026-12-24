@@ -1,7 +1,7 @@
 name: Exact signed Universal TV code25 native QA
 on:
   push:
-    branches: [verify/universal-tv-altvos-25-r8-catalog-notes]
+    branches: [verify/universal-tv-altvos-25-r8-notes-only]
 permissions:
   contents: read
   actions: read
@@ -107,6 +107,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Universal-TV-code25-catalog-notes-${{ matrix.scenario }}-${{ matrix.graphics }}
+          name: Universal-TV-code25-notes-only-${{ matrix.scenario }}-${{ matrix.graphics }}
           path: native-evidence/
           retention-days: 7
