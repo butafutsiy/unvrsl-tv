@@ -462,8 +462,9 @@ public final class ControlPanelOverlay {
             Runnable onSearch) {
 
         int col = dp(unit, 141);
-        int gap = dp(unit, 11);
-        int cap = dp(unit, 56);
+        boolean showUtilities = isItemEnabled(c, ITEM_NOTES) || isItemEnabled(c, ITEM_RATES) || isItemEnabled(c, ITEM_VPN);
+        int gap = dp(unit, showUtilities ? 9 : 11);
+        int cap = dp(unit, showUtilities ? 48 : 56);
         int small = (2 * col + gap - 3 * gap) / 4;
         int w = 2 * col + gap;
         int pad = 0;
@@ -600,10 +601,12 @@ public final class ControlPanelOverlay {
                 int i = enabledSmallIdx.get(sIdx);
                 int thisW = btnW + (sIdx < rem ? 1 : 0);
                 final Runnable act = actions[i];
-                outCells.add(makeTile(c, panel, curX, pad + y4Raw, thisW, small, unit, screenW, screenH, glassSource,
+                View compactTile=makeTile(c, panel, curX, pad + y4Raw, thisW, small, unit, screenW, screenH, glassSource,
                         icons[i], null, null, v -> {
                             if (act != null) act.run();
-                        }));
+                        });
+                compactTile.setContentDescription(getItemTitle(c,itemKeys[i]));
+                outCells.add(compactTile);
                 curX += thisW + gap;
             }
         }
@@ -611,6 +614,34 @@ public final class ControlPanelOverlay {
         int baseH = !enabledSmallIdx.isEmpty()
                 ? (y4Raw + small)
                 : Math.max(0, capsuleRows * (cap + gap) - gap);
+
+        // One compact, native-glass row. Existing weather and media positions remain below it.
+        List<String> utilities = new ArrayList<>();
+        if (isItemEnabled(c, ITEM_NOTES)) utilities.add(ITEM_NOTES);
+        if (isItemEnabled(c, ITEM_RATES)) utilities.add(ITEM_RATES);
+        if (isItemEnabled(c, ITEM_VPN)) utilities.add(ITEM_VPN);
+        if (!utilities.isEmpty()) {
+            int y = baseH > 0 ? baseH + gap : 0;
+            int h = dp(unit, 55);
+            int total = w - (utilities.size() - 1) * gap;
+            int curX = 0;
+            for (int i = 0; i < utilities.size(); i++) {
+                String k = utilities.get(i);
+                int thisW = total / utilities.size() + (i < total % utilities.size() ? 1 : 0);
+                String glyph = ITEM_NOTES.equals(k) ? "notes" : ITEM_RATES.equals(k) ? "rates" : "shield";
+                String title = getItemTitle(c, k);
+                Status status = ITEM_NOTES.equals(k) ? () -> UnvrslUtilities.s(c,"List & memo","Список")
+                        : ITEM_RATES.equals(k) ? () -> "USD · EUR" : () -> UnvrslUtilities.vpnShort(c);
+                int action = ITEM_NOTES.equals(k) ? UnvrslUtilities.NOTES : ITEM_RATES.equals(k) ? UnvrslUtilities.RATES : UnvrslUtilities.VPN;
+                outCells.add(makeUtilityTile(c, panel, curX, y, thisW, h, unit, screenW, screenH,
+                        glassSource, glyph, title, status, () -> {
+                            dismissAll(c);
+                            UnvrslUtilities.open(c, action);
+                        }));
+                curX += thisW + gap;
+            }
+            baseH = y + h;
+        }
 
         if (isItemEnabled(c, ITEM_WEATHER_PANEL)) {
             int yWeatherRaw = baseH > 0 ? (baseH + gap) : 0;
@@ -1359,6 +1390,46 @@ public final class ControlPanelOverlay {
         return t;
     }
 
+    private static View makeUtilityTile(Context c, FrameLayout panel, int x, int y, int w, int h,
+            float unit, int screenW, int screenH, MainActivity.LiquidGlass.Backdrop glassSource,
+            String glyph, String title, Status status, Runnable click) {
+        LinearLayout tile = new LinearLayout(c);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        float radius = dp(unit, 16);
+        final android.graphics.drawable.Drawable idle = createControlTileBg(c,radius,unit,glassSource,screenW,screenH);
+        final GradientDrawable focused = new GradientDrawable();
+        focused.setColor(0xF7FFFFFF); focused.setCornerRadius(radius);
+        int gs=dp(unit,17);
+        ImageView icon=new ImageView(c); icon.setImageBitmap(Glyphs.get(glyph,gs,Color.WHITE));
+        tile.addView(icon,new LinearLayout.LayoutParams(gs,gs));
+        TextView name=new TextView(c);Ui.textSize(name,11.5f);name.setTypeface(Ui.font(c,"semibold"));name.setText(title);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);name.setTextColor(Color.WHITE);
+        tile.addView(name,new LinearLayout.LayoutParams(-2,-2));
+        TextView sub=new TextView(c);Ui.textSize(sub,9.5f);sub.setTypeface(Ui.font(c,"regular"));sub.setSingleLine(true);sub.setEllipsize(TextUtils.TruncateAt.END);sub.setTextColor(0xD9FFFFFF);
+        tile.addView(sub,new LinearLayout.LayoutParams(-2,-2));
+        tile.setBackground(idle);
+        Runnable bind=()->{String value=status.get();sub.setText(value);tile.setContentDescription(title+", "+value);
+            int tint="shield".equals(glyph)&&UnvrslUtilities.vpnState(c)==1?0xFF30D158:(tile.hasFocus()?0xFF111114:Color.WHITE);
+            icon.setImageBitmap(Glyphs.get(glyph,gs,tint));};
+        tile.setOnFocusChangeListener((v,has)->{
+            v.setBackground(has?focused:idle);name.setTextColor(has?0xFF111114:Color.WHITE);sub.setTextColor(has?0xB3111114:0xD9FFFFFF);bind.run();
+            v.animate().scaleX(has?1.05f:1f).scaleY(has?1.05f:1f).setDuration(180).setInterpolator(MainActivity.LIFT).start();
+        });
+        tile.setOnClickListener(v->click.run());
+        if("shield".equals(glyph)){
+            Runnable poll=new Runnable(){@Override public void run(){if(tile.isAttachedToWindow()){bind.run();tile.postDelayed(this,2500);}}};
+            tile.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){tile.removeCallbacks(poll);tile.post(poll);}
+                @Override public void onViewDetachedFromWindow(View v){tile.removeCallbacks(poll);}
+            });
+        }
+        bind.run();
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(w,h);lp.leftMargin=x;lp.topMargin=y;panel.addView(tile,lp);
+        return tile;
+    }
+
     private static void moveFocusInOverlay(Context c, int keyCode) {
         if (activeCells == null || activeCells.isEmpty()) return;
         View cur = null;
@@ -2101,6 +2172,9 @@ public final class ControlPanelOverlay {
     public static final String ITEM_WEATHER_PANEL = "weather_panel";
     public static final String ITEM_MEDIA_CONTROLS = "media_controls";
     public static final String ITEM_NOTIFICATIONS_PANEL = "notifications_panel";
+    public static final String ITEM_NOTES = "unvrsl_notes";
+    public static final String ITEM_RATES = "unvrsl_rates";
+    public static final String ITEM_VPN = "unvrsl_vpn";
     private static final String KEY_NOTIF_HIDDEN_PKGS = "notif_hidden_pkgs";
 
     public static final class ControlPanelItem {
@@ -2126,6 +2200,9 @@ public final class ControlPanelOverlay {
         new ControlPanelItem(ITEM_MAPPER, R.string.control_item_mapper),
         new ControlPanelItem(ITEM_SETTINGS, R.string.control_item_settings),
         new ControlPanelItem(ITEM_SEARCH, R.string.control_item_search),
+        new ControlPanelItem(ITEM_NOTES, R.string.text_dash_notes),
+        new ControlPanelItem(ITEM_RATES, 0),
+        new ControlPanelItem(ITEM_VPN, 0),
         new ControlPanelItem(ITEM_WEATHER_PANEL, R.string.control_item_weather_panel),
         new ControlPanelItem(ITEM_MEDIA_CONTROLS, R.string.control_item_media_controls),
         new ControlPanelItem(ITEM_NOTIFICATIONS_PANEL, R.string.control_item_notifications_panel)
@@ -2136,6 +2213,9 @@ public final class ControlPanelOverlay {
     }
 
     public static String getItemTitle(Context c, String itemKey) {
+        if(ITEM_NOTES.equals(itemKey)) return UnvrslUtilities.noteLabel(c);
+        if(ITEM_RATES.equals(itemKey)) return UnvrslUtilities.rateLabel(c);
+        if(ITEM_VPN.equals(itemKey)) return "VPN";
         for (ControlPanelItem item : ALL_CP_ITEMS) {
             if (item.key.equals(itemKey)) {
                 return I18n.resourceString(c, item.titleResource);

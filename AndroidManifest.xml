@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.techgenius.tvoslauncher">
+    package="com.unvrsl.tv.universal">
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -62,7 +62,7 @@
 
     <application
         android:supportsRtl="true"
-        android:label="tvOS Launcher"
+        android:label="Universal TV"
         android:icon="@drawable/ic_launcher"
         android:banner="@drawable/banner"
         android:theme="@style/HomeTheme"
@@ -70,7 +70,7 @@
         android:allowBackup="false">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.techgenius.tvoslauncher.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
@@ -92,21 +92,16 @@
             </intent-filter>
         </activity>
 
-        <receiver android:name=".SleepReceiver" android:exported="false" />
-        <receiver android:name=".AppUpdater$InstallStatusReceiver" android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
+        <receiver android:name="com.techgenius.tvoslauncher.SleepReceiver" android:exported="false" />
         <provider
-            android:name=".UpdateFileProvider"
-            android:authorities="com.techgenius.tvoslauncher.updateprovider"
+            android:name="com.techgenius.tvoslauncher.UpdateFileProvider"
+            android:authorities="com.unvrsl.tv.universal.updateprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
         <service
-            android:name=".PowerService"
+            android:name="com.techgenius.tvoslauncher.PowerService"
             android:exported="true"
-            android:label="tvOS Launcher – Button Mapper &amp; Control Panel"
+            android:label="Universal TV – Button Mapper &amp; Control Panel"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -116,9 +111,9 @@
 
         <!-- Continue Watching: reads the media sessions apps publish while playing. -->
         <service
-            android:name=".MediaWatchService"
+            android:name="com.techgenius.tvoslauncher.MediaWatchService"
             android:exported="true"
-            android:label="tvOS Launcher – Continue Watching"
+            android:label="Universal TV – Continue Watching"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -127,7 +122,7 @@
 
         <!-- Presentation mode (ported from pb-marketer-tv): full-screen player + boot start. -->
         <activity
-            android:name=".present.PresentationActivity"
+            android:name="com.techgenius.tvoslauncher.present.PresentationActivity"
             android:exported="false"
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
@@ -135,7 +130,7 @@
             android:theme="@style/HomeTheme"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density" />
         <receiver
-            android:name=".present.BootReceiver"
+            android:name="com.techgenius.tvoslauncher.present.BootReceiver"
             android:directBootAware="true"
             android:enabled="true"
             android:exported="true">
@@ -152,7 +147,7 @@
 
         <!-- Now in Cinemas: full-screen trailer player (platform VideoView). -->
         <activity
-            android:name=".TrailerActivity"
+            android:name="com.techgenius.tvoslauncher.TrailerActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
@@ -160,7 +155,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density" />
         <!-- Search overlay: floats transparently over any running app when opened from Quick Settings or Button Mapper. -->
         <activity
-            android:name=".SearchOverlayActivity"
+            android:name="com.techgenius.tvoslauncher.SearchOverlayActivity"
             android:exported="true"
             android:taskAffinity=""
             android:launchMode="singleInstance"
@@ -170,7 +165,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density" />
         <activity
-            android:name=".SetupActivity"
+            android:name="com.techgenius.tvoslauncher.SetupActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:excludeFromRecents="true"
@@ -178,7 +173,7 @@
             android:windowSoftInputMode="adjustNothing"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density" />
         <activity
-            android:name=".SettingsActivity"
+            android:name="com.techgenius.tvoslauncher.SettingsActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:excludeFromRecents="true"

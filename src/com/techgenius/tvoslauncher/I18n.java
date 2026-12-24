@@ -229,7 +229,7 @@ public final class I18n {
 
     /** Loads an Android string using the language selected in the launcher. */
     public static String resourceString(Context c, int resourceId) {
-        return localizedResources(c).getString(resourceId);
+        return localizedResources(c).getString(resourceId).replace("tvOS Launcher", "Universal TV");
     }
 
     public static String resourceString(Context c, int resourceId, Object... args) {

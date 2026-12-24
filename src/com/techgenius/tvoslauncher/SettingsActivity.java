@@ -2085,7 +2085,7 @@ public class SettingsActivity extends Activity {
 
     void pageUpdates() {
         section(I18n.resourceString(SettingsActivity.this, R.string.text_updates_22906d));
-        row(I18n.resourceString(SettingsActivity.this, R.string.text_automatic_updates),
+        row(I18n.resourceString(SettingsActivity.this, R.string.universal_ota_auto_check),
                 () -> AppUpdater.isAutoUpdateEnabled(this) ? I18n.resourceString(SettingsActivity.this, R.string.status_on) : I18n.resourceString(SettingsActivity.this, R.string.status_off),
                 () -> {
                     boolean next = !AppUpdater.isAutoUpdateEnabled(this);
@@ -2116,22 +2116,8 @@ public class SettingsActivity extends Activity {
                 },
                 null);
 
-        infoNote(I18n.resourceString(SettingsActivity.this, R.string.text_checks_github_releases_techgenius1_tvos));
+        infoNote(I18n.resourceString(this, R.string.universal_ota_explanation));
 
-        if (!checkingLatestRelease) {
-            checkingLatestRelease = true;
-            refreshAll();
-            AppUpdater.checkForUpdates(this, (success, latestVersion, downloadUrl, updateAvailable, errorMsg) -> {
-                checkingLatestRelease = false;
-                if (!isFinishing()) {
-                    refreshAll();
-                    if (success && updateAvailable) {
-                        AppUpdater.showUpdateAvailableDialog(this, latestVersion, downloadUrl,
-                                AppUpdater.getCachedChangelog(this), this::refreshAll);
-                    }
-                }
-            });
-        }
     }
 
     private void showVolumeFixModeSelectorDialog() {
@@ -2170,7 +2156,8 @@ public class SettingsActivity extends Activity {
 
     void pageAbout() {
         section(I18n.resourceString(SettingsActivity.this, R.string.text_application));
-        infoRow(I18n.resourceString(SettingsActivity.this, R.string.text_home_screen), "tvOS Launcher", null);
+        infoRow(I18n.resourceString(SettingsActivity.this, R.string.text_home_screen), "Universal TV", null);
+        infoRow("Upstream", "tvOS Launcher by techgenius · Apache-2.0", null);
         infoRow(I18n.resourceString(SettingsActivity.this, R.string.text_developer), "techgenius", null);
         infoRow(I18n.resourceString(SettingsActivity.this, R.string.text_version), version(), null);
         infoRow(I18n.resourceString(SettingsActivity.this, R.string.text_settings_kept), I18n.resourceString(SettingsActivity.this, R.string.text_on_this_tv), null);

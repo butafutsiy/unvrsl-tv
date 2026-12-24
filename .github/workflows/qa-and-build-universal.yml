@@ -1,0 +1,102 @@
+name: Universal TV independent signed release candidate and OTA verification
+on:
+  push:
+    branches: [candidate/universal-tv-1]
+permissions:
+  contents: read
+jobs:
+  signed_candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build exact release candidate and a disposable previous-version OTA test fixture
+        env:
+          KS_B64: ${{ secrets.UNVRSL_KEYSTORE_B64 }}
+          RELEASE_KEYSTORE_PASS: ${{ secrets.UNVRSL_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.UNVRSL_KEY_ALIAS }}
+          RELEASE_KEY_PASS: ${{ secrets.UNVRSL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;34.0.0" "platforms;android-34" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          [[ -n "$KS_B64" && -n "$RELEASE_KEYSTORE_PASS" && -n "$RELEASE_KEY_ALIAS" && -n "$RELEASE_KEY_PASS" ]]
+          umask 077
+          export RELEASE_KEYSTORE="$(mktemp "$RUNNER_TEMP/universal-sign.XXXXXX")"
+          trap 'rm -f "$RELEASE_KEYSTORE"' EXIT
+          printf '%s' "$KS_B64" | base64 --decode > "$RELEASE_KEYSTORE"
+          unset KS_B64
+          bash build.sh
+          mkdir -p output evidence
+          cp build/tvos-home.apk output/Universal-TV.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs output/Universal-TV.apk | tee evidence/release-signature.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' evidence/release-signature.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging output/Universal-TV.apk | tee evidence/release-badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='20' versionName='2.5.0-universal.1'" evidence/release-badging.txt
+          (cd output && sha256sum Universal-TV.apk > SHA256SUMS.txt)
+          # Release manifest exists only as artifact, no publishing step. Its APK URL is immutable.
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          p=Path("output/Universal-TV.apk")
+          v={"schema":1,"package":"com.unvrsl.tv.universal","signer":"6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff","versionCode":20,"versionName":"2.5.0-universal.1","size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"apkUrl":"https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk","changelog":"Universal TV — native tvOS Launcher base, simpler setup, notes, VPN and exchange rates."}
+          Path("output/update.json").write_text(json.dumps(v,indent=2))
+          print(json.dumps(v,indent=2))
+          PY
+          # Never publish this fixture. It is the same update implementation compiled for a test-only loopback host.
+          mkdir -p "$RUNNER_TEMP/fixture"
+          cp -a AndroidManifest.xml build.sh res src assets "$RUNNER_TEMP/fixture/"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          f=Path(os.environ["RUNNER_TEMP"])/"fixture"
+          p=f/"src/com/techgenius/tvoslauncher/AppUpdater.java";s=p.read_text()
+          s=s.replace('https://github.com/butafutsiy/unvrsl-tv/releases/download/','http://10.0.2.2:8765/')
+          s=s.replace('return "https".equals(u.getProtocol())','if("http".equals(u.getProtocol())&&"10.0.2.2".equals(host)&&u.getPort()==8765)return true;\n        return "https".equals(u.getProtocol())')
+          assert "http://10.0.2.2:8765/" in s
+          p.write_text(s)
+          p=f/"AndroidManifest.xml";p.write_text(p.read_text().replace('android:supportsRtl="true"','android:supportsRtl="true" android:usesCleartextTraffic="true"'))
+          PY
+          (cd "$RUNNER_TEMP/fixture" && VERSION_CODE=19 VERSION_NAME=2.5.0-universal.0 bash build.sh)
+          cp "$RUNNER_TEMP/fixture/build/tvos-home.apk" "$RUNNER_TEMP/previous.apk"
+          # Nonproduction signer used only for the negative archive-signature test.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/wrong.jks" -storepass android -keypass android -alias wrong -keyalg RSA -keysize 2048 -validity 365 -dname "CN=QA Invalid" >/dev/null
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$RUNNER_TEMP/wrong.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias wrong --out "$RUNNER_TEMP/wrong.apk" build/aligned.apk
+      - name: Real system installer OTA tests on disposable Android
+        run: |
+          set -euo pipefail
+          curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/techgenius1/tvOS-Launcher/releases/download/v2.5.0/tvOS-Launcher-v2.5.0.apk' -o "$RUNNER_TEMP/stock.apk"
+          echo "43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691  $RUNNER_TEMP/stock.apk" | sha256sum --strict -c -
+          mkdir -p "$RUNNER_TEMP/ota-service"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/ota-service" > "$RUNNER_TEMP/http.log" 2>&1 &
+          http=$!
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/universal-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd"
+          sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=2048M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 > "$RUNNER_TEMP/qa-emulator.log" 2>&1 &
+          emu=$!; trap 'kill "$emu" "$http" || true; cp "$RUNNER_TEMP/http.log" evidence/http-fixture.log || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 "$RUNNER_TEMP/qa-emulator.log"; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          python3 qa/qa-universal-ota.py "$RUNNER_TEMP/previous.apk" evidence "$PWD/output/Universal-TV.apk" "$RUNNER_TEMP/stock.apk" "$RUNNER_TEMP/wrong.apk" "$RUNNER_TEMP/ota-service"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-signed-candidate
+          path: |
+            output/
+            evidence/
+          retention-days: 7

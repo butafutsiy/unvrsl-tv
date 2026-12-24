@@ -86,6 +86,8 @@ public final class CleanYourTv {
     private static final Set<String> NEVER_DISABLE_EXACT = new HashSet<>();
     static {
         NEVER_DISABLE_EXACT.add("com.techgenius.tvoslauncher");
+        NEVER_DISABLE_EXACT.add("com.unvrsl.tv.universal");
+        NEVER_DISABLE_EXACT.add("com.unvrsl.tv.next");
         NEVER_DISABLE_EXACT.add("com.cltv.mal");
         NEVER_DISABLE_EXACT.add("com.mediatek.tis");
         NEVER_DISABLE_EXACT.add("com.mediatek.tv.service");

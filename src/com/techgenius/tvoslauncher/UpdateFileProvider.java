@@ -18,10 +18,10 @@ import java.util.List;
 
 /**
  * Minimal, zero-dependency, read-only ContentProvider that exposes only downloaded
- * tvOS-Launcher-*.apk update files to Android's system PackageInstaller via content:// URIs.
+ * Universal-TV-*.apk update files to Android's system PackageInstaller via content:// URIs.
  */
 public final class UpdateFileProvider extends ContentProvider {
-    public static final String AUTHORITY = "com.techgenius.tvoslauncher.updateprovider";
+    public static final String AUTHORITY = "com.unvrsl.tv.universal.updateprovider";
     public static final String APK_MIME = "application/vnd.android.package-archive";
 
     public static Uri getUriForApk(File apkFile) {
@@ -108,31 +108,14 @@ public final class UpdateFileProvider extends ContentProvider {
         if (name == null || name.isEmpty() || name.contains("..") || name.contains("/") || name.contains("\\")) {
             return null;
         }
-        if (!name.matches("tvOS-Launcher-[A-Za-z0-9._-]+\\.apk")) {
+        if (!name.matches("Universal-TV-[a-f0-9-]{36}\\.apk")) {
             return null;
         }
         Context ctx = getContext();
         if (ctx == null) {
             return null;
         }
-        List<File> dirs = new ArrayList<>();
-        try {
-            dirs.add(AppUpdater.getUpdatesFolder(ctx));
-        } catch (Throwable ignored) {
-        }
-        dirs.add(new File("/storage/emulated/0/Download/tvOSLauncherUpdates"));
-        try {
-            File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            if (dl != null) dirs.add(new File(dl, "tvOSLauncherUpdates"));
-        } catch (Throwable ignored) {
-        }
-        try {
-            File extCache = ctx.getExternalCacheDir();
-            if (extCache != null) dirs.add(new File(extCache, "tvOSLauncherUpdates"));
-        } catch (Throwable ignored) {
-        }
-        dirs.add(new File(ctx.getCacheDir(), "tvOSLauncherUpdates"));
-
+        List<File> dirs = java.util.Collections.singletonList(AppUpdater.getUpdatesFolder(ctx));
         for (File dir : dirs) {
             if (dir == null || !dir.isDirectory()) continue;
             File candidate = new File(dir, name);

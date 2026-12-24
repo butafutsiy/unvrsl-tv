@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_profile_description">"Chaque profil conserve ses propres applis, son arrière-plan et son écran d\'accueil. Jusqu\'à trois personnes peuvent en avoir un."</string>
+</resources>

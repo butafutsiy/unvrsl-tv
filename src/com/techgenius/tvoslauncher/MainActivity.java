@@ -374,6 +374,7 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        UnvrslUtilities.deliver(this);
         if (intent.getBooleanExtra("pick_profile", false)) {
             closeMenu();
             if (launchOverlay != null) finishLaunchReturn();
@@ -482,6 +483,7 @@ public class MainActivity extends Activity {
         }
         resumed = true;
         activeInstance = this;
+        UnvrslUtilities.deliver(this);
         clearLaunchDim();
         boolean resumedFromBackground = wasStopped;
         wasStopped = false;

@@ -158,6 +158,20 @@ final class Glyphs {
                 c.drawRoundRect(r, s * 0.04f, s * 0.04f, p);
                 c.drawLine(m, s * 0.84f, m, s * 0.64f, p);
                 break;
+            case "notes":
+                r.set(s*.23f,s*.12f,s*.77f,s*.90f); c.drawRoundRect(r,s*.09f,s*.09f,p);
+                c.drawLine(s*.34f,s*.35f,s*.66f,s*.35f,p);
+                c.drawLine(s*.34f,s*.51f,s*.66f,s*.51f,p);
+                c.drawLine(s*.34f,s*.67f,s*.55f,s*.67f,p);
+                break;
+            case "rates":
+                c.drawLine(s*.16f,s*.30f,s*.82f,s*.30f,p);
+                c.drawLine(s*.82f,s*.30f,s*.64f,s*.12f,p);
+                c.drawLine(s*.82f,s*.30f,s*.64f,s*.48f,p);
+                c.drawLine(s*.84f,s*.70f,s*.18f,s*.70f,p);
+                c.drawLine(s*.18f,s*.70f,s*.36f,s*.52f,p);
+                c.drawLine(s*.18f,s*.70f,s*.36f,s*.88f,p);
+                break;
             case "shield":  // Permissions
                 path.moveTo(m, s * 0.12f);
                 path.lineTo(s * 0.8f, s * 0.26f);

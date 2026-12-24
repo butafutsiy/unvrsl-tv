@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="universal_ota_auto_check">Automatically check for updates</string>
+  <string name="universal_ota_explanation">Universal TV checks its own release channel. Only verified updates for this app can be installed. Android always asks for confirmation.</string>
+  <string name="universal_ota_confirm">Download the verified Universal TV update and confirm installation in Android. Your settings stay on this TV.</string>
+  <string name="universal_ota_unknown_source">Allow Universal TV to request installs in Android settings, then return and select Install again.</string>
+  <string name="universal_ota_settings">Open settings</string>
+</resources>

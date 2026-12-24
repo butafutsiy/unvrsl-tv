@@ -21,9 +21,9 @@ command -v javac >/dev/null || { echo "javac not found — install JDK 17+ or se
 rm -rf build && mkdir -p build/gen build/classes build/dex
 
 "$BT/aapt2" compile --dir res -o build/res.zip
-"$BT/aapt2" link -o build/linked.apk -I "$JAR" --manifest AndroidManifest.xml \
+"$BT/aapt2" link -o build/linked.apk -I "$JAR" --manifest AndroidManifest.xml --custom-package com.techgenius.tvoslauncher \
     -A assets --java build/gen --min-sdk-version 23 --target-sdk-version 34 \
-    --version-code "${VERSION_CODE:-19}" --version-name "${VERSION_NAME:-2.5.0}" build/res.zip
+    --version-code "${VERSION_CODE:-20}" --version-name "${VERSION_NAME:-2.5.0-universal.1}" build/res.zip
 
 find res -type f -name 'provider_*' | while read -r f; do
     base="$(basename "$f")"
@@ -46,8 +46,10 @@ javac -encoding UTF-8 --release 11 -classpath "$JAR" \
 # first use and never committed (it's in .gitignore).
 if [ -n "${RELEASE_KEYSTORE:-}" ]; then
     [ -n "${RELEASE_KEYSTORE_PASS:-}" ] || { echo "Set RELEASE_KEYSTORE_PASS for $RELEASE_KEYSTORE" >&2; exit 1; }
+    : "${RELEASE_KEY_PASS:=$RELEASE_KEYSTORE_PASS}"
+    export RELEASE_KEY_PASS
     "$BT/apksigner" sign --ks "$RELEASE_KEYSTORE" --ks-pass env:RELEASE_KEYSTORE_PASS \
-        --ks-key-alias "${RELEASE_KEY_ALIAS:-tvos-release}" --out build/tvos-home.apk build/aligned.apk
+        --ks-key-alias "${RELEASE_KEY_ALIAS:-tvos-release}" --key-pass env:RELEASE_KEY_PASS --out build/tvos-home.apk build/aligned.apk
     echo "Signed with the release key"
 else
     KS=debug.keystore

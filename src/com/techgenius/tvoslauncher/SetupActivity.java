@@ -445,7 +445,7 @@ public class SetupActivity extends Activity {
             }
         }
         TextView by = new TextView(this);
-        by.setText("by techgenius");
+        by.setText("Based on tvOS Launcher by techgenius");
         by.setTextColor(0x80FFFFFF);
         by.setTypeface(Ui.font(this, "regular"));
         Ui.textSize(by, 13);
@@ -457,7 +457,7 @@ public class SetupActivity extends Activity {
 
     void profile() {
         title(I18n.resourceString(SetupActivity.this, R.string.text_create_your_profile));
-        subtitle(I18n.resourceString(SetupActivity.this, R.string.text_your_name_and_an_avatar_each_profile_kee));
+        subtitle(I18n.resourceString(SetupActivity.this, R.string.setup_profile_description));
         Profiles.Profile p = Profiles.current(this);
         LinearLayout l = list();
         View nameRow = option(l, I18n.resourceString(SetupActivity.this, R.string.text_name), I18n.profileName(this, p.name), false, () -> {
@@ -485,62 +485,9 @@ public class SetupActivity extends Activity {
         int nameId = View.generateViewId();
         nameRow.setId(nameId);
 
-        // Avatar: a row of emoji, the current one ringed.
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        row.setClipChildren(false);
-        List<String> choices = new ArrayList<>(Profiles.freeEmojis(this, p.id));
-        if (!choices.contains(p.emoji)) choices.add(0, p.emoji);
-        int count = Math.min(8, choices.size());
-        int[] emojiIds = new int[count];
-        TextView[] emojiViews = new TextView[count];
-        GradientDrawable[] emojiBgs = new GradientDrawable[count];
-        int activeEmojiId = View.NO_ID;
-        for (int i = 0; i < count; i++) {
-            final int idx = i;
-            String e = choices.get(i);
-            TextView t = new TextView(this);
-            int eid = View.generateViewId();
-            t.setId(eid);
-            emojiIds[i] = eid;
-            emojiViews[i] = t;
-            if (e.equals(p.emoji) || activeEmojiId == View.NO_ID) activeEmojiId = eid;
-            t.setText(e);
-            Ui.textSize(t, 26);
-            t.setGravity(Gravity.CENTER);
-            t.setFocusable(true);
-            t.setClickable(true);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(e.equals(p.emoji) ? 0x59FFFFFF : 0x1FFFFFFF);
-            emojiBgs[i] = g;
-            t.setBackground(g);
-            t.setOnFocusChangeListener((v, has) -> {
-                g.setStroke(has ? u(2) : 0, Color.WHITE);
-                v.animate().scaleX(has ? 1.2f : 1f).scaleY(has ? 1.2f : 1f).setDuration(160).start();
-            });
-            t.setOnClickListener(v -> {
-                p.emoji = e;
-                Profiles.update(this, p);
-                for (int j = 0; j < count; j++) {
-                    boolean sel = choices.get(j).equals(p.emoji);
-                    emojiBgs[j].setColor(sel ? 0x59FFFFFF : 0x1FFFFFFF);
-                }
-                nameRow.setNextFocusDownId(emojiIds[idx]);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(u(46), u(46));
-            lp.leftMargin = lp.rightMargin = u(5);
-            row.addView(t, lp);
-        }
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = u(6);
-        rlp.bottomMargin = u(14);
-        page.addView(row, rlp);
-        LinearLayout l2 = list();
         boolean hasPin = PinLock.hasProfilePin(this, p.id);
         View pinRow = option(
-                l2,
+                l,
                 I18n.resourceString(SetupActivity.this, R.string.setup_profile_pin_title),
                 hasPin
                         ? I18n.resourceString(SetupActivity.this, R.string.setup_profile_pin_set)
@@ -583,26 +530,15 @@ public class SetupActivity extends Activity {
         int pinId = View.generateViewId();
         pinRow.setId(pinId);
 
-        View contRow = option(l2, I18n.resourceString(SetupActivity.this, R.string.text_continue), null, false, this::next);
+        View contRow = option(l, I18n.resourceString(SetupActivity.this, R.string.text_continue), null, false, this::next);
         int contId = View.generateViewId();
         contRow.setId(contId);
 
-        if (activeEmojiId != View.NO_ID) {
-            nameRow.setNextFocusDownId(activeEmojiId);
-            pinRow.setNextFocusUpId(activeEmojiId);
-            pinRow.setNextFocusDownId(contId);
-            contRow.setNextFocusUpId(pinId);
-            for (int i = 0; i < count; i++) {
-                emojiViews[i].setNextFocusUpId(nameId);
-                emojiViews[i].setNextFocusDownId(pinId);
-                if (i > 0) emojiViews[i].setNextFocusLeftId(emojiIds[i - 1]);
-                if (i + 1 < count) emojiViews[i].setNextFocusRightId(emojiIds[i + 1]);
-            }
-        } else {
-            pinRow.setNextFocusUpId(nameId);
-            pinRow.setNextFocusDownId(contId);
-            contRow.setNextFocusUpId(pinId);
-        }
+        // A single, vertically ordered form: Name -> optional PIN -> Continue.
+        nameRow.setNextFocusDownId(pinId);
+        pinRow.setNextFocusUpId(nameId);
+        pinRow.setNextFocusDownId(contId);
+        contRow.setNextFocusUpId(pinId);
         nameRow.requestFocus();
         dots();
     }
