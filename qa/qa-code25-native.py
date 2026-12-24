@@ -77,17 +77,30 @@ def adb_uid(want):
     raise RuntimeError("Disposable AVD adbd did not resume expected UID "+want)
 def read_prefs(name="unvrsl_altvos_v040"):
     # Synthetic test profile only; no editing/grants and no user hardware.
+    # The disposable userdebug image may supply `su 0` for a single read-only
+    # command, avoiding disruptive adbd restarts while the UI runtime is active.
+    try:
+        if adb_short("shell","su","0","id","-u",timeout=8).strip()==b"0":
+            raw=adb_short("exec-out","su","0","cat","/data/user/0/"+PKG+"/shared_prefs/"+name+".xml",timeout=15)
+            adb_uid("2000")
+            return {x.get("name"):x.text if x.tag=="string" else x.get("value") for x in ET.fromstring(raw)}
+    except (sp.TimeoutExpired,sp.CalledProcessError):pass
     try:
         adb_short("root",timeout=20);time.sleep(2);adb_uid("0")
         raw=adb_short("exec-out","cat","/data/user/0/"+PKG+"/shared_prefs/"+name+".xml",timeout=15)
         return {x.get("name"):x.text if x.tag=="string" else x.get("value") for x in ET.fromstring(raw)}
     finally:
+        # Restart may already have succeeded despite non-zero adb reply. Poll
+        # standard UID first, then reconnect/retry unroot boundedly only if needed.
         try:adb_short("unroot",timeout=20)
-        except (sp.TimeoutExpired,sp.CalledProcessError):
+        except (sp.TimeoutExpired,sp.CalledProcessError):pass
+        try:adb_uid("2000")
+        except RuntimeError:
             try:adb_short("reconnect",timeout=10)
             except (sp.TimeoutExpired,sp.CalledProcessError):pass
-            adb_short("unroot",timeout=20)
-        time.sleep(2);adb_uid("2000")
+            try:adb_short("unroot",timeout=20)
+            except (sp.TimeoutExpired,sp.CalledProcessError):pass
+            adb_uid("2000")
 def long_ok(tag):
     # Test instrumentation belongs to the disposable fixture APK, not product.
     # It injects an ordinary real DPAD_CENTER down/up separated by 950ms,
@@ -221,13 +234,18 @@ def catalog_flow():
     key("DPAD_CENTER",1.5)
     prefs=read_prefs()
     req(FIXPKG not in prefs.get("favorites","").splitlines(),"Dock unpin not saved")
-    frame("home-unpinned")
-    key("DPAD_DOWN",1.4)
+    after_unpin=frame("home-unpinned")
+    w,h=after_unpin.size
+    header=after_unpin.crop((0,0,int(w*.47),int(h*.16)))
+    title=ocr_img(header.resize((header.width*2,header.height*2)),"after-unpin-header",psm="6")
+    # Actual native undocking can auto-open catalog with fixture already selected.
+    # Only open via Down if the screenshot header says we are still on Home.
+    if "приложения" not in title:key("DPAD_DOWN",1.4)
     txt=snap_ocr("catalog-open")
     assert_text(txt,"приложения","главная")
-    # open_library focuses first unpinned package, which is exactly our fixture.
     txt=long_ok("catalog-pin")
     assert_text(txt,"dock","переместить")
+    assert_text(txt,"qa native app","native app","000")
     key("DPAD_CENTER",1.2)
     prefs=read_prefs();req(FIXPKG in prefs.get("favorites","").splitlines(),"Pin not persisted")
     frame("catalog-pin-saved")
