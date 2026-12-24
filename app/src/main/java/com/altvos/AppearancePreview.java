@@ -19,6 +19,7 @@ final class AppearancePreview {
     synchronized boolean active(){return values.active();}
     synchronized boolean begin(){values.begin();return true;}
     synchronized boolean cancel(){values.cancel();return true;}
+    synchronized boolean reset(){return values.reset();}
     synchronized boolean apply(){
         if(!values.active())return false;
         // Only the dirty allowlisted visual keys; preserve unrelated concurrently

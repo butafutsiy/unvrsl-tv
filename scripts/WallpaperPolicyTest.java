@@ -74,6 +74,26 @@ public final class WallpaperPolicyTest {
         assert WallpaperPolicy.widgetForegroundMask(mixed,0,4,false)==3;
         assert WallpaperPolicy.widgetForegroundMask(new int[3],0,4,true)==0;
         assert WallpaperPolicy.widgetForegroundMask(white,0,5,true)==0;
+        // Layout follows actual placement, not fixed card-index brightness.
+        for(int width:new int[]{1280,1920}) {
+            int[] half=WallpaperPolicy.foregroundLuma(width,width*9/16,(x,y)->x<width/2?0xffffff:0);
+            assert WallpaperPolicy.clockInkLayout(half,0,3);
+            assert !WallpaperPolicy.clockInkLayout(half,0,4);
+            assert WallpaperPolicy.clockInkLayout(half,0,5);
+            assert !WallpaperPolicy.clockInkLayout(half,5,3);
+            assert WallpaperPolicy.clockInkLayout(white,0,0)&&WallpaperPolicy.clockInkLayout(white,0,1)&&WallpaperPolicy.clockInkLayout(white,0,6);
+            for(boolean centered:new boolean[]{false,true}){
+                assert WallpaperPolicy.widgetForegroundMaskLayout(half,0,1,centered,1,0)==1;
+                assert WallpaperPolicy.widgetForegroundMaskLayout(half,0,1,centered,1,2)==0;
+                for(int count=1;count<=4;count++)for(int mask=0;mask<(1<<count);mask++)for(int align=0;align<=2;align++){
+                    assert WallpaperPolicy.widgetForegroundMaskLayout(white,0,count,centered,mask,align)==(1<<count)-1;
+                    assert WallpaperPolicy.widgetRowDarkLayout(white,0,count,centered,mask,align);
+                    assert WallpaperPolicy.widgetForegroundMaskLayout(dark,0,count,centered,mask,align)==0;
+                    assert !WallpaperPolicy.widgetRowDarkLayout(dark,0,count,centered,mask,align);
+                }
+            }
+        }
+        assert WallpaperPolicy.widgetForegroundMaskLayout(new int[24],0,4,true,1,0)==0;
         System.out.println("Wallpaper policy tests passed");
     }
 }

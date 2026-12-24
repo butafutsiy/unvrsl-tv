@@ -8,11 +8,12 @@ final class WallpaperPolicy {
 
     // Sample bounded, distant TV text regions. Pixel data never leaves this device.
     interface PixelReader { int rgb(int x,int y) throws java.io.IOException; }
+    private static final int LAYOUT_GRID=64,LAYOUT_BASE=24,CLOCK_BASE=LAYOUT_BASE+LAYOUT_GRID*2;
     private static final int[][] INK_REGIONS = {{20,80,10,35},{35,65,91,97},{78,98,4,12}};
     static int[] foregroundLuma(int w,int h,PixelReader read) throws java.io.IOException {
         // First three samples serve the clock/footer. The next 20 cover
         // each 1..4-card row with and without centered clock using native geometry.
-        int[] out=new int[24];
+        int[] out=new int[CLOCK_BASE+3];
         if(w<=0||h<=0)return out;
         for(int i=0;i<INK_REGIONS.length;i++){
             int[] r=INK_REGIONS[i]; int total=0;
@@ -51,6 +52,32 @@ final class WallpaperPolicy {
             total+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
         }
         out[23]=total/39;
+        // Two bounded horizontal strips at the actual card interior heights.
+        // Each bin averages the existing three vertical sample positions;
+        // no bitmap retained or GL readback when rearranging widgets.
+        for(int mode=0;mode<2;mode++)for(int x=0;x<LAYOUT_GRID;x++){
+            int sum=0;
+            int px=Math.max(0,Math.min(w-1,Math.round(w*(x+.5f)/LAYOUT_GRID)));
+            float top=u*(1.10f+(mode==0?2.45f:1.55f));
+            for(int y=0;y<3;y++){
+                int py=Math.max(0,Math.min(h-1,Math.round(top+u*1.62f*(.18f+.64f*y/2))));
+                int rgb=read.rgb(px,py);
+                sum+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
+            }
+            out[LAYOUT_BASE+mode*LAYOUT_GRID+x]=sum/3;
+        }
+        // Additional clock anchors preserve the old center/top-right samples.
+        final int[][] anchors={{7,50,12,38},{50,93,12,38},{4,31,12,26}};
+        for(int i=0;i<anchors.length;i++){
+            int[] r=anchors[i];int sum=0;
+            for(int y=0;y<3;y++)for(int x=0;x<7;x++){
+                int px=Math.min(w-1,w*(r[0]+(r[1]-r[0])*x/6)/100);
+                int py=Math.min(h-1,h*(r[2]+(r[3]-r[2])*y/2)/100);
+                int rgb=read.rgb(px,py);
+                sum+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
+            }
+            out[CLOCK_BASE+i]=sum/21;
+        }
         return out;
     }
     static int widgetForegroundMask(int[] raw,int dim,int count,boolean centered){
@@ -74,6 +101,53 @@ final class WallpaperPolicy {
         java.util.Arrays.sort(luma);
         int median=count%2==1?luma[count/2]:(luma[count/2-1]+luma[count/2])/2;
         return bright*4>=count*3&&median>=1500;
+    }
+    // Wallpaper decode/cache is always 16:9. Match normalized widget geometry
+    // (3.48/5.22 units, .18 gap and .75 safe area), selecting bins within the
+    // text interior of each actual card rather than guessing by card index.
+    private static int[] widgetLayoutLuma(int[] raw,int count,boolean centered,int wideMask,int alignment){
+        if(count<1||count>4||raw.length<LAYOUT_BASE+2*LAYOUT_GRID)return new int[0];
+        wideMask&=(1<<count)-1;
+        float weight=count+.5f*Integer.bitCount(wideMask);
+        float cw=Math.min(3.48f,(16f-1.50f-.18f*(count-1))/weight);
+        float row=weight*cw+.18f*(count-1);
+        float left=alignment==0?.75f:alignment==2?16f-.75f-row:(16f-row)/2f;
+        int base=LAYOUT_BASE+(centered?0:LAYOUT_GRID);
+        int[] out=new int[count];
+        for(int i=0;i<count;i++){
+            float width=cw*((wideMask&(1<<i))!=0?1.5f:1f);
+            float start=left+.12f*width,end=left+.88f*width;
+            int sum=0,n=0;
+            for(int x=0;x<LAYOUT_GRID;x++){
+                float point=16f*(x+.5f)/LAYOUT_GRID;
+                if(point>=start&&point<=end){sum+=raw[base+x];n++;}
+            }
+            out[i]=n==0?0:sum/n;
+            left+=width+.18f;
+        }
+        return out;
+    }
+    static int widgetForegroundMaskLayout(int[] raw,int dim,int count,boolean centered,int wideMask,int alignment){
+        if(wideMask==0&&alignment==1)return widgetForegroundMask(raw,dim,count,centered);
+        int[] luma=widgetLayoutLuma(raw,count,centered,wideMask,alignment);
+        int factor=10-Math.max(0,Math.min(5,dim)),mask=0;
+        for(int i=0;i<luma.length;i++) if(luma[i]*factor>=1250)mask|=1<<i;
+        return mask;
+    }
+    static boolean widgetRowDarkLayout(int[] raw,int dim,int count,boolean centered,int wideMask,int alignment){
+        if(wideMask==0&&alignment==1)return widgetRowDark(raw,dim,count,centered);
+        int[] luma=widgetLayoutLuma(raw,count,centered,wideMask,alignment);
+        if(luma.length==0)return false;
+        int factor=10-Math.max(0,Math.min(5,dim)),bright=0;
+        for(int i=0;i<luma.length;i++){luma[i]*=factor;if(luma[i]>=1400)bright++;}
+        java.util.Arrays.sort(luma);
+        int median=count%2==1?luma[count/2]:(luma[count/2-1]+luma[count/2])/2;
+        return bright*4>=count*3&&median>=1500;
+    }
+    static boolean clockInkLayout(int[] raw,int dim,int position){
+        int index=position==1?2:position>=3&&position<=5?CLOCK_BASE+position-3:0;
+        int factor=10-Math.max(0,Math.min(5,dim));
+        return raw.length>index&&raw[index]*factor>=1400;
     }
     static int foregroundMask(int[] raw,int dim){
         int factor=10-Math.max(0,Math.min(5,dim)), mask=0;

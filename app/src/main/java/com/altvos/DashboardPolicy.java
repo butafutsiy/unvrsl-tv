@@ -61,10 +61,29 @@ final class DashboardPolicy {
     static int nextWidgetInkMode(int raw,int direction){return Math.floorMod(widgetInkMode(raw)+(direction<0?-1:1),3);}
     static int clockPosition(boolean shown,boolean center){return !shown?2:center?0:1;}
     static int nextClockPosition(boolean shown,boolean center,int direction){return Math.floorMod(clockPosition(shown,center)+(direction<0?-1:1),3);}
+    // Independent positional presets; retain the old clock/center flags so
+    // updates from code26 reopen exactly where the user left the clock.
+    static final int[] CLOCK_POSITIONS={0,6,3,4,5,1,2};
+    static boolean largeClock(int position){return position==0||position==3||position==4||position==6;}
+    static int clockPosition(boolean shown,boolean center,int raw){
+        if(!shown)return 2;
+        if(raw>=0&&raw<=6&&raw!=2&&largeClock(raw)==center)return raw;
+        return clockPosition(shown,center);
+    }
+    static int nextClockPosition(boolean shown,boolean center,int raw,int direction){
+        int current=clockPosition(shown,center,raw),index=0;
+        for(int i=0;i<CLOCK_POSITIONS.length;i++)if(CLOCK_POSITIONS[i]==current)index=i;
+        return CLOCK_POSITIONS[Math.floorMod(index+(direction<0?-1:1),CLOCK_POSITIONS.length)];
+    }
+    static int alignment(int raw){return raw>=0&&raw<3?raw:1;}
+    static int nextAlignment(int raw,int direction){return Math.floorMod(alignment(raw)+(direction<0?-1:1),3);}
+    static int glassStyle(int raw){return raw>=0&&raw<3?raw:0;}
+    static int nextGlassStyle(int raw,int direction){return Math.floorMod(glassStyle(raw)+(direction<0?-1:1),3);}
+    static boolean canWide(String id){return "weather".equals(id)||"news".equals(id)||"media".equals(id);}
     static int clockSize(int raw){return Math.max(0,Math.min(4,raw));}
     static int nextClockSize(int raw,int direction){return clockSize(clockSize(raw)+(direction<0?-1:1));}
-    static int clockStyle(int raw){return raw>=0&&raw<3?raw:0;}
-    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),3);}
+    static int clockStyle(int raw){return raw>=0&&raw<6?raw:0;}
+    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),6);}
     static boolean inlineWeather(boolean clockEnabled,boolean centered,boolean inlineEnabled) {
         return clockEnabled && centered && inlineEnabled;
     }

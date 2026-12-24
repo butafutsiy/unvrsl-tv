@@ -108,12 +108,30 @@ final class DashboardWidgets {
         refresh(false);
     }
     boolean centerClock(){return host.appearance().bool(true,"center_clock",true);}
+    int clockPosition(){return DashboardPolicy.clockPosition(host.appearance().bool(false,"clock",true),centerClock(),host.appearance().integer(true,"clock_position",-1));}
+    boolean changeClockPosition(int direction){
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            int next=DashboardPolicy.nextClockPosition(stage.bool(false,"clock",true),centerClock(),stage.integer(true,"clock_position",-1),direction);
+            stage.put(false,"clock",next!=2);
+            if(next!=2){stage.put(true,"center_clock",DashboardPolicy.largeClock(next));stage.put(true,"clock_position",next);}
+            return true;
+        }
+    }
+    int widgetAlignment(){return DashboardPolicy.alignment(host.appearance().integer(true,"widget_alignment",1));}
+    int widgetGlassStyle(){return DashboardPolicy.glassStyle(host.appearance().integer(true,"widget_glass_style",0));}
+    boolean wide(String id){return DashboardPolicy.canWide(id)&&host.appearance().bool(true,"wide_"+id,false);}
+    int wideMask(){int mask=0,index=0;for(String id:visibleIds()){if(wide(id))mask|=1<<index;index++;}return mask;}
+    int[] appearanceSnapshot(){return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),wideMask()};}
+    private static final String[] CLOCK_POS_LABELS={"Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже"};
+    private static final String[] WIDGET_ALIGNMENT={"Слева","По центру","Справа"};
+    private static final String[] GLASS_STYLES={"Прозрачное","Матовое","Мягкое"};
     int clockStyle(){return DashboardPolicy.clockStyle(host.appearance().integer(true,"clock_style",0));}
     int widgetInkMode(){return DashboardPolicy.widgetInkMode(host.appearance().integer(true,"widget_ink_mode",0));}
     private static final String[] WIDGET_INK_MODES={"Авто","Белый","Тёмный"};
     int clockSize(){return DashboardPolicy.clockSize(host.appearance().integer(true,"clock_size",2));}
     private static final String[] CLOCK_SIZES={"Очень маленький","Маленький","Средний","Большой","Очень большой"};
-    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный"};
+    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный","Узкий","Моноширинный","Разреженный"};
     boolean centerWeather(){return host.appearance().bool(true,"center_weather",true);}
     private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
     String centerWeatherCaption(){
@@ -147,10 +165,10 @@ final class DashboardWidgets {
             String state;
             if(id.equals("weather")&&centerWeatherActive())state="У часов";
             else if(id.equals("vpn")&&vpnPlacement()!=2)
-                state=vpnPlacement()==1?"Сверху":"Только в панели";
+                state=vpnPlacement()==1?"Сверху":"В панели";
             else if(position<0)state="Скрыт";
-            else state=visible>=0?"На главном":"Вне первых 4";
-            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible;
+            else state=visible>=0?"На главном":"Вне ряда";
+            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible+"\n"+(DashboardPolicy.canWide(id)?(wide(id)?"Широкий":"Обычный"):"Обычный");
         }
     }
 
@@ -193,7 +211,21 @@ final class DashboardWidgets {
     }
     private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
     private static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
-    private JSONObject cached(String id) { try{return new JSONObject(prefs.getString("data_"+id,"{}"));}catch(Exception e){return new JSONObject();} }
+    private final Object cacheLock=new Object();
+    private final String[] cacheSource=new String[3];
+    private final JSONObject[] cacheParsed=new JSONObject[3];
+    private static final JSONObject EMPTY_PROVIDER=new JSONObject();
+    private JSONObject cached(String id) {
+        final int index="weather".equals(id)?0:"rates".equals(id)?1:"news".equals(id)?2:-1;
+        if(index<0)return EMPTY_PROVIDER;
+        String raw;try{raw=prefs.getString("data_"+id,"{}");}catch(RuntimeException invalid){raw="{}";}
+        if(raw==null)raw="{}";
+        synchronized(cacheLock){
+            if(cacheParsed[index]!=null&&raw.equals(cacheSource[index]))return cacheParsed[index];
+            JSONObject parsed;try{parsed=new JSONObject(raw);}catch(Exception invalid){parsed=new JSONObject();}
+            cacheSource[index]=raw;cacheParsed[index]=parsed;return parsed;
+        }
+    }
     private String status(String id,JSONObject d,long ttl) {
         return d.optLong("received",0)==0 ? (isRunning(id)?"Загрузка…":"Нет данных")
             : (prefs.getBoolean("error_"+id,false)||DashboardPolicy.stale(System.currentTimeMillis(),d.optLong("received"),ttl)) ? "Из кэша" : "";
@@ -242,8 +274,11 @@ final class DashboardWidgets {
         synchronized(this){
             if(closed)return;
             long interval=n==0?15*MINUTE:n==1?30*MINUTE:20*MINUTE;
+            // Avoid touching/parsing provider payloads while the existing
+            // request or refresh throttle already settles eligibility.
+            if(running[n] || now-lastAttempt[n]<(forced?15_000:interval))return;
             JSONObject previous=cached(id);
-            if(running[n] || now-lastAttempt[n]<(forced?15_000:interval) || (!forced && !DashboardPolicy.stale(now,previous.optLong("received"),interval)))return;
+            if(!forced && !DashboardPolicy.stale(now,previous.optLong("received"),interval))return;
             running[n]=true;lastAttempt[n]=now;
             String requestCity=city();
             worker.execute(()->{
@@ -344,12 +379,14 @@ final class DashboardWidgets {
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
         rows.add(row("Живой предпросмотр",host.appearancePreviewActive()?"Не сохранено":"","preview:begin"));
         if(page.equals("widgets")){
-            rows.add(row("Часы по центру",centerClock()?"Вкл.":"Выкл.","widget:clock"));
+            rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
             rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
             rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"widget:clockSize"));
             rows.add(row("Погода рядом с часами",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
             for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
             rows.add(row("Порядок карточек",visibleIds().size()+" / 4","page:widgets-order"));
+            rows.add(row("Выравнивание виджетов",WIDGET_ALIGNMENT[widgetAlignment()],"widget:align"));
+            rows.add(row("Материал виджетов",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
             rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
@@ -364,6 +401,7 @@ final class DashboardWidgets {
                 return rows.toArray(new DeviceSettings.Row[0]);
             }
             rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",widgetState(id),"widget:show:"+id));
+            if(DashboardPolicy.canWide(id))rows.add(row("Размер карточки",wide(id)?"Широкий":"Обычный","widget:size:"+id));
             if(enabled(id)&&!visibleIds().contains(id)&&!(id.equals("weather")&&centerWeatherActive())) rows.add(row("Порядок карточек","Вне первых 4","page:widgets-order"));
             if(id.equals("weather")&&centerWeatherActive())rows.add(row("Сейчас погода","У часов",""));
             if(id.equals("spotify")){
@@ -424,7 +462,10 @@ final class DashboardWidgets {
         if(action.startsWith("widget:mediaOpen:")){configureMedia();return media.apply("open:"+action.substring(17));}
         if(action.startsWith("widget:mediaCard:")){configureMedia();return media.apply("card:"+action.substring(17));}
         if(action.equals("widget:vpnPlacement")){host.appearance().put(true,"vpn_placement",DashboardPolicy.nextVpnPlacement(vpnPlacement(),direction));return true;}
-        if(action.equals("widget:clock")){host.appearance().put(true,"center_clock",!centerClock());return true;}
+        if(action.equals("widget:clock"))return changeClockPosition(direction);
+        if(action.equals("widget:align")){host.appearance().put(true,"widget_alignment",DashboardPolicy.nextAlignment(widgetAlignment(),direction));return true;}
+        if(action.equals("widget:glassStyle")){host.appearance().put(true,"widget_glass_style",DashboardPolicy.nextGlassStyle(widgetGlassStyle(),direction));return true;}
+        if(action.startsWith("widget:size:")){String id=action.substring(12);if(!DashboardPolicy.canWide(id))return false;host.appearance().put(true,"wide_"+id,!wide(id));return true;}
         if(action.equals("widget:clockStyle")){host.appearance().put(true,"clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction));return true;}
         if(action.equals("widget:inkMode")){host.appearance().put(true,"widget_ink_mode",DashboardPolicy.nextWidgetInkMode(widgetInkMode(),direction));return true;}
         if(action.equals("widget:clockSize")){host.appearance().put(true,"clock_size",DashboardPolicy.nextClockSize(clockSize(),direction));return true;}

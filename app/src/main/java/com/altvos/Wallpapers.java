@@ -39,6 +39,15 @@ final class Wallpapers {
         return enabled()?WallpaperPolicy.widgetForegroundMask(foreground,value("dim"),count,centered):0;
     }
     synchronized boolean widgetRowDark(int count,boolean centered) {return enabled()&&WallpaperPolicy.widgetRowDark(foreground,value("dim"),count,centered);}
+    synchronized boolean clockInkLayout(int position){
+        return enabled()&&WallpaperPolicy.clockInkLayout(foreground,value("dim"),position);
+    }
+    synchronized int widgetForegroundMaskLayout(int count,boolean centered,int wideMask,int alignment){
+        return enabled()?WallpaperPolicy.widgetForegroundMaskLayout(foreground,value("dim"),count,centered,wideMask,alignment):0;
+    }
+    synchronized boolean widgetRowDarkLayout(int count,boolean centered,int wideMask,int alignment){
+        return enabled()&&WallpaperPolicy.widgetRowDarkLayout(foreground,value("dim"),count,centered,wideMask,alignment);
+    }
     boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
     boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
     int value(String key) { return "dim".equals(key)?host.appearance().integer(false,"dim",0):phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }

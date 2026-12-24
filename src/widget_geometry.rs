@@ -1,17 +1,27 @@
 /// Unfocused card crop in normalized screen coordinates. Keep this in sync
 /// with Dashboard's shared TV design-unit geometry in ui/widgets.slint.
-pub(crate) fn widget_crops(w: i32, h: i32, count: usize, clock: bool) -> Vec<[f32; 4]> {
-    if w <= 0 || h <= 0 || count == 0 || count > 4 {
-        return Vec::new();
-    }
-    let (w,h) = (w as f32,h as f32);
-    let u = (w / 16.).min(h / 9.);
-    let n = count as f32;
-    let gap = u * 0.18;
-    let cw = (u*3.48).min((w-u*1.50-gap*(n-1.))/n);
-    let row = n*cw+gap*(n-1.);
-    let y = u * (1.10 + if clock {2.45} else {1.55});
-    (0..count).map(|i| [(w-row)*0.5/w+i as f32*(cw+gap)/w,y/h,cw/w,u*1.62/h]).collect()
+pub(crate) fn widget_crops(w:i32,h:i32,count:usize,clock:bool)->Vec<[f32;4]> {
+    widget_crops_layout(w,h,count,clock,0,1)
+}
+
+/// Native normalized card geometry. Bit i of wide_mask describes the visible
+/// card at slot i, not a persisted id/index. 0/1/2 = left/center/right.
+pub(crate) fn widget_crops_layout(w:i32,h:i32,count:usize,clock:bool,wide_mask:u8,alignment:i32)->Vec<[f32;4]> {
+    if w<=0||h<=0||count==0||count>4{return Vec::new();}
+    let (w,h)=(w as f32,h as f32);
+    let u=(w/16.).min(h/9.);
+    let gap=u*0.18;
+    let weights=(0..count).map(|i|if wide_mask&(1<<i)!=0{1.5}else{1.}).collect::<Vec<f32>>();
+    let n=weights.iter().sum::<f32>();
+    let cw=(u*3.48).min((w-u*1.50-gap*(count-1) as f32)/n);
+    let row=n*cw+gap*(count-1) as f32;
+    let mut x=match alignment{0=>u*0.75,2=>w-u*0.75-row,_=>(w-row)*0.5};
+    let y=u*(1.10+if clock{2.45}else{1.55});
+    weights.into_iter().map(|weight|{
+        let width=cw*weight;
+        let crop=[x/w,y/h,width/w,u*1.62/h];
+        x+=width+gap;crop
+    }).collect()
 }
 
 /// Exact preview-tray glass crop, synchronized with launcher.slint.
@@ -35,6 +45,31 @@ mod tests {
         assert!((a[2]*16.-9.90).abs()<0.00001);
         assert!((a[3]*9.-0.84).abs()<0.00001);
         assert!(preview_tray_crop(0,720).is_none());
+    }
+    #[test]
+    fn bounded_weighted_layouts_no_overlap_at_both_resolutions() {
+        for n in 1..=4 {
+            for mask in 0..(1<<n) {
+                for alignment in 0..=2 {
+                    for clock in [true,false] {
+                        let a=widget_crops_layout(1280,720,n,clock,mask,alignment);
+                        let b=widget_crops_layout(1920,1080,n,clock,mask,alignment);
+                        for (p,q) in a.iter().zip(b.iter()) {
+                            for (v,w) in p.iter().zip(q.iter()){assert!((v-w).abs()<0.00001);}
+                            assert!(p[0]>=0.75/16.-0.00001);
+                            assert!(p[0]+p[2]<=1.-0.75/16.+0.00001);
+                            assert!(p[2]>=2.49/16.);
+                        }
+                        assert!(a.windows(2).all(|p|p[0][0]+p[0][2]<p[1][0]));
+                        if alignment==0{assert!((a[0][0]-0.75/16.).abs()<0.00001);}
+                        if alignment==2{assert!((a[n-1][0]+a[n-1][2]-(1.-0.75/16.)).abs()<0.00001);}
+                        if mask==0 && alignment==1 {assert_eq!(a,widget_crops(1280,720,n,clock));}
+                    }
+                }
+            }
+        }
+        let pair=widget_crops_layout(1280,720,2,false,1,1);
+        assert!((pair[0][2]/pair[1][2]-1.5).abs()<0.0001);
     }
     #[test]
     fn uniform_resolution_and_centered_cards() {

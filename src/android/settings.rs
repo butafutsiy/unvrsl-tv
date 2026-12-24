@@ -82,11 +82,12 @@ impl State {
             let text=JString::from(env.call_method(a,"dashboardPreviewWidgetInfo","(I)Ljava/lang/String;",&[JValue::Int(index)])?.l()?);
             let result:String=env.get_string(&text)?.into();Ok(result)
         }) {
-            let mut fields=value.splitn(4,'\n');
+            let mut fields=value.splitn(5,'\n');
             ui.set_preview_widget_label(fields.next().unwrap_or("Виджет").into());
             ui.set_preview_widget_state(fields.next().unwrap_or("-").into());
             ui.set_preview_widget_place(fields.next().unwrap_or("Место -").into());
             ui.set_preview_widget_visible_index(fields.next().and_then(|v|v.parse::<i32>().ok()).unwrap_or(-1));
+            ui.set_preview_widget_size_label(fields.next().unwrap_or("Обычный").into());
         }
     }
 
@@ -107,7 +108,7 @@ impl State {
         ui.set_preview_hero(index.and_then(|i|self.apps.get(i)).map_or(0,|app|app.id as i32));
         ui.set_preview_gear(index.is_some_and(|i|self.apps[i].package==PACKAGE));
         ui.set_preview_youtube(index.is_some_and(|i|self.apps[i].package=="com.google.android.youtube.tv"));
-        if !ui.get_preview_session() {ui.set_preview_widget_mode(false);ui.set_preview_widget_index(0);}
+        if !ui.get_preview_session() {ui.set_preview_mode(0);ui.set_preview_widget_index(0);}
         ui.set_preview_session(true);
         ui.set_preview_control_index(1);
         ui.set_preview_active(true);
@@ -124,12 +125,22 @@ impl State {
             if !ui.get_preview_active() {return;}
             let delta=if direction<0 {-1} else {1};
             if control==0 {
-                ui.set_preview_widget_mode(!ui.get_preview_widget_mode());
+                ui.set_preview_mode((ui.get_preview_mode()+delta).rem_euclid(3));
                 self.refresh_preview_widget(ui);
                 self.android.navigation_sound(0,0);
                 return;
             }
-            if ui.get_preview_widget_mode() {
+            if ui.get_preview_mode()==2 {
+                let id=Self::preview_widget_id(ui);
+                if control==1 && ui.get_preview_widget_visible_index()<0 {ui.set_message("Сначала покажите карточку".into());return;}
+                let action=match control {1=>format!("widget:size:{id}"),2=>"widget:align".into(),_=>"widget:glassStyle".into()};
+                if !self.preview_command(&action,delta) {
+                    ui.set_message("Для этой карточки доступен обычный размер".into());return;
+                }
+                self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
+                self.android.navigation_sound(0,-delta);return;
+            }
+            if ui.get_preview_mode()==1 {
                 if control==1 {
                     ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(7));
                     self.refresh_preview_widget(ui);self.android.navigation_sound(0,-delta);return;
@@ -161,11 +172,16 @@ impl State {
             if !ui.get_preview_active() {return;}
             ui.set_preview_active(false);self.show_page(ui,ui.get_setting_index());return;
         }
-        let action=match control {5=>"preview:cancel",6=>"preview:apply",_=>return};
-        if control==6 && !ui.get_preview_active() {return;}
+        if control==5 {
+            if !ui.get_preview_active() || !self.preview_command("preview:reset",0) {return;}
+            self.android.preferences(ui);self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
+            self.android.navigation_sound(0,0);return;
+        }
+        let action=match control {6=>"preview:cancel",7=>"preview:apply",_=>return};
+        if control==7 && !ui.get_preview_active() {return;}
         if !self.preview_command(action,0) {
             // A cancellation from lifecycle may already have occurred in Java.
-            if control!=5 || self.java_preview_active() {
+            if control!=6 || self.java_preview_active() {
                 ui.set_message("Не удалось завершить предпросмотр".into());
                 return;
             }
@@ -289,7 +305,7 @@ impl State {
         ui.set_message("".into());
         if index < 0 {
             if ui.get_preview_session() {
-                self.appearance_preview(ui,5,0);
+                self.appearance_preview(ui,6,0);
                 return;
             }
             self.settings.stack.pop();
@@ -377,6 +393,11 @@ impl State {
                 .unwrap_or(false);
             if !ok {
                 ui.set_message("Действие недоступно на этом устройстве".into());
+            } else if row.action == "vpn-tile:toggle" {
+                // Requery real apps plus the optional action immediately,
+                // keeping settings stack, retained focus and phone revision.
+                self.refresh(ui);
+                self.show_page(ui,index);
             } else if row.action.starts_with("timeout:") && ui.get_section() == "interval" {
                 self.setting(ui, -1, 0);
             } else if row.action.starts_with("toggle:")

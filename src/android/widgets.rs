@@ -10,10 +10,14 @@ impl Android {
         }
         let count=ui.get_dashboard_cards().row_count().min(4) as i32;
         let centered=ui.get_enable_clock()&&ui.get_center_clock();
-        if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperWidgetRowDark","(IZ)Z",
-            &[JValue::Int(count),JValue::Bool(u8::from(centered))])?.z()) {ui.set_widget_row_dark(dark);}
-        if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetInk","(IZ)I",
-            &[JValue::Int(count),JValue::Bool(u8::from(centered))])?.i()) {
+        let position=ui.get_dashboard_clock_position();
+        if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperClockInkLayout","(I)Z",&[JValue::Int(position)])?.z()) {ui.set_center_dark_ink(dark);}
+        let wide=ui.get_dashboard_card_sizes().iter().take(4).enumerate().fold(0_i32,|mask,(i,v)|mask|(if v>0 {1<<i}else{0}));
+        let alignment=ui.get_dashboard_alignment();
+        if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperWidgetRowDarkLayout","(IZII)Z",
+            &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(wide),JValue::Int(alignment)])?.z()) {ui.set_widget_row_dark(dark);}
+        if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetInkLayout","(IZII)I",
+            &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(wide),JValue::Int(alignment)])?.i()) {
             let ink=(0..4).map(|i|mask&(1<<i)!=0).collect::<Vec<_>>();
             let old=ui.get_widget_dark_inks();
             if old.row_count()!=ink.len() || !old.iter().eq(ink.iter().copied()) {
@@ -26,18 +30,27 @@ impl Android {
         if ui.get_setup_page() >= 0 || !ui.get_active() {
             return;
         }
-        if let Ok(mode)=self.call(|env,a|env.call_method(a,"dashboardWidgetInkMode","()I",&[])?.i()) {ui.set_widget_ink_mode(mode.clamp(0,2));}
-        if let Ok(vpn)=self.call(|env,a|env.call_method(a,"dashboardVpnPlacement","()I",&[])?.i()) {
-            ui.set_vpn_placement(vpn.clamp(0,2));
-        }
-        if let Ok(size)=self.call(|env,a|env.call_method(a,"dashboardClockSize","()I",&[])?.i()) {
-            ui.set_dashboard_clock_size(size.clamp(0,4));
-        }
-        if let Ok(style)=self.call(|env,a|env.call_method(a,"dashboardClockStyle","()I",&[])?.i()) {
-            ui.set_dashboard_clock_style(style.clamp(0,2));
-        }
-        if let Ok(center) = self.call(|env, a| env.call_method(a,"dashboardCenterClock","()Z",&[])?.z()) {
-            if center != ui.get_center_clock() { ui.set_center_clock(center); }
+        // A single typed JNI snapshot replaces five repeated bridge calls.
+        // Sizes are aligned to the same authoritative visible-card order.
+        if let Ok(values)=self.call(|env,a| {
+            let array=JIntArray::from(env.call_method(a,"dashboardAppearance","()[I",&[])?.l()?);
+            let mut values=[0;8];
+            env.get_int_array_region(&array,0,&mut values)?;Ok(values)
+        }) {
+            ui.set_widget_ink_mode(values[0].clamp(0,2));
+            ui.set_vpn_placement(values[1].clamp(0,2));
+            ui.set_dashboard_clock_size(values[2].clamp(0,4));
+            ui.set_dashboard_clock_style(values[3].clamp(0,5));
+            let position=values[4].clamp(0,6);
+            ui.set_dashboard_clock_position(position);
+            ui.set_center_clock(matches!(position,0|3|4|6));
+            ui.set_dashboard_alignment(values[5].clamp(0,2));
+            ui.set_dashboard_glass_style(values[6].clamp(0,2));
+            let sizes=(0..4).map(|i|(values[7]&(1<<i)!=0) as i32).collect::<Vec<_>>();
+            let old=ui.get_dashboard_card_sizes();
+            if old.row_count()!=sizes.len() || !old.iter().eq(sizes.iter().copied()) {
+                ui.set_dashboard_card_sizes(ModelRc::new(VecModel::from(sizes)));
+            }
         }
         if let Ok(rows) = self.call(|env, a| -> JniResult<Vec<DashboardCard>> {
             let array = JObjectArray::from(env.call_method(a,"dashboardCards","()[Lcom/altvos/DashboardWidgets$Card;",&[])?.l()?);
@@ -76,8 +89,8 @@ impl Android {
                 ui.set_spotify_artwork(image);ui.set_spotify_artwork_key(key.into());
             }
         }
-        if let Ok(date)=self.caption("dashboardDate") { ui.set_dashboard_date(date.into()); }
-        if let Ok(clock)=self.caption("dashboardClockText") { ui.set_dashboard_clock(clock.into()); }
+        if let Ok(date)=self.caption("dashboardDate") { if ui.get_dashboard_date()!=date.as_str(){ui.set_dashboard_date(date.into());} }
+        if let Ok(clock)=self.caption("dashboardClockText") { if ui.get_dashboard_clock()!=clock.as_str(){ui.set_dashboard_clock(clock.into());} }
         self.refresh_wall_ink(ui);
     }
 }

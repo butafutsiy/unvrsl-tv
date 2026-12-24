@@ -9,8 +9,8 @@ pub(super) const SIZE: [i32; 2] = [384, 180];
 
 #[derive(Default)]
 pub(super) struct WidgetGlass {
-    textures: Vec<glow::Texture>,
-    last: Option<(Scene, usize, bool)>,
+    textures: Vec<(glow::Texture,[i32;2])>,
+    last: Option<(Scene,usize,bool,u8,i32,i32)>,
     failed: bool,
 }
 
@@ -24,39 +24,55 @@ impl WidgetGlass {
         self.last = None;
     }
     pub(super) fn release(&mut self, gl: &Context) {
-        for t in self.textures.drain(..) {
+        for (t,_) in self.textures.drain(..) {
             unsafe { gl.delete_texture(t) };
         }
         self.last = None;
     }
     pub(super) fn render(
         &mut self, gl: &Context, ui: &Launcher, mut scene: Scene,
-        mut draw: impl FnMut(glow::Texture, [f32;4]) -> Result<(),String>,
+        mut draw: impl FnMut(glow::Texture,[f32;4],[i32;2],f32) -> Result<(),String>,
     ) {
         // Float entrance and selection animations are not cache keys; start
         // at rest and use ordinary mask until the first material is ready.
         let count = ui.get_dashboard_cards().row_count();
         let clock = ui.get_enable_clock() && ui.get_center_clock();
-        if !ui.get_dashboard_glass_visible() || scene.entrance != 1. || scene.frame != 0 || count == 0 || count > 4 {
-            self.clear(gl, ui);
-            return;
+        if !ui.get_active() || !ui.get_enable_glass() || count == 0 || count > 4 {
+            self.clear(gl, ui); return;
         }
+        // Hidden Home (CC/settings/library) does not paint these images. Keep
+        // at most four bounded textures parked while the activity is foreground;
+        // a new key redraws them before repaint, and pause/context loss releases.
+        if !ui.get_dashboard_glass_visible() {return;}
+        if scene.entrance != 1. || scene.frame != 0 {self.clear(gl,ui);return;}
         if self.failed { return; }
         // Dock position and its focused glint do not change widget crops.
         scene.top=0.;scene.width=0.;scene.height=0.;
-        let key=(scene,count,clock);
+        let model=ui.get_dashboard_card_sizes();
+        let mask=(0..count).fold(0u8,|acc,i|if model.row_data(i)==Some(1){acc|(1<<i)}else{acc});
+        let alignment=ui.get_dashboard_alignment().clamp(0,2);
+        let style=ui.get_dashboard_glass_style().clamp(0,2);
+        let key=(scene,count,clock,mask,alignment,style);
         if self.last==Some(key) { return; }
-        let crops=crate::widget_geometry::widget_crops(scene.size[0],scene.size[1],count,clock);
+        let crops=crate::widget_geometry::widget_crops_layout(scene.size[0],scene.size[1],count,clock,mask,alignment);
         if crops.len()!=count { self.clear(gl,ui); return; }
-        let allocate=self.textures.len()!=count;
+        // Preserve the original texture size by default; wide cards receive
+        // enough horizontal samples without exceeding 576×180 per card.
+        let sizes=crops.iter().map(|crop|{
+            if mask==0 {return SIZE;}
+            let aspect=(crop[2]*scene.size[0] as f32)/(crop[3]*scene.size[1] as f32);
+            let width=((aspect*180./32.).round() as i32*32).clamp(288,576);
+            [width,180]
+        }).collect::<Vec<_>>();
+        let allocate=self.textures.len()!=count||self.textures.iter().zip(&sizes).any(|((_,old),new)|old!=new);
         if allocate { self.clear(gl,ui); }
         let result=(|| {
             if allocate {
                 // The unsized RGBA/UNSIGNED_BYTE format is valid on ES2 and ES3.
                 // Do not infer a supported storage format from a host version string.
-                for _ in 0..count {self.textures.push(rgba_texture(gl,SIZE[0],SIZE[1],None,glow::RGBA)?);}
+                for &size in &sizes {self.textures.push((rgba_texture(gl,size[0],size[1],None,glow::RGBA)?,size));}
             }
-            for (&t,crop) in self.textures.iter().zip(crops) { draw(t,crop)?; }
+            for (&(t,size),crop) in self.textures.iter().zip(crops) { draw(t,crop,size,1.+style as f32)?; }
             Ok::<(),String>(())
         })();
         if let Err(e)=result {
@@ -65,8 +81,8 @@ impl WidgetGlass {
             return;
         }
         if allocate {
-            let images=self.textures.iter().map(|t|unsafe {
-                BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(t.0,[SIZE[0] as u32,SIZE[1] as u32].into()).build()
+            let images=self.textures.iter().map(|(t,size)|unsafe {
+                BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(t.0,[size[0] as u32,size[1] as u32].into()).build()
             }).collect::<Vec<_>>();
             ui.set_widget_glass(ModelRc::new(VecModel::from(images)));
         }
@@ -105,10 +121,11 @@ impl TrayGlass {
     ) {
         // Video during transition is not a cacheable surface; the native
         // fallback remains visible until an actual stationary backdrop exists.
-        if !ui.get_preview_tray_glass_visible() || scene.entrance != 1. || scene.frame != 0 {
-            self.clear(gl, ui);
-            return;
+        if !ui.get_active() || !ui.get_enable_glass() || !ui.get_preview_session() {
+            self.clear(gl,ui);return;
         }
+        if !ui.get_preview_tray_glass_visible() {return;}
+        if scene.entrance != 1. || scene.frame != 0 {self.clear(gl,ui);return;}
         if self.failed { return; }
         scene.top=0.;scene.width=0.;scene.height=0.;
         if self.last==Some(scene) { return; }

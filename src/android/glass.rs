@@ -95,7 +95,7 @@ fn wallpaper_frame(
         })
         .unwrap_or(0);
     ui.set_loading_wall(status < 0);
-    if status>0 { android.refresh_wall_ink(ui); }
+    if status>0 && status!=current { android.refresh_wall_ink(ui); }
     status
 }
 
@@ -531,6 +531,7 @@ struct Glass {
     entrance: glow::UniformLocation,
     layer: glow::UniformLocation,
     wall: i32,
+    wall_size:[i32;2],
     art: Option<[glow::Texture; 2]>,
     output: glow::Texture,
     framebuffer: glow::Framebuffer,
@@ -723,6 +724,7 @@ impl Glass {
                 entrance,
                 layer,
                 wall: 0,
+                wall_size:[0,0],
                 art: None,
                 parked: false,
                 output,
@@ -776,8 +778,8 @@ impl Glass {
         self.set_parked(false);
         // Keep processing wallpaper uploads and video shutdown even under Settings.
         if ui.get_settings_opaque() && !ui.get_check_wall() && !self.streaming {
-            self.widgets.clear(&self.gl,ui);
-            self.tray.clear(&self.gl,ui);
+            if !ui.get_enable_glass() || !ui.get_active() {self.widgets.clear(&self.gl,ui);}
+            if !ui.get_enable_glass() || !ui.get_active() || !ui.get_preview_session() {self.tray.clear(&self.gl,ui);}
             if let Some(damage) = &mut self.damage {
                 damage.reset();
             }
@@ -797,6 +799,7 @@ impl Glass {
                 }
             }
             self.wall = 0;
+            self.wall_size=[0,0];
         }
         if custom {
             if self.art.is_none() {
@@ -805,9 +808,11 @@ impl Glass {
                     texture(gl, 1, 1, None).inspect_err(|_| unsafe { gl.delete_texture(art) })?;
                 self.art = Some([art, soft]);
                 self.wall = -1;
+                self.wall_size=[0,0];
             }
-            if ui.get_check_wall() || self.last.is_none_or(|(last, _)| last.size != scene.size) {
+            if ui.get_check_wall() || self.wall_size != scene.size {
                 ui.set_check_wall(false);
+                self.wall_size=scene.size;
                 let [art, soft] = self.art.unwrap();
                 let status =
                     wallpaper_frame(android, ui, self.wall, w, h, art, soft.0.get() as i32);
@@ -955,7 +960,7 @@ impl Glass {
                 if error!=glow::NO_ERROR {return Err(format!("Widget draw GL {error:#x}"));}
                 Ok(())
             };
-            self.widgets.render(gl,ui,scene,|target,crop|draw_crop(target,crop,widgets::SIZE,1.));
+            self.widgets.render(gl,ui,scene,|target,crop,size,mode|draw_crop(target,crop,size,mode));
             // Preview tray uses mode 0, the original Dock material.
             self.tray.render(gl,ui,scene,|target,crop|draw_crop(target,crop,widgets::TRAY_SIZE,0.));
             gl.uniform_1_f32(Some(&self.widget_mode),0.);

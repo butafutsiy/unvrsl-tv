@@ -121,7 +121,10 @@ final class PhoneCompanion {
         homeReady=home;
         Listener l=listener;
         if(l==null||l.state.expired(now())||!home||!eligibleForeground()){
-            command.set(0);cancelCatalogue();return 0;
+            command.set(0);cancelCatalogue();
+            // Negative sentinel is only a native polling cadence hint, not
+            // a phone command. Pair/open remains responsive at 100ms.
+            return (l==null&&!opened.get()||l!=null&&l.state.expired(now()))?-1:0;
         }
         int direct=command.getAndSet(0);
         if(direct!=0)return direct;

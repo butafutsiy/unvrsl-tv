@@ -172,7 +172,7 @@ impl Dock {
                 Ok(())
             })
         };
-        self.widgets.render(gl,ui,s,|tex,crop|draw_crop(tex,crop,widgets::SIZE,1.));
+        self.widgets.render(gl,ui,s,|tex,crop,size,mode|draw_crop(tex,crop,size,mode));
         self.tray.render(gl,ui,s,|tex,crop|draw_crop(tex,crop,widgets::TRAY_SIZE,0.));
     }
 

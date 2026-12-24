@@ -25,6 +25,9 @@ mod loader;
 use crate::window::{COLUMNS, priority};
 use loader::{Job, Loader, Output, Pixels, Poster};
 const ICON_SIZE: u32 = 160;
+const VPN_TILE: &str = "com.unvrsl.tv.universal.vpn_tile";
+fn real_application(pkg:&str)->bool { pkg != settings::PACKAGE && pkg != VPN_TILE }
+
 static WALLPAPER: &[u8; 1920 * 1080 * 4] =
     include_bytes!(concat!(env!("OUT_DIR"), "/youtube.rgba"));
 
@@ -146,6 +149,11 @@ impl Android {
                 env.call_method(activity, "favoritePackages", "()Ljava/lang/String;", &[])?.l()?
             );
             let favorites: String = env.get_string(&favorites)?.into();
+            // The one-time legacy fallback must not rank the opt-in action
+            // ahead of genuine apps and thereby displace six default favorites.
+            if favorites == "-" && let Some(i)=visible.iter().position(|a|a.package==VPN_TILE) {
+                let tile=visible.remove(i);visible.push(tile);
+            }
             let count = crate::grid::arrange_favorites(
                 &mut visible, (favorites != "-").then_some(favorites.as_str()), COLUMNS,
                 |app| &app.package
@@ -261,6 +269,7 @@ impl Android {
     }
 
     fn launch(&self, app: &App) -> JniResult<bool> {
+        if !real_application(&app.package) {return Ok(false);}
         self.call(|env, activity| {
             let package = env.new_string(&app.package)?;
             let target = env.new_string(&app.activity)?;
@@ -346,6 +355,7 @@ impl App {
             icon: self.icon.clone(),
             color: self.color,
             settings: self.package == settings::PACKAGE,
+            vpn: self.package == VPN_TILE,
             banner: self.icon.size().width > self.icon.size().height,
         }
     }
@@ -514,7 +524,7 @@ impl State {
             .apps
             .iter()
             .take(self.favorite_count)
-            .filter(|_| ui.get_enable_shelf())
+            .filter(|a| ui.get_enable_shelf() && real_application(&a.package))
             .map(|a| a.package.as_str())
             .collect();
         self.models.retain(|m| dock.contains(&m.0.as_str()));
@@ -585,7 +595,7 @@ impl State {
         let entries: Vec<_> = priority(self.window.clone(), self.selected)
             .chain(0..self.window.start.min(COLUMNS))
             .map(|slot| &self.apps[slot])
-            .filter(|app| !app.loaded && app.package != settings::PACKAGE)
+            .filter(|app| !app.loaded && real_application(&app.package))
             .take(3)
             .map(|a| (a.id, a.entry.clone()))
             .collect();
@@ -763,7 +773,7 @@ impl State {
             }
             self.shelf_epoch += 1;
             self.shelf = pkg.to_owned();
-            let allowed = !pkg.is_empty() && pkg != settings::PACKAGE && ui.get_enable_shelf();
+            let allowed = !pkg.is_empty() && real_application(pkg) && ui.get_enable_shelf();
             let cached = self.models.iter().find(|m| allowed && m.0 == pkg);
             if changed || ui.get_card() < 0 || !allowed || cached.is_none() {
                 ui.set_continues(cached.map_or(0, |m| m.2));
@@ -848,7 +858,8 @@ impl State {
     fn phone_catalogue_snapshot(&self)->Option<String> {
         crate::phone_catalogue::snapshot(
             &self.phone_catalogue_revision(),self.favorite_count,COLUMNS,
-            self.apps.iter().map(|app|(app.package.as_str(),app.title.as_str()))
+            self.apps.iter().map(|app|(app.package.as_str(),
+                if app.package==VPN_TILE {"VPN · переключатель"} else {app.title.as_str()}))
         )
     }
 
@@ -1011,6 +1022,24 @@ impl State {
             return;
         }
         ui.set_message("".into());
+        if matches!(self.focus,Focus::App(index) if self.apps.get(index).is_some_and(|app|app.package==VPN_TILE)) {
+            if !ui.get_active() || ui.get_preview_session() || !ui.get_settings_title().is_empty()
+                || ui.get_panel()>=0 || ui.get_launching() || ui.get_setup_page()>=0 {return;}
+            // One ordinary native OK/tap invokes exactly the existing route.
+            // No launch animation, service, extra intent or guessed VPN state.
+            let ok=self.android.call(|env,a|{
+                let action=env.new_string("vpn:open")?;
+                env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",
+                    &[JValue::Object(&action),JValue::Int(0)])?.z()
+            }).unwrap_or(false);
+            if ok {
+                self.android.navigation_sound(0,0);
+                self.loader.refresh_panel(ui);
+            } else {
+                ui.set_message("VPN недоступен на этом устройстве".into());
+            }
+            return;
+        }
         let chosen = if ui.get_expanded() {
             ui.get_trailer()
         } else {
@@ -1596,7 +1625,10 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if ui.get_quick() >= 0 {
                     s.refresh_quick(&ui);
-                } else if ui.get_panel() >= 0 || (ui.get_vpn_placement()==1 && !ui.get_preview_session()) {
+                } else if ui.get_panel() >= 0 || (!ui.get_preview_session()
+                    && (ui.get_vpn_placement()==1 || s.apps.iter()
+                        .take(if s.library{s.apps.len()}else{s.favorite_count})
+                        .any(|app|app.package==VPN_TILE))) {
                     s.loader.refresh_panel(&ui);
                 }
                 if !ui.get_playing()
@@ -1647,13 +1679,9 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
 
     // The local phone never injects Android input. Existing launcher callbacks are
     // reused only on the ordinary, foreground Home/library surface.
-    let phone_timer = slint::Timer::default();
-    phone_timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(100), {
-        let weak = ui.as_weak();
-        let state = state.clone();
-        move || {
+    fn poll_phone(weak:slint::Weak<Launcher>, state:std::rc::Rc<std::cell::RefCell<State>>) {
             let Some(ui) = weak.upgrade() else { return };
-            let (command, real_app) = {
+            let (command, real_app, pinnable, idle) = {
                 let s = state.borrow();
                 let home = s.visible && ui.get_active() && ui.get_setup_page() < 0
                     && ui.get_settings_title().is_empty() && ui.get_panel() < 0
@@ -1663,11 +1691,13 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     && ui.get_action_index() < 0 && ui.get_hidden_index() < 0
                     && s.origin.is_none();
                 let real_app = matches!(s.focus, Focus::App(i)
+                    if s.apps.get(i).is_some_and(|app| real_application(&app.package)));
+                let pinnable = matches!(s.focus, Focus::App(i)
                     if s.apps.get(i).is_some_and(|app| app.package != settings::PACKAGE));
                 let command = s.android.call(|env, a| {
                     env.call_method(a, "pollPhoneCommand", "(Z)I", &[JValue::Bool(u8::from(home))])?.i()
                 }).unwrap_or(0);
-                (if home { command } else { 0 }, real_app)
+                (if home && command>0 { command } else { 0 }, real_app, pinnable, command<0)
             };
             match command {
                 1 => ui.invoke_move_focus(-1, 0),
@@ -1677,12 +1707,15 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 4 => ui.invoke_move_focus(0, 1),
                 5 if real_app => ui.invoke_activate(),
                 6 => ui.invoke_close_library(),
-                7 if real_app => ui.invoke_toggle_favorite(),
+                7 if pinnable => ui.invoke_toggle_favorite(),
                 8 => state.borrow_mut().handle_phone_catalogue(&ui),
                 _ => (),
             }
-        }
-    });
+        // A dormant phone companion wakes once per second instead of ten
+        // times. A live or pairing session keeps the original 100ms cadence.
+        slint::Timer::single_shot(std::time::Duration::from_millis(if idle {1000}else{100}), move || poll_phone(weak,state));
+    }
+    poll_phone(ui.as_weak(),state.clone());
 
     ui.run()?;
     Ok(())

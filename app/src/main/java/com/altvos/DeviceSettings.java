@@ -250,6 +250,7 @@ final class DeviceSettings {
                 toggle("Фон YouTube", "youtube");
                 toggle("Увеличение плиток", "zoom");
                 toggle("Звуки навигации", "navigationSounds");
+                add("Плитка VPN",host.vpnTileLabel(),"vpn-tile:toggle");
                 page("Приложения Android", "apps");
                 add("Скрытые приложения", "", "hidden");
                 system("Главный экран по умолчанию", Settings.ACTION_HOME_SETTINGS);
@@ -402,6 +403,7 @@ final class DeviceSettings {
     boolean apply(String action, int direction) {
         try {
             if (action.startsWith("phone:")) return host.phone.apply(action.substring(6));
+            if ("vpn-tile:toggle".equals(action)) return direction==0&&host.toggleVpnTile();
             if (action.startsWith("vpn:")) return host.quickControls().vpnApply(action.substring(4));
             if (action.startsWith("wall:")) return host.walls.apply(action.substring(5), direction);
             if (action.equals("update")) {

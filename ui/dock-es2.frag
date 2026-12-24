@@ -31,8 +31,11 @@ vec3 scene(vec2 p) {
 void main() {
     vec2 axis = vec2(panel.x, 1.0);
     vec2 side = min(uv, 1.0-uv) * axis;
-    float r = mix((184.0 * 0.24 + 23.0) / 230.0,0.24,widgetMode);
-    float n = mix(2.32,2.54,widgetMode);
+    float cardMode=step(0.5,widgetMode);
+    bool frosted=widgetMode>1.5 && widgetMode<2.5;
+    bool subtle=widgetMode>2.5;
+    float r = mix((184.0 * 0.24 + 23.0) / 230.0,0.24,cardMode);
+    float n = mix(2.32,2.54,cardMode);
     vec2 q = max(1.0-side/r, 0.0);
     float d = min(side.x, side.y);
     vec2 normal = side.x < side.y ? vec2(1.,0.) : vec2(0.,1.);
@@ -49,8 +52,15 @@ void main() {
     float slope = max(0.0, 1.0-max(d,0.0)/0.145);
     float bend = slope*slope;
     vec2 pixel = crop.zw / axis;
-    vec2 p = crop.xy + uv*crop.zw + normal*pixel*(0.183*bend);
-    vec3 color = scene(p);
+    vec2 p = crop.xy + uv*crop.zw + normal*pixel*(0.183*bend)*(subtle?0.55:1.0);
+    vec3 sampleColor=scene(p);
+    if(frosted) {
+        vec2 delta=pixel*0.055;
+        sampleColor=sampleColor*0.36+(scene(p+vec2(delta.x,0.0))+
+            scene(p-vec2(delta.x,0.0))+scene(p+vec2(0.0,delta.y))+
+            scene(p-vec2(0.0,delta.y)))*0.16;
+    }
+    vec3 color=sampleColor;
     // The widget surface transmits the same real wallpaper as the Dock.
     color = color*0.945 + vec3(0.029,0.034,0.041);
     if (d < 0.145) {
@@ -66,5 +76,8 @@ void main() {
         color += bend*(0.042+0.039*facing+0.065*focus);
         color += rim*(0.13+0.28*spec+0.19*focus)*(0.8+0.2*facing);
     }
-    gl_FragColor = vec4(clamp(color,0.0,1.0),coverage*(0.68+0.32*slope));
+    float alpha=coverage*(0.68+0.32*slope);
+    if(frosted) alpha=coverage*(0.86+0.14*slope);
+    if(subtle) {color=mix(sampleColor,color,0.64);alpha*=0.72;}
+    gl_FragColor = vec4(clamp(color,0.0,1.0),alpha);
 }

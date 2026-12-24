@@ -34,6 +34,13 @@ public final class PreviewValuesTest {
         check(DashboardPolicy.clockPosition(true,true)==0&&DashboardPolicy.clockPosition(true,false)==1&&DashboardPolicy.clockPosition(false,true)==2,"center/right/off");
         check(DashboardPolicy.nextClockPosition(true,true,1)==1&&DashboardPolicy.nextClockPosition(true,false,1)==2&&DashboardPolicy.nextClockPosition(false,false,1)==0,"position cycle");
         check(DashboardPolicy.nextClockPosition(true,true,-1)==2,"reverse position cycle");
+        p.begin(); check(p.put(true,"clock_position",3)&&p.put(true,"widget_alignment",2)&&p.put(true,"widget_glass_style",1)&&p.put(true,"wide_news",true),"new visual staging");
+        check(!p.put(true,"wide_notes",true)&&!p.put(false,"vpnTileEnabled",true),"nonvisual and unsupported width rejected");
+        check(p.changes(true).size()==4 && p.changes(false).isEmpty(),"new stage dirty only");
+        check(p.reset()&&p.active()&&p.changes(true).isEmpty(),"reset reverts draft without leaving preview");
+        check(p.put(true,"widget_alignment",0),"continue after reset");
+        p.cancel(); check(p.changes(true).isEmpty()&&!p.reset(),"new stage cancellation");
+        check(PreviewValues.actionAllowed("widget:size:weather") && !PreviewValues.actionAllowed("widget:size:notes") && PreviewValues.actionAllowed("widget:align") && PreviewValues.actionAllowed("widget:glassStyle"),"wide scope and native presets");
         System.out.println("Preview state and clock size assertions passed");
     }
 }

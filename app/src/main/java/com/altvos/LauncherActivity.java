@@ -87,6 +87,13 @@ public final class LauncherActivity extends NativeActivity {
         return walls==null?0:walls.widgetForegroundMask(count,centered);
     }
     public boolean wallpaperWidgetRowDark(int count,boolean centered){return walls!=null&&walls.widgetRowDark(count,centered);}
+    public boolean wallpaperClockInkLayout(int position){return walls!=null&&walls.clockInkLayout(position);}
+    public int wallpaperWidgetInkLayout(int count,boolean centered,int wideMask,int alignment){
+        return walls==null?0:walls.widgetForegroundMaskLayout(count,centered,wideMask,alignment);
+    }
+    public boolean wallpaperWidgetRowDarkLayout(int count,boolean centered,int wideMask,int alignment){
+        return walls!=null&&walls.widgetRowDarkLayout(count,centered,wideMask,alignment);
+    }
     public int wallpaperChanged() {
         return walls.changed.getAndSet(false) ? 2 : walls.needsFrame() ? 1 : 0;
     }
@@ -113,6 +120,7 @@ public final class LauncherActivity extends NativeActivity {
     public int dashboardClockStyle() { return dashboard().clockStyle(); }
     public int dashboardWidgetInkMode(){return dashboard().widgetInkMode();}
     public int dashboardClockSize() { return dashboard().clockSize(); }
+    public int[] dashboardAppearance() { return dashboard().appearanceSnapshot(); }
     public String dashboardPreviewWidgetInfo(int index) { return dashboard().previewWidgetInfo(index); }
     public String dashboardDate() {
         java.util.Locale locale = java.util.Locale.getDefault();
@@ -151,6 +159,7 @@ public final class LauncherActivity extends NativeActivity {
         if("preview:begin".equals(action)){appearance().begin();dashboard().previewStarted();preview.stop();return true;}
         if("preview:apply".equals(action))return appearance().apply();
         if("preview:cancel".equals(action))return appearance().cancel();
+        if("preview:reset".equals(action))return appearance().reset();
         if("preview:clock:-1".equals(action)||"preview:clock:1".equals(action)){
             if(!appearancePreviewActive())return false;
             return dashboard().apply("widget:clockSize",action.endsWith(":-1")?-1:1);
@@ -161,10 +170,7 @@ public final class LauncherActivity extends NativeActivity {
         }
         if("preview:position:-1".equals(action)||"preview:position:1".equals(action)){
             if(!appearancePreviewActive())return false;
-            int next=DashboardPolicy.nextClockPosition(appearance().bool(false,"clock",true),dashboard().centerClock(),action.endsWith(":-1")?-1:1);
-            appearance().put(false,"clock",next!=2);
-            if(next!=2)appearance().put(true,"center_clock",next==0);
-            return true;
+            return dashboard().changeClockPosition(action.endsWith(":-1")?-1:1);
         }
         if(action.startsWith("preview:widgetMove:")||action.startsWith("preview:widgetToggle:"))
             return dashboard().previewWidgetAction(action);
@@ -190,6 +196,16 @@ public final class LauncherActivity extends NativeActivity {
             revision = 0;
         }
 
+        // A reserved catalogue action; info stays null so it can never be
+        // offered as an installed VPN client or package-manager launch target.
+        AppEntry(String key) {
+            if(!VpnTilePolicy.KEY.equals(key))throw new IllegalArgumentException("Invalid catalogue action");
+            packageName=key;
+            title="VPN";
+            activityName=category="";
+            info=null;revision=0;
+        }
+
         AppEntry(ActivityInfo activity, String category, String title) {
             packageName = activity.packageName;
             activityName = activity.name;
@@ -207,6 +223,7 @@ public final class LauncherActivity extends NativeActivity {
         collectApps(manager, Intent.CATEGORY_LEANBACK_LAUNCHER, apps);
         collectApps(manager, Intent.CATEGORY_LAUNCHER, apps);
         apps.put("com.unvrsl.tv.universal.settings", new AppEntry());
+        if(vpnTileEnabled())apps.put(VpnTilePolicy.KEY,new AppEntry(VpnTilePolicy.KEY));
         return apps.values().toArray(new AppEntry[0]);
     }
 
@@ -215,7 +232,8 @@ public final class LauncherActivity extends NativeActivity {
         for (ResolveInfo resolved : manager.queryIntentActivities(filter, 0)) {
             ActivityInfo activity = resolved.activityInfo;
             if (activity == null || !activity.exported || !activity.enabled
-                    || getPackageName().equals(activity.packageName) || apps.containsKey(activity.packageName)) {
+                    || getPackageName().equals(activity.packageName)
+                    || VpnTilePolicy.KEY.equals(activity.packageName) || apps.containsKey(activity.packageName)) {
                 continue;
             }
             if (activity.permission != null
@@ -260,6 +278,7 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     public boolean openApp(String packageName, String activityName, String category) {
+        if(VpnTilePolicy.KEY.equals(packageName))return false;
         Intent intent = new Intent(Intent.ACTION_MAIN)
                 .setClassName(packageName, activityName)
                 .addCategory(category)
@@ -400,6 +419,22 @@ public final class LauncherActivity extends NativeActivity {
         if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit()
                 .putString("order", order).putString("favorites", favorites).commit())
             throw new IllegalStateException("Could not save catalogue");
+    }
+
+    boolean vpnTileEnabled() {
+        return getSharedPreferences("unvrsl_altvos_v040",MODE_PRIVATE).getBoolean("vpnTileEnabled",false);
+    }
+
+    String vpnTileLabel(){return VpnTilePolicy.label(vpnTileEnabled(),order(),favoritePackages());}
+
+    // Settings is the only opt-in path. Membership, order and favorites are
+    // committed in one edit, without changing selected VPN client or placement.
+    boolean toggleVpnTile(){
+        if(appearancePreviewActive())return false;
+        VpnTilePolicy.Change edit=VpnTilePolicy.toggle(vpnTileEnabled(),order(),favoritePackages());
+        return getSharedPreferences("unvrsl_altvos_v040",MODE_PRIVATE).edit()
+                .putBoolean("vpnTileEnabled",edit.enabled)
+                .putString("order",edit.order).putString("favorites",edit.favorites).commit();
     }
 
     private final Shelf shelf = new Shelf();

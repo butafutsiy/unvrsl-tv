@@ -127,6 +127,19 @@ mod tests {
         permute(&mut visible,&inverse);
         assert_eq!(hidden.order(&visible,|s|*s),old);
     }
+    #[test] fn optional_action_membership_and_stale_phone_edits(){
+        const VPN:&str="com.unvrsl.tv.universal.vpn_tile";
+        let raw=format!("{R}\n2\ncom.a\n{VPN}\ncom.b");
+        let edit=parse_edit(&raw,6).unwrap();
+        assert!(plan(["com.a","com.b",VPN],&edit.packages).is_some());
+        // A phone cannot invent or unhide the synthetic tile when not opted in.
+        assert!(plan(["com.a","com.b"],&edit.packages).is_none());
+        let old=revision(1,"com.a\ncom.b",1,[("com.a",1),("com.b",1)]);
+        let new=revision(2,&format!("com.a\n{VPN}\ncom.b"),2,[("com.a",1),(VPN,0),("com.b",1)]);
+        assert_ne!(old,new);
+        let snap=snapshot(&new,2,6,[("com.a","A"),(VPN,"VPN · переключатель"),("com.b","B")]).unwrap();
+        assert!(snap.contains(VPN)&&snap.contains("VPN · переключатель"));
+    }
     #[test] fn revision_changes_and_snapshot_escapes_title(){
         let a=revision(1,"com.a\n!com.h",1,[("com.a",1)]);
         assert_ne!(a,revision(2,"com.a\n!com.h",1,[("com.a",1)]));
