@@ -65,6 +65,7 @@ jobs:
             name=$(jq -r '.name' <<<"$proof"); id=$(jq -r '.id' <<<"$proof"); file=$(jq -r '.file' <<<"$proof")
             base=$(jq -r '.base' <<<"$proof"); hash=$(jq -r '.hash' <<<"$proof"); size=$(jq -r '.size' <<<"$proof")
             conclusion=$(jq -r '.conclusion // "success"' <<<"$proof")
+            echo "Validating native proof: $id (run $run, job $job, artifact $artifact)"
             fetch_proof "$run" "$sha" "$job" "$artifact" "$name" "evidence/$id" "$base" "$conclusion"
             f="evidence/$id/$file"
             if [[ "$file" == phone-result.json ]]; then
@@ -76,6 +77,7 @@ jobs:
               jq -e --arg a "$hash" --arg c "$CERT" --argjson size "$size" '.candidate==$a and .signer==$c and .size==$size and .versionCode==26 and .package=="com.unvrsl.tv.universal"' "$f" >/dev/null
             fi
             jq -e "$(jq -r '.predicate' <<<"$proof")" "$f" >/dev/null
+            echo "Verified native proof: $id"
           done < <(jq -c '.[]' <<<"$QA_PROOFS")
       - name: Verify package certificate architectures manifest and existing public channels
         run: |
