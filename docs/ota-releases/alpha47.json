@@ -1,0 +1,30 @@
+{
+  "release": "2.0.0-alpha47",
+  "versionCode": 66,
+  "package": "com.unvrsl.tv.next",
+  "size": 1108976,
+  "sha256": "7aa8926365909ee514f1ff57a5b9823003a847e07df8a2519118086c7ad66ea8",
+  "signingCertificateSha256": "6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff",
+  "sourceCommit": "c782307ea4682d97205daeccfdb7abb147ac3026",
+  "sourceBuild": 51469386591,
+  "sourceArtifact": 17721155537,
+  "promotedByRun": 51479704704,
+  "verifiedFrom": {
+    "version": "2.0.0-alpha46",
+    "versionCode": 65,
+    "sha256": "cca7ddfc225f702d56940913d19df1d503ceda290d531d734c2155e0c2ae2f66",
+    "testRun": 51478904764,
+    "evidenceArtifact": 17723947467,
+    "qaCommit": "385a4ed5d567f630ad89b912129c84892667695f"
+  },
+  "originalSeparatelyInstalled": {
+    "package": "com.techgenius.tvoslauncher",
+    "version": "2.5.0",
+    "size": 7382659,
+    "versionCode": 19,
+    "sha256": "43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691",
+    "signingCertificateSha256": "34353c4376b1f0c0576d22335169d92082d170061a13e9bc8637c5ac8140a59f",
+    "publisher": "techgenius1"
+  },
+  "scope": "Verified real Android emulator in-place installation, unchanged old UID/install time/theme/note, Android installer confirmation of exact original, both launchers still present and default HOME subject to explicit user choice. Old APK data are not transferred to new package. Actual TV not remotely modified."
+}

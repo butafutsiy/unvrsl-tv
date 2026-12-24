@@ -1,7 +1,7 @@
 name: UNVRSL TV 2.0 clean engine
 on:
   push:
-    branches: [clean-engine-2, alpha41-liquid-media, ota/alpha47-bridge]
+    branches: [clean-engine-2, alpha41-liquid-media]
   workflow_dispatch:
     inputs:
       publish_ota:
@@ -18,7 +18,7 @@ jobs:
     # Binary was previously accepted by the signed in-place QA and promoted without rebuilding.
     # This single bookkeeping push can never overwrite the tested artifact, even if a runner
     # ignores the standard [skip ci] commit marker.
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ota-receipt:alpha46]')
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ota-receipt:alpha47]')
     runs-on: ubuntu-latest
     outputs:
       signed: ${{ steps.build_apk.outputs.signed }}
