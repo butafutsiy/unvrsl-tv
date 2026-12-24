@@ -17,11 +17,12 @@ import java.security.*;
 import java.util.Locale;
 import java.util.concurrent.*;
 
-/** An optional installation of a separate, unchanged upstream app. Never replaces the user's HOME. */
+/** Optional installation of the immutable owner-signed Universal TV release, as a separate app. */
 public final class BridgeActivity extends Activity {
-    private static final String PKG="com.techgenius.tvoslauncher", URL_APK="https://github.com/techgenius1/tvOS-Launcher/releases/download/v2.5.0/tvOS-Launcher-v2.5.0.apk";
-    private static final String HASH="43e01fba3bd6d518f092344dc8367f949e7ee099a3e98e4859a3fa678d953691", SIGNER="34353c4376b1f0c0576d22335169d92082d170061a13e9bc8637c5ac8140a59f";
-    private static final int SIZE=7382659;
+    private static final String PKG="com.unvrsl.tv.universal", URL_APK="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk";
+    private static final String HASH="9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab", SIGNER="6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff";
+    private static final int SIZE=7423649, VERSION_CODE=20;
+    private static final String VERSION_NAME="2.5.0-universal.1";
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private LinearLayout items; private String message=""; private boolean busy;
     static void open(Activity a){a.startActivity(new Intent(a,BridgeActivity.class));}
@@ -36,18 +37,18 @@ public final class BridgeActivity extends Activity {
         android.content.pm.Signature[] sig=Build.VERSION.SDK_INT>=28?(p.signingInfo==null?null:p.signingInfo.getApkContentsSigners()):p.signatures;
         return sig!=null && sig.length==1 && SIGNER.equals(OtaUpdate.hex(MessageDigest.getInstance("SHA-256").digest(sig[0].toByteArray())));
     }
-    private void render(){if(isFinishing()||isDestroyed()||items==null)return;items.removeAllViews();label("tvOS Launcher",29);Button primary=null;
+    private void render(){if(isFinishing()||isDestroyed()||items==null)return;items.removeAllViews();label("Universal TV",29);Button primary=null;
         try{
             PackageInfo present=null;try{present=getPackageManager().getPackageInfo(PKG,flag());}catch(PackageManager.NameNotFoundException absent){/* separate app has not been installed */}
             if(present!=null){
                 if(!publisher(present)){label(tr("A different publisher already uses this package name. Nothing was changed.","Приложение с этим именем подписано другим издателем. Ничего не изменено."),17);}
                 else{
-                    label(tr("Installed","Установлено")+" · "+present.versionName+" · techgenius1",19);
-                    primary=btn(tr("Open tvOS Launcher","Открыть tvOS Launcher"),()->{Intent i=getPackageManager().getLeanbackLaunchIntentForPackage(PKG);if(i==null)i=getPackageManager().getLaunchIntentForPackage(PKG);if(i==null)err(tr("The launcher cannot be opened.","Приложение не удалось открыть."));else startChecked(i);});
+                    label(tr("Installed","Установлено")+" · "+present.versionName+" · Universal TV",19);
+                    primary=btn(tr("Open Universal TV","Открыть Universal TV"),()->{Intent i=getPackageManager().getLeanbackLaunchIntentForPackage(PKG);if(i==null)i=getPackageManager().getLaunchIntentForPackage(PKG);if(i==null)err(tr("The launcher cannot be opened.","Приложение не удалось открыть."));else startChecked(i);});
                     btn(tr("Choose Home app","Выбрать главный экран"),()->startChecked(new Intent(Settings.ACTION_HOME_SETTINGS)));
-                    label(tr("Your old launcher and its settings are still available. You choose the default Home in Android.","Старый лаунчер и его настройки остались на месте. Главный экран выбирается в Android."),15);}
+                    label(tr("Your old UNVRSL TV and any original tvOS Launcher remain installed. You choose the default Home in Android.","Старый UNVRSL TV и установленный ранее оригинальный tvOS Launcher остаются на месте. Главный экран выбирается в Android."),15);}
             }else{
-                label(tr("Original release 2.5.0 by techgenius1. Installs as a separate app. Your UNVRSL TV settings stay in the old launcher and are not transferred.","Оригинальная версия 2.5.0 от techgenius1. Установится отдельным приложением. Настройки UNVRSL TV останутся в старом лаунчере и не перенесутся в новый."),17);
+                label(tr("New Universal TV 2.5.0-universal.1, based on tvOS Launcher. Installs as a separate app; existing UNVRSL TV and the original tvOS Launcher stay installed with their data. Settings are not transferred automatically.","Новый Universal TV 2.5.0-universal.1 на базе tvOS Launcher. Установится отдельно: старый UNVRSL TV и оригинальный tvOS Launcher, если он установлен, останутся со своими данными. Настройки автоматически не переносятся."),17);
                 if(busy)label(tr("Downloading and verifying…","Загрузка и проверка…"),18);
                 else if(!getPackageManager().canRequestPackageInstalls()){
                     label(tr("Allow UNVRSL TV to request installs in Android settings, then return here.","Разрешите установку из UNVRSL TV в настройках Android и вернитесь сюда."),15);
@@ -64,12 +65,12 @@ public final class BridgeActivity extends Activity {
             File temp=null;
             try{
                 File dir=new File(getCacheDir(),"ota-approved");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Storage unavailable");
-                File[] old=dir.listFiles();if(old!=null)for(File f:old)if(f.getName().startsWith("tvos-")&&f.lastModified()<System.currentTimeMillis()-86400000L)f.delete();
-                temp=File.createTempFile("tvos-",".apk",dir);MessageDigest digest=MessageDigest.getInstance("SHA-256");
+                File[] old=dir.listFiles();if(old!=null)for(File f:old)if((f.getName().startsWith("tvos-")||f.getName().startsWith("universal-"))&&f.lastModified()<System.currentTimeMillis()-86400000L)f.delete();
+                temp=File.createTempFile("universal-",".apk",dir);MessageDigest digest=MessageDigest.getInstance("SHA-256");
                 try(OutputStream out=new DigestOutputStream(new FileOutputStream(temp),digest)){OtaUpdate.copyUrl(new URL(URL_APK),out,SIZE);}
                 if(temp.length()!=SIZE||!HASH.equals(OtaUpdate.hex(digest.digest())))throw new IOException(tr("File size or SHA-256 mismatch.","Размер или SHA-256 файла не совпадает."));
                 PackageInfo apk=getPackageManager().getPackageArchiveInfo(temp.getPath(),flag());
-                if(apk==null||!PKG.equals(apk.packageName)||apk.applicationInfo==null||!publisher(apk))throw new IOException(tr("Incorrect package or publisher signature.","Пакет или подпись издателя не совпадает."));
+                if(apk==null||!PKG.equals(apk.packageName)||apk.versionCode!=VERSION_CODE||!VERSION_NAME.equals(apk.versionName)||apk.applicationInfo==null||!publisher(apk))throw new IOException(tr("Incorrect package or publisher signature.","Пакет или подпись издателя не совпадает."));
                 if(Build.VERSION.SDK_INT<apk.applicationInfo.minSdkVersion)throw new IOException(tr("This Android version is too old.","Версия Android не поддерживается."));
                 final File checked=temp;temp=null;runOnUiThread(()->handoff(checked));
             }catch(Exception e){final String detail=e.getMessage();runOnUiThread(()->{busy=false;err(tr("Not installed. ","Не установлено. ")+(detail==null?"":detail));});}

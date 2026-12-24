@@ -218,7 +218,7 @@ public abstract class AtelierActivity extends Activity {
             action(2,s("Clock","Часы на экране"),pref.getBoolean("clock",true)?s("Visible","Видно"):s("Hidden","Скрыто"),()->{pref.edit().putBoolean("clock",!pref.getBoolean("clock",true)).apply();restore="opt2";render();});break;
         case 1:
             action(0,s("Installed apps","Установленные приложения"),s("Open","Открыть"),()->route(Screen.APPS,apps.isEmpty()?"tabApps":"app0"));
-            action(1,s("Install tvOS Launcher","Установить tvOS Launcher"),s("Open","Открыть"),()->BridgeActivity.open(this));
+            action(1,s("Install Universal TV","Установить Universal TV"),s("Open","Открыть"),()->BridgeActivity.open(this));
             action(2,s("Pin apps to Home","Закрепить на главной"),s("Choose","Выбрать"),()->{state.open(Screen.APPS);choosingPin=true;restore=apps.isEmpty()?"tabApps":"app0";render();});
             action(3,s("Manage apps","Управление приложениями"),s("Android TV","Android TV"),()->system(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));break;
         default:

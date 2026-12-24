@@ -34,6 +34,7 @@
          apps that declare a module card (docs/specs/card.md). -->
     <queries>
         <package android:name="com.techgenius.tvoslauncher" />
+        <package android:name="com.unvrsl.tv.universal" />
         <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="application/vnd.android.package-archive" /></intent>
         <package android:name="com.spotify.tv.android"/>
         <package android:name="com.spotify.music"/>
@@ -142,7 +143,7 @@
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/unvrsl_keyboard"/>
         </service>
-        <activity android:name=".BridgeActivity" android:label="tvOS Launcher" android:exported="false" />
+        <activity android:name=".BridgeActivity" android:label="Universal TV" android:exported="false" />
         <activity android:name=".RecoveryActivity" android:label="UNVRSL Recovery"
             android:exported="true" android:excludeFromRecents="true" android:screenOrientation="landscape">
             <intent-filter>

@@ -68,7 +68,7 @@ final class OtaUpdate {
     private static android.content.SharedPreferences prefs(Activity a){return a.getSharedPreferences("unvrsl_ota",android.content.Context.MODE_PRIVATE);}
     static void menu(Activity a){
         android.content.SharedPreferences p=prefs(a);boolean enabled=p.getBoolean("auto",true);
-        new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Установить tvOS Launcher","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
+        new Design.Dialog(a).setTitle("Обновление UNVRSL TV").setItems(new String[]{"Проверить сейчас","Установить Universal TV","Автопроверка · "+(enabled?"включена":"выключена")},(d,i)->{
             if(i==0)open(a);else if(i==1)BridgeActivity.open(a);else{p.edit().putBoolean("auto",!enabled).apply();menu(a);}
         }).setNegativeButton("Закрыть",null).show();
     }
