@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="qa.unvrsl.filetransfer">
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <queries><intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="application/vnd.android.package-archive"/></intent></queries>
+  <application android:label="000 QA File Transfer" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <activity android:name=".TransferActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <provider android:name=".TransferProvider" android:authorities="qa.unvrsl.filetransfer.apk" android:exported="false" android:grantUriPermissions="true"/>
+  </application>
+</manifest>

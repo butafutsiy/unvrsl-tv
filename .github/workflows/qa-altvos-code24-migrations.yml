@@ -1,0 +1,124 @@
+name: Verified exact Bridge23 -> Universal TV Alt24 native migrations
+on:
+  push:
+    branches: [verify/universal-tv-altvos-code24]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: [20, 22]
+        graphics: [normal, es2-request]
+        exclude:
+          - baseline: 20
+            graphics: es2-request
+        include:
+          - baseline: 22
+            graphics: direct
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch and verify signed APKs by immutable CI provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRIDGE_RUN: '51534744407'
+          ALT_RUN: '51535287828'
+          ALT_COMMIT: 'b47bce41d29937742fe164129c3c41ea0fd25a97'
+          BASELINE: ${{ matrix.baseline }}
+        run: |
+          set -euo pipefail
+          [[ "$BRIDGE_RUN" =~ ^[0-9]+$ && "$ALT_RUN" =~ ^[0-9]+$ && "$ALT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          verify_run() {
+            local run="$1" sha="$2" branch="$3" artifact="$4" job="$5" dest="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" --arg branch "$branch" '.head_sha==$sha and .head_branch==$branch and .status=="completed"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" | jq -e --arg job "$job" '[.jobs[]|select(.name==$job)] | length==1 and .[0].conclusion=="success"' >/dev/null
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$dest"
+            (cd "$dest/output" && sha256sum --strict -c SHA256SUMS.txt)
+          }
+          mkdir -p migration-evidence
+          verify_run "$BRIDGE_RUN" d23fc1b2ff21f08c6af891f17c2991c0bc8150d1 candidate/universal-tv-bridge23 Universal-TV-signed-code23 signed_candidate "$RUNNER_TEMP/bridge"
+          echo "18a9c76bfb66a1a7fef428f5b3c6047a75d04ac096b9d4555c38fd0b33920122  $RUNNER_TEMP/bridge/output/Universal-TV.apk" | sha256sum --strict -c -
+          verify_run "$ALT_RUN" "$ALT_COMMIT" candidate/universal-tv-altvos Universal-TV-signed-code24 signed_candidate "$RUNNER_TEMP/alt"
+          echo "5704dbebac35c257e4e9afb196e50c60b738635c986ebb5c703eb94c991c2521  $RUNNER_TEMP/alt/output/Universal-TV.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s "$RUNNER_TEMP/alt/output/Universal-TV.apk")" == 111868698 ]]
+          if [[ "$BASELINE" == 20 ]]; then
+            curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-20/Universal-TV.apk' -o "$RUNNER_TEMP/base.apk"
+            echo "9229d8f6136c3f40b28b116226b7bf21dc4fa85b07dcdb90580e7ed925cde2ab  $RUNNER_TEMP/base.apk" | sha256sum --strict -c -
+          else
+            verify_run 51519242693 a928e2275c82a1f71e30d9235d8bc09325f7e87e candidate/universal-tv-3 Universal-TV-signed-code22 signed_candidate "$RUNNER_TEMP/base22"
+            cp "$RUNNER_TEMP/base22/output/Universal-TV.apk" "$RUNNER_TEMP/base.apk"
+            echo "51e6ba92b76edc715a17d304236d97386b050959fd141694d46da86dab32005b  $RUNNER_TEMP/base.apk" | sha256sum --strict -c -
+          fi
+          curl --retry 3 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/glukhsergey/altvOS/releases/download/v0.4.0/altvOS-x86_64-0.4.0-release.apk' -o "$RUNNER_TEMP/stock-alt.apk"
+          echo "a8839dae2fc53a094d69f86d29bfedddc2985791e5aaafb1c3a2981c63f96dd3  $RUNNER_TEMP/stock-alt.apk" | sha256sum --strict -c -
+          (cd "$RUNNER_TEMP" && sha256sum base.apk stock-alt.apk bridge/output/Universal-TV.apk alt/output/Universal-TV.apk) | tee migration-evidence/source-digests.txt
+      - name: Prepare disposable system-installer file-transfer helpers
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          python3 -c 'from PIL import Image'
+          bt="$ANDROID_HOME/build-tools/35.0.0"; jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          mkdir -p "$RUNNER_TEMP/qa-transfer"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/qa-transfer/debug.jks" -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Disposable QA File Transfer" >/dev/null
+          for stage in bridge alt; do
+            d="$RUNNER_TEMP/qa-transfer/$stage"; mkdir -p "$d/classes" "$d/dex" "$d/assets"
+            "$bt/aapt2" link -I "$jar" --manifest qa/fixture-installer/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1 -o "$d/unsigned.apk"
+            javac -encoding UTF-8 --release 11 -classpath "$jar" -d "$d/classes" qa/fixture-installer/*.java
+            jar cf "$d/classes.jar" -C "$d/classes" .
+            "$bt/d8" --min-api 23 --lib "$jar" --output "$d/dex" "$d/classes.jar"
+            zip -q -j "$d/unsigned.apk" "$d/dex/classes.dex"
+            cp "$RUNNER_TEMP/$stage/output/Universal-TV.apk" "$d/assets/candidate.apk"
+            (cd "$d" && zip -q -0 unsigned.apk assets/candidate.apk)
+            "$bt/zipalign" -f 4 "$d/unsigned.apk" "$d/aligned.apk"
+            "$bt/apksigner" sign --ks "$RUNNER_TEMP/qa-transfer/debug.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias qa --out "$d/transport.apk" "$d/aligned.apk"
+          done
+      - name: Native first-start, UI, two Android installer confirmations, and retained storage
+        env:
+          BASELINE: ${{ matrix.baseline }}
+          GRAPHICS: ${{ matrix.graphics }}
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/altvos-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd"; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 "${args[@]}" > migration-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 migration-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          adb shell dumpsys SurfaceFlinger > migration-evidence/initial-surfaceflinger.txt
+          if [[ "$GRAPHICS" == es2-request ]]; then export TEST_SELECTED_HOME=1; fi
+          if [[ "$GRAPHICS" == direct ]]; then export DIRECT_UPGRADE=1; fi
+          python3 qa/qa-altvos-code24-migration.py "$RUNNER_TEMP/base.apk" "$RUNNER_TEMP/bridge/output/Universal-TV.apk" "$RUNNER_TEMP/alt/output/Universal-TV.apk" "$RUNNER_TEMP/stock-alt.apk" migration-evidence "$RUNNER_TEMP/qa-transfer/bridge/transport.apk" "$RUNNER_TEMP/qa-transfer/alt/transport.apk" "$BASELINE"
+          if [[ "$GRAPHICS" == es2-request ]]; then
+            # This flag requests GLES2 fallback but actual renderer depends on
+            # emulator implementation. Evidence will distinguish the result.
+            jq '.ui.actual_es2_reported' migration-evidence/real-upgrade-result.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code24-native-from-${{ matrix.baseline }}-${{ matrix.graphics }}
+          path: migration-evidence/
+          retention-days: 7
