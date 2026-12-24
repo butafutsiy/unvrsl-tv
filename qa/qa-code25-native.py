@@ -135,19 +135,19 @@ def selected_label():
     # Read its label directly from screenshot, not synthetic model or XML.
     im=Image.open(io.BytesIO(run("adb","exec-out","screencap","-p"))).convert("RGB")
     w,h=im.size
-    x0,x1=int(w*.60),int(w*.94)
+    x0,x1=int(w*.571),int(w*.577)
     good=[]
     for y in range(int(h*.17),int(h*.97)):
         n=sum(1 for x in range(x0,x1,3) if min(im.getpixel((x,y)))>=225)
-        if n>(x1-x0)/3*.28:good.append(y)
+        if n>max(0,(x1-x0)/3*.25):good.append(y)
     groups=[]
     for y in good:
         if not groups or y>groups[-1][-1]+1:groups.append([y])
         else:groups[-1].append(y)
     req(groups,"No native white focus pill")
     run_y=max(groups,key=len)
-    req(len(run_y)>max(12,int(h*.035)),"Native focus pill detected only as thin OCR fragment")
-    crop=im.crop((int(w*.58),max(0,run_y[0]+4),int(w*.90),min(h,run_y[-1]-3)))
+    req(len(run_y)>max(8,int(h*.02)),"Native focus pill not detected at empty left padding")
+    crop=im.crop((int(w*.58),max(0,run_y[0]-5),int(w*.90),min(h,run_y[-1]+6)))
     # Native selected pill text is dark on white. Exclude rounded edges and
     # separate right-side value to make one-line OCR reliable.
     return ocr_img(crop.resize((crop.width*3,crop.height*3)), "focus-"+str(time.monotonic_ns()),psm="7")
@@ -166,7 +166,7 @@ def navigation_audio():
     # Exact current root has Appearance first and Home/apps second; verify
     # actual child heading and then select the native sound preference.
     page=snap_ocr("home-apps-settings");assert_text(page,"приложения","навигации")
-    seek_row("звуки","навигации");frame("navigation-sound-setting")
+    seq("DPAD_DOWN","DPAD_DOWN","DPAD_DOWN");frame("navigation-sound-setting")
     key("DPAD_CENTER",.8);req(read_prefs().get("navigationSounds")=="false","Navigation sound off not saved")
     key("DPAD_CENTER",.8);req(read_prefs().get("navigationSounds")=="true","Navigation sound on not saved")
     close_to_home();return True

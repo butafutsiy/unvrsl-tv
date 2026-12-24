@@ -22,7 +22,7 @@ def alternate_clock_proof():
     # Actual widgets first row is center clock; change via ordinary D-pad confirm.
     key("DPAD_CENTER",.9)
     req(read_prefs("unvrsl_dashboard_v1").get("center_clock")=="false","Center clock off not persisted")
-    close_to_home()
+    close_to_home();to_profile()
     im=frame("late-alternate-top-right",3,(1280,720));w,h=im.size
     weather_metric(im,"late-clock-off",False)
     top=im.crop((int(w*.858),int(h*.05),int(w*.94),int(h*.108)))
