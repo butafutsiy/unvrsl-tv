@@ -21,12 +21,18 @@ jobs:
           [[ "$(git rev-parse "$upstream^{tree}")" == "$expected_tree" ]]
           git show "$upstream:LICENSE" | grep -q 'GNU GENERAL PUBLIC LICENSE'
           [[ -z "$(git ls-tree -r "$upstream" | grep '^160000' || true)" ]]
-          # Do not check out or execute any upstream code. Publish only verified Git objects.
-          existing="$(git ls-remote origin refs/heads/upstream/altvos-v0.4.0 | awk '{print $1}')"
-          if [[ -n "$existing" ]]; then
-            [[ "$existing" == "$upstream" ]]
-          else
-            git push origin "$upstream:refs/heads/upstream/altvos-v0.4.0"
-          fi
-          [[ "$(git ls-remote origin refs/heads/upstream/altvos-v0.4.0 | awk '{print $1}')" == "$upstream" ]]
-          echo "Imported $upstream $expected_tree"
+          # Do not import an executable upstream workflow into the active branch.
+          # The verified original commit remains the immutable parent/attribution anchor.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/altvos-source-index"
+          git read-tree "$upstream"
+          git update-index --force-remove .github/workflows/android.yml
+          tree="$(git write-tree)"
+          export GIT_AUTHOR_NAME="Universal TV Source Import" GIT_AUTHOR_EMAIL="source-import@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          sanitized="$(printf 'Import verified altvOS v0.4.0 source; omit executable upstream CI workflow\\n' | git commit-tree "$tree" -p "$upstream")"
+          unset GIT_INDEX_FILE
+          existing="$(git ls-remote origin refs/heads/upstream/altvos-v0.4.0-source | awk '{print $1}')"
+          [[ -z "$existing" ]]
+          git push origin "$sanitized:refs/heads/upstream/altvos-v0.4.0-source"
+          [[ "$(git ls-remote origin refs/heads/upstream/altvos-v0.4.0-source | awk '{print $1}')" == "$sanitized" ]]
+          echo "Imported original parent $upstream $expected_tree; safe working tree $tree commit $sanitized"
