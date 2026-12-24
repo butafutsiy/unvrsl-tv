@@ -82,6 +82,8 @@ public final class HomeDashboard {
     private static final String KEY_W_TOP_MEDIA = "widget_top_media";
     private static final String KEY_W_CINEMAS = "widget_now_in_cinemas";
     private static final String KEY_W_NOTES = "widget_notes";
+    private static final String KEY_W_RATES = "widget_universal_rates";
+    private static final String KEY_W_VPN = "widget_universal_vpn";
     private static final String KEY_W_CALENDAR = "widget_calendar";
     private static final String KEY_W_CLEANUP = "widget_cleanup";
     private static final String KEY_WIDGET_ORDER = "widget_order";
@@ -97,13 +99,15 @@ public final class HomeDashboard {
     public static final String WIDGET_TOP_MEDIA = "top_media";
     public static final String WIDGET_CINEMAS = "now_in_cinemas";
     public static final String WIDGET_NOTES = "notes";
+    public static final String WIDGET_RATES = "universal_rates";
+    public static final String WIDGET_VPN = "universal_vpn";
     public static final String WIDGET_CALENDAR = "calendar";
     public static final String WIDGET_CLEANUP = "cleanup";
 
     public static final String[] DEFAULT_WIDGET_IDS = {
-        WIDGET_PRAYER, WIDGET_FOOTBALL, WIDGET_RELEASES, WIDGET_WEATHER,
-        WIDGET_CRICKET, WIDGET_NEWS, WIDGET_TOP_MEDIA, WIDGET_CINEMAS,
-        WIDGET_NOTES, WIDGET_CALENDAR, WIDGET_CLEANUP, WIDGET_BIBLE
+        WIDGET_NOTES, WIDGET_WEATHER, WIDGET_RATES, WIDGET_VPN,
+        WIDGET_PRAYER, WIDGET_FOOTBALL, WIDGET_RELEASES, WIDGET_CRICKET, WIDGET_NEWS,
+        WIDGET_TOP_MEDIA, WIDGET_CINEMAS, WIDGET_CALENDAR, WIDGET_CLEANUP, WIDGET_BIBLE
     };
 
     private static volatile String sMovingWidgetId = null;
@@ -410,6 +414,8 @@ public final class HomeDashboard {
         if (WIDGET_TOP_MEDIA.equals(id)) return isWidgetTopMediaEnabled(c);
         if (WIDGET_CINEMAS.equals(id)) return isWidgetCinemasEnabled(c);
         if (WIDGET_NOTES.equals(id)) return isWidgetNotesEnabled(c);
+        if (WIDGET_RATES.equals(id)) return prefs(c).getBoolean(KEY_W_RATES,true);
+        if (WIDGET_VPN.equals(id)) return prefs(c).getBoolean(KEY_W_VPN,true);
         if (WIDGET_CALENDAR.equals(id)) return isWidgetCalendarEnabled(c);
         if (WIDGET_CLEANUP.equals(id)) return isWidgetCleanupEnabled(c);
         return false;
@@ -426,6 +432,8 @@ public final class HomeDashboard {
         else if (WIDGET_TOP_MEDIA.equals(id)) setWidgetTopMediaEnabled(c, en);
         else if (WIDGET_CINEMAS.equals(id)) setWidgetCinemasEnabled(c, en);
         else if (WIDGET_NOTES.equals(id)) setWidgetNotesEnabled(c, en);
+        else if (WIDGET_RATES.equals(id)) prefs(c).edit().putBoolean(KEY_W_RATES,en).apply();
+        else if (WIDGET_VPN.equals(id)) prefs(c).edit().putBoolean(KEY_W_VPN,en).apply();
         else if (WIDGET_CALENDAR.equals(id)) setWidgetCalendarEnabled(c, en);
         else if (WIDGET_CLEANUP.equals(id)) setWidgetCleanupEnabled(c, en);
     }
@@ -441,6 +449,8 @@ public final class HomeDashboard {
         if (WIDGET_TOP_MEDIA.equals(id)) return I18n.resourceString(c, R.string.text_dash_top_media);
         if (WIDGET_CINEMAS.equals(id)) return I18n.resourceString(c, R.string.text_dash_now_in_cinemas);
         if (WIDGET_NOTES.equals(id)) return I18n.resourceString(c, R.string.text_dash_notes);
+        if (WIDGET_RATES.equals(id)) return UnvrslUtilities.s(c,"Exchange rates","Курсы валют");
+        if (WIDGET_VPN.equals(id)) return "VPN";
         if (WIDGET_CALENDAR.equals(id)) return I18n.resourceString(c, R.string.text_dash_calendar);
         if (WIDGET_CLEANUP.equals(id)) return I18n.resourceString(c, R.string.widget_cleanup_title);
         return id;
@@ -457,6 +467,8 @@ public final class HomeDashboard {
         if (WIDGET_TOP_MEDIA.equals(id)) return "🎥  ";
         if (WIDGET_CINEMAS.equals(id)) return "\uD83C\uDF9F\uFE0F  ";
         if (WIDGET_NOTES.equals(id)) return "\uD83D\uDCDD  ";
+        if (WIDGET_RATES.equals(id)) return "¤  ";
+        if (WIDGET_VPN.equals(id)) return "◈  ";
         if (WIDGET_CALENDAR.equals(id)) return "\uD83D\uDCC5  ";
         if (WIDGET_CLEANUP.equals(id)) return "\uD83E\uDDF9  ";
         return "";
@@ -537,6 +549,8 @@ public final class HomeDashboard {
                 || isWidgetTopMediaEnabled(c)
                 || isWidgetCinemasEnabled(c)
                 || isWidgetNotesEnabled(c)
+                || prefs(c).getBoolean(KEY_W_RATES,true)
+                || prefs(c).getBoolean(KEY_W_VPN,true)
                 || isWidgetCalendarEnabled(c)
                 || isWidgetCleanupEnabled(c));
     }
@@ -1606,11 +1620,17 @@ public final class HomeDashboard {
                 ? Math.min(dp(host, 290), Math.max(dp(host, 180), totalAvailW / count))
                 : dp(host, 252);
         int cardH = dp(host, 96);
+        int vpnW = dp(host, 124);
+        if (enabledIds.size() >= 4 && enabledIds.subList(0,4).contains(WIDGET_VPN)) {
+            int fit = (screenW - 2*sidePad - 3*gap - vpnW) / 3;
+            cardW = Math.min(cardW, Math.max(dp(host,160),fit));
+        }
 
         for (int i = 0; i < cards.size(); i++) {
             final int idx = i;
             final View card = cards.get(i);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
+            int thisW=WIDGET_VPN.equals(enabledIds.get(i))?Math.min(vpnW,cardW):cardW;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(thisW, cardH);
             if (i > 0) lp.leftMargin = gap;
             row.addView(card, lp);
 
@@ -1692,6 +1712,8 @@ public final class HomeDashboard {
         else if (WIDGET_TOP_MEDIA.equals(id)) card = createTopMediaWidgetCard(host);
         else if (WIDGET_CINEMAS.equals(id)) card = createCinemasWidgetCard(host);
         else if (WIDGET_NOTES.equals(id)) card = NotesCalendarWidgets.createNotesWidgetCard(host);
+        else if (WIDGET_RATES.equals(id)) card = UniversalQuotes.card(host);
+        else if (WIDGET_VPN.equals(id)) card = UnvrslUtilities.createVpnWidget(host);
         else if (WIDGET_CALENDAR.equals(id)) card = NotesCalendarWidgets.createCalendarWidgetCard(host);
         else if (WIDGET_CLEANUP.equals(id)) card = createCleanupWidgetCard(host);
         return card;
@@ -1707,6 +1729,15 @@ public final class HomeDashboard {
                 startMovingWidget(host, widgetId);
             }
         });
+        if (WIDGET_NOTES.equals(widgetId)) {
+            boolean preview=NotesCalendarWidgets.previewEnabled(host);
+            labels.add(preview?UnvrslUtilities.s(host,"Hide note preview","Скрыть текст заметок"):UnvrslUtilities.s(host,"Show note preview","Показать текст заметок"));
+            actions.add(()->{NotesCalendarWidgets.setPreviewEnabled(host,!preview);refreshHostDashboardAndFocus(host,widgetId);});
+        }
+        if(WIDGET_RATES.equals(widgetId)) {
+            labels.add(UnvrslUtilities.s(host,"Choose currencies","Выбрать валюты"));
+            actions.add(()->UniversalQuotes.show(host));
+        }
         labels.add(I18n.resourceString(host, R.string.text_disable));
         actions.add(new Runnable() {
             @Override
@@ -1715,7 +1746,7 @@ public final class HomeDashboard {
                 refreshHostDashboardAndFocus(host, null);
             }
         });
-        host.showMenu(anchorCard, getWidgetTitleById(host, widgetId), labels, actions, 1);
+        host.showMenu(anchorCard, getWidgetTitleById(host, widgetId), labels, actions, labels.size()-1);
     }
 
     static FrameLayout createBaseGlassCard(final MainActivity host, final int accentColor) {
@@ -2380,13 +2411,13 @@ public final class HomeDashboard {
                 Weather.Data w = Weather.cached(host);
                 if (w == null) {
                     tempTv.setText("--°");
-                    condTv.setText(I18n.resourceString(host, R.string.text_weather_updating));
+                    condTv.setText(Weather.isRefreshing()?I18n.resourceString(host,R.string.text_weather_updating):UnvrslUtilities.s(host,"No weather data","Нет данных"));
                     cityTv.setText("");
                     weatherDiv.setVisibility(View.GONE);
                     tomCol.setVisibility(View.GONE);
                     return;
                 }
-                cityTv.setText(w.place != null ? w.place : "");
+                cityTv.setText((w.place != null ? w.place : "")+(Weather.stale(host)?UnvrslUtilities.s(host," · cached"," · кэш"):""));
                 iconView.setType(Weather.iconType(w.code));
                 tempTv.setText(Weather.formatTemp(host, w.temp));
                 condTv.setText(Weather.codeText(host, w.code));
