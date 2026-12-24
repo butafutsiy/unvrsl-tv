@@ -147,11 +147,13 @@ def main():
     panel("cc");t=shot("23-existing-control-center")
     # Control Center's stock Settings shortcut invokes the launcher SettingsActivity.
     # Click focusable gear itself, not the Bluetooth capsule subtitle "Settings".
-    gear=next((n for n in tree().iter("node") if n.get("content-desc")=="Settings" and n.get("focusable")=="true"),None)
+    gear=next((n for n in tree().iter("node") if n.get("content-desc")=="Settings Shortcut" and n.get("focusable")=="true"),None)
     req(gear is not None,"Control Center Settings shortcut inaccessible")
     l,top,r,b=map(int,re.findall(r"-?\\d+",gear.get("bounds","")));shell("input","tap",(l+r)//2,(top+b)//2);time.sleep(1.0)
     t=shot("24-native-settings")
-    req("SettingsActivity" in shell("dumpsys","activity","activities") and ("Settings" in labels(t) or "Appearance" in labels(t)),"Native settings not visible")
+    resumed=[s for s in shell("dumpsys","activity","activities").splitlines() if "mResumedActivity:" in s or "topResumedActivity=" in s]
+    print("Native settings top:",resumed,"labels:",labels(t),flush=True)
+    req(any("SettingsActivity" in s and PKG in s for s in resumed),"Native launcher settings not opened")
     req(changed,"D-pad did not move focus in the native dock/grid")
     req(home()==previous,"HOME changed during setup")
     crash=shell("logcat","-d","-s","AndroidRuntime:E")
