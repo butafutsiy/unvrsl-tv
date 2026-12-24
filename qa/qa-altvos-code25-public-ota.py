@@ -17,8 +17,20 @@ sys.argv=saved
 PREF="unvrsl_altvos_v040.xml"
 UPREF="unvrsl_altvos_v040_updates.xml"
 
+def frame_ready(tag, size=(1280,720), wait=2):
+    # Slint first buffer may arrive several seconds *after* resumed state
+    # on software-GPU emulator. Prior retry confirmed black at t=2 and
+    # visible setup in the subsequent failure screenshot. Preserve both.
+    for attempt in range(5):
+        try:return f.frame(tag,size,wait if attempt==0 else 3)
+        except RuntimeError as err:
+            if str(err)!="Canvas black/blank":raise
+            path=OUT/(tag+".png")
+            if path.exists():path.rename(OUT/(tag+f"-blank-{attempt}.png"))
+    raise RuntimeError("Renderer stayed blank through bounded wait: "+tag)
+
 def capture_ocr(tag):
-    f.frame(tag,(1280,720),2)
+    frame_ready(tag,(1280,720),2)
     return f.ocr(tag)
 
 def cancel_auto_offer():
@@ -34,7 +46,7 @@ def open_system(version):
     cancel_auto_offer()
     for _ in range(4): f.key_alt("DPAD_UP",.3)
     f.key_alt("DPAD_CENTER",3)
-    f.frame(f"code{version}-control-center",(1280,720))
+    frame_ready(f"code{version}-control-center",(1280,720))
     if version==24:
         # Previously verified native code24 Control Center graph.
         for k in ("DPAD_LEFT","DPAD_LEFT","DPAD_UP","DPAD_UP","DPAD_RIGHT"):
@@ -55,7 +67,7 @@ def open_system(version):
 def focus_update(version):
     for _ in range(12): f.key_alt("DPAD_UP",.13)
     for _ in range(2): f.key_alt("DPAD_DOWN",.35)
-    f.frame(f"code{version}-check-update-focus",(1280,720))
+    frame_ready(f"code{version}-check-update-focus",(1280,720))
     f.key_alt("DPAD_CENTER",1)
 
 def wait_button(name, timeout=90):
@@ -101,7 +113,7 @@ def native_permission():
             return
         time.sleep(1)
     f.wait_fg(f.ALTMAIN)
-    f.frame("code24-home-after-android-permission",(1280,720),2)
+    frame_ready("code24-home-after-android-permission",(1280,720),2)
     open_system(24)
     focus_update(24)
     review()
@@ -183,15 +195,15 @@ def main():
     f.start_alt(alias=True)
     t=capture_ocr("code24-native-first-run")
     f.req("настрой" in t or "продолж" in t,"Native baseline setup not visible")
-    f.key_alt("BACK",2);f.frame("code24-native-home",(1280,720),4)
+    f.key_alt("BACK",2);frame_ready("code24-native-home",(1280,720),4)
     cancel_auto_offer()
     open_system(24)
     # Seed user-selected data only via native settings. Auto-check row is 3
     # (About / onboarding / manual update / automatic update). No pref writes.
     for _ in range(12):f.key_alt("DPAD_UP",.13)
     for _ in range(3):f.key_alt("DPAD_DOWN",.3)
-    f.frame("code24-auto-check-focus",(1280,720))
-    f.key_alt("DPAD_CENTER",2);f.frame("code24-auto-check-disabled",(1280,720))
+    frame_ready("code24-auto-check-focus",(1280,720))
+    f.key_alt("DPAD_CENTER",2);frame_ready("code24-auto-check-disabled",(1280,720))
     keys=prior_fixture()
     f.req(f.home()==prev,"Setup changed system HOME")
     f.start_alt(alias=True);open_system(24);focus_update(24)
@@ -200,7 +212,7 @@ def main():
     f.req(f.installed_hash(f.PKG,"code25-after")==CAND_SHA,"Installed APK differs from public exact signed candidate")
     after_install=assert_preserved(keys)
     f.start_alt(alias=True)
-    f.frame("code25-native-home-after-update",(1280,720),5)
+    frame_ready("code25-native-home-after-update",(1280,720),5)
     result={"actual_native_v2_network_ota":True,"baseline":BASE_SHA,"baselineCode":24,"candidate":CAND_SHA,
         "size":CAND.stat().st_size,"versionCode":25,"package":f.PKG,"signer":f.CERT,
         "native_unknown_source_permission_observed":True,"native_installer_confirmed":True,
