@@ -44,6 +44,8 @@ jobs:
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneCataloguePolicyTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/VpnTilePolicy.java scripts/VpnTilePolicyTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.VpnTilePolicyTest
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/CataloguePersistence.java scripts/CataloguePersistenceTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.CataloguePersistenceTest
           node --check app/src/main/assets/phone/app.js
           rustup toolchain install stable --profile minimal
           cargo +stable test --locked

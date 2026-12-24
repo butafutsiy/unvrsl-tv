@@ -7,9 +7,13 @@ uniform float widgetMode; // 0 Dock/Tray; 1 clear widget; 2 frosted; 3 subtle
 
 vec4 dockGlass() {
     // Same G2 superellipse as corners::dock. Distances are in panel heights.
+#ifdef FROST_WIDGET
+    const float cardMode=1.;
+    const bool subtle=false;
+#else
     float cardMode = step(.5,widgetMode);
-    bool frosted = widgetMode > 1.5 && widgetMode < 2.5;
     bool subtle = widgetMode > 2.5;
+#endif
     float r = mix((184. * 0.24 + 23.) / 230., .24, cardMode);
     float n = mix(2.32, 2.54, cardMode);
     vec2 side = min(uv, 1. - uv) * vec2(panel.x, 1.);
@@ -29,7 +33,8 @@ vec4 dockGlass() {
     vec2 scale = crop.zw / vec2(panel.x, 1.);
     vec2 p = crop.xy + uv * crop.zw + normal * scale * glassOffset(slope) * (subtle ? .55 : 1.);
     vec3 sampleColor=backgroundAt(p);
-    if(frosted) {
+#ifdef FROST_WIDGET
+    {
         // Bounded four-neighbour real backdrop taps: no intermediate FBO,
         // new texture, or CPU image/readback. Radius follows card height.
         vec2 delta=scale*.055;
@@ -37,11 +42,14 @@ vec4 dockGlass() {
             backgroundAt(p-vec2(delta.x,0.))+backgroundAt(p+vec2(0.,delta.y))+
             backgroundAt(p-vec2(0.,delta.y)))*.16;
     }
+#endif
     // Widgets use the identical native Dock transmission, refraction and rim.
     // Label ink is adaptive outside the shader; never darken the actual art.
     vec4 result=liquidGlass(sampleColor, normal, d, slope, coverage,
                        panel.y - uv.x, panel.w, 1.-panel.z);
-    if(frosted) result.a=coverage*(.86+.14*slope);
+#ifdef FROST_WIDGET
+    result.a=coverage*(.86+.14*slope);
+#endif
     if(subtle) {
         result.rgb=mix(sampleColor,result.rgb,.64);
         result.a*=.72;

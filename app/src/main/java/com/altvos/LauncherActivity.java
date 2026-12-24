@@ -413,7 +413,23 @@ public final class LauncherActivity extends NativeActivity {
         return getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getString("favorites", "-");
     }
 
-    public void saveCatalogue(String order, String favorites) {
+    public synchronized void initializeCatalogue(String order,String favorites) {
+        if (!"-".equals(favoritePackages())) return;
+        // A legacy saved order can contain apps not yet returned by PackageManager.
+        CataloguePersistence.Change edit=CataloguePersistence.initialize(
+                order(),order,favorites);
+        writeCatalogue(edit.order,edit.favorites);
+    }
+
+    public synchronized void saveCatalogue(String order, String favorites) {
+        // Explicit edits describe the current resolved catalogue, not all saved
+        // packages. Keep absent entries (including hidden and favorite slots).
+        CataloguePersistence.Change edit=CataloguePersistence.edit(
+                order(),favoritePackages(),order,favorites);
+        writeCatalogue(edit.order,edit.favorites);
+    }
+
+    private void writeCatalogue(String order,String favorites) {
         if (order().equals(order) && favoritePackages().equals(favorites)) return;
         // Order and favorite membership change together, never as separate writes.
         if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).edit()
@@ -429,7 +445,7 @@ public final class LauncherActivity extends NativeActivity {
 
     // Settings is the only opt-in path. Membership, order and favorites are
     // committed in one edit, without changing selected VPN client or placement.
-    boolean toggleVpnTile(){
+    synchronized boolean toggleVpnTile(){
         if(appearancePreviewActive())return false;
         VpnTilePolicy.Change edit=VpnTilePolicy.toggle(vpnTileEnabled(),order(),favoritePackages());
         return getSharedPreferences("unvrsl_altvos_v040",MODE_PRIVATE).edit()

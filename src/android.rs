@@ -399,6 +399,7 @@ struct State {
     focus: Focus,
     apps: Vec<App>,
     favorite_count: usize,
+    catalogue_retries: u8,
     library: bool,
     home_package: String,
     hidden: Hidden<App>,
@@ -456,7 +457,11 @@ impl State {
                 self.apps = apps;
                 self.hidden = hidden;
                 self.rebuild(ui);
-                let _ = self.save();
+                // PackageManager can transiently omit valid apps during startup,
+                // enable/disable, replacement or profile visibility changes.
+                // A refresh is not a user edit: never persist the projection.
+                // Only establish the legacy default if still uninitialized.
+                let _ = self.initialize_catalogue();
             }
             Err(error) => {
                 eprintln!("Could not query installed apps: {error}");
@@ -833,6 +838,21 @@ impl State {
         (order,favorites)
     }
 
+    fn initialize_catalogue(&self) -> JniResult<()> {
+        self.android.call(|env, a| {
+            let value = env.call_method(a, "favoritePackages", "()Ljava/lang/String;", &[])?.l()?;
+            let value = JString::from(value);
+            let favorites: String = env.get_string(&value)?.into();
+            if favorites != "-" { return Ok(()); }
+            let (order, pinned)=self.catalogue_order();
+            let order = env.new_string(order)?;
+            let pinned = env.new_string(pinned)?;
+            env.call_method(a, "initializeCatalogue",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(&order), JValue::Object(&pinned)])?.v()
+        })
+    }
+
     fn save(&self) -> JniResult<()> {
         let (order,favorites)=self.catalogue_order();
         self.android.call(|env, a| {
@@ -1118,6 +1138,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         focus: Focus::None,
         apps: Vec::new(),
         favorite_count: 0,
+        catalogue_retries: 2,
         library: false,
         home_package: String::new(),
         hidden: Hidden::new(),
@@ -1197,6 +1218,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             if matches!(event, PollEvent::Main(MainEvent::Resume { .. })) {
                 if let Some(ui) = ui_for_resume.borrow().upgrade() {
                     state.borrow().reconcile_appearance_preview(&ui);
+                    state.borrow_mut().catalogue_retries = 2;
                     ui.set_message("".into());
                     ui.set_launching(false);
                     if resume.es3.get()
@@ -1611,6 +1633,25 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 let mut s = state.borrow_mut();
+                // Recover a transient startup omission without requiring a second
+                // user visit. At most two existing 5s ticks per foreground visit,
+                // ordinary Home only; no interrupt to menus, editing or playback.
+                if s.catalogue_retries > 0 && s.visible && !s.library
+                    && ui.get_active() && ui.get_setup_page() < 0
+                    && ui.get_settings_title().is_empty() && ui.get_panel() < 0
+                    && ui.get_quick() < 0 && ui.get_card() < 0
+                    && ui.get_widget_index() < 0 && ui.get_action_index() < 0
+                    && ui.get_hidden_index() < 0 && !ui.get_playing()
+                    && !ui.get_expanded() && !ui.get_preview_session()
+                    && !ui.get_launching() && s.origin.is_none()
+                {
+                    if let Ok(saved)=s.android.caption("favoritePackages") {
+                        if saved != "-" && saved.lines().take(COLUMNS).count()>s.favorite_count {
+                            s.catalogue_retries-=1;
+                            let _=s.phone_catalogue_refresh(&ui);
+                        } else { s.catalogue_retries=0; }
+                    }
+                }
                 let wall = s
                     .android
                     .call(|env, a| env.call_method(a, "wallpaperChanged", "()I", &[])?.i())

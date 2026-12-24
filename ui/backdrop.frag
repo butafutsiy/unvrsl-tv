@@ -40,6 +40,10 @@ vec3 backgroundAt(vec2 p) {
 #include "glass.frag"
 
 void main() {
+#ifdef FROST_WIDGET
+    // Lazy frost-only program is used exclusively for stationary widget crops.
+    color = dockGlass();
+#else
     if (crop.z > 0.) {
         color = dockGlass();
         return;
@@ -57,4 +61,5 @@ void main() {
         rgb = mix(rgb,art,1.-smoothstep(-.012,.012,dist));
     }
     color = vec4(rgb,1.);
+#endif
 }

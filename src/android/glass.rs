@@ -510,6 +510,55 @@ impl Gradient {
     }
 }
 
+// A separate lazily-linked frost-only program; no external video sampler,
+// poster/region pass or additional framebuffer. The ordinary startup shader
+// contains just one background sample for glass regardless of selected preset.
+struct Frost {
+    shader: glow::Program,
+    crop: glow::UniformLocation,
+    panel: glow::UniformLocation,
+    scene: glow::UniformLocation,
+    lower: glow::UniformLocation,
+    entrance: glow::UniformLocation,
+    layer: glow::UniformLocation,
+    dim: glow::UniformLocation,
+}
+
+impl Frost {
+    fn new(gl:&Context)->Result<Self,String> {
+        let src=include_str!("../../ui/backdrop.frag")
+            .replace(r#"#include "glass.frag""#,include_str!("../../ui/glass.frag"))
+            .replacen("#version 300 es","#version 300 es
+#define FROST_WIDGET",1);
+        let shader=program(gl,&src)?;
+        let result=(||unsafe {
+            let loc=|name|gl.get_uniform_location(shader,name).ok_or_else(||format!("Missing frost uniform {name}"));
+            let frost=Self{shader,crop:loc("crop")?,panel:loc("panel")?,scene:loc("scene")?,
+                lower:loc("lower")?,entrance:loc("entrance")?,layer:loc("layer")?,dim:loc("wallDim")?};
+            let previous=gl.get_parameter_program(glow::CURRENT_PROGRAM);
+            gl.use_program(Some(shader));
+            gl.uniform_1_i32(gl.get_uniform_location(shader,"artwork").as_ref(),0);
+            gl.uniform_1_i32(gl.get_uniform_location(shader,"softArtwork").as_ref(),1);
+            gl.use_program(previous);
+            Ok(frost)
+        })();
+        if result.is_err(){unsafe{gl.delete_program(shader)};}
+        result
+    }
+    unsafe fn bind(&self,gl:&Context,s:Scene,crop:[f32;4],aspect:f32){
+        unsafe {
+            gl.use_program(Some(self.shader));
+            gl.uniform_4_f32_slice(Some(&self.scene),&s.tint_art);
+            gl.uniform_3_f32_slice(Some(&self.lower),&s.lower);
+            gl.uniform_1_f32(Some(&self.entrance),s.entrance);
+            gl.uniform_2_f32(Some(&self.layer),s.softness,s.dimming);
+            gl.uniform_1_f32(Some(&self.dim),s.wall_dim);
+            gl.uniform_4_f32_slice(Some(&self.crop),&crop);
+            gl.uniform_4_f32(Some(&self.panel),aspect,0.50,0.,crop[1]);
+        }
+    }
+}
+
 struct Glass {
     parked: bool,
     movie: Option<glow::Texture>,
@@ -519,6 +568,8 @@ struct Glass {
     damage: Option<damage::PanelDamage>,
     gl: Context,
     background: glow::Program,
+    frost: Option<Frost>,
+    frost_attempted: bool,
     gradient: Option<Gradient>,
     artwork: Option<Gradient>,
     panel: glow::UniformLocation,
@@ -711,6 +762,8 @@ impl Glass {
                     .map_err(|e| eprintln!("Control glass: {e}"))
                     .ok(),
                 background: bg,
+                frost:None,
+                frost_attempted:false,
                 gradient: Gradient::new(&gl, false),
                 artwork: Gradient::new(&gl, true),
                 gl,
@@ -941,21 +994,38 @@ impl Glass {
             }
             // The very same backdrop shader and existing offscreen framebuffer
             // produce four small glass crops. Always reset state before Dock.
+            if !self.frost_attempted && widgets::frost_requested(ui,scene) {
+                self.frost_attempted=true;
+                match Frost::new(gl) {
+                    Ok(frost)=>self.frost=Some(frost),
+                    Err(error)=>eprintln!("Frost unavailable, retaining native clear glass: {error}"),
+                }
+            }
+            let frost=self.frost.as_ref();
+            let background=self.background;
             let framebuffer=self.framebuffer;
             let crop_uniform=&self.crop;
             let panel_uniform=&self.panel;
             let widget_mode=&self.widget_mode;
             let draw_crop=|target,crop:[f32;4],size:[i32;2],mode:f32| {
-                gl.uniform_1_f32(Some(widget_mode),mode);
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER,Some(framebuffer));
                 gl.framebuffer_texture_2d(glow::DRAW_FRAMEBUFFER,glow::COLOR_ATTACHMENT0,glow::TEXTURE_2D,Some(target),0);
                 if gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER)!=glow::FRAMEBUFFER_COMPLETE {
                     return Err("Incomplete widget framebuffer".into());
                 }
                 gl.viewport(0,0,size[0],size[1]);
-                gl.uniform_4_f32_slice(Some(crop_uniform),&crop);
-                gl.uniform_4_f32(Some(panel_uniform),crop[2]*w as f32/(crop[3]*h as f32),0.50,0.,crop[1]);
+                let aspect=crop[2]*w as f32/(crop[3]*h as f32);
+                if let Some(frost)=frost.filter(|_|mode==2.) {
+                    frost.bind(gl,scene,crop,aspect);
+                } else {
+                    gl.use_program(Some(background));
+                    gl.uniform_1_f32(Some(widget_mode),if mode==2.{1.}else{mode});
+                    gl.uniform_4_f32_slice(Some(crop_uniform),&crop);
+                    gl.uniform_4_f32(Some(panel_uniform),aspect,0.50,0.,crop[1]);
+                }
                 gl.draw_arrays(glow::TRIANGLES,0,3);
+                // Tray, Dock and full-scene passes always use the base program.
+                gl.use_program(Some(background));
                 let error=gl.get_error();
                 if error!=glow::NO_ERROR {return Err(format!("Widget draw GL {error:#x}"));}
                 Ok(())
@@ -1097,6 +1167,7 @@ impl Glass {
             for g in self.gradient.into_iter().chain(self.artwork) {
                 self.gl.delete_program(g.shader);
             }
+            if let Some(frost)=self.frost.take(){self.gl.delete_program(frost.shader);}
             self.gl.delete_program(self.background);
         }
     }

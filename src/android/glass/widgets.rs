@@ -7,6 +7,15 @@ use slint::{BorrowedOpenGLTextureBuilder, Model, ModelRc, VecModel};
 
 pub(super) const SIZE: [i32; 2] = [384, 180];
 
+/// Do not compile a frost pipeline during startup or while Home is hidden.
+/// A persisted frost preference also waits for its first stationary visible card.
+pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
+    ui.get_active() && ui.get_enable_glass() && ui.get_dashboard_glass_visible()
+        && ui.get_dashboard_glass_style()==1 && (1..=4).contains(&ui.get_dashboard_cards().row_count())
+        && scene.entrance==1. && scene.frame==0
+}
+
+
 #[derive(Default)]
 pub(super) struct WidgetGlass {
     textures: Vec<(glow::Texture,[i32;2])>,

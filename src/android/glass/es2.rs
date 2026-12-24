@@ -24,8 +24,39 @@ unsafe extern "C" {
     );
 }
 
+struct FrostLens {
+    shader:glow::Program,
+    panel:glow::UniformLocation,
+    tint:glow::UniformLocation,
+    lower:glow::UniformLocation,
+    crop:glow::UniformLocation,
+    layer:glow::UniformLocation,
+}
+impl FrostLens {
+    fn new(gl:&Context)->Result<Self,String>{
+        let src=LENS.replacen("#version 100","#version 100
+#define FROST_WIDGET",1);
+        let shader=link_program(gl,VERTEX,&src)?;
+        let result=(||unsafe {
+            let loc=|name|gl.get_uniform_location(shader,name).ok_or_else(||format!("Missing ES2 frost uniform {name}"));
+            let lens=Self{shader,panel:loc("panel")?,tint:loc("tint")?,lower:loc("lower")?,
+                crop:loc("crop")?,layer:loc("layer")?};
+            let current=gl.get_parameter_program(glow::CURRENT_PROGRAM);
+            gl.use_program(Some(shader));
+            gl.uniform_1_i32(gl.get_uniform_location(shader,"wall").as_ref(),0);
+            gl.uniform_1_i32(gl.get_uniform_location(shader,"artwork").as_ref(),1);
+            gl.use_program(current);
+            Ok(lens)
+        })();
+        if result.is_err(){unsafe{gl.delete_program(shader)};}
+        result
+    }
+}
+
 pub(super) struct Dock {
     lens: glow::Program,
+    frost:Option<FrostLens>,
+    frost_attempted:bool,
     triangle: glow::Buffer,
     target: glow::Framebuffer,
     output: glow::Texture,
@@ -71,6 +102,8 @@ impl Dock {
                 let art = allocate(512, 288, Some(ART))?;
                 Ok(Self {
                     lens,
+                    frost:None,
+                    frost_attempted:false,
                     triangle,
                     target,
                     output,
@@ -111,6 +144,7 @@ impl Dock {
             }
             gl.delete_framebuffer(self.target);
             gl.delete_buffer(self.triangle);
+            if let Some(frost)=self.frost.take(){gl.delete_program(frost.shader);}
             gl.delete_program(self.lens);
         }
     }
@@ -150,23 +184,35 @@ impl Dock {
     fn render_widgets(&mut self, wall:&BasicWall, ui:&Launcher, s:Scene) {
         let gl=&wall.gl;
         let aspect=s.size[0] as f32/s.size[1] as f32;
+        if !self.frost_attempted && widgets::frost_requested(ui,s) {
+            self.frost_attempted=true;
+            match FrostLens::new(gl){
+                Ok(frost)=>self.frost=Some(frost),
+                Err(error)=>eprintln!("ES2 frost unavailable, retaining native clear glass: {error}"),
+            }
+        }
+        let frost=self.frost.as_ref();
         let draw_crop=|tex,crop:[f32;4],size:[i32;2],mode:f32| {
             // render_pass restores Skia pointers, texture bindings and FBO on ES2.
             render_pass::<2>(gl,self.triangle,self.target,||unsafe {
                 gl.framebuffer_texture_2d(glow::FRAMEBUFFER,glow::COLOR_ATTACHMENT0,glow::TEXTURE_2D,Some(tex),0);
                 if gl.check_framebuffer_status(glow::FRAMEBUFFER)!=glow::FRAMEBUFFER_COMPLETE {return Err("Incomplete widget framebuffer".into());}
                 gl.viewport(0,0,size[0],size[1]);
-                gl.use_program(Some(self.lens));
+                let f=frost.filter(|_|mode==2.);
+                let (shader,panel,tint,lower,crop_loc,layer)=if let Some(f)=f {
+                    (f.shader,&f.panel,&f.tint,&f.lower,&f.crop,&f.layer)
+                }else{(self.lens,&self.panel,&self.tint,&self.lower,&self.crop,&self.layer)};
+                gl.use_program(Some(shader));
                 gl.active_texture(glow::TEXTURE1);gl.bind_texture(glow::TEXTURE_2D,Some(self.art));
                 gl.active_texture(glow::TEXTURE0);gl.bind_texture(glow::TEXTURE_2D,if s.wall>0 {wall.texture} else {Some(self.art)});
-                gl.uniform_4_f32_slice(Some(&self.tint),&s.tint_art);
-                gl.uniform_3_f32_slice(Some(&self.lower),&s.lower);
-                gl.uniform_4_f32_slice(Some(&self.crop),&crop);
-                gl.uniform_4_f32(Some(&self.layer),0.76+0.24*s.entrance,if s.wall>0 {1.-s.wall_dim}else{-1.},s.dimming,aspect);
-                gl.uniform_4_f32(Some(&self.panel),crop[2]*aspect/crop[3],0.50,0.,crop[1]);
-                gl.uniform_1_f32(Some(&self.widget_mode),mode);
+                gl.uniform_4_f32_slice(Some(tint),&s.tint_art);
+                gl.uniform_3_f32_slice(Some(lower),&s.lower);
+                gl.uniform_4_f32_slice(Some(crop_loc),&crop);
+                gl.uniform_4_f32(Some(layer),0.76+0.24*s.entrance,if s.wall>0 {1.-s.wall_dim}else{-1.},s.dimming,aspect);
+                gl.uniform_4_f32(Some(panel),crop[2]*aspect/crop[3],0.50,0.,crop[1]);
+                if f.is_none(){gl.uniform_1_f32(Some(&self.widget_mode),if mode==2.{1.}else{mode});}
                 gl.draw_arrays(glow::TRIANGLES,0,3);
-                gl.uniform_1_f32(Some(&self.widget_mode),0.);
+                if f.is_none(){gl.uniform_1_f32(Some(&self.widget_mode),0.);}
                 let error=gl.get_error();
                 if error!=glow::NO_ERROR {return Err(format!("ES2 widget draw GL {error:#x}"));}
                 Ok(())
