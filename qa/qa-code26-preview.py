@@ -29,9 +29,10 @@ def get_clock(im,center,name):
     req(re.search(r"\d{1,2}:\d{2}",txt),"Unreadable actual native clock: "+txt)
     # Measure bounding box of brighter connected text pixels, not wallpaper geometry.
     pixels=box.load();xs=[];ys=[]
+    threshold=232 if center else 170
     for y in range(box.height):
         for x in range(box.width):
-            if min(pixels[x,y])>=232:
+            if min(pixels[x,y])>=threshold:
                 xs.append(x);ys.append(y)
     req(xs and ys,"No visible clock ink")
     width=max(xs)-min(xs)+1;height=max(ys)-min(ys)+1
