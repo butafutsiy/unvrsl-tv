@@ -816,10 +816,15 @@ impl State {
         }
     }
 
-    fn save(&self) -> JniResult<()> {
+    fn catalogue_order(&self) -> (String,String) {
         let order = self.hidden.order(&self.apps, |a| &a.package);
         let favorites = self.apps.iter().take(self.favorite_count)
             .map(|app| app.package.as_str()).collect::<Vec<_>>().join("\n");
+        (order,favorites)
+    }
+
+    fn save(&self) -> JniResult<()> {
+        let (order,favorites)=self.catalogue_order();
         self.android.call(|env, a| {
             let value = env.new_string(order)?;
             let pinned = env.new_string(favorites)?;
@@ -831,6 +836,114 @@ impl State {
             )?
             .v()
         })
+    }
+
+    fn phone_catalogue_revision(&self)->String {
+        crate::phone_catalogue::revision(
+            self.catalogue,&self.hidden.order(&self.apps,|a|&a.package),self.favorite_count,
+            self.apps.iter().map(|app|(&app.package,&app.title,app.revision))
+        )
+    }
+
+    fn phone_catalogue_snapshot(&self)->Option<String> {
+        crate::phone_catalogue::snapshot(
+            &self.phone_catalogue_revision(),self.favorite_count,COLUMNS,
+            self.apps.iter().map(|app|(app.package.as_str(),app.title.as_str()))
+        )
+    }
+
+    // PackageManager can change while the TV remains on Home. Compare the
+    // authoritative native catalogue with a fresh query before phone read/save.
+    // If needed, use the existing refresh path; never restore hidden apps here.
+    fn phone_catalogue_refresh(&mut self,ui:&Launcher)->Result<bool,()> {
+        let (actual,hidden,favorites)=self.android.apps().map_err(|_|())?;
+        let changed=favorites!=self.favorite_count
+            || self.hidden.order(&self.apps,|a|&a.package)!=hidden.order(&actual,|a|&a.package)
+            || actual.len()!=self.apps.len()
+            || actual.iter().zip(self.apps.iter()).any(|(a,b)|
+                a.package!=b.package||a.revision!=b.revision||a.title!=b.title);
+        if changed{self.refresh(ui);}
+        Ok(changed)
+    }
+
+    fn commit_phone_catalogue(&self,request:i64)->i32 {
+        let (order,favorites)=self.catalogue_order();
+        self.android.call(|env,a|{
+            let order=env.new_string(order)?;
+            let favorites=env.new_string(favorites)?;
+            env.call_method(a,"commitPhoneCatalogue","(JLjava/lang/String;Ljava/lang/String;)I",
+                &[JValue::Long(request),JValue::Object(&order),JValue::Object(&favorites)])?.i()
+        }).unwrap_or(500)
+    }
+
+    fn apply_phone_catalogue(&mut self,ui:&Launcher,request:i64,raw:&str)->(i32,String) {
+        let Some(edit)=crate::phone_catalogue::parse_edit(raw,COLUMNS) else {
+            return (400,"invalid catalogue".into());
+        };
+        match self.phone_catalogue_refresh(ui) {
+            Ok(false)=>(),
+            Ok(true)=>return (412,"catalogue changed".into()),
+            Err(())=>return (503,"catalogue unavailable".into()),
+        }
+        if edit.revision!=self.phone_catalogue_revision(){
+            return (412,"catalogue changed".into());
+        }
+        let Some(order)=crate::phone_catalogue::plan(
+            self.apps.iter().map(|a|a.package.as_str()),&edit.packages
+        ) else {return (400,"invalid membership".into());};
+        let previous_count=self.favorite_count;
+        let old_focus=self.focus;
+        let focus_package=match old_focus {
+            Focus::App(i)=>self.apps.get(i).map(|app|app.package.clone()),
+            _=>None,
+        };
+        let inverse=crate::phone_catalogue::permute(&mut self.apps,&order);
+        self.favorite_count=edit.favorites;
+        // The JVM checks the same pending authenticated session, foreground,
+        // timeout and preview state immediately under the commit lock.
+        let code=self.commit_phone_catalogue(request);
+        if code!=200{
+            crate::phone_catalogue::permute(&mut self.apps,&inverse);
+            self.favorite_count=previous_count;
+            return (code,"not committed".into());
+        }
+        let count=if self.library{self.apps.len()}else{self.favorite_count};
+        let retained=focus_package.as_ref().and_then(|pkg|
+            self.apps.iter().position(|a|&a.package==pkg)).filter(|&i|i<count);
+        self.focus=old_focus.after_refresh(retained,count,!self.library);
+        self.selected=self.apps.iter().take(self.favorite_count)
+            .position(|a|a.package==self.home_package).unwrap_or(0);
+        self.rebuild(ui);
+        self.sync_focus(ui);
+        // ACK only after durable save and UI/model refresh; new revision makes
+        // repeated old drafts stale. Hidden positions never left Hidden.order.
+        match self.phone_catalogue_snapshot(){
+            Some(data)=>(200,data),
+            None=>(500,"saved; reload catalogue".into()),
+        }
+    }
+
+    fn handle_phone_catalogue(&mut self,ui:&Launcher) {
+        let Ok(raw)=self.android.caption("takePhoneCatalogue") else{return;};
+        let mut lines=raw.splitn(3,'\n');
+        let Some(request)=lines.next().and_then(|id|id.parse::<i64>().ok()) else{return;};
+        let operation=lines.next().unwrap_or("");
+        let body=lines.next().unwrap_or("");
+        let (code,response)=match operation{
+            "R" if body.is_empty()=>match self.phone_catalogue_refresh(ui){
+                Ok(_)=>match self.phone_catalogue_snapshot(){
+                    Some(data)=>(200,data),None=>(413,"catalogue too large".into()),
+                },
+                Err(())=>(503,"catalogue unavailable".into()),
+            },
+            "W"=>self.apply_phone_catalogue(ui,request,body),
+            _=>(400,"invalid catalogue request".into()),
+        };
+        let _=self.android.call(|env,a|{
+            let response=env.new_string(response)?;
+            env.call_method(a,"completePhoneCatalogue","(JILjava/lang/String;)V",
+                &[JValue::Long(request),JValue::Int(code),JValue::Object(&response)])?.v()
+        });
     }
 
     fn open_library(&mut self, ui: &Launcher) {
@@ -1546,6 +1659,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     && ui.get_settings_title().is_empty() && ui.get_panel() < 0
                     && ui.get_card() < 0 && !ui.get_playing() && !ui.get_launching()
                     && ui.get_widget_index() < 0 && !ui.get_expanded()
+                    && !ui.get_preview_active()
                     && ui.get_action_index() < 0 && ui.get_hidden_index() < 0
                     && s.origin.is_none();
                 let real_app = matches!(s.focus, Focus::App(i)
@@ -1564,6 +1678,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 5 if real_app => ui.invoke_activate(),
                 6 => ui.invoke_close_library(),
                 7 if real_app => ui.invoke_toggle_favorite(),
+                8 => state.borrow_mut().handle_phone_catalogue(&ui),
                 _ => (),
             }
         }

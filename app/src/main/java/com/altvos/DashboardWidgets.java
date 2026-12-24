@@ -164,7 +164,7 @@ final class DashboardWidgets {
                 case "spotify":
                     if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
                     SpotifySessions.Snapshot now=spotifySnapshot();
-                    rows.add(new Card(id,label(id),now.status.equals("ready")?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),now.status.equals("ready")?(now.artist.isEmpty()?playback(now.state):now.artist):"Открыть Spotify",now.status.equals("ready")?playback(now.state):""));break;
+                    rows.add(new Card(id,label(id),now.status.equals("ready")?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),now.status.equals("ready")?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",now.status.equals("ready")?playback(now.state):""));break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
@@ -311,7 +311,7 @@ final class DashboardWidgets {
             if(id.equals("spotify")){
                 if(host.appearancePreviewActive())return rows.toArray(new DeviceSettings.Row[0]);
                 SpotifySessions.Snapshot now=spotifySnapshot();
-                rows.add(row("Доступ к активной медиасессии",now.status.equals("permission_required")?"Нужен доступ":now.status.equals("ready")?"Есть":"",enabled(id)?"widget:spotify:permission":""));
+                rows.add(row("Доступ к активной медиасессии",now.status.equals("permission_required")?"Нужен доступ":now.status.equals("ready")?"Есть":"",enabled(id)&&!now.status.equals("not_installed")?"widget:spotify:permission":""));
                 rows.add(row("Уведомления не читаются и не сохраняются","", ""));
                 if(now.status.equals("ready")){
                     rows.add(row(now.title.isEmpty()?"Трек не указан":now.title,now.artist,""));
@@ -355,7 +355,7 @@ final class DashboardWidgets {
             return result.equals("sent")||result.equals("ready");
         }
         if(action.equals("widget:mediaConsent")){
-            if(!enabled("media"))return false;
+            if(!enabled("media")&&!mediaConsent())return false;
             prefs.edit().putBoolean("media_consent",!mediaConsent()).apply();configureMedia();
             if(mediaConsent()&&host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)media.apply("permission");
             else if(mediaConsent())media.refresh(true);

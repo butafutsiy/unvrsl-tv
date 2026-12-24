@@ -40,6 +40,8 @@ jobs:
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PreviewValuesTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneProtocol.java app/src/main/java/io/nayuki/qrcodegen/*.java scripts/PhoneProtocolTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneProtocolTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneCataloguePolicy.java scripts/PhoneCataloguePolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneCataloguePolicyTest
           node --check app/src/main/assets/phone/app.js
           rustup toolchain install stable --profile minimal
           cargo +stable test --locked

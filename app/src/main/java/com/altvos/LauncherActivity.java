@@ -71,6 +71,13 @@ public final class LauncherActivity extends NativeActivity {
     final UpdateCenter updates = new UpdateCenter(this);
     final PhoneCompanion phone = new PhoneCompanion(this);
     public int pollPhoneCommand(boolean home) { return phone.takeCommand(home); }
+    public String takePhoneCatalogue() { return phone.takeCatalogue(); }
+    public int commitPhoneCatalogue(long request, String order, String favorites) {
+        return phone.commitCatalogue(request,order,favorites);
+    }
+    public void completePhoneCatalogue(long request, int code, String response) {
+        phone.completeCatalogue(request,code,response);
+    }
     Wallpapers walls;
     public int wallpaperFrame(int current, int w, int h, int art, int soft) {
         return walls.frame(current, w, h, art, soft);

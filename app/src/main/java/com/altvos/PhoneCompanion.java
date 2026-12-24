@@ -25,6 +25,84 @@ final class PhoneCompanion {
     private volatile boolean resumed, homeReady;
     private AlertDialog pairDialog;
     private volatile long lastCommand, lastUpload;
+    // One bounded, authenticated render-thread request at a time. HTTP workers
+    // never mutate catalogue order/favorites or touch native UI objects.
+    private CatalogueRequest catalogue;
+    private long catalogueSequence;
+    private final class CatalogueRequest {
+        final long id=++catalogueSequence, deadline=now()+3500;
+        final Listener owner; final boolean write; final String draft;
+        final CountDownLatch ready=new CountDownLatch(1);
+        boolean claimed,committed,finished;
+        int code=409;String result="request cancelled";
+        CatalogueRequest(Listener owner,boolean write,String draft){
+            this.owner=owner;this.write=write;this.draft=draft;
+        }
+    }
+    private boolean catalogueAllowed(Listener owner){
+        return owner!=null&&owner==listener&&owner.state.paired()&&owner.active()
+                &&homeReady&&eligibleForeground()&&!host.appearancePreviewActive();
+    }
+    private void finishCatalogue(CatalogueRequest request,int code,String result){
+        if(request==null||request.finished)return;
+        request.finished=true;request.code=code;request.result=result==null?"":result;
+        if(catalogue==request)catalogue=null;
+        request.ready.countDown();
+    }
+    private void cancelCatalogue(){
+        if(catalogue!=null)finishCatalogue(catalogue,409,"request cancelled");
+    }
+    private boolean catalogueValid(CatalogueRequest request){
+        return request!=null&&!request.finished&&now()<request.deadline&&catalogueAllowed(request.owner);
+    }
+    synchronized String takeCatalogue(){
+        CatalogueRequest request=catalogue;
+        if(!catalogueValid(request)){cancelCatalogue();return "";}
+        if(request.claimed)return "";
+        request.claimed=true;
+        return request.id+"\n"+(request.write?"W":"R")+"\n"+request.draft;
+    }
+    // Called ONLY by the native render thread after validating the exact
+    // authoritative revision and a complete visible-package permutation.
+    synchronized int commitCatalogue(long id,String order,String favorites){
+        CatalogueRequest request=catalogue;
+        if(!catalogueValid(request)||request.id!=id||!request.claimed||!request.write||request.committed)return 409;
+        try{
+            host.saveCatalogue(order,favorites); // canonical atomic order/favorites commit
+            request.committed=true; return 200;
+        }catch(RuntimeException failure){return 500;}
+    }
+    synchronized void completeCatalogue(long id,int code,String response){
+        CatalogueRequest request=catalogue;
+        if(request==null||request.id!=id||!request.claimed)return;
+        if(!request.committed&&!catalogueValid(request)){
+            finishCatalogue(request,409,"request cancelled");return;
+        }
+        if(request.write&&code==200&&!request.committed){
+            finishCatalogue(request,500,"not committed");return;
+        }
+        finishCatalogue(request,code,response);
+    }
+    private void catalogueHttp(Listener owner,OutputStream out,boolean write,String draft)throws IOException {
+        final CatalogueRequest request;
+        synchronized(this){
+            if(!catalogueAllowed(owner))throw new PhoneProtocol.BadRequest(409);
+            if(catalogue!=null||command.get()!=0)throw new PhoneProtocol.BadRequest(429);
+            request=new CatalogueRequest(owner,write,draft);
+            catalogue=request;
+        }
+        // Crucially, release the lock while waiting for the native renderer.
+        boolean finished=false;
+        try {finished=request.ready.await(4,TimeUnit.SECONDS);}
+        catch(InterruptedException stopped){Thread.currentThread().interrupt();}
+        int code;String result;
+        synchronized(this){
+            if(!finished&&!request.finished)finishCatalogue(request,409,"request timed out; reload");
+            code=request.code;result=request.result;
+        }
+        text(out,code,result);
+    }
+
     private final Handler ui=new Handler(Looper.getMainLooper());
     private static long now(){ return SystemClock.elapsedRealtime(); }
     PhoneCompanion(LauncherActivity host){this.host=host;}
@@ -38,15 +116,23 @@ final class PhoneCompanion {
         if(!"pair".equals(action))return false;
         host.runOnUiThread(this::startConsent);return true;
     }
-    void foreground(boolean value){resumed=value;if(!value){homeReady=false;command.set(0);}}
-    int takeCommand(boolean home){
+    synchronized void foreground(boolean value){resumed=value;if(!value){homeReady=false;command.set(0);cancelCatalogue();}}
+    synchronized int takeCommand(boolean home){
         homeReady=home;
         Listener l=listener;
-        if(l==null||l.state.expired(now())||!home||!eligibleForeground()){command.set(0);return 0;}
-        return command.getAndSet(0);
+        if(l==null||l.state.expired(now())||!home||!eligibleForeground()){
+            command.set(0);cancelCatalogue();return 0;
+        }
+        int direct=command.getAndSet(0);
+        if(direct!=0)return direct;
+        if(catalogue!=null){
+            if(!catalogueValid(catalogue)){cancelCatalogue();return 0;}
+            if(!catalogue.claimed)return 8; // native catalogue mailbox, not an input event
+        }
+        return 0;
     }
     private boolean eligibleForeground(){
-        return resumed && host.hasWindowFocus() && !host.isFinishing() && !host.isDestroyed()
+        return resumed && host.hasWindowFocus() && !host.isFinishing() && !host.isDestroyed() && !host.appearancePreviewActive()
                 && host.getSystemService(PowerManager.class).isInteractive();
     }
     private void startConsent(){
@@ -140,7 +226,7 @@ final class PhoneCompanion {
         return image;
     }
     synchronized void stop(){
-        opened.set(false);command.set(0);
+        opened.set(false);command.set(0);cancelCatalogue();
         Listener l=listener;listener=null;if(l!=null)l.close();
         if(pairDialog!=null){AlertDialog old=pairDialog;pairDialog=null;old.dismiss();}
     }
@@ -219,7 +305,11 @@ final class PhoneCompanion {
             }
         }
         void close(){
-            state.revoke();try{socket.close();}catch(IOException ignored){}
+            synchronized(PhoneCompanion.this){
+                state.revoke();
+                if(catalogue!=null&&catalogue.owner==this)cancelCatalogue();
+            }
+            try{socket.close();}catch(IOException ignored){}
             for(Socket c:clients)try{c.close();}catch(IOException ignored){}
             clients.clear();workers.shutdownNow();
         }
@@ -254,12 +344,18 @@ final class PhoneCompanion {
                     }
                     if("/api/close".equals(r.path)){
                         if(r.length!=0)throw new PhoneProtocol.BadRequest(400);
-                        state.revoke();text(out,200,"closed");
+                        synchronized(PhoneCompanion.this){
+                            state.revoke();
+                            if(catalogue!=null&&catalogue.owner==this)cancelCatalogue();
+                        }
+                        text(out,200,"closed");
                         host.runOnUiThread(()->{if(listener==this)stop();});
                         return;
                     }
                     if(!eligibleForeground())throw new PhoneProtocol.BadRequest(409);
-                    byte[] data=PhoneProtocol.body(in,r.length,r.path.equals("/api/wallpaper")?PhoneProtocol.MAX_IMAGE:PhoneProtocol.MAX_TEXT,
+                    int limit=r.path.equals("/api/wallpaper")?PhoneProtocol.MAX_IMAGE:
+                            r.path.equals("/api/save-catalogue")?PhoneCataloguePolicy.MAX_BYTES:PhoneProtocol.MAX_TEXT;
+                    byte[] data=PhoneProtocol.body(in,r.length,limit,
                             System.nanoTime()+TimeUnit.SECONDS.toNanos(r.path.equals("/api/wallpaper")?18:5));
                     applyRequest(out,r,data);
                 }catch(PhoneProtocol.BadRequest bad){text(out,bad.code,"request rejected");}
@@ -291,11 +387,17 @@ final class PhoneCompanion {
             }
             if(data.length!=0 && !isText(r.header("content-type")))throw new PhoneProtocol.BadRequest(415);
             String raw=decode(data);
+            if("/api/catalogue".equals(r.path)||"/api/save-catalogue".equals(r.path)){
+                boolean write="/api/save-catalogue".equals(r.path);
+                if(write?!PhoneCataloguePolicy.validWrite(raw):data.length!=0)throw new PhoneProtocol.BadRequest(400);
+                catalogueHttp(this,out,write,raw);return;
+            }
             synchronized(PhoneCompanion.this){
                 if(!active()||!eligibleForeground())throw new PhoneProtocol.BadRequest(409);
                 switch(r.path){
                     case "/api/command":
                         if(!homeReady)throw new PhoneProtocol.BadRequest(409);
+                        if(catalogue!=null)throw new PhoneProtocol.BadRequest(429);
                         if(!raw.matches("[1-7]"))throw new PhoneProtocol.BadRequest(400);
                         if(now()-lastCommand<140 && lastCommand!=0)throw new PhoneProtocol.BadRequest(429);
                         if(!command.compareAndSet(0,Integer.parseInt(raw)))throw new PhoneProtocol.BadRequest(429);

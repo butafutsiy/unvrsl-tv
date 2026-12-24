@@ -8,7 +8,7 @@
 <main id="pairing" class="glass intro"><div class="eyebrow">Локальная связь</div><h1>Твой телевизор.<br>Под рукой.</h1><p id="pairMessage">На телевизоре подтвердите запрос на подключение.</p><div class="spinner" id="spinner"></div><p class="small">По общей доверенной Wi-Fi сети, без облака.</p></main>
 <main id="connected" hidden>
 <section class="hero"><div class="eyebrow">Управление телевизором</div><h1>Твой телевизор.<br>Под рукой.</h1><p>Пульт и персонализация UNVRSL TV.</p></section>
-<div class="tabs" role="tablist" aria-label="Разделы"><button type="button" class="tab selected" data-panel="remote">Пульт</button><button type="button" class="tab" data-panel="wallpapers">Обои</button><button type="button" class="tab" data-panel="settings">Настройки</button></div>
+<div class="tabs" role="tablist" aria-label="Разделы"><button type="button" class="tab selected" data-panel="remote">Пульт</button><button type="button" class="tab" data-panel="apps">Приложения</button><button type="button" class="tab" data-panel="wallpapers">Обои</button><button type="button" class="tab" data-panel="settings">Настройки</button></div>
 <section id="remote" class="panel glass">
 <div class="section-top"><div><div class="eyebrow">Главный экран</div><h2>Пульт</h2></div><div class="mini">TV</div></div>
 <div class="dpad" aria-label="Навигация по плиткам">
@@ -21,6 +21,24 @@
 <div class="remote-actions"><button data-cmd="6" class="soft"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/></svg>Домой</button><button data-cmd="7" class="soft"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.9 6.5 1-4.7 4.7 1.1 6.5-5.7-3-5.7 3 1.1-6.5L2.7 9.9l6.5-1z"/></svg>Избранное</button></div>
 <p class="small">Выбор и запуск плиток и избранное. Работает на главном экране UNVRSL TV, не внутри других приложений.</p>
 </section>
+<section id="apps" class="panel glass" hidden>
+<div class="section-top"><div><div class="eyebrow">Главный экран</div><h2>Приложения</h2></div><div class="mini" id="appCount">TV</div></div>
+<p class="small">Настройте порядок плиток и избранное. Изменения появятся на телевизоре только после сохранения.</p>
+<button id="loadCatalogue" class="soft">Загрузить список с TV</button>
+<div id="catalogueEditor" hidden>
+<div class="catalog-head"><h3>Избранное</h3><span id="favoriteCount" class="mini">0 / 6</span></div>
+<p class="small catalog-hint">Плитки в нижнем Dock.</p>
+<div id="catalogFavorites" class="catalog-list" data-group="favorites" aria-label="Избранное"></div>
+<div class="catalog-head other-head"><h3>Все остальные</h3><span id="otherCount" class="mini">0</span></div>
+<p class="small catalog-hint">Каталог приложений.</p>
+<div id="catalogOthers" class="catalog-list" data-group="others" aria-label="Остальные приложения"></div>
+<div class="catalog-save">
+<div id="draftState" class="small">Порядок не изменён.</div>
+<button id="saveCatalogue" class="primary" disabled>Сохранить порядок на TV</button>
+<button id="resetCatalogueDraft" class="soft" disabled>Отменить изменения</button>
+</div>
+<p class="small">Перетаскивайте за ручку или используйте стрелки. Звезда добавляет или убирает плитку из избранного. Скрытые приложения не меняются.</p>
+</div></section>
 <section id="wallpapers" class="panel glass" hidden>
 <div class="section-top"><div><div class="eyebrow">Персонализация</div><h2>Мои обои</h2></div><div class="mini">16:9</div></div>
 <div class="picture" id="preview"><svg viewBox="0 0 24 24" id="photoIcon"><path d="M3 5h18v14H3zM6 16l5-5 4 4 2-2 2 3M17 8h.1"/></svg><p id="photoTip">Выберите фотографию</p><img id="photo" alt="Предпросмотр обоев" hidden></div>

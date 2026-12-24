@@ -15,3 +15,6 @@ mod visibility;
 
 #[cfg(any(target_os = "android", test))]
 mod widget_geometry;
+
+#[cfg(any(target_os = "android", test))]
+mod phone_catalogue;
