@@ -8,6 +8,7 @@ export component Dashboard inherits Rectangle {
     in property <bool> glass-enabled:true;
     in property <[DashboardCard]> cards;
     in property <bool> center-clock;
+    in property <bool> dark-ink:false;
     in property <string> clock;
     in property <string> date;
     in property <int> selected:-1;
@@ -20,12 +21,12 @@ export component Dashboard inherits Rectangle {
     if root.center-clock: Rectangle {
         x:0px;y:root.u*0.05;width:root.width;height:root.u*2.35;clip:true;
         Text {
-            text:root.date; color:#ffffffdb; font-size:root.u*0.33;font-weight:600;
+            text:root.date; color:root.dark-ink?#23313a:#ffffffdb; font-size:root.u*0.33;font-weight:600;
             x:0px;y:0px;width:parent.width;height:root.u*0.53; horizontal-alignment:center; vertical-alignment:center;
             wrap:no-wrap;overflow:elide;
         }
         Text {
-            text:root.clock;color:white;font-size:root.u*1.06;font-weight:500;letter-spacing:-root.u*0.025;
+            text:root.clock;color:root.dark-ink?#17242d:white;font-size:root.u*1.06;font-weight:500;letter-spacing:-root.u*0.025;
             x:0px;y:root.u*0.65;width:parent.width;height:root.u*1.45;horizontal-alignment:center;vertical-alignment:center;
             wrap:no-wrap;overflow:elide;
         }

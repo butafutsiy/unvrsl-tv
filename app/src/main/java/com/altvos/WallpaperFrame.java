@@ -13,6 +13,7 @@ final class WallpaperFrame {
     private final File current;
     private static final int ROWS = 64;
     private ByteBuffer strip;
+    int[] foreground = new int[3];
 
     WallpaperFrame(File dir) {
         current = new File(dir, "wall-frame-565");
@@ -79,11 +80,26 @@ final class WallpaperFrame {
         try (RandomAccessFile file = new RandomAccessFile(current, "r")) {
             if (!key.equals(file.readUTF()) || file.length() - file.getFilePointer()
                     != bytes(width) + (soft == 0 ? 0 : bytes(64))) return false;
+            // Read only 63 samples from the existing cached RGB565 frame; no
+            // format change and no GL readback. Restore the channel position.
+            final long start=file.getFilePointer();
+            int[] measured=new int[3];
+            try {
+                measured=WallpaperPolicy.foregroundLuma(width,width*9/16,(x,y)->{
+                    file.seek(start+2L*(y*width+x));
+                    int pixel=file.readUnsignedShort();
+                    if(java.nio.ByteOrder.nativeOrder()==java.nio.ByteOrder.LITTLE_ENDIAN)
+                        pixel=Short.toUnsignedInt(Short.reverseBytes((short)pixel));
+                    return WallpaperPolicy.rgb565(pixel);
+                });
+            } catch(IOException ignored) { }
+            file.seek(start);
             int[] binding = new int[1];
             glGetIntegerv(GL_TEXTURE_BINDING_2D, binding, 0);
             try {
                 upload(file.getChannel(), art, width);
                 if (soft != 0) upload(file.getChannel(), soft, 64);
+                foreground=measured;
                 return true;
             } finally {
                 glBindTexture(GL_TEXTURE_2D, binding[0]);

@@ -69,6 +69,7 @@ public final class LauncherActivity extends NativeActivity {
     public int wallpaperFrame(int current, int w, int h, int art, int soft) {
         return walls.frame(current, w, h, art, soft);
     }
+    public int wallpaperForegroundMask() { return walls==null?0:walls.foregroundMask(); }
     public int wallpaperChanged() {
         return walls.changed.getAndSet(false) ? 2 : walls.needsFrame() ? 1 : 0;
     }

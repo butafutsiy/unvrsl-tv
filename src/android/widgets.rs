@@ -1,11 +1,19 @@
 use super::*;
 
 impl Android {
+    pub(super) fn refresh_wall_ink(&self,ui:&Launcher) {
+        if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperForegroundMask","()I",&[])?.i()) {
+            ui.set_center_dark_ink(mask&1!=0);
+            ui.set_footer_dark_ink(mask&2!=0);
+            ui.set_clock_dark_ink(mask&4!=0);
+        }
+    }
     /// Java owns I/O/cache. The rendering thread only snapshots bounded model rows.
     pub(super) fn refresh_dashboard(&self, ui: &Launcher) {
         if ui.get_setup_page() >= 0 || !ui.get_active() {
             return;
         }
+        self.refresh_wall_ink(ui);
         if let Ok(center) = self.call(|env, a| env.call_method(a,"dashboardCenterClock","()Z",&[])?.z()) {
             if center != ui.get_center_clock() { ui.set_center_clock(center); }
         }

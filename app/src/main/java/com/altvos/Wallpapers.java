@@ -24,6 +24,7 @@ final class Wallpapers {
     private volatile boolean paused = true;
     private long retry;
     private Bitmap ready, softReady;
+    private int[] foreground = new int[3];
     final java.util.concurrent.atomic.AtomicBoolean changed = new java.util.concurrent.atomic.AtomicBoolean();
 
     Wallpapers(LauncherActivity host) {
@@ -33,6 +34,7 @@ final class Wallpapers {
     }
 
     boolean enabled() { return prefs.getBoolean("wall", false); }
+    synchronized int foregroundMask() { return enabled()?WallpaperPolicy.foregroundMask(foreground,value("dim")):0; }
     boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
     boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
     int value(String key) { return phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }
@@ -334,6 +336,8 @@ final class Wallpapers {
                     glBindTexture(GL_TEXTURE_2D, soft);
                     GLUtils.texImage2D(GL_TEXTURE_2D, 0, softReady, 0);
                 }
+                try { foreground=WallpaperPolicy.foregroundLuma(ready.getWidth(),ready.getHeight(),ready::getPixel); }
+                catch(IOException|RuntimeException ignored){foreground=new int[3];}
                 revision = ++generation;
                 return revision;
             } finally {
@@ -345,6 +349,7 @@ final class Wallpapers {
         // invalidate an in-flight worker by advancing its generation here.
         if (current < 0 && frameCache.restore(frameKey(local(), value("index"),
                 value("category"), prefs.getString("lastWall", "")), target, art, soft)) {
+            foreground=frameCache.foreground;
             if (revision <= 0) revision = generation;
             return revision;
         }

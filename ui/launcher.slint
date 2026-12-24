@@ -104,6 +104,9 @@ export component Launcher inherits Window {
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
     in property <string> dashboard-clock;
+    in property <bool> center-dark-ink:false;
+    in property <bool> footer-dark-ink:false;
+    in property <bool> clock-dark-ink:false;
     in-out property <int> widget-index:-1;
     callback widget-action(string);
     property <bool> dashboard-active: (enable-clock && center-clock) || dashboard-cards.length>0;
@@ -782,7 +785,7 @@ export component Launcher inherits Window {
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
         u:root.unit;masks:root.masks;glass:root.widget-glass;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        date:root.dashboard-date;clock:root.dashboard-clock;selected:root.widget-index;tint:root.tint;
+        date:root.dashboard-date;clock:root.dashboard-clock;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
     dock := Image {
@@ -878,9 +881,9 @@ export component Launcher inherits Window {
             x:0px;y:(parent.height - self.height)/2;
             width:root.unit*0.15;height:root.unit*0.085;
             viewbox-width:20;viewbox-height:11;commands:"M1 1L10 10L19 1";
-            stroke:#ffffffba;stroke-width:root.unit*0.026;
+            stroke:root.custom-wall && root.footer-dark-ink ? #17242d : #ffffffd9;stroke-width:root.unit*0.026;
         }
-        footer-label := Text {text:"Все приложения";color:#ffffffba;
+        footer-label := Text {text:"Все приложения";color:root.custom-wall && root.footer-dark-ink ? #17242d : #ffffffd9;
             x:root.unit*0.28;y:0px;height:parent.height;
             font-size:root.unit*0.19;font-weight:500;vertical-alignment:center;}
         TouchArea {clicked=>{root.open-library();}}
@@ -922,7 +925,7 @@ export component Launcher inherits Window {
             text:root.enable-clock && !root.center-clock ? root.clock : "";
             horizontal-alignment:center; vertical-alignment:center;
             font-size:parent.height*0.43;font-weight:500;
-            color:root.profile-focused ? #202425 : #ffffffd9;
+            color:(root.profile-focused || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
         }
         Avatar {
             photo:root.avatar;

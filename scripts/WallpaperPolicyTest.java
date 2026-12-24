@@ -1,7 +1,7 @@
 package com.altvos;
 
 public final class WallpaperPolicyTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
         assert WallpaperPolicy.width(3840, 2160) == 1920;
         assert WallpaperPolicy.width(1280, 720) == 1280;
         assert WallpaperPolicy.width(1920, 720) == 1280;
@@ -33,6 +33,14 @@ public final class WallpaperPolicyTest {
             assert url.contains("&q=") == (i != 0);
         }
         assert WallpaperPolicy.search(2, 1280).endsWith("1280x720&q=mountains");
+        assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1280,720,(x,y)->0xffffff),0)==7;
+        assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1920,1080,(x,y)->0x101419),0)==0;
+        assert WallpaperPolicy.foregroundMask(WallpaperPolicy.foregroundLuma(1280,720,(x,y)->y>650?0xffffff:0),0)==2;
+        assert WallpaperPolicy.foregroundMask(new int[]{255,255,255},5)==2;
+        assert WallpaperPolicy.foregroundMask(new int[]{180,110,220},0)==5;
+        assert WallpaperPolicy.rgb565(0xffff)==0xffffff;
+        assert WallpaperPolicy.rgb565(0xf800)==0xff0000;
+        assert WallpaperPolicy.rgb565(0x07e0)==0x00ff00;
         System.out.println("Wallpaper policy tests passed");
     }
 }

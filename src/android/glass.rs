@@ -95,6 +95,7 @@ fn wallpaper_frame(
         })
         .unwrap_or(0);
     ui.set_loading_wall(status < 0);
+    if status>0 { android.refresh_wall_ink(ui); }
     status
 }
 
