@@ -73,8 +73,18 @@ def main():
     req("Signer #1 certificate SHA-256 digest: "+CERT in sig,"Wrong signer")
     req("package: name='"+PKG+"' versionCode='29'" in run(bt/"aapt","dump","badging",APK).decode(),"Wrong package and version")
     initial_home=stable_initial_home()
+    # Make the original system launcher an explicit selection. Without this,
+    # adding another HOME handler to an unpinned fresh AVD may legitimately
+    # produce ResolverActivity, indistinguishable from an app reassignment.
+    shell("cmd","package","set-home-activity",initial_home)
+    req(current_home()==initial_home,"Could not pin original test HOME")
+    homes={"original":initial_home}
     req("Success" in run("adb","install",BASE).decode(),"Prior release install failed")
+    homes["after_base_install"]=current_home()
+    req(homes["after_base_install"]==initial_home,"Original HOME changed on baseline install: "+str(homes))
     launch();frame("baseline-first",5);key("BACK",2);frame("baseline-home")
+    homes["after_baseline_launch"]=current_home()
+    req(homes["after_baseline_launch"]==initial_home,"Baseline launch changed HOME: "+str(homes))
     # Set a native note using actual UI before the upgrade.
     widgets_open()
     seek_row("заметки");key("DPAD_CENTER",1)
@@ -90,9 +100,21 @@ def main():
     points=[(.805,173/720),(.945,173/720),(.10,.18)]
     old_gaps=[max(abs(a-b) for a,b in zip(sample(baseline,x,y),sample(base_panel,x,y))) for x,y in points]
     req(min(old_gaps[:2])>30,"Baseline did not reproduce reported veil: "+str(old_gaps))
+    homes["before_selection"]=current_home()
+    req(homes["before_selection"]==initial_home,"Original HOME changed before selection: "+str(homes))
+    # Emulate the user's actual chosen default before upgrade (disposable AVD only).
+    shell("cmd","package","set-home-activity",ALIAS)
+    for _ in range(10):
+        selected=current_home()
+        if selected==ALIAS:break
+        time.sleep(1)
+    homes["selected_before_upgrade"]=selected
+    req(selected==ALIAS,"Could not select test HOME: "+str(homes))
     uid=identity();old=read_prefs("unvrsl_dashboard_v1")
     req("Success" in run("adb","install","-r",APK).decode(),"Signed in-place upgrade failed")
     req(identity()==uid,"UID or firstInstallTime changed")
+    homes["after_upgrade"]=current_home()
+    req(homes["after_upgrade"]==selected,"HOME changed immediately after upgrade: "+str(homes))
     req(read_prefs("unvrsl_dashboard_v1")==old,"Dashboard prefs changed before startup")
     req(installed_hash()==hashlib.sha256(APK.read_bytes()).hexdigest(),"Installed APK mismatch")
     launch();frame("29-initial",4);run("adb","logcat","-c")
@@ -132,10 +154,13 @@ def main():
     req(not re.search(r"Fatal signal.*"+re.escape(PKG),logs),"Launcher native crash")
     req("altvOS could not start:" not in logs,"Native start failure")
     req(read_prefs("unvrsl_dashboard_v1").get("note")=="Glass29Note","Note lost")
-    req(current_home()==initial_home,"Unexpected HOME reassignment")
+    homes["after_stress"]=current_home()
+    (OUT/"home-evidence.json").write_text(json.dumps(homes,indent=2))
+    (OUT/"memory-evidence.json").write_text(json.dumps(summary,indent=2))
+    req(homes["after_stress"]==selected,"Unexpected HOME reassignment: "+str(homes))
     renderer=[x.strip() for x in shell("dumpsys","SurfaceFlinger").splitlines() if "GLES:" in x or "OpenGL ES" in x]
     if os.environ.get("GRAPHICS")=="es2-request":req(any("OpenGL ES 2." in x for x in renderer),"ES2 not verified")
-    (OUT/"code29-result.json").write_text(json.dumps({"candidate_sha":hashlib.sha256(APK.read_bytes()).hexdigest(),"upgrade_same_identity":True,"note_preserved":True,"baseline_gap_delta_max_rgb":old_gaps,"renderer":renderer,"results":summary},indent=2))
+    (OUT/"code29-result.json").write_text(json.dumps({"candidate_sha":hashlib.sha256(APK.read_bytes()).hexdigest(),"upgrade_same_identity":True,"note_preserved":True,"homes":homes,"baseline_gap_delta_max_rgb":old_gaps,"renderer":renderer,"results":summary},indent=2))
 if __name__=="__main__":
     try:main()
     except Exception:

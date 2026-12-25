@@ -1,0 +1,70 @@
+name: Verify immutable code29 R2 stability and selected HOME
+on:
+  push:
+    branches: [verify/universal-tv-code29-selected-home]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: [normal, es2-request]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch immutable signed candidate from R2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51802590918" | jq -e '.head_sha=="91aeb4adc3f3eca0438f356eee728c79e56cf043" and .status=="completed"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51802590918/jobs" | jq -e '[.jobs[]|select(.name=="signed_candidate")]|length==1 and .[0].conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51802590918/artifacts" | jq -e '[.artifacts[]|select(.name=="Universal-TV-signed-code29" and .id==17856295598 and .expired==false)]|length==1' >/dev/null
+          gh run download 51802590918 --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code29 --dir candidate
+          echo "2527922dd373a3f763c0aadaa19b0cec7263ec940361ede0911d7541654678f7  candidate/output/Universal-TV.apk" | sha256sum --strict -c -
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+        run: |
+          set -euo pipefail
+          grep -Fx "source=91aeb4adc3f3eca0438f356eee728c79e56cf043" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_BASE28="$RUNNER_TEMP/base28.apk"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-28/Universal-TV.apk -o "$QA_BASE28"
+          echo "297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653  $QA_BASE28" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code29-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          python3 qa/qa-code29-stability.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code29-selected-home-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7
