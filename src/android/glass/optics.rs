@@ -103,7 +103,8 @@ impl Optics {
             unsafe {
                 gl.delete_texture(sheet);
             }
-            // The field survives. A change of progress or menu already invalidates the output.
+            // A newly allocated sheet must never reuse the discarded output key.
+            self.last = None;
         }
     }
 
@@ -271,7 +272,7 @@ impl Optics {
                     if quick {
                         draw(&[0., 0., 5.6, 6.4], 0., 0.);
                     } else {
-                        // The feathered backdrop also clears the transparent margins.
+                        // Explicitly clear transparent margins before drawing separate lenses.
                         draw(&[1., 0., 4.6, 5.8], -1., 0.);
                     }
                 }

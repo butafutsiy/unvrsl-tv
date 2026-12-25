@@ -236,7 +236,7 @@ impl Panel {
                 gl.uniform_4_f32(Some(&self.light), light.0, light.1, layout.shift, mode);
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
             };
-            draw([0., 0., 5.6, 6.4], 0.);
+            draw([0., 0., 5.6, 6.4], if layout.rows.is_some() {0.} else {-1.});
             for (i, r) in lenses.iter().enumerate() {
                 if let Some(count) = layout.rows {
                     if i >= count {
@@ -245,7 +245,7 @@ impl Panel {
                 } else if r.w <= 0. || r.h <= 0. {
                     continue;
                 }
-                draw([r.x, r.y, r.w, r.h], 1.);
+                draw([r.x, r.y, r.w, r.h], if layout.rows.is_some() {3.} else {1.});
             }
         }
         Ok(())

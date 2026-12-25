@@ -3,7 +3,7 @@ precision mediump float;
 varying mediump vec2 uv;
 uniform sampler2D field;
 uniform vec4 rect;
-uniform vec4 light; // focus centre, slide offset, shape (0 veil, 1 capsule, 2 power)
+uniform vec4 light; // focus centre, slide offset, shape (-1 clear, 0 veil, 1 capsule, 2 power, 3 list capsule)
 const vec2 extent = vec2(5.6,6.4);
 
 vec4 veil(vec2 pos, vec2 point) {
@@ -16,18 +16,22 @@ vec4 veil(vec2 pos, vec2 point) {
 void main() {
     vec2 pos = rect.xy+uv*rect.zw;
     vec2 point = pos+vec2(light.z,0.);
+    if (light.w<-.5) {
+        gl_FragColor = vec4(0.);
+        return;
+    }
     if (light.w<0.5) {
         gl_FragColor = veil(pos,point);
         return;
     }
     vec2 halfSize = rect.zw*0.5;
-    float radius = halfSize.y*(light.w>1.5 ? 0.60 : 1.0);
+    float radius = halfSize.y*(light.w==2.0 ? 0.60 : 1.0);
     vec2 local = (uv-0.5)*rect.zw;
     vec2 q = abs(local)-halfSize+radius;
     vec2 v = max(q,0.);
     float dist = length(v);
     vec2 normal = dist>0.0001 ? v/dist : step(q.yx,q.xy);
-    if (light.w>1.5 && dist>0.001) {
+    if (light.w==2.0 && dist>0.001) {
         vec2 g = pow(v/radius,vec2(1.45));
         dist = radius*pow(dot(g,v/radius),1./2.45);
         normal = g/max(length(g),0.0001);
@@ -52,6 +56,10 @@ void main() {
     float rim = 1.-smoothstep(.002,.021,d);
     c += bevel*(.033+.056*facing)+rim*(.10+.32*shine)*(.80+.2*facing);
     vec4 glass = vec4(clamp(c,0.,1.),1.);
-    if (d<aa) glass = mix(veil(pos,point),glass,smoothstep(-aa,aa,d));
+    if (d<aa) {
+        float coverage=smoothstep(-aa,aa,d);
+        if (light.w==3.0) glass=mix(veil(pos,point),glass,coverage);
+        else glass.a=coverage;
+    }
     gl_FragColor = glass;
 }

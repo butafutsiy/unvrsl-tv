@@ -1,23 +1,15 @@
 // Reuses the original launcher tile mask and restrained glass highlight.
 export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string }
 
-// Text keeps a coherent row colour. A small contrasting glyph halo only
-// where the wallpaper conflicts with that choice preserves legibility, not
-// an opaque card overlay or a fixed gray glass tint.
+// One glyph pass, no offset duplicates. Every widget uses the same glass
+// material; auto ink follows local wallpaper, explicit ink follows the row.
 component WidgetCopy inherits Rectangle {
     in property <string> copy;
     in property <color> ink;
-    in property <color> halo;
-    in property <bool> boost;
-    in property <length> halo-size;
     in property <length> type-size;
     in property <int> type-weight:400;
     in property <bool> multiline:false;
     clip:true;
-    if root.boost: Text {text:root.copy;color:root.halo;font-size:root.type-size;font-weight:root.type-weight;
-        x:-root.halo-size;y:-root.halo-size;width:parent.width;height:parent.height;vertical-alignment:center;wrap:root.multiline?word-wrap:no-wrap;overflow:elide;}
-    if root.boost: Text {text:root.copy;color:root.halo;font-size:root.type-size;font-weight:root.type-weight;
-        x:root.halo-size;y:root.halo-size;width:parent.width;height:parent.height;vertical-alignment:center;wrap:root.multiline?word-wrap:no-wrap;overflow:elide;}
     Text {text:root.copy;color:root.ink;font-size:root.type-size;font-weight:root.type-weight;
         width:parent.width;height:parent.height;vertical-alignment:center;wrap:root.multiline?word-wrap:no-wrap;overflow:elide;}
 }
@@ -29,6 +21,7 @@ export component Dashboard inherits Rectangle {
     in property <image> spotify-artwork;
     in property <bool> glass-enabled:true;
     in property <bool> adaptive-ink:false;
+    in property <bool> auto-ink:true;
     in property <[bool]> dark-inks;
     in property <bool> global-dark:false;
     in property <[DashboardCard]> cards;
@@ -105,11 +98,9 @@ export component Dashboard inherits Rectangle {
         // wide cards cross-fade focus at the same time.
         property <float> scale:1 + min(0.045,root.u*0.162/max(1px,base-width))*focus-level;
         property <bool> bright:focus-level>0.18;
-        property <bool> adaptive-dark:root.adaptive-ink && i<root.dark-inks.length && root.dark-inks[i];
-        property <color> ink:(bright || root.global-dark)?#17242d:#ffffffed;
-        property <color> secondary:(bright || root.global-dark)?#34434c:#ffffffdf;
-        property <bool> boost:!bright && adaptive-dark!=root.global-dark;
-        property <color> halo:root.global-dark?#ffffffc0:#17242dcc;
+        property <bool> local-dark:root.auto-ink && root.adaptive-ink && i<root.dark-inks.length ? root.dark-inks[i] : root.global-dark;
+        property <color> ink:(bright || local-dark)?#17242d:#ffffffed;
+        property <color> secondary:(bright || local-dark)?#34434c:#ffffffdf;
         width:base-width*scale;height:root.card-height*scale;clip:true;
         x:root.row-left+root.preceding-weight(i)*root.card-width+i*root.u*0.18+(base-width - self.width)/2;
         y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
@@ -120,13 +111,13 @@ export component Dashboard inherits Rectangle {
         // for drivers that advertise a texture but return transparent pixels.
         Image {
             source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
-            colorize:parent.bright?#fafaf8f5:parent.adaptive-dark?#ffffff30:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.44:root.glass-style==2?0.72:0.58);
+            colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
         }
         if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
         if !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
         WidgetCopy {
             x:parent.card-pad;y:root.u*0.17;width:parent.width - 2*parent.card-pad;height:root.u*0.33;
-            copy:card.title;ink:parent.secondary;type-size:root.u*(parent.compact-card?0.21:0.225);type-weight:600;boost:parent.boost;halo:parent.halo;halo-size:max(1px,root.u*0.014);
+            copy:card.title;ink:parent.secondary;type-size:root.u*(parent.compact-card?0.21:0.225);type-weight:600;
         }
         if self.has-art: Rectangle {
             x:root.u*0.23;y:root.u*0.56; width:root.u*0.80;height:self.width;clip:true;border-radius:root.u*0.095;
@@ -140,12 +131,12 @@ export component Dashboard inherits Rectangle {
             height:root.u*0.66;copy:card.value;ink:parent.ink;
             multiline:(parent.compact-card && (card.id=="notes" || card.id=="news" || card.id=="media" || card.id=="spotify")) || (root.wide(i) && (card.id=="news" || card.id=="media" || card.id=="notes") && parent.base-width>=root.u*3.8);
             type-size:root.u*(self.multiline?0.235:card.id=="weather"?0.39:card.id=="rates"?(parent.compact-card?0.29:0.35):parent.compact-card?0.25:0.29);
-            type-weight:600;boost:parent.boost;halo:parent.halo;halo-size:max(1px,root.u*0.014);
+            type-weight:600;
         }
         WidgetCopy {
             x:parent.text-edge;y:root.u*1.20;width:parent.width - self.x - parent.card-pad;height:root.u*0.26;
             copy:card.status==""?card.detail:parent.compact-card?card.status:card.status+" · "+card.detail;
-            ink:parent.secondary;type-size:root.u*0.18;boost:parent.boost;halo:parent.halo;halo-size:max(1px,root.u*0.014);
+            ink:parent.secondary;type-size:root.u*0.18;
         }
         TouchArea {clicked => { root.choose(i); }}
     }

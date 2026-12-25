@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Signed candidate regression, disposable emulator only. Real input and screenshots."""
+import runpy, os, re, json, hashlib, time
+from pathlib import Path
+from PIL import Image,ImageStat,ImageChops
+q=runpy.run_path(str(Path(__file__).with_name("qa-code25-native.py")))
+globals().update({k:v for k,v in q.items() if not k.startswith("__")})
+SHA28="297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653"
+BASE=Path(os.environ["QA_BASE28"])
+def pid():
+    return shell("pidof",PKG).split()[0]
+def pss():
+    dump=shell("dumpsys","meminfo",PKG)
+    m=re.search(r"TOTAL PSS:\s*(\d+)",dump) or re.search(r"^\s*TOTAL\s+(\d+)",dump,re.M)
+    return int(m.group(1)) if m else None
+def sample(im,x,y,dx=.012,dy=.010):
+    w,h=im.size
+    return ImageStat.Stat(im.crop((int(w*(x-dx)),int(h*(y-dy)),int(w*(x+dx)),int(h*(y+dy))))).mean
+def seed_mixed_wallpaper():
+    # Create a synthetic private data fixture only in this disposable emulator.
+    # No production profile is accessed. Set the same phone upload output path.
+    im=Image.new("RGB",(1920,1080),(224,225,222))
+    from PIL import ImageDraw
+    d=ImageDraw.Draw(im);d.rectangle((750,370,1920,720),fill=(28,39,51))
+    local=OUT.parent/"synthetic-wall.jpg";im.save(local,quality=95)
+    shell("am","force-stop",PKG)
+    run("adb","push",local,"/data/local/tmp/code29-wall.jpg")
+    run("adb","root");time.sleep(2);adb_uid("0")
+    prefix="/data/user/0/"+PKG
+    user=shell("stat","-c","%u",prefix)
+    shell("mkdir","-p",prefix+"/files")
+    shell("cp","/data/local/tmp/code29-wall.jpg",prefix+"/files/phone-custom-wall.jpg")
+    pref=prefix+"/shared_prefs/unvrsl_altvos_v040.xml"
+    raw=run("adb","exec-out","cat",pref)
+    import xml.etree.ElementTree as ET
+    tree=ET.fromstring(raw)
+    for k in ("phoneWall","wall","phoneEpoch"):
+        for n in list(tree):
+            if n.get("name")==k:tree.remove(n)
+    ET.SubElement(tree,"boolean",name="phoneWall",value="true")
+    ET.SubElement(tree,"boolean",name="wall",value="true")
+    ET.SubElement(tree,"long",name="phoneEpoch",value="123456789")
+    dst=OUT.parent/"synthetic-prefs.xml";dst.write_bytes(ET.tostring(tree,encoding="utf-8",xml_declaration=True))
+    run("adb","push",dst,"/data/local/tmp/code29-prefs.xml")
+    shell("cp","/data/local/tmp/code29-prefs.xml",pref)
+    shell("chown",user+":"+user,pref,prefix+"/files/phone-custom-wall.jpg")
+    shell("chmod","600",pref,prefix+"/files/phone-custom-wall.jpg")
+    shell("restorecon",pref,prefix+"/files/phone-custom-wall.jpg")
+    run("adb","unroot");time.sleep(2);adb_uid("2000")
+    launch()
+    for i in range(12):
+        im=frame("fixture-wall-"+str(i),1)
+        if sum(sample(im,.10,.10))/3>150 and sum(sample(im,.80,.52))/3<120:break
+    else:raise RuntimeError("Synthetic mixed wallpaper not loaded")
+def main():
+    req(shell("getprop","ro.kernel.qemu")=="1","Disposable AVD only")
+    bt=Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0"
+    req(hashlib.sha256(BASE.read_bytes()).hexdigest()==SHA28,"Wrong previous release")
+    sig=run(bt/"apksigner","verify","--print-certs",APK).decode()
+    req("Signer #1 certificate SHA-256 digest: "+CERT in sig,"Wrong signer")
+    req("package: name='"+PKG+"' versionCode='29'" in run(bt/"aapt","dump","badging",APK).decode(),"Wrong package and version")
+    initial_home=stable_initial_home()
+    req("Success" in run("adb","install",BASE).decode(),"Prior release install failed")
+    launch();frame("baseline-first",5);key("BACK",2);frame("baseline-home")
+    # Set a native note using actual UI before the upgrade.
+    widgets_open()
+    seek_row("заметки");key("DPAD_CENTER",1)
+    seek_row("текст заметки");key("DPAD_CENTER",1.3)
+    req(find_node(native_tree(),"Сохранить") is not None,"Note editor missing")
+    shell("input","text","Glass29Note");key("BACK",.6);tap_native("Сохранить")
+    close_to_home()
+    req(read_prefs("unvrsl_dashboard_v1").get("note")=="Glass29Note","Baseline note not persisted")
+    seed_mixed_wallpaper()
+    baseline=frame("28-mixed-home",2);cc_open();frame("28-control-center",1);key("BACK",1)
+    uid=identity();old=read_prefs("unvrsl_dashboard_v1")
+    req("Success" in run("adb","install","-r",APK).decode(),"Signed in-place upgrade failed")
+    req(identity()==uid,"UID or firstInstallTime changed")
+    req(read_prefs("unvrsl_dashboard_v1")==old,"Dashboard prefs changed before startup")
+    req(installed_hash()==hashlib.sha256(APK.read_bytes()).hexdigest(),"Installed APK mismatch")
+    launch();frame("29-initial",4);run("adb","logcat","-c")
+    summary=[]
+    for w,h,d in [(1280,720,160),(1920,1080,240)]:
+        if h==1080:
+            shell("wm","size","1920x1080");shell("wm","density","240");time.sleep(4);launch()
+        home=frame(f"29-{h}-home",2,(w,h));wait_fg(PKG)
+        # Notes text and cards must remain visible after upgrade on mixed wallpaper.
+        word=ocr_img(home.crop((int(w*.04),int(h*.38),int(w*.96),int(h*.60))),f"29-{h}-widgets")
+        assert_text(word,"заметки","glass29note","курсы","новости")
+        cc_open(); opened=frame(f"29-{h}-control-center",1,(w,h))
+        # Main area between the top two button rows, and far-left clear background.
+        points=[(.805,2.16/9),(.945,2.16/9),(.10,.18)]
+        gaps=[max(abs(a-b) for a,b in zip(sample(home,x,y),sample(opened,x,y))) for x,y in points]
+        req(max(gaps)<16,"Control sheet still casts a visible veil across empty gaps: "+str(gaps))
+        key("BACK",.65)
+        # Warm the renderer, then stress the same navigation path repeatedly.
+        for _ in range(3):cc_open();key("BACK",.4)
+        start_pid=pid();m0=pss()
+        for n in range(20):
+            to_profile();key("DPAD_CENTER",.5);req(fg(PKG),"Foreground lost opening controls")
+            key("DPAD_RIGHT",.12);key("DPAD_LEFT",.12);key("BACK",.42)
+            req(fg(PKG) and pid()==start_pid,"Process restarted or left foreground")
+            if n in (4,9,19):frame(f"29-{h}-stress-{n+1}",.1,(w,h))
+        time.sleep(2);m1=pss()
+        req(m0 is not None and m1 is not None,"No process memory measurement")
+        # Warm-up/allocator caching allowed; report actual measurements.
+        req(m1-m0<98304,"PSS grew more than 96 MiB across 20 control cycles")
+        summary.append({"resolution":[w,h],"gap_delta_max_rgb":gaps,"stable_cycles":20,"pss_before_kib":m0,"pss_after_kib":m1})
+    logs=run("adb","logcat","-d","-v","threadtime").decode("utf8","replace")
+    (OUT/"logcat.txt").write_text(logs)
+    req(not re.search(r"(?s)FATAL EXCEPTION:.{0,600}Process: "+re.escape(PKG),logs),"Launcher Java crash")
+    req(not re.search(r"Fatal signal.*"+re.escape(PKG),logs),"Launcher native crash")
+    req("altvOS could not start:" not in logs,"Native start failure")
+    req(read_prefs("unvrsl_dashboard_v1").get("note")=="Glass29Note","Note lost")
+    req(current_home()==initial_home,"Unexpected HOME reassignment")
+    renderer=[x.strip() for x in shell("dumpsys","SurfaceFlinger").splitlines() if "GLES:" in x or "OpenGL ES" in x]
+    if os.environ.get("GRAPHICS")=="es2-request":req(any("OpenGL ES 2." in x for x in renderer),"ES2 not verified")
+    (OUT/"code29-result.json").write_text(json.dumps({"candidate_sha":hashlib.sha256(APK.read_bytes()).hexdigest(),"upgrade_same_identity":True,"note_preserved":True,"renderer":renderer,"results":summary},indent=2))
+if __name__=="__main__":
+    try:main()
+    except Exception:
+        try:frame("failure");(OUT/"failure-logcat.txt").write_bytes(run("adb","logcat","-d","-v","threadtime"))
+        except Exception:pass
+        raise

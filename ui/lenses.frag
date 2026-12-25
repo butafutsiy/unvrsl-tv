@@ -32,7 +32,13 @@ float backingWeight(vec2 pos,float bright) {
 
 void main() {
     vec2 pos = box.xy + uv*box.zw;
-    if (material.x <= 0.) {
+    if (material.x < 0.) {
+        // Main controls: explicitly clear the entire target, including gaps.
+        // Each lens renders its own contrast and refraction.
+        color=vec4(0.);
+        return;
+    }
+    if (material.x == 0.) {
         vec3 base=textureLod(field,(pos+vec2(shift,0.))/extent,1.5).rgb;
         float weight=backingWeight(pos,brightAmount(base));
         color=vec4(readableTransmission(base)*backingTransmission,weight);
@@ -70,21 +76,21 @@ void main() {
         float core = button ? 1. - slope : 0.;
         vec2 coord=(pos+vec2(shift,0.))/extent;
         vec3 base=textureLod(field,coord,mix(1.5,2.55,core)).rgb;
-        float weight=backingWeight(pos,brightAmount(base));
+        float weight=mode==1. ? 0. : backingWeight(pos,brightAmount(base));
         float lod = button ? 2.55 * core : weight*2.5*(1.-slope);
         vec3 transmitted=readableTransmission(textureLod(field,p/extent,lod).rgb);
         transmitted *= mix(1., backingTransmission, weight);
         float dx = (material.z - pos.x) / extent.x;
         color = liquidGlass(transmitted, -normal, distanceRatio, slope,
                             coverage, dx, box.y / 9., material.y);
-        if (weight > 0.) {
+        if (weight > 0. || core > 0.) {
             // Filter the clear share of the background too, otherwise
             // the unfiltered wallpaper leaks through the centre. Fold
             // both contributions into one sample with the same energy.
             float diffuse = .78 * core * core;
             float filtered = (1.-weight) * diffuse;
-            float alpha = weight + filtered;
-            float energy = weight * backingTransmission + filtered;
+            float alpha = (weight + filtered)*coverage;
+            float energy = (weight * backingTransmission + filtered)*coverage;
             vec4 veil=vec4(readableTransmission(base)*(energy/max(alpha,.00001)),alpha);
             float behind = veil.a * (1. - color.a);
             float combined = color.a + behind;

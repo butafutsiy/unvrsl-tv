@@ -934,7 +934,7 @@ export component Launcher inherits Window {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
         sizes:root.dashboard-card-sizes;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
-        adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
+        adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
@@ -1162,19 +1162,12 @@ export component Launcher inherits Window {
             TouchArea {clicked=>{root.quick-index=parent.idx;root.quick-apply(0);}}
         }
     }
-    if root.dashboard-active && root.opened>0 && root.quick<0: Rectangle {
-        width:root.width;height:root.height;background:#0a101830;opacity:root.opened;
-    }
     Rectangle {
         visible:(root.opened>0 || root.priming) && root.quick<0;
         x:(1 - root.opened)*root.unit*0.8;
         width:root.width;height:root.height;
-        // ES3 shades the controls inside the cropped glass texture.
-        // Leave the rest of the screen untouched during the slide.
-        if !root.optics-ready: Rectangle {
-            background:@linear-gradient(90deg,#00000008,#00000014 62%,#00000035);
-            opacity:root.opened;
-        }
+        // The control sheet is transparent between its individual glass lenses.
+        // The dashboard hides when the sheet opens; no extra screen-wide veil.
         TouchArea { enabled:!root.priming; }
         Rectangle {
             // Match the cropped ES3 target. All control positions are right-aligned.
