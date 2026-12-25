@@ -1,0 +1,91 @@
+name: Exact signed Universal TV code28 native QA
+on:
+  push:
+    branches: [verify/universal-tv-altvos-28-phone-dismiss]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch exact signed product candidate (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAND_RUN: 51695418003
+          CAND_COMMIT: 50d2b4149d58d5d2275d95518eafd505883e5ee5
+        run: |
+          set -euo pipefail
+          [[ "$CAND_RUN" =~ ^[0-9]+$ && "$CAND_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN" | jq -e --arg sha "$CAND_COMMIT" '.head_sha==$sha and .head_branch=="candidate/universal-tv-altvos-28" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN/jobs" | jq -e '[.jobs[]|select(.name=="signed_candidate")] | length==1 and .[0].conclusion=="success"' >/dev/null
+          gh run download "$CAND_RUN" --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code28 --dir "$RUNNER_TEMP/candidate"
+          (cd "$RUNNER_TEMP/candidate/output" && sha256sum --strict -c SHA256SUMS.txt && echo "297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653  Universal-TV.apk" | sha256sum --strict -c - && [[ "$(stat -c%s Universal-TV.apk)" == "115584059" ]])
+      - name: Real native TV pairing and real mobile Chromium browser
+        run: |
+          set -euo pipefail
+          mkdir -p phone-evidence
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          python3 -m venv "$RUNNER_TEMP/phone-venv"
+          "$RUNNER_TEMP/phone-venv/bin/pip" -q install playwright opencv-python-headless pillow
+          chrome="$(command -v google-chrome || command -v chromium || true)"
+          if [[ -z "$chrome" ]]; then
+            "$RUNNER_TEMP/phone-venv/bin/playwright" install chromium
+          fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"; jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          d="$RUNNER_TEMP/phone-catalogue-fixture"; mkdir -p "$d/classes" "$d/dex"
+          keytool -genkeypair -keystore "$d/debug.jks" -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Disposable QA fixture" >/dev/null
+          "$bt/aapt2" link -I "$jar" --manifest qa/fixture/AppManifest.xml --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1 -o "$d/unsigned.apk"
+          javac -encoding UTF-8 --release 11 -classpath "$jar" -d "$d/classes" qa/fixture/*.java
+          jar cf "$d/classes.jar" -C "$d/classes" .
+          "$bt/d8" --min-api 23 --lib "$jar" --output "$d/dex" "$d/classes.jar"
+          zip -q -j "$d/unsigned.apk" "$d/dex/classes.dex"
+          "$bt/zipalign" -f 4 "$d/unsigned.apk" "$d/aligned.apk"
+          "$bt/apksigner" sign --ks "$d/debug.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias qa --out "$d/fixture.apk" "$d/aligned.apk"
+          export QA_CATALOGUE_FIXTURE="$d/fixture.apk"
+          h="$RUNNER_TEMP/phone-happ-fixture"; mkdir -p "$h/classes" "$h/dex"
+          "$bt/aapt2" link -I "$jar" --manifest qa/happ-fixture/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name 1 -o "$h/unsigned.apk"
+          mapfile -t happ_sources < <(find qa/happ-fixture/src -name '*.java' -type f)
+          javac -encoding UTF-8 --release 11 -classpath "$jar" -d "$h/classes" "${happ_sources[@]}"
+          jar cf "$h/classes.jar" -C "$h/classes" .
+          "$bt/d8" --min-api 26 --lib "$jar" --output "$h/dex" "$h/classes.jar"
+          zip -q -j "$h/unsigned.apk" "$h/dex/classes.dex"
+          "$bt/zipalign" -f 4 "$h/unsigned.apk" "$h/aligned.apk"
+          "$bt/apksigner" sign --ks "$d/debug.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias qa --out "$h/fixture.apk" "$h/aligned.apk"
+          export QA_HAPP="$h/fixture.apk"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code26-phone-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd"; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          # Never publish emulator logs or screenshots containing pairing secrets.
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 > "$RUNNER_TEMP/phone-emulator.log" 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || exit 1
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          "$RUNNER_TEMP/phone-venv/bin/python" qa/qa-code28-phone-open.py "$RUNNER_TEMP/candidate/output/Universal-TV.apk" phone-evidence
+          cli=()
+          [[ -z "$chrome" ]] || cli+=(--chrome "$chrome")
+          "$RUNNER_TEMP/phone-venv/bin/python" qa/qa-code28-phone.py --serial emulator-5574 --evidence phone-evidence "${cli[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code28-phone-native-redacted
+          path: phone-evidence/
+          retention-days: 7
