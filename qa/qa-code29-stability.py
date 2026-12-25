@@ -81,7 +81,19 @@ def main():
     homes={"original":initial_home}
     req("Success" in run("adb","install",BASE).decode(),"Prior release install failed")
     homes["after_base_install"]=current_home()
-    req(homes["after_base_install"]==initial_home,"Original HOME changed on baseline install: "+str(homes))
+    # Android invalidates its preferred handler when the installed HOME
+    # handler set changes. Baseline 28 independently reproduces this.
+    # Re-select system HOME after the baseline install, before launching 28.
+    # Only permit the unchanged original or Android's resolver, never
+    # an unexpected third-party launcher. No re-pin after upgrading to 29.
+    req(homes["after_base_install"] in (initial_home,"android/com.android.internal.app.ResolverActivity"),"Unexpected HOME on baseline install: "+str(homes))
+    if homes["after_base_install"] != initial_home:
+        shell("cmd","package","set-home-activity",initial_home)
+    for _ in range(10):
+        homes["baseline_pinned"]=current_home()
+        if homes["baseline_pinned"]==initial_home:break
+        time.sleep(1)
+    req(homes["baseline_pinned"]==initial_home,"Could not restore baseline HOME: "+str(homes))
     launch();frame("baseline-first",5);key("BACK",2);frame("baseline-home")
     homes["after_baseline_launch"]=current_home()
     req(homes["after_baseline_launch"]==initial_home,"Baseline launch changed HOME: "+str(homes))
@@ -114,7 +126,13 @@ def main():
     req("Success" in run("adb","install","-r",APK).decode(),"Signed in-place upgrade failed")
     req(identity()==uid,"UID or firstInstallTime changed")
     homes["after_upgrade"]=current_home()
-    req(homes["after_upgrade"]==selected,"HOME changed immediately after upgrade: "+str(homes))
+    # Record the immediate resolver, then allow for asynchronous package
+    # manager role reconciliation, without resetting or changing selection.
+    for _ in range(10):
+        homes["after_upgrade_settled"]=current_home()
+        if homes["after_upgrade_settled"]==selected:break
+        time.sleep(1)
+    req(homes["after_upgrade_settled"]==selected,"HOME changed after upgrade: "+str(homes))
     req(read_prefs("unvrsl_dashboard_v1")==old,"Dashboard prefs changed before startup")
     req(installed_hash()==hashlib.sha256(APK.read_bytes()).hexdigest(),"Installed APK mismatch")
     launch();frame("29-initial",4);run("adb","logcat","-c")
