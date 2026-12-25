@@ -1,0 +1,140 @@
+name: Publish exact verified UNVRSL TV code29
+on:
+  push:
+    branches: [release/universal-tv-altvos-29-stage]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: universal-tv-publish
+  cancel-in-progress: false
+jobs:
+  publish_verified:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CAND_SHA: 91aeb4adc3f3eca0438f356eee728c79e56cf043
+      CAND_RUN: '51802590918'
+      CAND_ARTIFACT: '17856295598'
+      CAND_HASH: 2527922dd373a3f763c0aadaa19b0cec7263ec940361ede0911d7541654678f7
+      CAND_SIZE: '115256379'
+      QA_RUN: '51814060479'
+      QA_SHA: 5f1d745e056e87062f97fa7993e22a2e4dfa4291
+      OLD_SHA: 50d2b4149d58d5d2275d95518eafd505883e5ee5
+      OLD_HASH: 297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653
+      OLD_SIZE: '115584059'
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+      BRIDGE23: 18a9c76bfb66a1a7fef428f5b3c6047a75d04ac096b9d4555c38fd0b33920122
+    steps:
+      - name: Gate immutable signed candidate and both exact native proofs
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN" | jq -e --arg sha "$CAND_SHA" '.head_sha==$sha and .head_branch=="candidate/universal-tv-altvos-29" and .status=="completed"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN/jobs" | jq -e '["source_tests","build_candidate","signed_candidate"] as $names | [.jobs[]|select(.name as $n | $names|index($n))]|length==3 and all(.[];.conclusion=="success")' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CAND_ARTIFACT" | jq -e --argjson run "$CAND_RUN" --arg sha "$CAND_SHA" '.name=="Universal-TV-signed-code29" and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .expired==false' >/dev/null
+          gh run download "$CAND_RUN" --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code29 --dir candidate
+          echo "$CAND_HASH  candidate/output/Universal-TV.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s candidate/output/Universal-TV.apk)" == "$CAND_SIZE" ]]
+          grep -Fx "source=$CAND_SHA" candidate/evidence/build-source.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN" | jq -e --arg sha "$QA_SHA" '.head_sha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/compare/$CAND_SHA...$QA_SHA" | jq -e '.status=="ahead" and all(.files[]; (.filename|startswith("qa/")) or (.filename|startswith(".github/workflows/qa-")))' >/dev/null
+          for spec in "normal 160185494703 17859952127" "es2-request 160185494459 17860360460"; do
+            read -r mode job artifact <<<"$spec"
+            name="Universal-TV-code29-selected-home-$mode"
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" | jq -e --argjson run "$QA_RUN" '.run_id==$run and .conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg name "$name" --argjson run "$QA_RUN" --arg sha "$QA_SHA" '.name==$name and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .expired==false' >/dev/null
+            gh run download "$QA_RUN" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "proof-$mode"
+            cp "proof-$mode/code29-result.json" "evidence/$mode.json"
+            jq -e --arg h "$CAND_HASH" '.candidate_sha==$h and .upgrade_same_identity and .note_preserved and (.homes.selected_before_upgrade|startswith("com.unvrsl.tv.universal/")) and .homes.selected_before_upgrade==.homes.after_upgrade_settled and .homes.selected_before_upgrade==.homes.after_stress and (.results|length==2) and .results[0].resolution==[1280,720] and .results[1].resolution==[1920,1080] and all(.results[]; .stable_cycles==20 and (.gap_delta_max_rgb|max)<6 and (.pss_after_kib-.pss_before_kib)<98304)' "evidence/$mode.json"
+            if [[ "$mode" == es2-request ]]; then jq -e 'any(.renderer[]; contains("OpenGL ES 2.0"))' "evidence/$mode.json"; fi
+          done
+      - name: Reverify candidate signer and public rollback channels
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" >/dev/null
+          bt="$ANDROID_HOME/build-tools/35.0.0"; apk=candidate/output/Universal-TV.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee evidence/signer.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" evidence/signer.txt
+          "$bt/aapt" dump badging "$apk" | tee evidence/badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='29' versionName='3.4.1'" evidence/badging.txt
+          grep -Fx "sdkVersion:'26'" evidence/badging.txt
+          jq -e --arg cert "$CERT" --arg hash "$CAND_HASH" --argjson size "$CAND_SIZE" '.schema==1 and .package=="com.unvrsl.tv.universal" and .signer==$cert and .versionCode==29 and .versionName=="3.4.1" and .size==$size and .sha256==$hash and .apkUrl=="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-29/Universal-TV.apk"' candidate/output/update.json
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile("candidate/output/Universal-TV.apk") as z:
+              for abi in ["armeabi-v7a","arm64-v8a","x86","x86_64"]:
+                  assert f"lib/{abi}/libaltvos.so" in z.namelist()
+              assert "assets/licenses/GPL-3.0.txt" in z.namelist()
+          PY
+          pub=https://github.com/butafutsiy/unvrsl-tv/releases/download
+          fetch(){ curl --retry 5 --fail --location --proto '=https' --proto-redir '=https' "$1" -o "$2"; }
+          fetch "$pub/universal-tv-ota/update.json" evidence/legacy-before.json
+          jq -e --arg h "$BRIDGE23" '.versionCode==23 and .sha256==$h' evidence/legacy-before.json
+          fetch "$pub/universal-tv-ota-v2/update.json" evidence/v2-before.json
+          jq -e --arg h "$OLD_HASH" '.versionCode==28 and .sha256==$h' evidence/v2-before.json
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e --arg sha "$OLD_SHA" '.object.sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/universal-tv-code-28" | jq -e --arg sha "$OLD_SHA" '.object.type=="commit" and .object.sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/compare/$OLD_SHA...$CAND_SHA" | jq -e '.status=="ahead"'
+          fetch "$pub/universal-tv-code-28/Universal-TV.apk" "$RUNNER_TEMP/rollback28.apk"
+          echo "$OLD_HASH  $RUNNER_TEMP/rollback28.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s "$RUNNER_TEMP/rollback28.apk")" == "$OLD_SIZE" ]]
+      - name: Publish immutable release and verify anonymous exact readback
+        run: |
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          tag=universal-tv-code-29
+          pub=https://github.com/butafutsiy/unvrsl-tv/releases/download
+          fetch(){ curl --retry 5 --fail --location --proto '=https' --proto-redir '=https' "$1" -o "$2"; }
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" | jq -e --arg sha "$CAND_SHA" '.object.type=="commit" and .object.sha==$sha'
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Unexpected tag without release"; exit 1
+          else
+            notes="UNVRSL TV 3.4.1 (Android 8+). Modified GPL-3.0 fork of altvOS 0.4.0, original author glukhsergey and contributors (https://github.com/glukhsergey/altvOS/tree/82fa26608c78eb4310a859229f3d7a7054543474). Corresponding source: https://github.com/butafutsiy/unvrsl-tv/tree/$CAND_SHA . Clear control center without shared shadow; unified widget glass and single-layer adaptive text. Exact signed APK verified on disposable Android emulators at 720p and 1080p with GLES 2/3: notes, selected HOME, UID retained, 80 panel cycles without launcher crash. Physical TCL not tested. Universal ARMv7/ARM64/x86/x86_64."
+            gh release create "$tag" candidate/output/Universal-TV.apk candidate/output/SHA256SUMS.txt candidate/output/update.json --target "$CAND_SHA" --title 'UNVRSL TV 3.4.1 (code29)' --notes "$notes" --latest=false
+          fi
+          fetch "$pub/$tag/Universal-TV.apk" "$RUNNER_TEMP/public29.apk"
+          cmp candidate/output/Universal-TV.apk "$RUNNER_TEMP/public29.apk"
+          fetch "$pub/$tag/update.json" evidence/immutable29.json
+          cmp candidate/output/update.json evidence/immutable29.json
+          fetch "$pub/universal-tv-ota-v2/update.json" evidence/v2-preview.json
+          cmp evidence/v2-before.json evidence/v2-preview.json
+          fetch "$pub/universal-tv-ota/update.json" evidence/legacy-preview.json
+          cmp evidence/legacy-before.json evidence/legacy-preview.json
+      - name: Promote exact source and v2 only after public immutable verification
+        run: |
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          pub=https://github.com/butafutsiy/unvrsl-tv/releases/download
+          fetch(){ curl --retry 5 --fail --location --proto '=https' --proto-redir '=https' "$1" -o "$2"; }
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e --arg sha "$OLD_SHA" '.object.sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/universal-tv-code-29" | jq -e --arg sha "$CAND_SHA" '.object.type=="commit" and .object.sha==$sha'
+          fetch "$pub/universal-tv-ota-v2/update.json" evidence/v2-pre-promotion.json
+          cmp evidence/v2-before.json evidence/v2-pre-promotion.json
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$CAND_SHA" -F force=false | jq -e --arg sha "$CAND_SHA" '.object.sha==$sha'
+          mkdir -p rollback
+          cp evidence/v2-before.json rollback/update.json
+          if ! gh release upload universal-tv-ota-v2 candidate/output/update.json --clobber; then
+            if ! fetch "$pub/universal-tv-ota-v2/update.json" evidence/replacement-failed-current.json; then
+              gh release upload universal-tv-ota-v2 rollback/update.json --clobber || true
+            fi
+            exit 1
+          fi
+          matched=false
+          for attempt in {1..30}; do
+            if fetch "$pub/universal-tv-ota-v2/update.json" evidence/v2-public.json && cmp -s candidate/output/update.json evidence/v2-public.json; then matched=true; break; fi
+            sleep 10
+          done
+          [[ "$matched" == true ]]
+          fetch "$pub/universal-tv-ota/update.json" evidence/legacy-public.json
+          cmp evidence/legacy-before.json evidence/legacy-public.json
+          echo "Promoted exact code29 $CAND_HASH; previous code28 and legacy code23 remain immutable" | tee evidence/promoted.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UNVRSL-TV-code29-release-evidence
+          path: evidence/
+          retention-days: 30
