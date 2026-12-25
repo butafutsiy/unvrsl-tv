@@ -157,13 +157,34 @@ def native_update(helper, version):
     for x in ("Done","DONE"):
         if find(tree(),x) is not None:tap(x);break
 
+def switch_fixture_adbd(want_root):
+    # adbd may restart before the host client receives its return code.
+    # Require the actual UID, not the unreliable transport response alone.
+    mode="root" if want_root else "unroot"
+    for attempt in range(3):
+        try:
+            out=sp.run(["adb",mode],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=20)
+            print("Fixture adb",mode,attempt,"status",out.returncode,out.stdout.decode(errors="replace").strip(),flush=True)
+        except sp.TimeoutExpired:
+            print("Fixture adb",mode,attempt,"transport timed out",flush=True)
+        for _ in range(8):
+            time.sleep(2)
+            try:
+                sp.run(["adb","wait-for-device"],check=True,timeout=15,stdout=sp.PIPE,stderr=sp.STDOUT)
+                uid=sp.check_output(["adb","shell","id","-u"],stderr=sp.STDOUT,timeout=15).decode().strip()
+                if (uid=="0")==want_root and uid.isdigit():
+                    return
+            except (sp.CalledProcessError,sp.TimeoutExpired):
+                continue
+    raise RuntimeError("Disposable fixture adbd failed to reach requested UID state: "+mode)
+
 def prior_prefs():
     # Read-only snapshots of *synthetic* files in a disposable Google APIs
     # emulator. Never use adb root on a real customer's device. Revert root
     # before opening an installer, and compare content rather than mtimes.
     req(shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1',"Only disposable Android")
     shell('am','force-stop',PKG)
-    run("adb","root");time.sleep(2);run("adb","wait-for-device")
+    switch_fixture_adbd(True)
     req(shell("id","-u")=="0","Disposable fixture root unavailable")
     path="/data/user/0/"+PKG+"/shared_prefs"
     try:
@@ -175,7 +196,7 @@ def prior_prefs():
         req(prefs,"Empty prior prefs")
         return prefs
     finally:
-        run("adb","unroot");time.sleep(2);run("adb","wait-for-device")
+        switch_fixture_adbd(False)
         req(shell("id","-u")!="0","ADB root not reverted before installation")
 def match_preserved(before, after):
     # Compare parsed key/value entries in old XML. New files are expected.
@@ -359,6 +380,5 @@ if __name__=="__main__":
         try:frame("migration-failure");(OUT/"migration-failure-activities.txt").write_text(shell("dumpsys","activity","activities"));(OUT/"migration-failure-logcat.txt").write_bytes(run("adb","logcat","-d","-v","threadtime"))
         except Exception:pass
         raise
-
 
 
