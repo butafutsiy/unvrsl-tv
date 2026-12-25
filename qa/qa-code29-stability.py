@@ -13,7 +13,7 @@ def pss():
     dump=shell("dumpsys","meminfo",PKG)
     m=re.search(r"TOTAL PSS:\s*(\d+)",dump) or re.search(r"^\s*TOTAL\s+(\d+)",dump,re.M)
     return int(m.group(1)) if m else None
-def sample(im,x,y,dx=.012,dy=.010):
+def sample(im,x,y,dx=.008,dy=.004):
     w,h=im.size
     return ImageStat.Stat(im.crop((int(w*(x-dx)),int(h*(y-dy)),int(w*(x+dx)),int(h*(y+dy))))).mean
 def seed_mixed_wallpaper():
@@ -46,6 +46,19 @@ def seed_mixed_wallpaper():
     shell("chown",user+":"+user,pref,prefix+"/files/phone-custom-wall.jpg")
     shell("chmod","600",pref,prefix+"/files/phone-custom-wall.jpg")
     shell("restorecon",pref,prefix+"/files/phone-custom-wall.jpg")
+    # Explicitly opt the synthetic note into home-screen display. Preserve the
+    # native editor result rather than injecting note text.
+    note_pref=prefix+"/shared_prefs/unvrsl_dashboard_v1.xml"
+    tree=ET.fromstring(run("adb","exec-out","cat",note_pref))
+    for n in list(tree):
+        if n.get("name")=="note_preview":tree.remove(n)
+    ET.SubElement(tree,"boolean",name="note_preview",value="true")
+    dst.write_bytes(ET.tostring(tree,encoding="utf-8",xml_declaration=True))
+    run("adb","push",dst,"/data/local/tmp/code29-prefs.xml")
+    shell("cp","/data/local/tmp/code29-prefs.xml",note_pref)
+    shell("chown",user+":"+user,note_pref)
+    shell("chmod","600",note_pref)
+    shell("restorecon",note_pref)
     run("adb","unroot");time.sleep(2);adb_uid("2000")
     launch()
     for i in range(12):
@@ -71,7 +84,12 @@ def main():
     close_to_home()
     req(read_prefs("unvrsl_dashboard_v1").get("note")=="Glass29Note","Baseline note not persisted")
     seed_mixed_wallpaper()
-    baseline=frame("28-mixed-home",2);cc_open();frame("28-control-center",1);key("BACK",1)
+    baseline=frame("28-mixed-home",2);cc_open();base_panel=frame("28-control-center",1);key("BACK",1)
+    # Geometric gap: y=173/720, between 167px and 179px edges. Sample
+    # only its central 6 pixels at 720p (9 at 1080p), not rounded rims.
+    points=[(.805,173/720),(.945,173/720),(.10,.18)]
+    old_gaps=[max(abs(a-b) for a,b in zip(sample(baseline,x,y),sample(base_panel,x,y))) for x,y in points]
+    req(min(old_gaps[:2])>30,"Baseline did not reproduce reported veil: "+str(old_gaps))
     uid=identity();old=read_prefs("unvrsl_dashboard_v1")
     req("Success" in run("adb","install","-r",APK).decode(),"Signed in-place upgrade failed")
     req(identity()==uid,"UID or firstInstallTime changed")
@@ -85,12 +103,12 @@ def main():
         home=frame(f"29-{h}-home",2,(w,h));wait_fg(PKG)
         # Notes text and cards must remain visible after upgrade on mixed wallpaper.
         word=ocr_img(home.crop((int(w*.04),int(h*.38),int(w*.96),int(h*.60))),f"29-{h}-widgets")
-        assert_text(word,"заметки","glass29note","курсы","новости")
+        for token in ("заметки","glass29note","курсы","новости"):
+            req(token in word,"Missing actual visible "+token+": "+word)
         cc_open(); opened=frame(f"29-{h}-control-center",1,(w,h))
         # Main area between the top two button rows, and far-left clear background.
-        points=[(.805,2.16/9),(.945,2.16/9),(.10,.18)]
         gaps=[max(abs(a-b) for a,b in zip(sample(home,x,y),sample(opened,x,y))) for x,y in points]
-        req(max(gaps)<16,"Control sheet still casts a visible veil across empty gaps: "+str(gaps))
+        req(max(gaps)<6,"Control sheet still casts a visible veil across empty gaps: "+str(gaps))
         key("BACK",.65)
         # Warm the renderer, then stress the same navigation path repeatedly.
         for _ in range(3):cc_open();key("BACK",.4)
@@ -99,7 +117,10 @@ def main():
             to_profile();key("DPAD_CENTER",.5);req(fg(PKG),"Foreground lost opening controls")
             key("DPAD_RIGHT",.12);key("DPAD_LEFT",.12);key("BACK",.42)
             req(fg(PKG) and pid()==start_pid,"Process restarted or left foreground")
-            if n in (4,9,19):frame(f"29-{h}-stress-{n+1}",.1,(w,h))
+            if n in (4,9,19):
+                frame(f"29-{h}-stress-{n+1}",.1,(w,h))
+                cc_open();key("BACK",.42)
+                req(fg(PKG) and pid()==start_pid,"Process restarted during verified panel cycle")
         time.sleep(2);m1=pss()
         req(m0 is not None and m1 is not None,"No process memory measurement")
         # Warm-up/allocator caching allowed; report actual measurements.
@@ -114,7 +135,7 @@ def main():
     req(current_home()==initial_home,"Unexpected HOME reassignment")
     renderer=[x.strip() for x in shell("dumpsys","SurfaceFlinger").splitlines() if "GLES:" in x or "OpenGL ES" in x]
     if os.environ.get("GRAPHICS")=="es2-request":req(any("OpenGL ES 2." in x for x in renderer),"ES2 not verified")
-    (OUT/"code29-result.json").write_text(json.dumps({"candidate_sha":hashlib.sha256(APK.read_bytes()).hexdigest(),"upgrade_same_identity":True,"note_preserved":True,"renderer":renderer,"results":summary},indent=2))
+    (OUT/"code29-result.json").write_text(json.dumps({"candidate_sha":hashlib.sha256(APK.read_bytes()).hexdigest(),"upgrade_same_identity":True,"note_preserved":True,"baseline_gap_delta_max_rgb":old_gaps,"renderer":renderer,"results":summary},indent=2))
 if __name__=="__main__":
     try:main()
     except Exception:

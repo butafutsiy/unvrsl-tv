@@ -1,7 +1,0 @@
-UNVRSL TV 3.0.0 (modified fork)
-Original altvOS 0.4.0: glukhsergey and contributors
-Upstream commit 82fa26608c78eb4310a859229f3d7a7054543474
-https://github.com/glukhsergey/altvOS
-Corresponding fork source: https://github.com/butafutsiy/unvrsl-tv
-License GNU GPL-3.0; no warranty.
-Slint source: SixtyFPS GmbH and contributors; GPL-3.0 option.

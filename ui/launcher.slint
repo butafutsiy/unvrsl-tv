@@ -1191,6 +1191,7 @@ export component Launcher inherits Window {
                     u:root.unit;clock:root.clock;network:root.network;vpn-status:root.vpn-status;
                     selected:root.optics-ready ? root.last-panel : root.sheet-focus;
                     compact:root.optics-ready;optics:root.panel-ready;lenses:root.lenses;tint:root.tint;
+                    header-dark-ink:root.custom-wall && root.clock-dark-ink;
                     choose(i)=>{root.control(i);}
                 }
             }

@@ -70,15 +70,16 @@ export component Controls inherits Rectangle {
     in property <color> tint;
     callback choose(int);
 
+    in property <bool> header-dark-ink:false;
     in property <string> vpn-status: "Не обнаружен";
     property <length> edge:self.width - u*4.15;
     Text {
         text:root.clock;x:root.edge;y:root.u*0.43;height:root.u*0.34;
-        color:#ffffffe3;font-size:root.u*0.24;font-weight:500;vertical-alignment:center;
+        color:root.header-dark-ink ? #17242d : #ffffffe3;font-size:root.u*0.24;font-weight:500;vertical-alignment:center;
     }
     Text {
         text:root.today;x:root.edge+root.u*1.35;y:root.u*0.43;height:root.u*0.34;
-        color:#ffffffc9;font-size:root.u*0.17;vertical-alignment:center;
+        color:root.header-dark-ink ? #17242dd9 : #ffffffc9;font-size:root.u*0.17;vertical-alignment:center;
     }
     TouchArea {}
     for id in [4,5,8,10,1,11]: Rectangle {
