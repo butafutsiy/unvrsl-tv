@@ -1740,7 +1740,11 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 }).unwrap_or(0);
                 (if home && command>0 { command } else { 0 }, real_app, pinnable, command<0)
             };
-            match command {
+            // The first remote gesture reveals clock-only Home, never an
+            // unseen app or VPN action. Explicit catalogue save remains valid.
+            if ui.get_full_clock_visible() && (1..=7).contains(&command) {
+                ui.set_clock_screen_dismissed(true);
+            } else { match command {
                 1 => ui.invoke_move_focus(-1, 0),
                 2 => ui.invoke_move_focus(1, 0),
                 // Do not open a privileged permission prompt from a phone command.
@@ -1751,7 +1755,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 7 if pinnable => ui.invoke_toggle_favorite(),
                 8 => state.borrow_mut().handle_phone_catalogue(&ui),
                 _ => (),
-            }
+            } }
         // A dormant phone companion wakes once per second instead of ten
         // times. A live or pairing session keeps the original 100ms cadence.
         slint::Timer::single_shot(std::time::Duration::from_millis(if idle {1000}else{100}), move || poll_phone(weak,state));

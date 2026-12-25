@@ -40,7 +40,26 @@ public final class PreviewValuesTest {
         check(p.reset()&&p.active()&&p.changes(true).isEmpty(),"reset reverts draft without leaving preview");
         check(p.put(true,"widget_alignment",0),"continue after reset");
         p.cancel(); check(p.changes(true).isEmpty()&&!p.reset(),"new stage cancellation");
-        check(PreviewValues.actionAllowed("widget:size:weather") && !PreviewValues.actionAllowed("widget:size:notes") && PreviewValues.actionAllowed("widget:align") && PreviewValues.actionAllowed("widget:glassStyle"),"wide scope and native presets");
+        check(PreviewValues.actionAllowed("widget:size:weather") && PreviewValues.actionAllowed("widget:size:notes") && PreviewValues.actionAllowed("widget:align") && PreviewValues.actionAllowed("widget:glassStyle"),"wide scope and native presets");
+        p.begin();
+        for(String id:DashboardPolicy.IDS){
+            check(PreviewValues.actionAllowed("widget:size:"+id),"every widget size actionable");
+            check(p.put(true,"widget_size_"+id,2),"compact size staged");
+            check(((Integer)p.get(true,"widget_size_"+id,0))==2,"compact size reads draft");
+        }
+        check(!p.put(true,"widget_size_unknown",1),"unknown widget rejected");
+        p.cancel();
+        check((Integer)p.get(true,"widget_size_notes",0)==0&&p.changes(true).isEmpty(),"size cancel restores default");
+        p.begin();
+        check(p.put(true,"clock_position",7)&&p.put(true,"clock_style",8)
+                &&p.put(true,"show_clock_date",false),"stage immersive clock/style/date");
+        check((Integer)p.get(true,"clock_position",0)==7
+                &&(Integer)p.get(true,"clock_style",0)==8
+                &&!(Boolean)p.get(true,"show_clock_date",true),"immersive draft values");
+        check(PreviewValues.actionAllowed("widget:clockDate"),"date toggle staged");
+        p.cancel();check((Integer)p.get(true,"clock_position",0)==0
+                &&(Integer)p.get(true,"clock_style",0)==0
+                &&(Boolean)p.get(true,"show_clock_date",true),"cancel leaves preferences intact");
         System.out.println("Preview state and clock size assertions passed");
     }
 }

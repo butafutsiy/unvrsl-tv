@@ -13,7 +13,7 @@ final class WallpaperPolicy {
     static int[] foregroundLuma(int w,int h,PixelReader read) throws java.io.IOException {
         // First three samples serve the clock/footer. The next 20 cover
         // each 1..4-card row with and without centered clock using native geometry.
-        int[] out=new int[CLOCK_BASE+3];
+        int[] out=new int[CLOCK_BASE+4];
         if(w<=0||h<=0)return out;
         for(int i=0;i<INK_REGIONS.length;i++){
             int[] r=INK_REGIONS[i]; int total=0;
@@ -67,7 +67,8 @@ final class WallpaperPolicy {
             out[LAYOUT_BASE+mode*LAYOUT_GRID+x]=sum/3;
         }
         // Additional clock anchors preserve the old center/top-right samples.
-        final int[][] anchors={{7,50,12,38},{50,93,12,38},{4,31,12,26}};
+        // Fourth anchor spans the broad central fullscreen clock; old samples retain their indices.
+        final int[][] anchors={{7,50,12,38},{50,93,12,38},{4,31,12,26},{12,88,25,70}};
         for(int i=0;i<anchors.length;i++){
             int[] r=anchors[i];int sum=0;
             for(int y=0;y<3;y++)for(int x=0;x<7;x++){
@@ -103,19 +104,20 @@ final class WallpaperPolicy {
         return bright*4>=count*3&&median>=1500;
     }
     // Wallpaper decode/cache is always 16:9. Match normalized widget geometry
-    // (3.48/5.22 units, .18 gap and .75 safe area), selecting bins within the
+    // (2.61/3.48/5.22 units, .18 gap and .75 safe area), selecting bins within the
     // text interior of each actual card rather than guessing by card index.
-    private static int[] widgetLayoutLuma(int[] raw,int count,boolean centered,int wideMask,int alignment){
+    private static float layoutWeight(int code,int index){int mode=(code>>(2*index))&3;return mode==1?1.5f:mode==2?.75f:1f;}
+    private static int[] widgetLayoutLuma(int[] raw,int count,boolean centered,int sizeCode,int alignment){
         if(count<1||count>4||raw.length<LAYOUT_BASE+2*LAYOUT_GRID)return new int[0];
-        wideMask&=(1<<count)-1;
-        float weight=count+.5f*Integer.bitCount(wideMask);
+        float weight=0f;
+        for(int i=0;i<count;i++)weight+=layoutWeight(sizeCode,i);
         float cw=Math.min(3.48f,(16f-1.50f-.18f*(count-1))/weight);
         float row=weight*cw+.18f*(count-1);
         float left=alignment==0?.75f:alignment==2?16f-.75f-row:(16f-row)/2f;
         int base=LAYOUT_BASE+(centered?0:LAYOUT_GRID);
         int[] out=new int[count];
         for(int i=0;i<count;i++){
-            float width=cw*((wideMask&(1<<i))!=0?1.5f:1f);
+            float width=cw*layoutWeight(sizeCode,i);
             float start=left+.12f*width,end=left+.88f*width;
             int sum=0,n=0;
             for(int x=0;x<LAYOUT_GRID;x++){
@@ -127,16 +129,16 @@ final class WallpaperPolicy {
         }
         return out;
     }
-    static int widgetForegroundMaskLayout(int[] raw,int dim,int count,boolean centered,int wideMask,int alignment){
-        if(wideMask==0&&alignment==1)return widgetForegroundMask(raw,dim,count,centered);
-        int[] luma=widgetLayoutLuma(raw,count,centered,wideMask,alignment);
+    static int widgetForegroundMaskLayout(int[] raw,int dim,int count,boolean centered,int sizeCode,int alignment){
+        if(sizeCode==0&&alignment==1)return widgetForegroundMask(raw,dim,count,centered);
+        int[] luma=widgetLayoutLuma(raw,count,centered,sizeCode,alignment);
         int factor=10-Math.max(0,Math.min(5,dim)),mask=0;
         for(int i=0;i<luma.length;i++) if(luma[i]*factor>=1250)mask|=1<<i;
         return mask;
     }
-    static boolean widgetRowDarkLayout(int[] raw,int dim,int count,boolean centered,int wideMask,int alignment){
-        if(wideMask==0&&alignment==1)return widgetRowDark(raw,dim,count,centered);
-        int[] luma=widgetLayoutLuma(raw,count,centered,wideMask,alignment);
+    static boolean widgetRowDarkLayout(int[] raw,int dim,int count,boolean centered,int sizeCode,int alignment){
+        if(sizeCode==0&&alignment==1)return widgetRowDark(raw,dim,count,centered);
+        int[] luma=widgetLayoutLuma(raw,count,centered,sizeCode,alignment);
         if(luma.length==0)return false;
         int factor=10-Math.max(0,Math.min(5,dim)),bright=0;
         for(int i=0;i<luma.length;i++){luma[i]*=factor;if(luma[i]>=1400)bright++;}
@@ -145,7 +147,7 @@ final class WallpaperPolicy {
         return bright*4>=count*3&&median>=1500;
     }
     static boolean clockInkLayout(int[] raw,int dim,int position){
-        int index=position==1?2:position>=3&&position<=5?CLOCK_BASE+position-3:0;
+        int index=position==7?CLOCK_BASE+3:position==1?2:position>=3&&position<=5?CLOCK_BASE+position-3:0;
         int factor=10-Math.max(0,Math.min(5,dim));
         return raw.length>index&&raw[index]*factor>=1400;
     }

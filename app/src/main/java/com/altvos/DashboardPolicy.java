@@ -63,11 +63,11 @@ final class DashboardPolicy {
     static int nextClockPosition(boolean shown,boolean center,int direction){return Math.floorMod(clockPosition(shown,center)+(direction<0?-1:1),3);}
     // Independent positional presets; retain the old clock/center flags so
     // updates from code26 reopen exactly where the user left the clock.
-    static final int[] CLOCK_POSITIONS={0,6,3,4,5,1,2};
-    static boolean largeClock(int position){return position==0||position==3||position==4||position==6;}
+    static final int[] CLOCK_POSITIONS={0,6,3,4,5,1,7,2};
+    static boolean largeClock(int position){return position==0||position==3||position==4||position==6||position==7;}
     static int clockPosition(boolean shown,boolean center,int raw){
         if(!shown)return 2;
-        if(raw>=0&&raw<=6&&raw!=2&&largeClock(raw)==center)return raw;
+        if(raw>=0&&raw<=7&&raw!=2&&largeClock(raw)==center)return raw;
         return clockPosition(shown,center);
     }
     static int nextClockPosition(boolean shown,boolean center,int raw,int direction){
@@ -80,10 +80,26 @@ final class DashboardPolicy {
     static int glassStyle(int raw){return raw>=0&&raw<3?raw:0;}
     static int nextGlassStyle(int raw,int direction){return Math.floorMod(glassStyle(raw)+(direction<0?-1:1),3);}
     static boolean canWide(String id){return "weather".equals(id)||"news".equals(id)||"media".equals(id);}
+    // Legacy wide_ booleans were only offered for weather/news/media.
+    // New preferences are typed, with all widgets allowed and no migration write.
+    static boolean canSize(String id){return IDS.contains(id);}
+    static int widgetSize(int raw){return raw>=0&&raw<=2?raw:0;}
+    static int nextWidgetSize(int raw,int direction){return Math.floorMod(widgetSize(raw)+(direction<0?-1:1),3);}
+    static String widgetSizeLabel(int raw){return widgetSize(raw)==2?"Компактный":widgetSize(raw)==1?"Широкий":"Обычный";}
+    static float widgetSizeWeight(int raw){return widgetSize(raw)==2?.75f:widgetSize(raw)==1?1.5f:1f;}
+    static int packedWidgetSize(int code,int index){return index>=0&&index<4?widgetSize((code>>(2*index))&3):0;}
+
     static int clockSize(int raw){return Math.max(0,Math.min(4,raw));}
     static int nextClockSize(int raw,int direction){return clockSize(clockSize(raw)+(direction<0?-1:1));}
-    static int clockStyle(int raw){return raw>=0&&raw<6?raw:0;}
-    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),6);}
+    static int clockStyle(int raw){return raw>=0&&raw<9?raw:0;}
+    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),9);}
+    /** Join only visible clock metadata without empty separators or duplicate spaces. */
+    static String clockCaption(boolean dateEnabled,String date,String weather){
+        String visibleDate=dateEnabled&&date!=null?date:"";
+        String visibleWeather=weather==null?"":weather;
+        if(visibleDate.isEmpty())return visibleWeather;
+        return visibleWeather.isEmpty()?visibleDate:visibleDate+"  ·  "+visibleWeather;
+    }
     static boolean inlineWeather(boolean clockEnabled,boolean centered,boolean inlineEnabled) {
         return clockEnabled && centered && inlineEnabled;
     }

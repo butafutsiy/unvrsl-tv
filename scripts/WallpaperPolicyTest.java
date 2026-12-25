@@ -82,10 +82,19 @@ public final class WallpaperPolicyTest {
             assert WallpaperPolicy.clockInkLayout(half,0,5);
             assert !WallpaperPolicy.clockInkLayout(half,5,3);
             assert WallpaperPolicy.clockInkLayout(white,0,0)&&WallpaperPolicy.clockInkLayout(white,0,1)&&WallpaperPolicy.clockInkLayout(white,0,6);
+            assert WallpaperPolicy.clockInkLayout(white,0,7);
+            assert !WallpaperPolicy.clockInkLayout(dark,0,7) && !WallpaperPolicy.clockInkLayout(white,5,7);
+            int h=width*9/16;
+            int[] broadBright=WallpaperPolicy.foregroundLuma(width,h,(x,y)->y>=h*.25&&y<=h*.70?0xffffff:0);
+            int[] broadDark=WallpaperPolicy.foregroundLuma(width,h,(x,y)->y>=h*.25&&y<=h*.70?0:0xffffff);
+            assert WallpaperPolicy.clockInkLayout(broadBright,0,7);
+            assert !WallpaperPolicy.clockInkLayout(broadDark,0,7);
             for(boolean centered:new boolean[]{false,true}){
                 assert WallpaperPolicy.widgetForegroundMaskLayout(half,0,1,centered,1,0)==1;
                 assert WallpaperPolicy.widgetForegroundMaskLayout(half,0,1,centered,1,2)==0;
-                for(int count=1;count<=4;count++)for(int mask=0;mask<(1<<count);mask++)for(int align=0;align<=2;align++){
+                assert WallpaperPolicy.widgetForegroundMaskLayout(half,0,1,centered,2,0)==1;
+                assert WallpaperPolicy.widgetForegroundMaskLayout(half,0,1,centered,2,2)==0;
+                for(int count=1;count<=4;count++)for(int mask=0;mask<(1<<(2*count));mask++)for(int align=0;align<=2;align++){
                     assert WallpaperPolicy.widgetForegroundMaskLayout(white,0,count,centered,mask,align)==(1<<count)-1;
                     assert WallpaperPolicy.widgetRowDarkLayout(white,0,count,centered,mask,align);
                     assert WallpaperPolicy.widgetForegroundMaskLayout(dark,0,count,centered,mask,align)==0;

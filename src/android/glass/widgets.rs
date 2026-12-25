@@ -58,7 +58,7 @@ impl WidgetGlass {
         // Dock position and its focused glint do not change widget crops.
         scene.top=0.;scene.width=0.;scene.height=0.;
         let model=ui.get_dashboard_card_sizes();
-        let mask=(0..count).fold(0u8,|acc,i|if model.row_data(i)==Some(1){acc|(1<<i)}else{acc});
+        let mask=(0..count).fold(0u8,|acc,i|{let mode=model.row_data(i).filter(|m|(0..=2).contains(m)).unwrap_or(0) as u8;acc|(mode<<(2*i))});
         let alignment=ui.get_dashboard_alignment().clamp(0,2);
         let style=ui.get_dashboard_glass_style().clamp(0,2);
         let key=(scene,count,clock,mask,alignment,style);
@@ -70,7 +70,7 @@ impl WidgetGlass {
         let sizes=crops.iter().map(|crop|{
             if mask==0 {return SIZE;}
             let aspect=(crop[2]*scene.size[0] as f32)/(crop[3]*scene.size[1] as f32);
-            let width=((aspect*180./32.).round() as i32*32).clamp(288,576);
+            let width=((aspect*180./32.).round() as i32*32).clamp(224,576);
             [width,180]
         }).collect::<Vec<_>>();
         let allocate=self.textures.len()!=count||self.textures.iter().zip(&sizes).any(|((_,old),new)|old!=new);

@@ -120,10 +120,14 @@ final class DashboardWidgets {
     }
     int widgetAlignment(){return DashboardPolicy.alignment(host.appearance().integer(true,"widget_alignment",1));}
     int widgetGlassStyle(){return DashboardPolicy.glassStyle(host.appearance().integer(true,"widget_glass_style",0));}
-    boolean wide(String id){return DashboardPolicy.canWide(id)&&host.appearance().bool(true,"wide_"+id,false);}
-    int wideMask(){int mask=0,index=0;for(String id:visibleIds()){if(wide(id))mask|=1<<index;index++;}return mask;}
-    int[] appearanceSnapshot(){return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),wideMask()};}
-    private static final String[] CLOCK_POS_LABELS={"Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже"};
+    int cardSize(String id){
+        if(!DashboardPolicy.canSize(id))return 0;
+        int legacy=DashboardPolicy.canWide(id)&&host.appearance().bool(true,"wide_"+id,false)?1:0;
+        return DashboardPolicy.widgetSize(host.appearance().integer(true,"widget_size_"+id,legacy));
+    }
+    int sizeCode(){int code=0,index=0;for(String id:visibleIds()){code|=cardSize(id)<<(2*index);index++;}return code;}
+    int[] appearanceSnapshot(){return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode()};}
+    private static final String[] CLOCK_POS_LABELS={"Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже","Во весь экран"};
     private static final String[] WIDGET_ALIGNMENT={"Слева","По центру","Справа"};
     private static final String[] GLASS_STYLES={"Прозрачное","Матовое","Мягкое"};
     int clockStyle(){return DashboardPolicy.clockStyle(host.appearance().integer(true,"clock_style",0));}
@@ -131,7 +135,8 @@ final class DashboardWidgets {
     private static final String[] WIDGET_INK_MODES={"Авто","Белый","Тёмный"};
     int clockSize(){return DashboardPolicy.clockSize(host.appearance().integer(true,"clock_size",2));}
     private static final String[] CLOCK_SIZES={"Очень маленький","Маленький","Средний","Большой","Очень большой"};
-    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный","Узкий","Моноширинный","Разреженный"};
+    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный","Узкий","Моноширинный","Разреженный","Широкий","Мягкий","Табло"};
+    boolean showClockDate(){return host.appearance().bool(true,"show_clock_date",true);}
     boolean centerWeather(){return host.appearance().bool(true,"center_weather",true);}
     private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
     String centerWeatherCaption(){
@@ -168,7 +173,7 @@ final class DashboardWidgets {
                 state=vpnPlacement()==1?"Сверху":"В панели";
             else if(position<0)state="Скрыт";
             else state=visible>=0?"На главном":"Вне ряда";
-            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible+"\n"+(DashboardPolicy.canWide(id)?(wide(id)?"Широкий":"Обычный"):"Обычный");
+            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible+"\n"+DashboardPolicy.widgetSizeLabel(cardSize(id));
         }
     }
 
@@ -388,12 +393,14 @@ final class DashboardWidgets {
             rows.add(row("Выравнивание виджетов",WIDGET_ALIGNMENT[widgetAlignment()],"widget:align"));
             rows.add(row("Материал виджетов",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
             rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
+            rows.add(row("Дата рядом с часами",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{
             String id=page.substring("widgets-".length());if(!DashboardPolicy.IDS.contains(id))return new DeviceSettings.Row[]{row("Недоступно","","")};
             if(id.equals("vpn")){
                 rows.add(row("Размещение",VPN_PLACEMENTS[vpnPlacement()],"widget:vpnPlacement"));
+                rows.add(row("Размер карточки",DashboardPolicy.widgetSizeLabel(cardSize(id)),"widget:size:"+id));
                 rows.add(row("Состояние",host.quickControls().vpnStatus(),""));
                 rows.add(row("Открыть приложение VPN",host.quickControls().vpnClientName(),"vpn:app"));
                 rows.add(row("Выбрать VPN-клиент","","page:vpn-clients"));
@@ -401,7 +408,7 @@ final class DashboardWidgets {
                 return rows.toArray(new DeviceSettings.Row[0]);
             }
             rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",widgetState(id),"widget:show:"+id));
-            if(DashboardPolicy.canWide(id))rows.add(row("Размер карточки",wide(id)?"Широкий":"Обычный","widget:size:"+id));
+            rows.add(row("Размер карточки",DashboardPolicy.widgetSizeLabel(cardSize(id)),"widget:size:"+id));
             if(enabled(id)&&!visibleIds().contains(id)&&!(id.equals("weather")&&centerWeatherActive())) rows.add(row("Порядок карточек","Вне первых 4","page:widgets-order"));
             if(id.equals("weather")&&centerWeatherActive())rows.add(row("Сейчас погода","У часов",""));
             if(id.equals("spotify")){
@@ -465,10 +472,11 @@ final class DashboardWidgets {
         if(action.equals("widget:clock"))return changeClockPosition(direction);
         if(action.equals("widget:align")){host.appearance().put(true,"widget_alignment",DashboardPolicy.nextAlignment(widgetAlignment(),direction));return true;}
         if(action.equals("widget:glassStyle")){host.appearance().put(true,"widget_glass_style",DashboardPolicy.nextGlassStyle(widgetGlassStyle(),direction));return true;}
-        if(action.startsWith("widget:size:")){String id=action.substring(12);if(!DashboardPolicy.canWide(id))return false;host.appearance().put(true,"wide_"+id,!wide(id));return true;}
+        if(action.startsWith("widget:size:")){String id=action.substring(12);if(!DashboardPolicy.canSize(id))return false;host.appearance().put(true,"widget_size_"+id,DashboardPolicy.nextWidgetSize(cardSize(id),direction));return true;}
         if(action.equals("widget:clockStyle")){host.appearance().put(true,"clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction));return true;}
         if(action.equals("widget:inkMode")){host.appearance().put(true,"widget_ink_mode",DashboardPolicy.nextWidgetInkMode(widgetInkMode(),direction));return true;}
         if(action.equals("widget:clockSize")){host.appearance().put(true,"clock_size",DashboardPolicy.nextClockSize(clockSize(),direction));return true;}
+        if(action.equals("widget:clockDate")){host.appearance().put(true,"show_clock_date",!showClockDate());return true;}
         if(action.equals("widget:clockWeather")){host.appearance().put(true,"center_weather",!centerWeather());if(!host.appearancePreviewActive())refresh(false);return true;}
         if(action.equals("widget:notePreview")){host.appearance().put(true,"note_preview",!notePreview());return true;}
         if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||id.equals("vpn"))return false;host.appearance().put(true,"show_"+id,!enabled(id));if(!host.appearancePreviewActive()){spotify.enabled(enabled("spotify"));configureMedia();}return true;}

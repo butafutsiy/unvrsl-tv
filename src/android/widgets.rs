@@ -12,12 +12,12 @@ impl Android {
         let centered=ui.get_enable_clock()&&ui.get_center_clock();
         let position=ui.get_dashboard_clock_position();
         if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperClockInkLayout","(I)Z",&[JValue::Int(position)])?.z()) {ui.set_center_dark_ink(dark);}
-        let wide=ui.get_dashboard_card_sizes().iter().take(4).enumerate().fold(0_i32,|mask,(i,v)|mask|(if v>0 {1<<i}else{0}));
+        let size_code=ui.get_dashboard_card_sizes().iter().take(4).enumerate().fold(0_i32,|mask,(i,v)|mask|((if (0..=2).contains(&v){v}else{0})<<(2*i)));
         let alignment=ui.get_dashboard_alignment();
         if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperWidgetRowDarkLayout","(IZII)Z",
-            &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(wide),JValue::Int(alignment)])?.z()) {ui.set_widget_row_dark(dark);}
+            &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(size_code),JValue::Int(alignment)])?.z()) {ui.set_widget_row_dark(dark);}
         if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetInkLayout","(IZII)I",
-            &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(wide),JValue::Int(alignment)])?.i()) {
+            &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(size_code),JValue::Int(alignment)])?.i()) {
             let ink=(0..4).map(|i|mask&(1<<i)!=0).collect::<Vec<_>>();
             let old=ui.get_widget_dark_inks();
             if old.row_count()!=ink.len() || !old.iter().eq(ink.iter().copied()) {
@@ -40,13 +40,13 @@ impl Android {
             ui.set_widget_ink_mode(values[0].clamp(0,2));
             ui.set_vpn_placement(values[1].clamp(0,2));
             ui.set_dashboard_clock_size(values[2].clamp(0,4));
-            ui.set_dashboard_clock_style(values[3].clamp(0,5));
-            let position=values[4].clamp(0,6);
+            ui.set_dashboard_clock_style(values[3].clamp(0,8));
+            let position=values[4].clamp(0,7);
             ui.set_dashboard_clock_position(position);
-            ui.set_center_clock(matches!(position,0|3|4|6));
+            ui.set_center_clock(matches!(position,0|3|4|6|7));
             ui.set_dashboard_alignment(values[5].clamp(0,2));
             ui.set_dashboard_glass_style(values[6].clamp(0,2));
-            let sizes=(0..4).map(|i|(values[7]&(1<<i)!=0) as i32).collect::<Vec<_>>();
+            let sizes=(0..4).map(|i|{let v=(values[7]>>(2*i))&3;if v==3 {0}else{v}}).collect::<Vec<_>>();
             let old=ui.get_dashboard_card_sizes();
             if old.row_count()!=sizes.len() || !old.iter().eq(sizes.iter().copied()) {
                 ui.set_dashboard_card_sizes(ModelRc::new(VecModel::from(sizes)));

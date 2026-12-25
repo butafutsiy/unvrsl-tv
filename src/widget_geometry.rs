@@ -4,14 +4,15 @@ pub(crate) fn widget_crops(w:i32,h:i32,count:usize,clock:bool)->Vec<[f32;4]> {
     widget_crops_layout(w,h,count,clock,0,1)
 }
 
-/// Native normalized card geometry. Bit i of wide_mask describes the visible
-/// card at slot i, not a persisted id/index. 0/1/2 = left/center/right.
-pub(crate) fn widget_crops_layout(w:i32,h:i32,count:usize,clock:bool,wide_mask:u8,alignment:i32)->Vec<[f32;4]> {
+/// Native normalized card geometry. Two bits per visible slot encode
+/// 0=normal,1=wide,2=compact; invalid 3 is normal. Alignment 0/1/2=left/center/right.
+pub(crate) fn widget_weight(mode:u8)->f32 {match mode {1=>1.5,2=>0.75,_=>1.}}
+pub(crate) fn widget_crops_layout(w:i32,h:i32,count:usize,clock:bool,size_code:u8,alignment:i32)->Vec<[f32;4]> {
     if w<=0||h<=0||count==0||count>4{return Vec::new();}
     let (w,h)=(w as f32,h as f32);
     let u=(w/16.).min(h/9.);
     let gap=u*0.18;
-    let weights=(0..count).map(|i|if wide_mask&(1<<i)!=0{1.5}else{1.}).collect::<Vec<f32>>();
+    let weights=(0..count).map(|i|widget_weight((size_code>>(2*i))&3)).collect::<Vec<f32>>();
     let n=weights.iter().sum::<f32>();
     let cw=(u*3.48).min((w-u*1.50-gap*(count-1) as f32)/n);
     let row=n*cw+gap*(count-1) as f32;
@@ -49,7 +50,9 @@ mod tests {
     #[test]
     fn bounded_weighted_layouts_no_overlap_at_both_resolutions() {
         for n in 1..=4 {
-            for mask in 0..(1<<n) {
+            for mut modes in 0..3_usize.pow(n as u32) {
+                let mut mask=0u8;
+                for i in 0..n {mask|=((modes%3) as u8)<<(2*i);modes/=3;}
                 for alignment in 0..=2 {
                     for clock in [true,false] {
                         let a=widget_crops_layout(1280,720,n,clock,mask,alignment);
@@ -58,7 +61,7 @@ mod tests {
                             for (v,w) in p.iter().zip(q.iter()){assert!((v-w).abs()<0.00001);}
                             assert!(p[0]>=0.75/16.-0.00001);
                             assert!(p[0]+p[2]<=1.-0.75/16.+0.00001);
-                            assert!(p[2]>=2.49/16.);
+                            assert!(p[2]>=1.99/16.);
                         }
                         assert!(a.windows(2).all(|p|p[0][0]+p[0][2]<p[1][0]));
                         if alignment==0{assert!((a[0][0]-0.75/16.).abs()<0.00001);}
@@ -70,6 +73,9 @@ mod tests {
         }
         let pair=widget_crops_layout(1280,720,2,false,1,1);
         assert!((pair[0][2]/pair[1][2]-1.5).abs()<0.0001);
+        let compact=widget_crops_layout(1280,720,2,false,2,1);
+        assert!((compact[0][2]/compact[1][2]-0.75).abs()<0.0001);
+        assert_eq!(widget_crops_layout(1280,720,2,false,3,1),widget_crops(1280,720,2,false));
     }
     #[test]
     fn uniform_resolution_and_centered_cards() {

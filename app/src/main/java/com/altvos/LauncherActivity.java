@@ -127,7 +127,7 @@ public final class LauncherActivity extends NativeActivity {
         String date = new java.text.SimpleDateFormat("EEEE, d MMMM", locale).format(new java.util.Date());
         if (!date.isEmpty()) date = date.substring(0,1).toUpperCase(locale) + date.substring(1);
         String weather = dashboard().centerWeatherCaption();
-        return weather.isEmpty() ? date : date + "  ·  " + weather;
+        return DashboardPolicy.clockCaption(dashboard().showClockDate(),date,weather);
     }
     public String dashboardClockText() {
         return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date());

@@ -135,7 +135,7 @@ impl State {
                 if control==1 && ui.get_preview_widget_visible_index()<0 {ui.set_message("Сначала покажите карточку".into());return;}
                 let action=match control {1=>format!("widget:size:{id}"),2=>"widget:align".into(),_=>"widget:glassStyle".into()};
                 if !self.preview_command(&action,delta) {
-                    ui.set_message("Для этой карточки доступен обычный размер".into());return;
+                    ui.set_message("Не удалось изменить размер карточки".into());return;
                 }
                 self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
                 self.android.navigation_sound(0,-delta);return;
@@ -337,8 +337,8 @@ impl State {
         // A horizontal gesture can adjust a control or navigate, never confirm an action.
         let adjustable = matches!(
             row.action.as_str(),
-            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clockStyle" | "widget:clockSize" | "widget:inkMode" | "widget:vpnPlacement"
-        ) || row.action.starts_with("widget:move:");
+            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clock" | "widget:clockStyle" | "widget:clockSize" | "widget:align" | "widget:glassStyle" | "widget:inkMode" | "widget:vpnPlacement"
+        ) || row.action.starts_with("widget:move:") || row.action.starts_with("widget:size:");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);

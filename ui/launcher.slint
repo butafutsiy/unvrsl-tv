@@ -1,4 +1,5 @@
 import {Dashboard, DashboardCard} from "widgets.slint";
+import {FullClock} from "full-clock.slint";
 export {DashboardCard}
 import {SetupScreen} from "setup.slint";
 import {Preferences, SettingRow, SettingsPage} from "settings.slint";
@@ -134,8 +135,8 @@ export component Launcher inherits Window {
     in property <[int]> dashboard-card-sizes;
     in property <int> dashboard-alignment:1;
     in property <int> dashboard-glass-style:0;
-    property <[string]> clock-style-labels:["Классика","Тонкий","Жирный","Узкий","Моно","Разреж."];
-    property <[string]> clock-position-labels:["Центр","Верх справа","Скрыты","Слева","Справа","Верх слева","Ниже"];
+    property <[string]> clock-style-labels:["Классика","Тонкий","Жирный","Узкий","Моно","Разреж.","Широкий","Мягкий","Табло"];
+    property <[string]> clock-position-labels:["Центр","Верх справа","Скрыты","Слева","Справа","Верх слева","Ниже","Весь экран"];
     property <[string]> glass-style-labels:["Прозрачное","Матовое","Мягкое"];
     // The Settings stack is retained. Preview only changes presentation of
     // this same Home renderer; no duplicate tiles, wallpaper or GL surfaces.
@@ -160,6 +161,17 @@ export component Launcher inherits Window {
     property <bool> render-gear: preview-active ? preview-gear : gear;
     property <bool> render-youtube: preview-active ? preview-youtube && enable-youtube && !custom-wall : youtube;
     property <bool> render-library: library-open && !preview-active;
+    // Immersive clock is an appearance preset, not a second launcher. A
+    // remote gesture reveals the real Home without changing the saved preset.
+    in-out property <bool> clock-screen-dismissed:false;
+    property <bool> clock-screen-dismissing:false;
+    out property <bool> full-clock-visible: enable-clock && dashboard-clock-position==7 && active
+        && !render-library && !expanded && !modal && !moving && panel<0 && opened==0 && quick<0
+        && setup-page<0 && setup-opacity==0 && !launching
+        && (preview-active ? preview-mode==0 : settings-title=="" && !clock-screen-dismissed);
+    changed dashboard-clock-position => { root.clock-screen-dismissed=false; root.clock-screen-dismissing=false; }
+    changed preview-session => { if !root.preview-session {root.clock-screen-dismissed=false;root.clock-screen-dismissing=false;} }
+    changed active => { if root.active && !root.preview-session {root.clock-screen-dismissed=false;root.clock-screen-dismissing=false;} }
     property <int> render-index: preview-active ? preview-focus-index : focused-index;
     property <int> render-hero: preview-active ? preview-hero : hero;
     property <bool> render-profile: profile-focused && !preview-active;
@@ -169,12 +181,13 @@ export component Launcher inherits Window {
     }
     in property <int> vpn-placement:0;
     property <bool> vpn-top-selected:false;
-    property <bool> top-vpn-visible:vpn-placement==1 && !render-library && !expanded && !modal && !moving && (settings-title=="" || preview-active) && panel<0 && setup-page<0 && focused-row==0 && !launching;
+    property <bool> top-vpn-visible:!full-clock-visible && vpn-placement==1 && !render-library && !expanded && !modal && !moving && (settings-title=="" || preview-active) && panel<0 && setup-page<0 && focused-row==0 && !launching;
     changed vpn-placement => { if root.vpn-placement!=1 {root.vpn-top-selected=false;} }
     changed profile-focused => { if !root.profile-focused {root.vpn-top-selected=false;} }
     changed top-vpn-visible => { if !root.top-vpn-visible {root.vpn-top-selected=false;} }
-    property <int> clock-ink-weight:dashboard-clock-style==1 ? 300 : dashboard-clock-style==2 || dashboard-clock-style==3 ? 700 : 500;
-    property <string> clock-font-family:dashboard-clock-style==3 ? "Roboto Condensed" : dashboard-clock-style==4 ? "Droid Sans Mono" : "";
+    property <int> clock-ink-weight:dashboard-clock-style==1 ? 300 : dashboard-clock-style==7 ? 400 : dashboard-clock-style==2 || dashboard-clock-style==3 || dashboard-clock-style==8 ? 700 : 500;
+    property <string> clock-font-family:dashboard-clock-style==3 ? "Roboto Condensed" : dashboard-clock-style==4 || dashboard-clock-style==8 ? "Droid Sans Mono" : "";
+    property <float> status-tracking:dashboard-clock-style==6 ? 0.065 : dashboard-clock-style==7 ? 0.022 : dashboard-clock-style==5 ? 0.035 : dashboard-clock-style==8 ? 0.005 : 0;
     property <bool> top-right-clock:enable-clock && dashboard-clock-position==1;
     property <bool> compact-left-clock:enable-clock && dashboard-clock-position==5;
     in property <bool> center-dark-ink:false;
@@ -183,7 +196,7 @@ export component Launcher inherits Window {
     in-out property <int> widget-index:-1;
     callback widget-action(string);
     property <bool> dashboard-active: (enable-clock && center-clock) || compact-left-clock || dashboard-cards.length>0;
-    property <bool> dashboard-visible: dashboard-active && !render-library && !expanded && !modal && !moving && (settings-title=="" || preview-active) && panel<0 && setup-page<0 && !launching;
+    property <bool> dashboard-visible: !full-clock-visible && dashboard-active && !render-library && !expanded && !modal && !moving && (settings-title=="" || preview-active) && panel<0 && setup-page<0 && !launching;
     changed library-open => { if library-open { widget-index=-1; } }
 
     in-out property <bool> library-open:false;
@@ -340,7 +353,7 @@ export component Launcher inherits Window {
     property <float> status-clock-scale: top-right-clock ? 0.82 + 0.09*clamp(dashboard-clock-size,0,4) : 1;
     out property <float> clock-height: 0.49*status-clock-scale + 0.05*clock-focus;
     out property <float> clock-width: top-right-clock ? max(clock-height*2.62,measure.preferred-width/100px*clock-height + clock-height*1.56) : clock-height;
-    measure := Text { visible:false;text:root.clock;font-size:43px;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.dashboard-clock-style==5?3.5px:0px; }
+    measure := Text { visible:false;text:root.clock;font-size:43px;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.status-tracking*100px; }
     out property <image> overlay-poster: show-cards && shelf-visible && stories.length>1 && continues!=1 ? stories[1].image : root.masks[4];
     out property <bool> has-poster: show-cards && shelf-visible && stories.length>1 && continues!=1 && stories[1].image.width>0;
     // Positions in the 5.6 x 6.4 top-right crop, shared by Slint and the GPU.
@@ -559,6 +572,17 @@ export component Launcher inherits Window {
                 }
                 return accept;
             }
+            if root.clock-screen-dismissing {return accept;}
+            if root.full-clock-visible {
+                if event.text==Key.LeftArrow || event.text==Key.RightArrow || event.text==Key.UpArrow || event.text==Key.DownArrow || event.text==Key.Return || event.text==Key.Back || event.text==Key.Escape {
+                    root.clock-screen-dismissed=true;root.pressed=false;root.held=false;
+                    // Consume the wake gesture including repeats and key-up:
+                    // an OK that reveals a hidden Dock must never launch it.
+                    root.clock-screen-dismissing=event.text!=Key.Back && event.text!=Key.Escape;
+                    return accept;
+                }
+                return reject;
+            }
             if root.launching {
                 if !root.submitted && (event.text == Key.Back || event.text == Key.Escape) {
                     if root.opening-menu { root.setting(-1, 0); }
@@ -700,6 +724,8 @@ export component Launcher inherits Window {
             return reject;
         }
         key-released(event) => {
+            if root.clock-screen-dismissing {root.clock-screen-dismissing=false;return accept;}
+            if root.full-clock-visible {return accept;}
             if root.preview-active {return accept;}
             if (event.text==Key.Back || event.text==Key.Escape) && root.settings-title!="" {return accept;}
             if event.text==Key.Return && root.setting-pressed {
@@ -891,7 +917,7 @@ export component Launcher inherits Window {
         background: #100e12bb;
         opacity: root.dimming;
     }
-    if !root.render-library && root.favorite-count>0: Image {
+    if !root.full-clock-visible && !root.render-library && root.favorite-count>0: Image {
         source: root.masks[7]; colorize:black;
         opacity: 0.52 - 0.12 * root.dimming + 0.09 * root.art;
         width: dock.width * 1.075;
@@ -899,7 +925,7 @@ export component Launcher inherits Window {
         x: (root.width - self.width) / 2;
         y: dock.y - dock.height * 0.26;
     }
-    if !root.render-library && root.favorite-count>0 && root.enable-glass && !root.glass-ready && root.es2-dock.width==0 && root.art>0 && root.dimming<1: Image {
+    if !root.full-clock-visible && !root.render-library && root.favorite-count>0 && root.enable-glass && !root.glass-ready && root.es2-dock.width==0 && root.art>0 && root.dimming<1: Image {
         source: @image-url("dock-art.png");
         x: dock.x; y: dock.y; width: dock.width; height: dock.height;
         opacity: root.art * (1 - root.dimming);
@@ -907,7 +933,7 @@ export component Launcher inherits Window {
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*4.50;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        sizes:root.dashboard-card-sizes;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? root.dashboard-clock-position : 2;
+        sizes:root.dashboard-card-sizes;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
@@ -916,7 +942,7 @@ export component Launcher inherits Window {
         source: root.enable-glass && root.glass-ready ? root.glass
             : root.enable-glass && root.es2-dock.width>0 ? root.es2-dock : @image-url("dock.png");
         image-fit: fill;
-        visible:!root.render-library && root.favorite-count>0;
+        visible:!root.full-clock-visible && !root.render-library && root.favorite-count>0;
         width: (340 + (max(1,root.favorite-count) - 1)*298) * root.design-pixel;
         height: 230 * root.design-pixel;
         x: (root.width - self.width) / 2;
@@ -969,7 +995,7 @@ export component Launcher inherits Window {
             : entry.slot==root.favorite-count - 1 ? -root.edge-shift : 0px;
         animate x, y { duration: root.moving ? 160ms : 0ms; easing:ease-out; }
         selected: entry.slot == root.render-index && root.card<0 && ((root.widget-index<0 && !root.preview-active) || (root.preview-active && !root.preview-widget-mode));
-        visible: !(self.launching && root.captured && !root.preparing-menu)
+        visible: !root.full-clock-visible && !(self.launching && root.captured && !root.preparing-menu)
             && (root.render-library
                 ? floor(entry.slot/root.columns)>=root.page-row && floor(entry.slot/root.columns)<root.page-row+3
                 : entry.slot<root.favorite-count);
@@ -988,7 +1014,7 @@ export component Launcher inherits Window {
         }
         TouchArea { clicked => { root.widget-index=-1; root.open-app(entry.slot); } }
     }
-    if (root.render-library ? root.applications.length==0 : root.favorite-count==0): Text {
+    if !root.full-clock-visible && (root.render-library ? root.applications.length==0 : root.favorite-count==0): Text {
         y: root.render-library ? root.unit*3.1 : root.grid-top;
         height: root.tile-height;
         text: root.render-library
@@ -999,7 +1025,7 @@ export component Launcher inherits Window {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    if !root.render-library && !root.expanded && root.setup-page<0: Rectangle {
+    if !root.full-clock-visible && !root.render-library && !root.expanded && root.setup-page<0: Rectangle {
         x:(root.width - self.width)/2;y:root.height - root.unit*0.61;
         width:footer-label.preferred-width + root.unit*0.30;height:root.unit*0.30;
         Path {
@@ -1012,6 +1038,12 @@ export component Launcher inherits Window {
             x:root.unit*0.28;y:0px;height:parent.height;
             font-size:root.unit*0.19;font-weight:500;vertical-alignment:center;}
         TouchArea {clicked=>{root.open-library();}}
+    }
+    if root.full-clock-visible: FullClock {
+        width:root.width;height:root.height;u:root.unit;
+        clock:root.dashboard-clock;date:root.dashboard-date;size-step:root.dashboard-clock-size;style:root.dashboard-clock-style;
+        dark:root.custom-wall && root.center-dark-ink;preview:root.preview-active;
+        exit()=>{root.clock-screen-dismissed=true;}
     }
     if root.entrance<1: Rectangle {
         background:@linear-gradient(160deg,#102a37,#071014);
@@ -1047,7 +1079,7 @@ export component Launcher inherits Window {
         }
         TouchArea {clicked=>{root.widget-index=-1; root.widget-action("vpn-top");}}
     }
-    if !root.expanded && root.focused-row == 0 && root.opened==0: Rectangle {
+    if !root.full-clock-visible && !root.expanded && root.focused-row == 0 && root.opened==0: Rectangle {
         x: root.width - self.width - root.unit*0.42;
         y: root.unit*0.445;
         height:root.unit*root.clock-height;
@@ -1066,7 +1098,7 @@ export component Launcher inherits Window {
             width:parent.width - parent.height*1.14;height:parent.height;
             text:root.top-right-clock ? root.clock : "";
             horizontal-alignment:center; vertical-alignment:center;
-            font-size:parent.height*0.43;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.dashboard-clock-style==5?parent.height*0.035:0px;
+            font-size:parent.height*0.43;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.status-tracking*parent.height;
             color:((root.render-profile && !root.vpn-top-selected) || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
         }
         Avatar {
@@ -1225,7 +1257,7 @@ export component Launcher inherits Window {
                 property <bool> dark:parent.dark;
                 background:chosen ? #ffffff : dark ? #17242d18 : #ffffff16;
                 Text {text:label;color:(parent.chosen || parent.dark) ? #162027 : #ffffffee;
-                    font-size:root.unit*0.18;font-weight:600;
+                    font-size:root.unit*(label=="Компактный" || label=="Весь экран"?0.158:0.18);font-weight:600;
                     x:root.unit*0.045;width:parent.width - root.unit*0.09;height:parent.height;
                     horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
                 TouchArea {clicked=>{root.preview-control-index=i;root.appearance-preview(i,i<=3 ? 1 : 0);}}

@@ -27,11 +27,13 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.weatherCaption("Иркутск",-31,"Из кэша").equals("Иркутск -31° · Из кэша");
         assert DashboardPolicy.weatherCaption("Иркутск",null,"Нет данных").equals("Иркутск · Нет данных");
         assert DashboardPolicy.clockStyle(-1)==0;
-        assert DashboardPolicy.clockStyle(3)==3 && DashboardPolicy.clockStyle(6)==0;
+        for(int style=0;style<9;style++)assert DashboardPolicy.clockStyle(style)==style;
+        assert DashboardPolicy.clockStyle(9)==0 && DashboardPolicy.clockStyle(Integer.MAX_VALUE)==0;
         assert DashboardPolicy.nextClockStyle(0,0)==1;
         assert DashboardPolicy.nextClockStyle(1,1)==2;
-        assert DashboardPolicy.nextClockStyle(2,1)==3 && DashboardPolicy.nextClockStyle(5,1)==0;
-        assert DashboardPolicy.nextClockStyle(0,-1)==5;
+        assert DashboardPolicy.nextClockStyle(2,1)==3 && DashboardPolicy.nextClockStyle(5,1)==6;
+        assert DashboardPolicy.nextClockStyle(6,1)==7 && DashboardPolicy.nextClockStyle(7,1)==8 && DashboardPolicy.nextClockStyle(8,1)==0;
+        assert DashboardPolicy.nextClockStyle(0,-1)==8;
         assert DashboardPolicy.clockPosition(true,true,-1)==0 && DashboardPolicy.clockPosition(true,false,-1)==1;
         for(int p:DashboardPolicy.CLOCK_POSITIONS){
             if(p==2)continue;
@@ -39,11 +41,29 @@ public final class DashboardPolicyTest {
             assert DashboardPolicy.clockPosition(false,DashboardPolicy.largeClock(p),p)==2;
         }
         java.util.Set<Integer> visited=new java.util.HashSet<>();int pos=0;
-        for(int i=0;i<7;i++){assert visited.add(pos);pos=DashboardPolicy.nextClockPosition(pos!=2,DashboardPolicy.largeClock(pos),pos,1);}
-        assert pos==0 && visited.size()==7;
+        for(int i=0;i<8;i++){assert visited.add(pos);pos=DashboardPolicy.nextClockPosition(pos!=2,DashboardPolicy.largeClock(pos),pos,1);}
+        assert pos==0 && visited.size()==8;
+        assert DashboardPolicy.largeClock(7);
+        assert DashboardPolicy.clockPosition(true,false,7)==1;
+        assert DashboardPolicy.clockPosition(true,true,8)==0;
+        assert DashboardPolicy.nextClockPosition(true,false,1,1)==7;
+        assert DashboardPolicy.nextClockPosition(true,true,7,1)==2;
+        assert DashboardPolicy.nextClockPosition(false,false,2,-1)==7;
+        assert DashboardPolicy.clockCaption(true,"Пятница","").equals("Пятница");
+        assert DashboardPolicy.clockCaption(false,"Пятница","Иркутск -20°").equals("Иркутск -20°");
+        assert DashboardPolicy.clockCaption(true,"Пятница","Иркутск -20°").equals("Пятница  ·  Иркутск -20°");
+        assert DashboardPolicy.clockCaption(false,"Пятница","").isEmpty();
         assert DashboardPolicy.nextAlignment(1,1)==2 && DashboardPolicy.nextAlignment(0,-1)==2;
         assert DashboardPolicy.nextGlassStyle(2,1)==0 && DashboardPolicy.nextGlassStyle(0,-1)==2;
         assert DashboardPolicy.canWide("weather")&&DashboardPolicy.canWide("news")&&DashboardPolicy.canWide("media")&&!DashboardPolicy.canWide("notes");
+        for(String id:DashboardPolicy.IDS)assert DashboardPolicy.canSize(id);
+        assert !DashboardPolicy.canSize("unknown")&&DashboardPolicy.widgetSize(3)==0;
+        assert DashboardPolicy.nextWidgetSize(0,1)==1&&DashboardPolicy.nextWidgetSize(1,1)==2&&DashboardPolicy.nextWidgetSize(2,1)==0;
+        assert DashboardPolicy.nextWidgetSize(0,-1)==2&&DashboardPolicy.nextWidgetSize(2,-1)==1;
+        assert DashboardPolicy.packedWidgetSize(2|(1<<2)|(3<<4),0)==2;
+        assert DashboardPolicy.packedWidgetSize(2|(1<<2)|(3<<4),1)==1;
+        assert DashboardPolicy.packedWidgetSize(2|(1<<2)|(3<<4),2)==0;
+
         assert DashboardPolicy.widgetInkMode(-1)==0 && DashboardPolicy.widgetInkMode(3)==0;
         assert DashboardPolicy.nextWidgetInkMode(0,1)==1 && DashboardPolicy.nextWidgetInkMode(1,1)==2 && DashboardPolicy.nextWidgetInkMode(2,1)==0;
         assert DashboardPolicy.vpnPlacement(-1)==0 && DashboardPolicy.vpnPlacement(3)==0;
