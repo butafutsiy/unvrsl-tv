@@ -1,0 +1,187 @@
+name: Publish exact verified UNVRSL TV code28
+on:
+  push:
+    branches: [release/universal-tv-altvos-28-stage]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish_verified:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CAND_SHA: 50d2b4149d58d5d2275d95518eafd505883e5ee5
+      CAND_RUN: '51695418003'
+      CAND_ARTIFACT: '17812923127'
+      CAND_HASH: 297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653
+      CAND_SIZE: '115584059'
+      QA_PROOFS: '[{"id":"clock-normal","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436360,"artifact":17814496599,"name":"Universal-TV-code28-clock-normal","file":"code28-clock-result.json","predicate":"(.[\"720Fullscreen\"] | .fullscreenActual and .allNineStylesActual and .fullscreenSizeStaged and .widgetDesignFallback and .cancelPreserved and .applyColdPersisted and .noAccidentalLaunch and .dismissalDoesNotWriteFlag and .heldOkNoDispatch and .dismissalStableAcrossTick) and (.[\"720Date\"] | .dateTogglePersisted and .dateActuallyChanged and .weatherIndependent) and (.[\"1080Fullscreen\"] | .fullscreenActual and .allNineStylesActual and .fullscreenSizeStaged and .widgetDesignFallback and .cancelPreserved and .applyColdPersisted and .noAccidentalLaunch and .dismissalDoesNotWriteFlag and .heldOkNoDispatch and .dismissalStableAcrossTick) and (.[\"1080Date\"] | .dateTogglePersisted and .dateActuallyChanged and .weatherIndependent) and (.actualEs2Reported==false)","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"clock-es2","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436380,"artifact":17814951211,"name":"Universal-TV-code28-clock-es2-request","file":"code28-clock-result.json","predicate":"(.[\"720Fullscreen\"] | .fullscreenActual and .allNineStylesActual and .fullscreenSizeStaged and .widgetDesignFallback and .cancelPreserved and .applyColdPersisted and .noAccidentalLaunch and .dismissalDoesNotWriteFlag and .heldOkNoDispatch and .dismissalStableAcrossTick) and (.[\"720Date\"] | .dateTogglePersisted and .dateActuallyChanged and .weatherIndependent) and (.[\"1080Fullscreen\"] | .fullscreenActual and .allNineStylesActual and .fullscreenSizeStaged and .widgetDesignFallback and .cancelPreserved and .applyColdPersisted and .noAccidentalLaunch and .dismissalDoesNotWriteFlag and .heldOkNoDispatch and .dismissalStableAcrossTick) and (.[\"1080Date\"] | .dateTogglePersisted and .dateActuallyChanged and .weatherIndependent) and .actualEs2Reported","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"widgets720-normal","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436228,"artifact":17814515695,"name":"Universal-TV-code28-widgets720-normal","file":"code28-widgets-result.json","predicate":"(.[\"720Widgets\"] | .allSevenSizesActual and .stagedNoWrites and .allSevenTypedPersistedCold and .cancelPreserved and .restoredAllNormal) and (.actualEs2Reported==false)","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"widgets720-es2","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436322,"artifact":17814246099,"name":"Universal-TV-code28-widgets720-es2-request","file":"code28-widgets-result.json","predicate":"(.[\"720Widgets\"] | .allSevenSizesActual and .stagedNoWrites and .allSevenTypedPersistedCold and .cancelPreserved and .restoredAllNormal) and .actualEs2Reported","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"widgets1080-normal","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436303,"artifact":17814101856,"name":"Universal-TV-code28-widgets1080-normal","file":"code28-widgets-result.json","predicate":"(.[\"1080Widgets\"] | .allSevenSizesActual and .stagedNoWrites and .allSevenTypedPersistedCold and .cancelPreserved and .restoredAllNormal) and (.actualEs2Reported==false)","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"widgets1080-es2","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436159,"artifact":17814063088,"name":"Universal-TV-code28-widgets1080-es2-request","file":"code28-widgets-result.json","predicate":"(.[\"1080Widgets\"] | .allSevenSizesActual and .stagedNoWrites and .allSevenTypedPersistedCold and .cancelPreserved and .restoredAllNormal) and .actualEs2Reported","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"migration","run":51697738329,"sha":"7e71155458dc36b4f6677a7b25bd907847796c4f","job":159811436240,"artifact":17813973533,"name":"Universal-TV-code28-migrate27-normal","file":"code28-migration-result.json","predicate":".nativeInstaller and .oldIdentity==.newIdentity and .homeBefore==.homeAfter and .durableLauncherPrefsPreserved and .durableDashboardPrefsPreserved and .noteAndClockStylePreserved and .legacyWidePreserved and .legacyFallbackVisibleWide and .legacyStartupNoWrite and .typedCancelNoWrite and .baseline27==\"3791fd3e60788284dc368e0f3bba767fe7944d0ba27b09adadb4b48ce324c190\"","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059},{"id":"phone","run":51699811321,"sha":"71937d9b77b35f5a86f00a7a0948a1c26b53c0d2","job":159818241731,"artifact":17814438039,"name":"Universal-TV-code28-phone-native-redacted","file":"phone-result.json","predicate":".nativeHttpListener and .pairedAfterPhysicalConfirmation and .rejectUnauthorized and .rejectHost and .rejectOrigin and .rejectOversized and .remoteCommandAccepted and .r8ActualBrightDarkTrayVisualProof and .phoneCatalogueSentinelVisible and .phoneRemoteOkDoesNotToggleVpn and .phoneSentinelDraftPinUnpin and .catalogueAuthRequired and .catalogueDraftNoNativeWrite and .catalogueNativeSave and .catalogueHiddenPreserved and .catalogueRevisionStaleRejected and .catalogueBadMembershipRejected and .cataloguePreviewGuard and .catalogueSettingsGuard and .catalogueReloadPersisted and .revokedReplayRejected and .fullscreenPhoneCommandGuard and .fullscreenPhoneCatalogueReadNoMutation and .fullscreenRemoteDismissStable","base":"50d2b4149d58d5d2275d95518eafd505883e5ee5","hash":"297a1dbd907bcae4644ef61f203671d1f9efec5ca1aef9de9865d66b7938b653","size":115584059}]'
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+      OLD27: 3791fd3e60788284dc368e0f3bba767fe7944d0ba27b09adadb4b48ce324c190
+      BRIDGE23: 18a9c76bfb66a1a7fef428f5b3c6047a75d04ac096b9d4555c38fd0b33920122
+    steps:
+      - name: Gate immutable signed candidate and exact native verification
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN" | jq -e --arg sha "$CAND_SHA" '.head_sha==$sha and .head_branch=="candidate/universal-tv-altvos-28" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAND_RUN/jobs" | jq -e '[.jobs[]|select(.name=="signed_candidate")]|length==1 and .[0].conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CAND_ARTIFACT" | jq -e --argjson run "$CAND_RUN" --arg sha "$CAND_SHA" '.name=="Universal-TV-signed-code28" and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .expired==false' >/dev/null
+          gh run download "$CAND_RUN" --repo "$GITHUB_REPOSITORY" --name Universal-TV-signed-code28 --dir candidate
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          echo "$CAND_HASH  candidate/output/Universal-TV.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s candidate/output/Universal-TV.apk)" == "$CAND_SIZE" ]]
+          # Verification is decomposed into exact successful native jobs; an
+          # OCR-only failure in another job is not treated as an app failure.
+          fetch_proof() {
+            local run="$1" sha="$2" job="$3" artifact="$4" name="$5" dest="$6" base="$7" conclusion="$8"
+            # The exact QA runs may still be completing when this gate starts.
+            for attempt in {1..100}; do
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -er --arg sha "$sha" 'select(.head_sha==$sha)|.status')
+              if [[ "$status" == completed ]]; then break; fi
+              sleep 15
+            done
+            [[ "$status" == completed ]]
+            gh api "repos/$GITHUB_REPOSITORY/compare/$base...$sha" | jq -e '.status=="ahead" and all(.files[]; (.filename|startswith("qa/")) or (.filename|startswith(".github/workflows/qa-")))' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" | jq -e --argjson run "$run" --arg conclusion "$conclusion" '.run_id==$run and .conclusion==$conclusion' >/dev/null
+            if [[ "$artifact" == 0 ]]; then
+              artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -er --arg name "$name" --arg sha "$sha" --argjson run "$run" '[.artifacts[]|select(.name==$name and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .expired==false)]|select(length==1)|.[0].id')
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg name "$name" --argjson run "$run" --arg sha "$sha" '.name==$name and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .expired==false' >/dev/null
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$dest"
+          }
+          jq -e 'type=="array" and length==8' <<<"$QA_PROOFS" >/dev/null
+          while IFS= read -r proof; do
+            run=$(jq -r '.run' <<<"$proof"); sha=$(jq -r '.sha' <<<"$proof")
+            job=$(jq -r '.job' <<<"$proof"); artifact=$(jq -r '.artifact' <<<"$proof")
+            name=$(jq -r '.name' <<<"$proof"); id=$(jq -r '.id' <<<"$proof"); file=$(jq -r '.file' <<<"$proof")
+            base=$(jq -r '.base' <<<"$proof"); hash=$(jq -r '.hash' <<<"$proof"); size=$(jq -r '.size' <<<"$proof")
+            conclusion=$(jq -r '.conclusion // "success"' <<<"$proof")
+            echo "Validating native proof: $id (run $run, job $job, artifact $artifact)"
+            fetch_proof "$run" "$sha" "$job" "$artifact" "$name" "evidence/$id" "$base" "$conclusion"
+            f="evidence/$id/$file"
+            if [[ "$file" == phone-result.json ]]; then
+              ident="evidence/$id/phone-candidate.txt"
+              [[ "$(head -n1 "$ident")" == "$hash" ]]
+              grep -F "package: name='com.unvrsl.tv.universal' versionCode='28'" "$ident" >/dev/null
+              grep -F "Signer #1 certificate SHA-256 digest: $CERT" "$ident" >/dev/null
+            else
+              jq -e --arg a "$hash" --arg c "$CERT" --argjson size "$size" '.candidate==$a and .signer==$c and .size==$size and .versionCode==28 and .package=="com.unvrsl.tv.universal"' "$f" >/dev/null
+            fi
+            jq -e "$(jq -r '.predicate' <<<"$proof")" "$f" >/dev/null
+            echo "Verified native proof: $id"
+          done < <(jq -c '.[]' <<<"$QA_PROOFS")
+      - name: Verify package certificate architectures manifest and existing public channels
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" >/dev/null
+          bt="$ANDROID_HOME/build-tools/35.0.0"; apk=candidate/output/Universal-TV.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee evidence/signer.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" evidence/signer.txt
+          "$bt/aapt" dump badging "$apk" | tee evidence/badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='28' versionName='3.4.0'" evidence/badging.txt
+          grep -Fx "sdkVersion:'26'" evidence/badging.txt
+          jq -e --arg cert "$CERT" --arg hash "$CAND_HASH" --argjson size "$CAND_SIZE" '.schema==1 and .package=="com.unvrsl.tv.universal" and .signer==$cert and .versionCode==28 and .versionName=="3.4.0" and .size==$size and .sha256==$hash and .apkUrl=="https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-28/Universal-TV.apk"' candidate/output/update.json >/dev/null
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          with ZipFile("candidate/output/Universal-TV.apk") as z:
+              for abi in ["armeabi-v7a","arm64-v8a","x86","x86_64"]:
+                  assert f"lib/{abi}/libaltvos.so" in z.namelist()
+              assert "assets/licenses/GPL-3.0.txt" in z.namelist()
+          assert Path("candidate/output/Universal-TV.apk").stat().st_size <= 160*1024*1024
+          PY
+          curl --retry 5 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota/update.json' -o evidence/legacy-before.json
+          jq -e --arg hash "$BRIDGE23" '.versionCode==23 and .sha256==$hash' evidence/legacy-before.json >/dev/null
+          curl --retry 5 --fail --location --proto '=https' --proto-redir '=https' 'https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-ota-v2/update.json' -o evidence/v2-before.json
+          jq -e --arg hash "$OLD27" '.versionCode==27 and .sha256==$hash' evidence/v2-before.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e '.object.sha=="47ff0f88593f01f21fd6b7109810f9f9c4f54014"' >/dev/null
+      - name: Stage immutable exact APK and verify anonymous public bytes
+        run: |
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          tag=universal-tv-code-28
+          pub='https://github.com/butafutsiy/unvrsl-tv/releases/download'
+          public_asset() {
+            local url="$1" out="$2"
+            for attempt in {1..12}; do
+              if curl --fail --location --proto '=https' --proto-redir '=https' --max-time 240 "$url" -o "$out"; then return 0; fi
+              sleep 10
+            done
+            return 1
+          }
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" | jq -e --arg sha "$CAND_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Unexpected tag without release"; exit 1
+          else
+            notes="UNVRSL TV 3.4.0 (Android 8+). Modified GPL-3.0 fork of altvOS 0.4.0, original author glukhsergey and contributors (https://github.com/glukhsergey/altvOS/tree/82fa26608c78eb4310a859229f3d7a7054543474). Corresponding source: https://github.com/butafutsiy/unvrsl-tv/tree/$CAND_SHA . Immersive full-screen clock with proportional native typography and D-pad dismissal, nine clock styles and optional date, individual compact/normal/wide dimensions for all seven widgets, native adaptive glass and live Apply/Cancel preview, preserved settings/favorites. Universal ARMv7/ARM64/x86/x86_64."
+            gh release create "$tag" candidate/output/Universal-TV.apk candidate/output/SHA256SUMS.txt candidate/output/update.json --target "$CAND_SHA" --title 'UNVRSL TV 3.4.0 (code28)' --notes "$notes" --latest=false
+          fi
+          public_asset "$pub/$tag/Universal-TV.apk" "$RUNNER_TEMP/public28.apk"
+          echo "$CAND_HASH  $RUNNER_TEMP/public28.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s "$RUNNER_TEMP/public28.apk")" == "$CAND_SIZE" ]]
+          public_asset "$pub/$tag/update.json" evidence/immutable28.json
+          cmp candidate/output/update.json evidence/immutable28.json
+          public_asset "$pub/universal-tv-ota-v2/update.json" evidence/v2-last-before.json
+          cmp evidence/v2-before.json evidence/v2-last-before.json
+          public_asset "$pub/universal-tv-ota/update.json" evidence/legacy-last-before.json
+          cmp evidence/legacy-before.json evidence/legacy-last-before.json
+          printf 'Staged immutable exact SHA-256 %s; v2 still code27, legacy code23\n' "$CAND_HASH" | tee evidence/result.txt
+      - name: Promote verified code28 OTA only after anonymous immutable readback
+        run: |
+          set -euo pipefail
+          export GH_REPO="$GITHUB_REPOSITORY"
+          pub='https://github.com/butafutsiy/unvrsl-tv/releases/download'
+          public_asset() {
+            local url="$1" out="$2"
+            for attempt in {1..12}; do
+              if curl --fail --location --proto '=https' --proto-redir '=https' --max-time 240 "$url" -o "$out"; then return 0; fi
+              sleep 10
+            done
+            return 1
+          }
+          # Recheck both rollback assets, current stable main and current feeds.
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/universal-tv-code-27" | jq -e '.object.type=="commit" and .object.sha=="47ff0f88593f01f21fd6b7109810f9f9c4f54014"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e '.object.sha=="47ff0f88593f01f21fd6b7109810f9f9c4f54014"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/universal-tv-code-28" | jq -e --arg sha "$CAND_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          public_asset "$pub/universal-tv-code-27/Universal-TV.apk" "$RUNNER_TEMP/rollback27.apk"
+          echo "$OLD27  $RUNNER_TEMP/rollback27.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s "$RUNNER_TEMP/rollback27.apk")" == 112757819 ]]
+          public_asset "$pub/universal-tv-code-28/update.json" evidence/immutable28-last.json
+          cmp evidence/immutable28.json evidence/immutable28-last.json
+          public_asset "$pub/universal-tv-ota-v2/update.json" evidence/v2-pre-promotion.json
+          cmp evidence/v2-before.json evidence/v2-pre-promotion.json
+          public_asset "$pub/universal-tv-ota/update.json" evidence/legacy-pre-promotion.json
+          cmp evidence/legacy-before.json evidence/legacy-pre-promotion.json
+          mkdir -p rollback
+          cp evidence/v2-before.json rollback/update.json
+          # Never remove the immutable previous APK. Restore its feed if the
+          # rolling replacement fails, unless an unrelated concurrent update occurred.
+          if ! gh release upload universal-tv-ota-v2 candidate/output/update.json --clobber; then
+            if ! curl --fail --location --proto '=https' --proto-redir '=https' "$pub/universal-tv-ota-v2/update.json" -o evidence/replacement-failed-current.json; then
+              gh release upload universal-tv-ota-v2 rollback/update.json --clobber || true
+            fi
+            exit 1
+          fi
+          # GitHub's CDN may show stale bytes briefly; wait for anonymous exact readback.
+          matched=false
+          for attempt in {1..30}; do
+            if curl --fail --location --proto '=https' --proto-redir '=https' "$pub/universal-tv-ota-v2/update.json" -o evidence/v2-public.json && cmp -s candidate/output/update.json evidence/v2-public.json; then matched=true; break; fi
+            sleep 10
+          done
+          [[ "$matched" == true ]]
+          public_asset "$pub/universal-tv-ota/update.json" evidence/legacy-public.json
+          cmp evidence/legacy-before.json evidence/legacy-public.json
+          printf 'Promoted exact code28 %s; rollback code27 remains immutable, legacy code23 unchanged\n' "$CAND_HASH" | tee evidence/promoted.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UNVRSL-TV-code28-release-evidence
+          path: |
+            evidence/*/*.json
+            evidence/*.json
+            evidence/*.txt
+          retention-days: 30
