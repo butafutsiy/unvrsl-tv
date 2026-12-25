@@ -1,0 +1,300 @@
+package com.altvos;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.media.tv.TvContract;
+import android.net.Uri;
+import android.os.CancellationSignal;
+import android.os.OperationCanceledException;
+
+import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Optional metadata-only shelf using the Android TV public provider.
+ *  Call query on a background worker, only after the user enables this shelf.
+ *  No network, private storage, account, cookie, media playback, or provider writes. */
+final class MediaShelf {
+    static final String YOUTUBE = "com.google.android.youtube.tv";
+    static final String LAMPA = "top.rootu.lampa";
+    static final String PERMISSION = "android.permission.READ_TV_LISTINGS";
+
+    enum Status { AVAILABLE, EMPTY, NOT_INSTALLED, PERMISSION_REQUIRED, UNAVAILABLE, CANCELLED }
+    enum Kind { RECOMMENDATION, CONTINUE }
+
+    static final class Card {
+        final String packageName, title, section, detail, artworkUri;
+        final Kind kind;
+        // Never expose or execute the original publisher-supplied serialized Intent.
+        private final Intent target;
+        private final String key;
+        Card(String pkg, String title, String section, String detail,
+             String artworkUri, Kind kind, Intent target) {
+            this.packageName = pkg;
+            this.title = title;
+            this.section = section;
+            this.detail = detail;
+            this.artworkUri = artworkUri;
+            this.kind = kind;
+            this.target = target;
+            this.key = target.toUri(Intent.URI_INTENT_SCHEME);
+        }
+    }
+
+    static final class Result {
+        final String packageName;
+        final Status status;
+        final Card[] cards;
+        Result(String pkg, Status status, ArrayList<Card> rows) {
+            packageName = pkg;
+            this.status = status;
+            cards = rows.toArray(new Card[0]);
+        }
+    }
+
+    private static final int MAX_ROWS = 128, MAX_CHANNELS = 16, MAX_CARDS = 12;
+    private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
+    private static final Pattern NUMERIC_ID = Pattern.compile("[0-9]{1,14}");
+    private static final Pattern TMDB_PATH =
+            Pattern.compile("^/(movie|tv)/([0-9]{1,14})(?:-[A-Za-z0-9-]+)?/?$");
+    private static final ComponentName LAMPA_MAIN = new ComponentName(LAMPA, LAMPA + ".MainActivity");
+
+    private static boolean allowed(String pkg) { return YOUTUBE.equals(pkg) || LAMPA.equals(pkg); }
+
+    private static Intent shortcut(Context ctx, String pkg) {
+        if (!allowed(pkg)) return null;
+        PackageManager pm = ctx.getPackageManager();
+        try {
+            Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
+            if (i == null) i = pm.getLaunchIntentForPackage(pkg);
+            // Reconstruct rather than trusting any selector or extras.
+            if (i == null) return null;
+            Intent safe = new Intent(Intent.ACTION_MAIN).setPackage(pkg)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (i.getComponent() != null && pkg.equals(i.getComponent().getPackageName()))
+                safe.setComponent(i.getComponent());
+            else return null;
+            return resolved(ctx, pkg, safe);
+        } catch (RuntimeException unavailable) { return null; }
+    }
+
+    private static Intent resolved(Context ctx, String pkg, Intent intent) {
+        if (!allowed(pkg) || !pkg.equals(intent.getPackage())) return null;
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            ResolveInfo r = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+            ActivityInfo info = r == null ? null : r.activityInfo;
+            if (info == null || !pkg.equals(info.packageName) || !info.exported || !info.enabled
+                    || !info.applicationInfo.enabled) return null;
+            if (info.permission != null && pm.checkPermission(info.permission, ctx.getPackageName())
+                    != PackageManager.PERMISSION_GRANTED) return null;
+            return new Intent(intent).setComponent(new ComponentName(info.packageName, info.name));
+        } catch (RuntimeException unavailable) { return null; }
+    }
+
+    static boolean openApp(Context ctx, String pkg) {
+        Intent safe = shortcut(ctx, pkg);
+        return start(ctx, pkg, safe);
+    }
+
+    static boolean openCard(Context ctx, Card card) {
+        if (card == null || !allowed(card.packageName)) return false;
+        // Revocation hides the shelf and stops metadata-based launches.
+        if (ctx.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED) return false;
+        return start(ctx, card.packageName, new Intent(card.target));
+    }
+
+    private static boolean start(Context ctx, String pkg, Intent i) {
+        if (i == null) return false;
+        Intent safe = resolved(ctx, pkg, i);
+        if (safe == null) return false;
+        try {
+            ctx.startActivity(safe);
+            return true;
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    // Public, consent-filtered provider rows only. Do not query watched_programs.
+    static Result query(Context ctx, String pkg, CancellationSignal cancellation) {
+        ArrayList<Card> out = new ArrayList<>();
+        if (!allowed(pkg) || shortcut(ctx, pkg) == null)
+            return new Result(pkg, Status.NOT_INSTALLED, out);
+        if (ctx.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED)
+            return new Result(pkg, Status.PERMISSION_REQUIRED, out);
+        CancellationSignal signal = cancellation == null ? new CancellationSignal() : cancellation;
+        Set<String> seen = new HashSet<>();
+        boolean available = false;
+        try {
+            // Watch Next: only app-published, user-visible CONTINUE entries.
+            available = readRows(ctx, pkg,
+                    TvContract.WatchNextPrograms.CONTENT_URI.buildUpon()
+                            .appendQueryParameter("package", pkg).build(),
+                    true, "Продолжить · открыть карточку", seen, out, signal);
+            if (out.size() < MAX_CARDS) {
+                Uri channels = TvContract.Channels.CONTENT_URI.buildUpon()
+                        .appendQueryParameter("package", pkg).build();
+                String[] columns = {"package_name", "_id", "display_name",
+                        "type", "searchable", "browsable"};
+                try (Cursor c = ctx.getContentResolver().query(channels, columns,
+                        null, null, null, signal)) {
+                    if (c != null) {
+                        available = true;
+                        int inspected = 0, accepted = 0;
+                        while (inspected++ < MAX_ROWS && accepted < MAX_CHANNELS
+                                && out.size() < MAX_CARDS && c.moveToNext()) {
+                            signal.throwIfCanceled();
+                            if (!pkg.equals(c.getString(0)) || c.isNull(1)
+                                    || !"TYPE_PREVIEW".equals(c.getString(3))
+                                    || c.getInt(4) != 1 || c.getInt(5) != 1) continue;
+                            accepted++;
+                            String section = bounded(c.getString(2), 96);
+                            if (section.isEmpty()) section = "Опубликованные подборки";
+                            Uri programs = TvContract.buildPreviewProgramsUriForChannel(c.getLong(1))
+                                    .buildUpon().appendQueryParameter("package", pkg).build();
+                            available |= readRows(ctx, pkg, programs, false, section, seen, out, signal);
+                        }
+                    }
+                } catch (OperationCanceledException cancel) { throw cancel; }
+                catch (RuntimeException unavailable) { /* OEM provider may restrict channels. */ }
+            }
+        } catch (OperationCanceledException cancel) {
+            return new Result(pkg, Status.CANCELLED, new ArrayList<>());
+        }
+        // If any permission was revoked during the query, discard even partial rows.
+        if (ctx.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED)
+            return new Result(pkg, Status.PERMISSION_REQUIRED, new ArrayList<>());
+        if (signal.isCanceled()) return new Result(pkg, Status.CANCELLED, new ArrayList<>());
+        return new Result(pkg, !out.isEmpty() ? Status.AVAILABLE
+                : available ? Status.EMPTY : Status.UNAVAILABLE, out);
+    }
+
+    private static boolean readRows(Context ctx, String pkg, Uri source, boolean next,
+                                    String section, Set<String> seen, ArrayList<Card> out,
+                                    CancellationSignal signal) {
+        String[] common = {"package_name", "title", "intent_uri", "poster_art_uri",
+                "thumbnail_uri", "season_display_number", "episode_display_number",
+                "searchable", "browsable"};
+        String[] columns = next ? java.util.Arrays.copyOf(common, common.length + 1) : common;
+        if (next) columns[common.length] = "watch_next_type";
+        try (Cursor r = ctx.getContentResolver().query(source, columns,
+                null, null, next ? "last_engagement_time_utc_millis DESC" : "weight DESC", signal)) {
+            if (r == null) return false;
+            int inspected = 0;
+            while (inspected++ < MAX_ROWS && out.size() < MAX_CARDS && r.moveToNext()) {
+                signal.throwIfCanceled();
+                if (!pkg.equals(r.getString(0)) || r.getInt(7) != 1 || r.getInt(8) != 1
+                        || next && (r.isNull(9) || r.getInt(9) !=
+                        TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)) continue;
+                String title = bounded(r.getString(1), 160);
+                if (title.isEmpty()) continue;
+                Intent safe = metadataIntent(ctx, pkg, r.getString(2));
+                if (safe == null) continue;
+                String detail = "";
+                String season = bounded(r.getString(5), 24), episode = bounded(r.getString(6), 24);
+                if (!season.isEmpty()) detail = "Сезон " + season;
+                if (!episode.isEmpty()) detail += (detail.isEmpty() ? "Серия " : " · серия ") + episode;
+                String artwork = artwork(pkg, r.getString(3));
+                if (artwork.isEmpty()) artwork = artwork(pkg, r.getString(4));
+                Card card = new Card(pkg, title, section, detail, artwork,
+                        next ? Kind.CONTINUE : Kind.RECOMMENDATION, safe);
+                if (seen.add(card.key)) out.add(card);
+            }
+            return true;
+        } catch (OperationCanceledException cancel) { throw cancel; }
+        catch (RuntimeException unavailable) { return false; }
+    }
+
+    /** Only explicit data contracts, no arbitrary action, type, flags, selector, grant,
+     *  ClipData, lampaActivity JSON, autoplay/start-playback flag or extra forwarding. */
+    private static Intent metadataIntent(Context ctx, String pkg, String encoded) {
+        if (!allowed(pkg) || encoded == null || encoded.isEmpty() || encoded.length() > 32768)
+            return null;
+        try {
+            Intent original = Intent.parseUri(encoded, Intent.URI_INTENT_SCHEME);
+            ComponentName component = original.getComponent();
+            if (original.getPackage() != null && !pkg.equals(original.getPackage())
+                    || component != null && !pkg.equals(component.getPackageName())) return null;
+            Intent safe = YOUTUBE.equals(pkg) ? youtube(original) : lampa(original);
+            return safe == null ? null : resolved(ctx, pkg, safe);
+        } catch (URISyntaxException | RuntimeException invalid) { return null; }
+    }
+
+    private static Intent youtube(Intent source) {
+        Uri u = source.getData();
+        if (u == null) return null;
+        String id = null;
+        String scheme = u.getScheme(), host = u.getHost();
+        if ("https".equals(scheme) && u.getUserInfo() == null && u.getPort() == -1) {
+            if (("www.youtube.com".equals(host) || "youtube.com".equals(host)
+                    || "m.youtube.com".equals(host)) && "/watch".equals(u.getPath()))
+                id = u.getQueryParameter("v");
+            else if ("youtu.be".equals(host) && u.getPathSegments().size() == 1)
+                id = u.getLastPathSegment();
+        } else if ("vnd.youtube".equals(scheme) && !u.isHierarchical()) {
+            id = u.getSchemeSpecificPart();
+        }
+        if (id == null || !VIDEO_ID.matcher(id).matches()) return null;
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + id))
+                .setPackage(YOUTUBE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private static Intent lampa(Intent source) {
+        ComponentName c = source.getComponent();
+        if (c != null && !LAMPA_MAIN.equals(c)) return null;
+        String id = null, media = null, origin = null;
+        Uri u = source.getData();
+        if (u != null && "https".equals(u.getScheme()) && u.getUserInfo() == null
+                && u.getPort() == -1 && ("themoviedb.org".equals(u.getHost())
+                || "www.themoviedb.org".equals(u.getHost()))) {
+            Matcher m = TMDB_PATH.matcher(u.getPath() == null ? "" : u.getPath());
+            if (m.matches()) { media = m.group(1); id = m.group(2); origin = "tmdb"; }
+        } else if (LAMPA_MAIN.equals(c) && u == null) {
+            // LAMPA's actual published PreviewProgram intent carries these 3 fields.
+            // MainActivity inserts them into JS strings, so reject all non-typed values.
+            android.os.Bundle extra = source.getExtras();
+            if (extra == null) return null;
+            Object number = extra.get("id");
+            if (number instanceof Integer || number instanceof Long || number instanceof String)
+                id = String.valueOf(number);
+            media = extra.getString("media");
+            origin = extra.getString("source");
+            if (origin == null || origin.isEmpty()) origin = "tmdb";
+        }
+        if (id == null || !NUMERIC_ID.matcher(id).matches()
+                || !("movie".equals(media) || "tv".equals(media))
+                || !("tmdb".equals(origin) || "cub".equals(origin))) return null;
+        return new Intent(Intent.ACTION_VIEW).setPackage(LAMPA).setComponent(LAMPA_MAIN)
+                .putExtra("id", id).putExtra("media", media).putExtra("source", origin)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    // A data-only optional URL; this class does not connect to it. Consumers can
+    // use an app icon instead, or a separately audited image-only HTTPS loader.
+    private static String artwork(String pkg, String value) {
+        if (value == null || value.length() > 2048) return "";
+        try {
+            Uri u = Uri.parse(value);
+            String host = u.getHost();
+            if (!"https".equals(u.getScheme()) || u.getUserInfo() != null || u.getPort() != -1) return "";
+            if (YOUTUBE.equals(pkg) && ("i.ytimg.com".equals(host) || "img.youtube.com".equals(host))
+                    || LAMPA.equals(pkg) && "image.tmdb.org".equals(host)) return value;
+        } catch (RuntimeException invalid) { }
+        return "";
+    }
+
+    private static String bounded(String value, int max) {
+        if (value == null) return "";
+        String clean = value.replaceAll("[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069]", " ").trim();
+        if (clean.length() > max) clean = clean.substring(0, max);
+        return clean;
+    }
+}

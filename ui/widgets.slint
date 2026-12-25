@@ -1,0 +1,143 @@
+// Reuses the original launcher tile mask and restrained glass highlight.
+export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string }
+
+// One glyph pass, no offset duplicates. Every widget uses the same glass
+// material; auto ink follows local wallpaper, explicit ink follows the row.
+component WidgetCopy inherits Rectangle {
+    in property <string> copy;
+    in property <color> ink;
+    in property <length> type-size;
+    in property <int> type-weight:400;
+    in property <bool> multiline:false;
+    clip:true;
+    Text {text:root.copy;color:root.ink;font-size:root.type-size;font-weight:root.type-weight;
+        width:parent.width;height:parent.height;vertical-alignment:center;wrap:root.multiline?word-wrap:no-wrap;overflow:elide;}
+}
+
+export component Dashboard inherits Rectangle {
+    in property <length> u;
+    in property <[image]> masks;
+    in property <[image]> glass;
+    in property <image> spotify-artwork;
+    in property <bool> glass-enabled:true;
+    in property <bool> adaptive-ink:false;
+    in property <bool> auto-ink:true;
+    in property <[bool]> dark-inks;
+    in property <bool> global-dark:false;
+    in property <[DashboardCard]> cards;
+    in property <[int]> sizes;
+    in property <int> alignment:1;
+    in property <int> glass-style:0;
+    in property <bool> center-clock;
+    in property <int> clock-position:0;
+    in property <int> clock-style:0;
+    in property <int> clock-size:2;
+    in property <bool> dark-ink:false;
+    in property <string> clock;
+    in property <string> date;
+    in property <int> selected:-1;
+    in property <color> tint;
+    callback choose(int);
+    // Per-widget size: 0 normal, 1 wide, 2 compact. All retain equal height.
+    pure function size(index:int)->int {
+        return index>=0 && index<root.cards.length && index<root.sizes.length ? root.sizes[index] : 0;
+    }
+    pure function wide(index:int)->bool {return root.size(index)==1;}
+    pure function compact(index:int)->bool {return root.size(index)==2;}
+    pure function weight(index:int)->float {return root.wide(index)?1.5:root.compact(index)?0.75:1;}
+    pure function preceding-weight(index:int)->float {
+        return (index>0?root.weight(0):0)+(index>1?root.weight(1):0)
+            +(index>2?root.weight(2):0)+(index>3?root.weight(3):0);
+    }
+    property <float> total-weight:max(0.75,root.preceding-weight(cards.length));
+    property <length> card-width:min(u*3.48,(self.width - u*1.50 - u*0.18*max(0,cards.length - 1))/total-weight);
+    property <length> row-width:cards.length==0?0px:total-weight*card-width+max(0,cards.length - 1)*u*0.18;
+    property <length> row-left: alignment==0?u*0.75:alignment==2?self.width - u*0.75 - row-width:(self.width - row-width)/2;
+    property <length> card-height:u*1.62;
+
+    // Large anchoring never moves the row of cards: the same reserved clock
+    // band is used for center, lower-center, left and right at every scale.
+    property <bool> compact-clock:clock-position==5;
+    property <string> clock-family:clock-style==3 ? "Roboto Condensed" : clock-style==4 || clock-style==8 ? "Droid Sans Mono" : "";
+    property <int> clock-weight:clock-style==1 ? 300 : clock-style==7 ? 400 : clock-style==2 || clock-style==3 || clock-style==8 ? 700 : 500;
+    if root.center-clock || root.compact-clock: Rectangle {
+        property <bool> align-left:root.clock-position==3 || root.compact-clock;
+        property <bool> align-right:root.clock-position==4;
+        property <bool> low:root.clock-position==6;
+        property <bool> compact:root.compact-clock;
+        x:align-left ? root.u*0.75 : align-right ? root.width - self.width - root.u*0.75 : 0px;
+        y:low ? root.u*0.19 : compact ? 0px : root.u*0.05;
+        width:compact ? root.u*5.00 : (align-left || align-right) ? root.u*7.0 : root.width;
+        height:compact ? root.u*1.35 : low ? root.u*2.18 : root.u*2.35;
+        clip:true;
+        Text {
+            text:root.date; color:root.dark-ink?#23313a:#ffffffdb; font-size:root.u*(parent.compact?0.235:0.33);font-weight:600;
+            x:0px;y:0px;width:parent.width;height:root.u*(parent.compact?0.37:0.53);
+            horizontal-alignment:parent.align-left?left:parent.align-right?right:center; vertical-alignment:center;
+            wrap:no-wrap;overflow:elide;
+        }
+        Text {
+            text:root.clock;color:root.dark-ink?#17242d:white;
+            font-family:root.clock-family;
+            font-size:root.u*(parent.compact?0.59:root.clock-style==1?1.03:root.clock-style==2?1.10:1.06)*(0.78+0.11*clamp(root.clock-size,0,4));
+            font-weight:root.clock-weight;
+            letter-spacing:root.u*(root.clock-style==6?0.13:root.clock-style==7?0.035:root.clock-style==8?0.0:root.clock-style==5?0.065:root.clock-style==1?0.015:root.clock-style==2?-0.035:-0.025)*(parent.compact?0.55:1);
+            x:0px;y:root.u*(parent.compact?0.39:0.60);width:parent.width;height:root.u*(parent.compact?0.88:parent.low?1.55:1.70);
+            horizontal-alignment:parent.align-left?left:parent.align-right?right:center;vertical-alignment:center;
+            wrap:no-wrap;overflow:elide;
+        }
+    }
+    for card[i] in root.cards: Rectangle {
+        property <bool> current:i==root.selected;
+        property <float> focus-level:current?1:0;
+        animate focus-level { duration:155ms; easing:ease-out; }
+        property <length> base-width:root.card-width*root.weight(i);
+        property <bool> compact-card:root.compact(i);
+        property <length> card-pad:compact-card?root.u*0.17:root.u*0.23;
+        // Keep focus growth smaller than the available gap, even if adjacent
+        // wide cards cross-fade focus at the same time.
+        property <float> scale:1 + min(0.045,root.u*0.162/max(1px,base-width))*focus-level;
+        property <bool> bright:focus-level>0.18;
+        property <bool> local-dark:root.auto-ink && root.adaptive-ink && i<root.dark-inks.length ? root.dark-inks[i] : root.global-dark;
+        property <color> ink:(bright || local-dark)?#17242d:#ffffffed;
+        property <color> secondary:(bright || local-dark)?#34434c:#ffffffdf;
+        width:base-width*scale;height:root.card-height*scale;clip:true;
+        x:root.row-left+root.preceding-weight(i)*root.card-width+i*root.u*0.18+(base-width - self.width)/2;
+        y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
+        property <bool> has-art:card.id=="spotify" && root.spotify-artwork.width>0 && !compact-card;
+        property <length> text-edge:has-art ? root.u*1.22 : card-pad;
+        property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
+        // The original mask remains behind the optical image as a fail-safe
+        // for drivers that advertise a texture but return transparent pixels.
+        Image {
+            source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
+            colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
+        }
+        if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
+        if !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
+        WidgetCopy {
+            x:parent.card-pad;y:root.u*0.17;width:parent.width - 2*parent.card-pad;height:root.u*0.33;
+            copy:card.title;ink:parent.secondary;type-size:root.u*(parent.compact-card?0.21:0.225);type-weight:600;
+        }
+        if self.has-art: Rectangle {
+            x:root.u*0.23;y:root.u*0.56; width:root.u*0.80;height:self.width;clip:true;border-radius:root.u*0.095;
+            Image {source:root.spotify-artwork;width:parent.width;height:parent.height;image-fit:cover;}
+        }
+        WidgetCopy {
+            // The font's line height is larger than its nominal point size.
+            // Reserve enough height even on the 720p TV canvas so elision
+            // never suppresses a short temperature (e.g. -30°).
+            x:parent.text-edge;y:root.u*0.53;width:parent.width - self.x - parent.card-pad;
+            height:root.u*0.66;copy:card.value;ink:parent.ink;
+            multiline:(parent.compact-card && (card.id=="notes" || card.id=="news" || card.id=="media" || card.id=="spotify")) || (root.wide(i) && (card.id=="news" || card.id=="media" || card.id=="notes") && parent.base-width>=root.u*3.8);
+            type-size:root.u*(self.multiline?0.235:card.id=="weather"?0.39:card.id=="rates"?(parent.compact-card?0.29:0.35):parent.compact-card?0.25:0.29);
+            type-weight:600;
+        }
+        WidgetCopy {
+            x:parent.text-edge;y:root.u*1.20;width:parent.width - self.x - parent.card-pad;height:root.u*0.26;
+            copy:card.status==""?card.detail:parent.compact-card?card.status:card.status+" · "+card.detail;
+            ink:parent.secondary;type-size:root.u*0.18;
+        }
+        TouchArea {clicked => { root.choose(i); }}
+    }
+}
