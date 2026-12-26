@@ -34,21 +34,14 @@ jobs:
           fi
           javac -encoding UTF-8 -cp "$android_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SpotifyPolicy.java scripts/SpotifyPolicyTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.SpotifyPolicyTest
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardPolicy.java scripts/DashboardPolicyTest.java
-          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.DashboardPolicyTest
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardGrid.java scripts/DashboardGridTest.java
-          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.DashboardGridTest
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardContent.java scripts/DashboardContentTest.java
-          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.DashboardContentTest
+          # These policies refer to one another; compile the complete group before running tests.
           json_jar="$RUNNER_TEMP/json-20240303.jar"
           curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$json_jar"
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json_jar" | sha256sum --strict -c -
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes:$json_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardProviderData.java scripts/DashboardProviderDataTest.java
-          java -ea -cp "$RUNNER_TEMP/classes:$json_jar" com.altvos.DashboardProviderDataTest
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/MotionPolicy.java scripts/MotionPolicyTest.java
-          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.MotionPolicyTest
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PreviewValues.java scripts/PreviewValuesTest.java
-          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PreviewValuesTest
+          javac -encoding UTF-8 -cp "$json_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/{DashboardPolicy,DashboardContent,DashboardProviderData,DashboardGrid,MotionPolicy,PreviewValues}.java scripts/{DashboardPolicy,DashboardContent,DashboardProviderData,DashboardGrid,MotionPolicy,PreviewValues}Test.java
+          for name in DashboardPolicy DashboardContent DashboardProviderData DashboardGrid MotionPolicy PreviewValues; do
+            java -ea -cp "$RUNNER_TEMP/classes:$json_jar" "com.altvos.${name}Test"
+          done
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneProtocol.java app/src/main/java/io/nayuki/qrcodegen/*.java scripts/PhoneProtocolTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneProtocolTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneCataloguePolicy.java scripts/PhoneCataloguePolicyTest.java
