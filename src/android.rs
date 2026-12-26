@@ -268,12 +268,12 @@ impl Android {
         })
     }
 
-    fn launch(&self, app: &App) -> JniResult<bool> {
-        if !real_application(&app.package) {return Ok(false);}
+    fn launch(&self, package: &str, activity_name: &str, category: &str) -> JniResult<bool> {
+        if !real_application(package) {return Ok(false);}
         self.call(|env, activity| {
-            let package = env.new_string(&app.package)?;
-            let target = env.new_string(&app.activity)?;
-            let category = env.new_string(&app.category)?;
+            let package = env.new_string(package)?;
+            let target = env.new_string(activity_name)?;
+            let category = env.new_string(category)?;
             env.call_method(
                 activity,
                 "openApp",
@@ -408,6 +408,9 @@ struct State {
     selected: usize,
     visible: bool,
     origin: Option<usize>,
+    // Captured at OK, not looked up again by the current focus. PackageManager
+    // refreshes during a delayed cold launch cannot select the wrong app.
+    pending_launch: Option<(String,String,String)>,
 }
 
 impl State {
@@ -1030,6 +1033,8 @@ impl State {
     }
 
     fn activate(&mut self, ui: &Launcher) {
+        if ui.get_launching() {return;}
+        self.pending_launch=None;
         if self.origin.is_some() {
             if self.save().is_ok() {
                 self.prepare_shelf(ui);
@@ -1098,9 +1103,7 @@ impl State {
                             return;
                         }
                     } else {
-                        ui.set_soft_icon(
-                            i_slint_renderer_skia::blurred_icon(&app.icon).unwrap_or_default(),
-                        );
+                        self.pending_launch=Some((app.package.clone(),app.activity.clone(),app.category.clone()));
                     }
                     ui.set_launching(true);
                     self.android.navigation_sound(0, 0);
@@ -1147,6 +1150,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         selected: 0,
         visible: false,
         origin: None,
+        pending_launch: None,
     }));
 
     let resume = Rc::new(glass::Resume::default());
@@ -1329,6 +1333,16 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui)=weak.upgrade() {
                 state.borrow_mut().appearance_preview(&ui,control,direction);
             }
+        }
+    });
+    ui.on_grid_neighbor({
+        let weak=ui.as_weak();
+        move |index,dx,dy| {
+            let Some(ui)=weak.upgrade() else{return -1;};
+            let count=ui.get_dashboard_cards().row_count().min(4);
+            let slots=ui.get_dashboard_grid_cells().iter().take(count).collect::<Vec<_>>();
+            if index<0{return -1;}
+            crate::widget_geometry::grid_neighbor(&slots,index as usize,dx,dy).map_or(-1,|i|i as i32)
         }
     });
     ui.on_widget_action({
@@ -1583,13 +1597,12 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let mut state = state.borrow_mut();
-            if let Focus::App(index) = state.focus
-                && let Some(app) = state.apps.get(index)
-            {
-                match state.android.launch(app) {
+            if !ui.get_launching() || !ui.get_submitted() {return;}
+            if let Some((package,target,category))=state.pending_launch.take() {
+                match state.android.launch(&package,&target,&category) {
                     Ok(true) => return,
                     Ok(false) => (),
-                    Err(error) => eprintln!("Could not launch {}: {error}", app.package),
+                    Err(error) => eprintln!("Could not launch {package}: {error}"),
                 }
             }
             ui.set_launching(false);
@@ -1618,7 +1631,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = ui.upgrade() {
                 let mut state = state.borrow_mut();
                 let count = if state.library { state.apps.len() } else { state.favorite_count };
-                if state.origin.is_some() || index < 0 || index as usize >= count {
+                if ui.get_launching() || state.origin.is_some() || index < 0 || index as usize >= count {
                     return;
                 }
                 state.focus = Focus::App(index as usize);
@@ -1658,6 +1671,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or(0);
                 if wall == 2 {
                     s.android.preferences(&ui);
+                    s.android.avatar(&ui);
                     s.show_page(&ui, ui.get_setting_index());
                     if !ui.get_preview_session() {s.sync_focus_inner(&ui, true);}
                 } else if wall == 1 {

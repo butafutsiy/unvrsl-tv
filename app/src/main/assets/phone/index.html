@@ -54,6 +54,11 @@
 <label class="switch-row">Top Shelf<input id="shelf" type="checkbox" data-appearance="shelf"><span class="switch"></span></label>
 <label class="switch-row">Увеличение плиток<input id="zoom" type="checkbox" data-appearance="zoom"><span class="switch"></span></label>
 <label class="switch-row">Фирменный фон YouTube<input id="youtube" type="checkbox" data-appearance="youtube"><span class="switch"></span></label></div>
+<div class="divider"></div><div class="section-top"><h2>Аватар</h2></div>
+<label class="soft select-file" for="avatarFile">Выбрать фото профиля</label><input id="avatarFile" type="file" accept="image/jpeg,image/png,image/webp">
+<div class="picture" id="avatarPreview" hidden><img id="avatarPhoto" alt="Предпросмотр квадратной фотографии профиля"></div>
+<button id="applyAvatar" class="primary" disabled>Установить аватар на TV</button><button id="resetAvatar" class="soft">Удалить фото с TV</button>
+<p class="small">Фото обрезается в квадрат 96×96. Исходный файл и его метаданные не сохраняются. Только на телевизоре.</p>
 <div class="divider"></div><div class="section-top"><h2>Заметка</h2></div><button id="loadNote" class="soft">Открыть заметку с TV</button>
 <div id="noteEditor" hidden><label class="sr" for="note">Заметка</label><textarea id="note" rows="5" maxlength="2000" placeholder="Напишите что-нибудь…"></textarea><button id="saveNote" class="primary">Сохранить на TV</button></div>
 <p class="small">Настройки и заметка хранятся на телевизоре. Ничего не отправляется в облако.</p>

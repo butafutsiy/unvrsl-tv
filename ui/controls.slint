@@ -27,10 +27,14 @@ export component Symbol inherits Path {
 
 export component Avatar inherits Rectangle {
     in property <image> photo;
-    clip:true; border-radius:self.height/2;
-    background:@linear-gradient(155deg,#ffefd8,#b8cad0);
-    if photo.width>0: Image { source:root.photo; width:parent.width;height:parent.height;image-fit:cover; }
-    if photo.width==0: Rectangle {
+    in property <int> style:0;
+    in property <int> shape:0;
+    property <bool> use-photo:(style==0 || style==6) && photo.width>0;
+    clip:true; border-radius:shape==1 ? self.height*0.24 : self.height/2;
+    background:style==1 ? #63889b : style==2 ? #d1a26f : style==3 ? #4d8793
+        : style==4 ? #f1c084 : style==5 ? #566471 : @linear-gradient(155deg,#ffefd8,#b8cad0);
+    if root.use-photo: Image { source:root.photo; width:parent.width;height:parent.height;image-fit:cover; }
+    if !root.use-photo && (style==0 || style==2): Rectangle {
         x:root.width*0.207;y:root.height*0.166;
         width:root.width*0.586;height:root.height*0.716;
         background:@linear-gradient(152deg,#ffdfba,#e6aa80);
@@ -39,7 +43,7 @@ export component Avatar inherits Rectangle {
             x:-parent.width*0.04;y:-parent.height*0.10;width:parent.width*1.08;height:parent.height*0.55;
             viewbox-width:48;viewbox-height:30;
             commands:"M2 29Q-4 14 7 8Q18 -3 37 4Q51 10 46 30L42 18Q25 19 13 12Q7 17 2 29Z";
-            fill:@linear-gradient(156deg,#ac8255,#ffe1a6,#795133);
+            fill:root.style==2 ? #47352b : @linear-gradient(156deg,#ac8255,#ffe1a6,#795133);
         }
         for i in [0,1]: Rectangle {
             x:parent.width*(0.206 + i*0.423);y:parent.height*0.46;
@@ -48,8 +52,38 @@ export component Avatar inherits Rectangle {
         }
         Path {
             x:parent.width*0.04;y:parent.height*0.61;width:parent.width*0.92;height:parent.height*0.43;
-            viewbox-width:48;viewbox-height:24;fill:#96704d;
+            viewbox-width:48;viewbox-height:24;fill:root.style==2 ? #47352b : #96704d;
             commands:"M0 0Q6 10 14 8Q24 3 34 8Q42 10 48 0Q43 23 24 24Q4 23 0 0 M15 11Q24 17 33 11Q24 23 15 11";
+        }
+    }
+    // A hidden photograph still leaves an accessible settings/profile control.
+    // These are tiny native vectors; no downloaded avatar assets or emoji fonts.
+    if root.style==1 || root.style==5 || (root.style==6 && !root.use-photo): Symbol {
+        action:root.style==5 ? 1 : 2;
+        ink:#ffffffef; x:parent.width*0.18;y:parent.height*0.18;
+        width:parent.width*0.64;height:parent.height*0.64;
+        stroke-width:max(1px,parent.width*0.055);stroke-line-cap:round;stroke-line-join:round;
+    }
+    if root.style==3: Rectangle {
+        width:parent.width*0.69;height:parent.height*0.55;
+        x:(parent.width-self.width)/2;y:parent.height*0.29;border-radius:self.height*0.20;background:#d6e8ed;
+        Rectangle {x:parent.width*0.46;y:-parent.height*0.24;width:parent.width*0.08;height:parent.height*0.25;background:#d6e8ed;}
+        Rectangle {x:parent.width*0.39;y:-parent.height*0.33;width:parent.width*0.22;height:self.width;border-radius:self.width/2;background:#ffd49d;}
+        for i in [0,1]: Rectangle {x:parent.width*(0.18+i*0.43);y:parent.height*0.20;width:parent.width*0.25;height:parent.height*0.30;border-radius:self.height*0.25;background:#264b59;}
+        Rectangle {x:parent.width*0.32;y:parent.height*0.75;width:parent.width*0.36;height:parent.height*0.08;border-radius:self.height/2;background:#264b59;}
+    }
+    if root.style==4: Rectangle {
+        x:parent.width*0.10;y:parent.height*0.08;width:parent.width*0.80;height:parent.height*0.80;
+        Path {
+            width:parent.width;height:parent.height;
+            viewbox-width:40;viewbox-height:40;
+            commands:"M4 23L5 3L15 10Q20 7 25 10L35 3L36 23Q38 39 20 39Q2 39 4 23Z";
+            fill:#8e5032;
+        }
+        Path {
+            width:parent.width;height:parent.height;viewbox-width:40;viewbox-height:40;
+            commands:"M11 23Q14 20 17 23M23 23Q26 20 29 23M17 29L20 31L23 29M20 31V34";
+            stroke:#ffffffde;stroke-width:1.9px;stroke-line-cap:round;stroke-line-join:round;fill:transparent;
         }
     }
 }

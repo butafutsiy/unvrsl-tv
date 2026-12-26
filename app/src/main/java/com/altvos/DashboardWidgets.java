@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Date;
 import java.util.Locale;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -48,9 +50,14 @@ final class DashboardWidgets {
     private volatile boolean closed;
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
-        final String id,title,value,detail,status;
+        final String id,title,value,detail,status,lines;
+        final int format,noteAlign,noteSize,lineCount;
         Card(String id,String title,String value,String detail,String status) {
+            this(id,title,value,detail,status,"",0,0,0);
+        }
+        Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize) {
             this.id=id;this.title=title;this.value=value;this.detail=detail;this.status=status;
+            this.lines=DashboardPolicy.limit(lines,1000);this.format=format;this.noteAlign=noteAlign;this.noteSize=noteSize;this.lineCount=this.lines.isEmpty()?0:this.lines.split("\n",-1).length;
         }
     }
     DashboardWidgets(LauncherActivity host) {
@@ -126,8 +133,120 @@ final class DashboardWidgets {
         return DashboardPolicy.widgetSize(host.appearance().integer(true,"widget_size_"+id,legacy));
     }
     int sizeCode(){int code=0,index=0;for(String id:visibleIds()){code|=cardSize(id)<<(2*index);index++;}return code;}
-    int[] appearanceSnapshot(){return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode()};}
-    private static final String[] CLOCK_POS_LABELS={"Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже","Во весь экран"};
+    int gridPreset(){return DashboardGrid.preset(host.appearance().integer(true,"grid_preset",0));}
+    boolean gridActive(){return gridPreset()!=0;}
+    String gridCells(){return host.appearance().string(true,"grid_cells","");}
+    String gridPresetLabel(){return DashboardGrid.PRESETS[gridPreset()];}
+    private int gridCell(String id){
+        java.util.Map<String,Integer> cells=DashboardGrid.resolve(visibleIds(),gridCells());
+        return cells==null||!cells.containsKey(id)?0:cells.get(id);
+    }
+    int[] appearanceSnapshot(){
+        // Preserve the first eight fields exactly. Extra fields are only a
+        // typed geometry model, independent of provider/thread lifetimes.
+        synchronized(host.appearance()){
+            int preset=gridPreset();
+            int[] slots=preset==0?new int[4]:DashboardGrid.packed(visibleIds(),gridCells());
+            return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(),
+                preset,slots[0],slots[1],slots[2],slots[3]};
+        }
+    }
+    // Keep the user's classic layout and custom grid independently.
+    // Switching templates previews only a staged overlay; returning to
+    // Classic restores the exact former flags/order/clock, not a factory reset.
+    private String layoutSnapshot(){
+        AppearancePreview stage=host.appearance();
+        try{
+            JSONObject out=new JSONObject();
+            out.put("clock",stage.bool(false,"clock",true));
+            out.put("center_clock",centerClock());
+            out.put("clock_position",stage.integer(true,"clock_position",-1));
+            out.put("clock_style",clockStyle()).put("clock_size",clockSize());
+            out.put("center_weather",centerWeather()).put("show_clock_date",showClockDate());
+            out.put("order",String.join(",",DashboardPolicy.order(order())));
+            out.put("vpn_placement",vpnPlacement()).put("grid_cells",DashboardGrid.encode(DashboardGrid.parse(gridCells())));
+            for(String id:DashboardPolicy.IDS)if(!id.equals("vpn"))out.put("show_"+id,enabled(id));
+            return out.toString();
+        }catch(Exception invalid){return "";}
+    }
+    private boolean restoreLayoutSnapshot(String raw){
+        if(raw==null||raw.isEmpty()||raw.length()>2048)return false;
+        try{
+            JSONObject o=new JSONObject(raw);AppearancePreview stage=host.appearance();
+            if(!o.has("clock")||!o.has("order"))return false;
+            stage.put(false,"clock",o.optBoolean("clock",true));
+            stage.put(true,"center_clock",o.optBoolean("center_clock",true));
+            int position=o.optInt("clock_position",-1);
+            stage.put(true,"clock_position",position>=-1&&position<=10?position:-1);
+            stage.put(true,"clock_style",DashboardPolicy.clockStyle(o.optInt("clock_style",0)));
+            stage.put(true,"clock_size",DashboardPolicy.clockSize(o.optInt("clock_size",2)));
+            stage.put(true,"center_weather",o.optBoolean("center_weather",true));
+            stage.put(true,"show_clock_date",o.optBoolean("show_clock_date",true));
+            stage.put(true,"order",String.join(",",DashboardPolicy.order(o.optString("order",""))));
+            stage.put(true,"vpn_placement",DashboardPolicy.vpnPlacement(o.optInt("vpn_placement",0)));
+            stage.put(true,"grid_cells",DashboardGrid.encode(DashboardGrid.parse(o.optString("grid_cells",""))));
+            for(String id:DashboardPolicy.IDS)if(!id.equals("vpn"))stage.put(true,"show_"+id,o.optBoolean("show_"+id,DashboardPolicy.defaultEnabled(id)));
+            return true;
+        }catch(Exception malformed){return false;}
+    }
+    private boolean selectGridPreset(int direction){
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            if(!stage.active())return false;
+            int current=gridPreset(),next=DashboardGrid.nextPreset(current,direction);
+            if(current==0)stage.put(true,"grid_legacy",layoutSnapshot());
+            if(current==5)stage.put(true,"grid_custom",layoutSnapshot());
+            stage.put(true,"grid_preset",next);
+            if(next==0){
+                restoreLayoutSnapshot(stage.string(true,"grid_legacy",""));return true;
+            }
+            if(next==5){
+                if(!restoreLayoutSnapshot(stage.string(true,"grid_custom","")))
+                    restoreLayoutSnapshot(stage.string(true,"grid_legacy",""));
+                return true;
+            }
+            String selected=next==2?"weather,rates,news":next==3?"media,spotify,news":"";
+            // Templates explicitly change the visible Home selection; note
+            // text, media consent and real provider cache are never touched.
+            for(String id:DashboardPolicy.IDS){
+                if(id.equals("vpn"))continue;
+                stage.put(true,"show_"+id,java.util.Arrays.asList(selected.split(",")).contains(id));
+            }
+            if(vpnPlacement()==2)stage.put(true,"vpn_placement",0);
+            stage.put(true,"order",String.join(",",DashboardPolicy.order(selected)));
+            stage.put(true,"center_weather",false);
+            stage.put(true,"grid_cells",DashboardGrid.presetCells(next));
+            int position=next==4?7:next==1?0:8;
+            stage.put(false,"clock",true);
+            stage.put(true,"center_clock",DashboardPolicy.largeClock(position));
+            stage.put(true,"clock_position",position);
+            return true;
+        }
+    }
+    private boolean editGrid(String action,int direction){
+        String[] parts=action.split(":",-1);
+        if(parts.length!=3||!DashboardPolicy.IDS.contains(parts[2]))return false;
+        String axis=parts[1].equals("gridX")?"x":parts[1].equals("gridY")?"y":parts[1].equals("gridSize")?"size":"";
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            if(!gridActive())return false;
+            String next=DashboardGrid.edit(visibleIds(),gridCells(),parts[2],axis,direction);
+            if(next==null)return false;
+            stage.put(true,"grid_cells",next);stage.put(true,"grid_preset",5);
+            return true;
+        }
+    }
+    private void gridRows(ArrayList<DeviceSettings.Row> rows,String id){
+        if(!gridActive())return;
+        if(!visibleIds().contains(id)){
+            rows.add(row("Размер и положение в сетке","Сначала покажите карточку",""));return;
+        }
+        int cell=gridCell(id);
+        rows.add(row("Размер в сетке",DashboardGrid.label(cell),"widget:gridSize:"+id));
+        rows.add(row("Столбец",(DashboardGrid.x(cell)+1)+" / 4","widget:gridX:"+id));
+        rows.add(row("Ряд",(DashboardGrid.y(cell)+1)+" / 2","widget:gridY:"+id));
+    }
+    private static final String[] CLOCK_POS_LABELS={"Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже","Во весь экран","Сверху по центру","Слева ниже","Справа ниже"};
     private static final String[] WIDGET_ALIGNMENT={"Слева","По центру","Справа"};
     private static final String[] GLASS_STYLES={"Прозрачное","Матовое","Мягкое"};
     int clockStyle(){return DashboardPolicy.clockStyle(host.appearance().integer(true,"clock_style",0));}
@@ -173,7 +292,7 @@ final class DashboardWidgets {
                 state=vpnPlacement()==1?"Сверху":"В панели";
             else if(position<0)state="Скрыт";
             else state=visible>=0?"На главном":"Вне ряда";
-            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible+"\n"+DashboardPolicy.widgetSizeLabel(cardSize(id));
+            return label(id)+"\n"+state+"\n"+(position<0?"—":(position+1)+" / "+active.size())+"\n"+visible+"\n"+(gridActive()&&visible>=0?DashboardGrid.label(gridCell(id)):DashboardPolicy.widgetSizeLabel(cardSize(id)))+"\n"+(gridActive()&&visible>=0?DashboardGrid.coordinate(gridCell(id)):"—");
         }
     }
 
@@ -193,6 +312,7 @@ final class DashboardWidgets {
                 String next=DashboardPolicy.moveActive(order(),enabledIds(),centerWeatherActive(),id,delta);
                 if(next==null)return false;
                 stage.put(true,"order",next);
+                if(gridActive())stage.put(true,"grid_preset",5);
                 return true;
             }
             if(!"widgetToggle".equals(parts[1])||parts.length!=3)return false;
@@ -205,6 +325,7 @@ final class DashboardWidgets {
                 stage.put(true,"center_weather",false);
                 stage.put(true,"show_weather",shown);
             }else stage.put(true,"show_"+id,!enabled(id));
+            if(gridActive())stage.put(true,"grid_preset",5);
             return true;
         }
     }
@@ -238,6 +359,62 @@ final class DashboardWidgets {
     private String detailStatus(String id,JSONObject d,long ttl){String value=status(id,d,ttl);return value.isEmpty()?"Получено":value;}
     private boolean isRunning(String id){synchronized(this){return running[id.equals("weather")?0:id.equals("rates")?1:2];}}
     private String time(long millis){return millis>0?new SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(new Date(millis)):"—";}
+    private int contentChoice(String key,int count){return DashboardContent.choice(host.appearance().integer(true,key,0),count);}
+    private List<String> ratesSelection(){return DashboardContent.selection(host.appearance().string(true,"rates_selection",DashboardContent.DEFAULT_RATES));}
+    private String weatherLines(JSONObject d,int format){
+        if(!d.has("temperature")||!city().equals(d.optString("query")))return "";
+        ArrayList<String> out=new ArrayList<>();
+        if(format==1){
+            JSONArray rows=d.optJSONArray("hourly");
+            if(rows!=null)for(int i=0;i<rows.length()&&i<24;i+=4){JSONObject r=rows.optJSONObject(i);if(r!=null)out.add(r.optString("hour")+"  "+DashboardContent.signTemp(r.optDouble("temperature"))+"  ·  "+DashboardPolicy.weather(r.optInt("code",-1)));}
+        }else if(format>=2){
+            JSONArray rows=d.optJSONArray("daily");int max=format==2?3:7;
+            if(rows!=null)for(int i=0;i<Math.min(max,rows.length());i++){JSONObject r=rows.optJSONObject(i);if(r!=null)out.add(DashboardContent.shortDate(r.optString("day"))+"  "+DashboardContent.signTemp(r.optDouble("min"))+" / "+DashboardContent.signTemp(r.optDouble("max"))+"  ·  "+DashboardPolicy.weather(r.optInt("code",-1)));}
+        }else{
+            out.add("Ощущается  "+DashboardContent.signTemp(d.optDouble("feels")));
+            if(d.has("wind"))out.add("Ветер  "+DashboardPolicy.number(d.optDouble("wind"),1)+" км/ч");
+            if(d.has("precip"))out.add("Осадки  "+DashboardPolicy.number(d.optDouble("precip"),1)+" мм");
+        }
+        if(out.isEmpty()&&format!=0)return "Прогноз пока недоступен";
+        return String.join("\n",out);
+    }
+    private double[] weekValues(JSONObject d,String symbol){
+        double[] out=new double[7];java.util.Arrays.fill(out,Double.NaN);
+        JSONObject history=d.optJSONObject("history"),series=history==null?null:history.optJSONObject(symbol);
+        if(series!=null){LocalDate today=LocalDate.now(ZoneOffset.UTC);for(int i=0;i<7;i++)out[i]=series.optDouble(today.minusDays(6-i).toString(),Double.NaN);}
+        return out;
+    }
+    private String ratePrice(JSONObject d,String symbol){
+        String price=DashboardContent.price(symbol,d.optDouble(symbol,Double.NaN));
+        if(d.has(symbol)){
+            boolean crypto=DashboardContent.CRYPTO.contains(symbol);
+            JSONObject dates=d.optJSONObject(crypto?"crypto_seen":"fiat_seen");
+            long seen=dates==null?d.optLong(crypto?"crypto_received":"received",0):dates.optLong(symbol,0);
+            if(DashboardPolicy.stale(System.currentTimeMillis(),seen,crypto?60*MINUTE:36*60*MINUTE))price+=" *";
+        }
+        return price;
+    }
+    private String ratesStatus(JSONObject d,List<String> selected){
+        String state=status("rates",d,36*60*MINUTE);if(!state.isEmpty())return state;
+        for(String symbol:selected)if(d.has(symbol)&&ratePrice(d,symbol).endsWith(" *"))return "Часть из кэша";
+        for(String symbol:selected)if(!d.has(symbol))return "Часть недоступна";
+        return "";
+    }
+    private String rateLines(JSONObject d,List<String> selected,int format){
+        ArrayList<String> out=new ArrayList<>();
+        for(int i=0;i<selected.size();i++){
+            String symbol=selected.get(i);
+            if(format==2)out.add(symbol+"  "+DashboardContent.sparkline(weekValues(d,symbol)));
+            else if(format==1||i>0)out.add(ratePrice(d,symbol));
+        }
+        return String.join("\n",out);
+    }
+    private String newsLines(JSONArray items,int format){
+        if(format!=1&&format!=2)return "";
+        ArrayList<String> out=new ArrayList<>();int limit=format==1?3:5;
+        if(items!=null)for(int i=0;i<Math.min(limit,items.length());i++){JSONObject r=items.optJSONObject(i);if(r!=null)out.add("• "+DashboardPolicy.limit(r.optString("title"),130));}
+        return String.join("\n",out);
+    }
     Card[] cards(){
         boolean visualPreview=host.appearancePreviewActive();
         if(!visualPreview){refresh(false);configureMedia();spotify.enabled(enabled("spotify"));}
@@ -246,19 +423,27 @@ final class DashboardWidgets {
             JSONObject d=cached(id);
             switch(id){
                 case "notes":
-                    String note=note().trim();
-                    rows.add(new Card(id,label(id),note.isEmpty()?"Новая заметка":notePreview()?DashboardPolicy.limit(note.replaceAll("\\s+"," "),80):"Есть заметка",note.isEmpty()?"Нажмите OK":notePreview()?"На этом ТВ":"Просмотр скрыт",""));break;
+                    String note=note().trim();boolean revealed=!note.isEmpty()&&notePreview();
+                    rows.add(new Card(id,label(id),note.isEmpty()?"Новая заметка":revealed?DashboardContent.noteText(note,false):"Есть заметка",note.isEmpty()?"Нажмите OK":revealed?"На этом ТВ":"Просмотр скрыт","",revealed?DashboardContent.noteText(note,true):"",0,contentChoice("note_align",3),contentChoice("note_size",3)));break;
                 case "weather":
                     boolean weather=d.has("temperature") && city().equals(d.optString("query"));
-                    rows.add(new Card(id,label(id),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE)));break;
+                    int weatherFormat=contentChoice("weather_format",4);
+                    rows.add(new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat),weatherFormat,0,0));break;
                 case "rates":
-                    String value=d.has("USD")?"$ "+DashboardPolicy.number(d.optDouble("USD"),2)+"  ₽":"—";
-                    String detail=d.has("EUR")?"€ "+DashboardPolicy.number(d.optDouble("EUR"),2)+"  ·  ¥ "+DashboardPolicy.number(d.optDouble("CNY"),2):"Валюта и крипто";
-                    rows.add(new Card(id,label(id),value,detail,status(id,d,36*60*MINUTE)));break;
+                    List<String> selected=ratesSelection();int ratesFormat=contentChoice("rates_format",3);
+                    String value=ratePrice(d,selected.get(0));
+                    String detail=selected.size()>1?ratePrice(d,selected.get(1))+(selected.size()>2?"  ·  "+ratePrice(d,selected.get(2)):""):"Валюта и крипто";
+                    // Preserve the familiar default symbols/format on an existing classic screen.
+                    if(ratesFormat==0&&selected.equals(DashboardContent.selection(DashboardContent.DEFAULT_RATES))){
+                        value=d.has("USD")?"$ "+DashboardPolicy.number(d.optDouble("USD"),2)+"  ₽":"—";
+                        detail=d.has("EUR")?"€ "+DashboardPolicy.number(d.optDouble("EUR"),2)+"  ·  ¥ "+DashboardPolicy.number(d.optDouble("CNY"),2):"Валюта и крипто";
+                    }
+                    rows.add(new Card(id,label(id),value,detail,ratesStatus(d,selected),rateLines(d,selected,ratesFormat),ratesFormat,0,0));break;
                 case "spotify":
                     if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
                     SpotifySessions.Snapshot now=spotifySnapshot();
-                    rows.add(new Card(id,label(id),now.status.equals("ready")?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),now.status.equals("ready")?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",now.status.equals("ready")?playback(now.state):""));break;
+                    boolean ready=now.status.equals("ready"),control=ready&&(now.canPrevious||now.canPlayPause||now.canNext);
+                    rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",control?"OK · Управление треком":"",0,0,0));break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
@@ -266,7 +451,8 @@ final class DashboardWidgets {
                     rows.add(new Card(id,label(id),host.quickControls().vpnStatus(),host.quickControls().vpnActionLabel(),""));break;
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
-                    rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),120):"—","Хабр · последние новости",status(id,d,6*60*MINUTE)));break;
+                    int newsFormat=contentChoice("news_format",4);
+                    rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),160):"—","Хабр · последние новости",status(id,d,6*60*MINUTE),newsLines(news,newsFormat),newsFormat,0,0));break;
             }
         }
         return rows.toArray(new Card[0]);
@@ -326,11 +512,9 @@ final class DashboardWidgets {
             place=DashboardPolicy.limit(row.getString("name")+" · "+row.optString("country",""),80);
         }
         if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw new IOException("Coordinates");
-        String url=String.format(Locale.ROOT,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,weather_code,apparent_temperature&timezone=auto&forecast_days=1",lat,lon);
-        JSONObject current=json(url,"api.open-meteo.com").getJSONObject("current");
-        double temp=current.getDouble("temperature_2m"),feel=current.getDouble("apparent_temperature");
-        if(!Double.isFinite(temp)||Math.abs(temp)>100||!Double.isFinite(feel)||Math.abs(feel)>150)throw new IOException("Temperature");
-        return new JSONObject().put("query",query).put("place",place).put("temperature",(int)Math.round(temp)).put("feels",(int)Math.round(feel)).put("condition",DashboardPolicy.weather(current.getInt("weather_code"))).put("observed",current.optString("time",""));
+        String url=String.format(Locale.ROOT,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,weather_code,apparent_temperature,wind_speed_10m,precipitation&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&timezone=auto&forecast_days=7",lat,lon);
+        JSONObject response=json(url,"api.open-meteo.com");
+        return DashboardProviderData.weather(response,query,place);
     }
     private static XmlPullParser xmlParser(byte[] data)throws Exception{
         // Never allow document declarations, entity expansion or external resources.
@@ -346,30 +530,21 @@ final class DashboardWidgets {
             for(int event=p.getEventType();event!=XmlPullParser.END_DOCUMENT;event=p.next()){
                 if(event==XmlPullParser.START_TAG){String tag=p.getName();if("ValCurs".equals(tag))date=p.getAttributeValue(null,"Date");else if("Valute".equals(tag)){entry=true;code="";val="";nominal=0;}
                     else if(entry&&"CharCode".equals(tag))code=p.nextText();else if(entry&&"Nominal".equals(tag))nominal=Double.parseDouble(p.nextText());else if(entry&&"Value".equals(tag))val=p.nextText();}
-                if(event==XmlPullParser.END_TAG&&"Valute".equals(p.getName())){entry=false;if(code.equals("USD")||code.equals("EUR")||code.equals("CNY"))out.put(code,positive(Double.parseDouble(val.replace(',','.'))/positive(nominal)));}
+                if(event==XmlPullParser.END_TAG&&"Valute".equals(p.getName())){entry=false;if(DashboardContent.FIAT.contains(code))out.put(code,positive(Double.parseDouble(val.replace(',','.'))/positive(nominal)));}
             }
             if(!out.has("USD")||!out.has("EUR")||!out.has("CNY"))throw new IOException("Incomplete CBR");
             return out.put("fiat_source","Банк России").put("fiat_date",date);
         }catch(Exception unavailable){
             JSONObject raw=json(MIRROR,"www.cbr-xml-daily.ru"),values=raw.getJSONObject("Valute"),out=new JSONObject();
-            for(String code:new String[]{"USD","EUR","CNY"}){JSONObject row=values.getJSONObject(code);out.put(code,positive(row.getDouble("Value")/positive(row.getDouble("Nominal"))));}
+            for(String code:DashboardContent.FIAT){JSONObject row=values.optJSONObject(code);if(row==null){if(DashboardContent.DEFAULT_RATES.contains(code))throw new IOException("Incomplete CBR mirror");continue;}out.put(code,positive(row.getDouble("Value")/positive(row.getDouble("Nominal"))));}
             return out.put("fiat_source","Банк России · зеркало CBR XML Daily").put("fiat_date",raw.optString("Date",""));
         }
     }
     private JSONObject rates(JSONObject previous)throws Exception{
-        JSONObject out=fiat();
-        try{
-            JSONObject raw=json(KRAKEN,"api.kraken.com");JSONArray errors=raw.optJSONArray("error");if(errors!=null&&errors.length()>0)throw new IOException("Kraken unavailable");
-            JSONObject result=raw.getJSONObject("result");for(java.util.Iterator<String> it=result.keys();it.hasNext();){
-                String key=it.next();String symbol=key.contains("XBT")||key.contains("BTC")?"BTC":key.contains("ETH")?"ETH":key.contains("SOL")?"SOL":key.contains("USDT")?"USDT":"";
-                if(!symbol.isEmpty())out.put(symbol,positive(result.getJSONObject(key).getJSONArray("c").getDouble(0)));
-            }
-            out.put("crypto_received",System.currentTimeMillis()).put("crypto_source","Kraken · USD");
-        }catch(Exception e){
-            for(String symbol:new String[]{"BTC","ETH","SOL","USDT"})if(previous.has(symbol))out.put(symbol,previous.getDouble(symbol));
-            out.put("crypto_received",previous.optLong("crypto_received",0)).put("crypto_source","Kraken · сохранённые данные");
-        }
-        return out;
+        JSONObject fiat=null,crypto=null;
+        try{fiat=fiat();}catch(Exception unavailable){/* crypto can still refresh */}
+        try{crypto=json(KRAKEN,"api.kraken.com");}catch(Exception unavailable){/* fiat can still refresh */}
+        return DashboardProviderData.rates(fiat,crypto,previous,System.currentTimeMillis(),LocalDate.now(ZoneOffset.UTC));
     }
     private JSONObject news()throws Exception{
         XmlPullParser p=xmlParser(read(NEWS,"habr.com"));JSONArray items=new JSONArray();JSONObject item=null;
@@ -394,13 +569,21 @@ final class DashboardWidgets {
             rows.add(row("Материал виджетов",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
             rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
             rows.add(row("Дата рядом с часами",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
+            rows.add(row("Расположение и размеры виджетов",gridPresetLabel(),"page:widgets-layout"));
+        }else if(page.equals("widgets-layout")){
+            rows.add(row("Компоновка и редактор сетки",gridPresetLabel(),"preview:layout"));
+            if(gridActive()){
+                rows.add(row("Сетка 4 × 2","Перемещайте и меняйте размеры",""));
+                for(String id:visibleIds())rows.add(row(label(id),DashboardGrid.label(gridCell(id))+" · "+DashboardGrid.coordinate(gridCell(id)),"page:widgets-"+id));
+            }else rows.add(row("Выберите компоновку вне классики", "Для настоящих больших карточек",""));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{
             String id=page.substring("widgets-".length());if(!DashboardPolicy.IDS.contains(id))return new DeviceSettings.Row[]{row("Недоступно","","")};
             if(id.equals("vpn")){
                 rows.add(row("Размещение",VPN_PLACEMENTS[vpnPlacement()],"widget:vpnPlacement"));
-                rows.add(row("Размер карточки",DashboardPolicy.widgetSizeLabel(cardSize(id)),"widget:size:"+id));
+                if(gridActive())gridRows(rows,id);
+            else rows.add(row("Размер карточки",DashboardPolicy.widgetSizeLabel(cardSize(id)),"widget:size:"+id));
                 rows.add(row("Состояние",host.quickControls().vpnStatus(),""));
                 rows.add(row("Открыть приложение VPN",host.quickControls().vpnClientName(),"vpn:app"));
                 rows.add(row("Выбрать VPN-клиент","","page:vpn-clients"));
@@ -408,7 +591,8 @@ final class DashboardWidgets {
                 return rows.toArray(new DeviceSettings.Row[0]);
             }
             rows.add(row(id.equals("weather")?"Отдельная карточка":"На главном экране",widgetState(id),"widget:show:"+id));
-            rows.add(row("Размер карточки",DashboardPolicy.widgetSizeLabel(cardSize(id)),"widget:size:"+id));
+            if(gridActive())gridRows(rows,id);
+            else rows.add(row("Размер карточки",DashboardPolicy.widgetSizeLabel(cardSize(id)),"widget:size:"+id));
             if(enabled(id)&&!visibleIds().contains(id)&&!(id.equals("weather")&&centerWeatherActive())) rows.add(row("Порядок карточек","Вне первых 4","page:widgets-order"));
             if(id.equals("weather")&&centerWeatherActive())rows.add(row("Сейчас погода","У часов",""));
             if(id.equals("spotify")){
@@ -435,17 +619,36 @@ final class DashboardWidgets {
             if(id.equals("notes")){
                 rows.add(row("Текст заметки",note().isEmpty()?"Пусто":"На этом ТВ","widget:note"));
                 rows.add(row("Предпросмотр",notePreview()?"Вкл.":"Выкл.","widget:notePreview"));
+                rows.add(row("Размер текста",DashboardContent.NOTE_SIZES[contentChoice("note_size",3)],"widget:noteSize"));
+                rows.add(row("Выравнивание текста",DashboardContent.NOTE_ALIGNMENTS[contentChoice("note_align",3)],"widget:noteAlign"));
             }else if(id.equals("weather")){
                 JSONObject d=cached(id);rows.add(row("Город",city(),"widget:city"));
+                int format=contentChoice("weather_format",4);rows.add(row("Формат карточки",DashboardContent.WEATHER_FORMATS[format],"widget:weatherFormat"));
                 if(d.has("temperature")){rows.add(row(d.optString("place"),d.optInt("temperature")+"° · "+d.optString("condition"),""));rows.add(row("Ощущается как",d.optInt("feels")+"°",""));rows.add(row("Прогноз на",d.optString("observed"),""));}
+                if(d.has("wind"))rows.add(row("Ветер",DashboardPolicy.number(d.optDouble("wind"),1)+" км/ч",""));
+                if(d.has("precip"))rows.add(row("Осадки",DashboardPolicy.number(d.optDouble("precip"),1)+" мм",""));
+                JSONArray forecast=d.optJSONArray(format==1?"hourly":"daily");
+                if(format>0&&forecast!=null)for(int i=0;i<Math.min(format==1?24:format==2?3:7,forecast.length());i++){
+                    JSONObject f=forecast.optJSONObject(i);if(f==null)continue;
+                    String key=format==1?f.optString("hour"):DashboardContent.shortDate(f.optString("day"));
+                    String temp=format==1?DashboardContent.signTemp(f.optDouble("temperature")):DashboardContent.signTemp(f.optDouble("min"))+" / "+DashboardContent.signTemp(f.optDouble("max"));
+                    String detail=temp+" · "+DashboardPolicy.weather(f.optInt("code",-1));
+                    if(f.has("probability"))detail+=" · "+f.optInt("probability")+"%";
+                    if(f.has("precip"))detail+=" · "+DashboardPolicy.number(f.optDouble("precip"),1)+" мм";
+                    rows.add(row(key,detail,""));
+                }
                 rows.add(row("Источник","Open-Meteo",""));rows.add(row("Обновлено",time(d.optLong("received")),""));rows.add(row("Состояние",detailStatus(id,d,60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:weather"));
             }else if(id.equals("rates")){
-                JSONObject d=cached(id);for(String symbol:new String[]{"USD","EUR","CNY"})rows.add(row(symbol,d.has(symbol)?DashboardPolicy.number(d.optDouble(symbol),2)+" ₽":"—",""));
+                JSONObject d=cached(id);List<String> selection=ratesSelection();
+                rows.add(row("Формат карточки",DashboardContent.RATES_FORMATS[contentChoice("rates_format",3)],"widget:ratesFormat"));
+                rows.add(row("Список курсов","OK — показать/скрыть · ← → — порядок",""));
+                for(String symbol:DashboardContent.SYMBOLS){int pos=selection.indexOf(symbol);rows.add(row(symbol+"  ·  "+(pos<0?"Скрыт":"№ "+(pos+1)),ratePrice(d,symbol),"widget:rate:"+symbol));}
                 rows.add(row("Дата курса",d.optString("fiat_date","—"),""));rows.add(row("Источник",d.optString("fiat_source","Банк России"),""));
-                for(String symbol:new String[]{"BTC","ETH","SOL","USDT"})rows.add(row(symbol,d.has(symbol)?"$ "+DashboardPolicy.number(d.optDouble(symbol),2):"—",""));
+                if(contentChoice("rates_format",3)==2)rows.add(row("График","Фактические дневные котировки · до 7 дней",""));
+                rows.add(row("*","Устаревшая котировка",""));
                 rows.add(row("Крипто · Kraken",(DashboardPolicy.stale(System.currentTimeMillis(),d.optLong("crypto_received"),60*MINUTE)||d.optString("crypto_source").contains("сохранённые")?"Из кэша · ":"")+time(d.optLong("crypto_received")),""));rows.add(row("Состояние",detailStatus(id,d,36*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:rates"));
             }else if(id.equals("news")){
-                JSONObject d=cached(id);JSONArray items=d.optJSONArray("items");if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null)rows.add(row(item.optString("title"),DashboardPolicy.limit(item.optString("pubDate"),25),"widget:news:"+i));}
+                JSONObject d=cached(id);rows.add(row("Формат карточки",DashboardContent.NEWS_FORMATS[contentChoice("news_format",4)],"widget:newsFormat"));JSONArray items=d.optJSONArray("items");if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null)rows.add(row(item.optString("title"),DashboardPolicy.limit(item.optString("pubDate"),25),"widget:news:"+i));}
                 rows.add(row("Источник","Хабр · RSS",""));rows.add(row("Обновлено",time(d.optLong("received")),""));rows.add(row("Состояние",detailStatus(id,d,6*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:news"));
             }
         }
@@ -468,6 +671,10 @@ final class DashboardWidgets {
         if(action.equals("widget:mediaRefresh")){configureMedia();return media.apply("refresh");}
         if(action.startsWith("widget:mediaOpen:")){configureMedia();return media.apply("open:"+action.substring(17));}
         if(action.startsWith("widget:mediaCard:")){configureMedia();return media.apply("card:"+action.substring(17));}
+        if(action.equals("widget:gridPreset")){
+            return selectGridPreset(direction);
+        }
+        if(action.startsWith("widget:gridSize:")||action.startsWith("widget:gridX:")||action.startsWith("widget:gridY:"))return editGrid(action,direction);
         if(action.equals("widget:vpnPlacement")){host.appearance().put(true,"vpn_placement",DashboardPolicy.nextVpnPlacement(vpnPlacement(),direction));return true;}
         if(action.equals("widget:clock"))return changeClockPosition(direction);
         if(action.equals("widget:align")){host.appearance().put(true,"widget_alignment",DashboardPolicy.nextAlignment(widgetAlignment(),direction));return true;}
@@ -478,9 +685,18 @@ final class DashboardWidgets {
         if(action.equals("widget:clockSize")){host.appearance().put(true,"clock_size",DashboardPolicy.nextClockSize(clockSize(),direction));return true;}
         if(action.equals("widget:clockDate")){host.appearance().put(true,"show_clock_date",!showClockDate());return true;}
         if(action.equals("widget:clockWeather")){host.appearance().put(true,"center_weather",!centerWeather());if(!host.appearancePreviewActive())refresh(false);return true;}
+        if(action.equals("widget:weatherFormat")){host.appearance().put(true,"weather_format",DashboardContent.next(contentChoice("weather_format",4),direction,4));return true;}
+        if(action.equals("widget:ratesFormat")){host.appearance().put(true,"rates_format",DashboardContent.next(contentChoice("rates_format",3),direction,3));return true;}
+        if(action.equals("widget:newsFormat")){host.appearance().put(true,"news_format",DashboardContent.next(contentChoice("news_format",4),direction,4));return true;}
+        if(action.equals("widget:noteSize")){host.appearance().put(true,"note_size",DashboardContent.next(contentChoice("note_size",3),direction,3));return true;}
+        if(action.equals("widget:noteAlign")){host.appearance().put(true,"note_align",DashboardContent.next(contentChoice("note_align",3),direction,3));return true;}
+        if(action.startsWith("widget:rate:")){
+            String symbol=action.substring(12);if(!DashboardContent.SYMBOLS.contains(symbol))return false;
+            host.appearance().put(true,"rates_selection",DashboardContent.editSelection(String.join(",",ratesSelection()),symbol,direction));return true;
+        }
         if(action.equals("widget:notePreview")){host.appearance().put(true,"note_preview",!notePreview());return true;}
-        if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||id.equals("vpn"))return false;host.appearance().put(true,"show_"+id,!enabled(id));if(!host.appearancePreviewActive()){spotify.enabled(enabled("spotify"));configureMedia();}return true;}
-        if(action.startsWith("widget:move:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||direction==0)return false;host.appearance().put(true,"order",DashboardPolicy.move(order(),id,direction));return true;}
+        if(action.startsWith("widget:show:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||id.equals("vpn"))return false;host.appearance().put(true,"show_"+id,!enabled(id));if(gridActive())host.appearance().put(true,"grid_preset",5);if(!host.appearancePreviewActive()){spotify.enabled(enabled("spotify"));configureMedia();}return true;}
+        if(action.startsWith("widget:move:")){String id=action.substring(12);if(!DashboardPolicy.IDS.contains(id)||direction==0)return false;host.appearance().put(true,"order",DashboardPolicy.move(order(),id,direction));if(gridActive())host.appearance().put(true,"grid_preset",5);return true;}
         if(action.startsWith("widget:refresh:")){String id=action.substring(15);if(!java.util.Arrays.asList("weather","rates","news").contains(id))return false;refreshOne(id,true);return true;}
         if(action.equals("widget:note")||action.equals("widget:city")){
             boolean noteEdit=action.equals("widget:note");host.runOnUiThread(()->{

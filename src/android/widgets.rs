@@ -14,6 +14,17 @@ impl Android {
         if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperClockInkLayout","(I)Z",&[JValue::Int(position)])?.z()) {ui.set_center_dark_ink(dark);}
         let size_code=ui.get_dashboard_card_sizes().iter().take(4).enumerate().fold(0_i32,|mask,(i,v)|mask|((if (0..=2).contains(&v){v}else{0})<<(2*i)));
         let alignment=ui.get_dashboard_alignment();
+        if ui.get_dashboard_grid_preset()!=0 {
+            let code=ui.get_dashboard_grid_cells().iter().take(4).enumerate().fold(0_i32,|mask,(i,v)|mask|((v.clamp(0,39))<<(6*i)));
+            if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetGridInk","(IIZI)I",
+                &[JValue::Int(count),JValue::Int(position),JValue::Bool(u8::from(ui.get_enable_clock())),JValue::Int(code)])?.i()) {
+                let ink=(0..4).map(|i|mask&(1<<i)!=0).collect::<Vec<_>>();
+                let old=ui.get_widget_dark_inks();
+                if old.row_count()!=ink.len() || !old.iter().eq(ink.iter().copied()) {ui.set_widget_dark_inks(ModelRc::new(VecModel::from(ink)));}
+                ui.set_widget_row_dark(count>0&&mask.count_ones()*4>=count as u32*3);
+                return;
+            }
+        }
         if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperWidgetRowDarkLayout","(IZII)Z",
             &[JValue::Int(count),JValue::Bool(u8::from(centered)),JValue::Int(size_code),JValue::Int(alignment)])?.z()) {ui.set_widget_row_dark(dark);}
         if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetInkLayout","(IZII)I",
@@ -34,18 +45,24 @@ impl Android {
         // Sizes are aligned to the same authoritative visible-card order.
         if let Ok(values)=self.call(|env,a| {
             let array=JIntArray::from(env.call_method(a,"dashboardAppearance","()[I",&[])?.l()?);
-            let mut values=[0;8];
+            let mut values=[0;13];
             env.get_int_array_region(&array,0,&mut values)?;Ok(values)
         }) {
             ui.set_widget_ink_mode(values[0].clamp(0,2));
             ui.set_vpn_placement(values[1].clamp(0,2));
             ui.set_dashboard_clock_size(values[2].clamp(0,4));
             ui.set_dashboard_clock_style(values[3].clamp(0,8));
-            let position=values[4].clamp(0,7);
+            let position=values[4].clamp(0,10);
             ui.set_dashboard_clock_position(position);
-            ui.set_center_clock(matches!(position,0|3|4|6|7));
+            ui.set_center_clock(matches!(position,0|3|4|6|7|9|10));
             ui.set_dashboard_alignment(values[5].clamp(0,2));
             ui.set_dashboard_glass_style(values[6].clamp(0,2));
+            ui.set_dashboard_grid_preset(values[8].clamp(0,5));
+            let cells=values[9..13].iter().map(|&v|v.clamp(0,39)).collect::<Vec<_>>();
+            let old=ui.get_dashboard_grid_cells();
+            if old.row_count()!=cells.len()||!old.iter().eq(cells.iter().copied()){
+                ui.set_dashboard_grid_cells(ModelRc::new(VecModel::from(cells)));
+            }
             let sizes=(0..4).map(|i|{let v=(values[7]>>(2*i))&3;if v==3 {0}else{v}}).collect::<Vec<_>>();
             let old=ui.get_dashboard_card_sizes();
             if old.row_count()!=sizes.len() || !old.iter().eq(sizes.iter().copied()) {
@@ -59,6 +76,9 @@ impl Android {
                 Ok(DashboardCard {
                     id:string_field(env,&c,"id")?.into(),title:string_field(env,&c,"title")?.into(),
                     value:string_field(env,&c,"value")?.into(),detail:string_field(env,&c,"detail")?.into(),status:string_field(env,&c,"status")?.into(),
+                    lines:string_field(env,&c,"lines")?.into(),format:env.get_field(&c,"format","I")?.i()?,
+                    note_align:env.get_field(&c,"noteAlign","I")?.i()?,note_size:env.get_field(&c,"noteSize","I")?.i()?,
+                    line_count:env.get_field(&c,"lineCount","I")?.i()?,
                 })
             })).collect()
         }) {

@@ -356,10 +356,11 @@ final class PhoneCompanion {
                         return;
                     }
                     if(!eligibleForeground())throw new PhoneProtocol.BadRequest(409);
-                    int limit=r.path.equals("/api/wallpaper")?PhoneProtocol.MAX_IMAGE:
+                    final boolean imageUpload=r.path.equals("/api/wallpaper")||r.path.equals("/api/avatar");
+                    int limit=imageUpload?PhoneProtocol.MAX_IMAGE:
                             r.path.equals("/api/save-catalogue")?PhoneCataloguePolicy.MAX_BYTES:PhoneProtocol.MAX_TEXT;
                     byte[] data=PhoneProtocol.body(in,r.length,limit,
-                            System.nanoTime()+TimeUnit.SECONDS.toNanos(r.path.equals("/api/wallpaper")?18:5));
+                            System.nanoTime()+TimeUnit.SECONDS.toNanos(imageUpload?18:5));
                     applyRequest(out,r,data);
                 }catch(PhoneProtocol.BadRequest bad){text(out,bad.code,"request rejected");}
                 catch(IOException|RuntimeException|OutOfMemoryError bad){text(out,400,"request rejected");}
@@ -374,16 +375,19 @@ final class PhoneCompanion {
         }
         void applyRequest(OutputStream out,PhoneProtocol.Request r,byte[] data)throws IOException{
             if(!active()||!eligibleForeground())throw new PhoneProtocol.BadRequest(409);
-            if("/api/wallpaper".equals(r.path)){
+            if("/api/wallpaper".equals(r.path)||"/api/avatar".equals(r.path)){
+                final boolean avatar="/api/avatar".equals(r.path);
                 synchronized(PhoneCompanion.this){
+                    if(avatar&&(!homeReady||host.appearancePreviewActive()))throw new PhoneProtocol.BadRequest(409);
                     if(now()-lastUpload<2500 && lastUpload!=0)throw new PhoneProtocol.BadRequest(429);
                     lastUpload=now();
                 }
-                File staged=PhoneImage.sanitize(data,r.header("content-type"),host.getFilesDir());
+                File staged=avatar?PhoneImage.sanitizeAvatar(data,r.header("content-type"),host.getFilesDir())
+                        :PhoneImage.sanitize(data,r.header("content-type"),host.getFilesDir());
                 try {
                     synchronized(PhoneCompanion.this){
-                        if(!active()||!eligibleForeground())throw new PhoneProtocol.BadRequest(409);
-                        if(!host.walls.phoneImport(staged))throw new PhoneProtocol.BadRequest(409);
+                        if(!active()||!eligibleForeground()||!state.paired()||(avatar&&!homeReady))throw new PhoneProtocol.BadRequest(409);
+                        if(!(avatar?host.importPhoneAvatar(staged):host.walls.phoneImport(staged)))throw new PhoneProtocol.BadRequest(409);
                     }
                 } finally{staged.delete();}
                 text(out,200,"applied");return;
@@ -405,6 +409,10 @@ final class PhoneCompanion {
                         if(now()-lastCommand<140 && lastCommand!=0)throw new PhoneProtocol.BadRequest(429);
                         if(!command.compareAndSet(0,Integer.parseInt(raw)))throw new PhoneProtocol.BadRequest(429);
                         lastCommand=now();text(out,200,"queued");return;
+                    case "/api/reset-avatar":
+                        if(data.length!=0)throw new PhoneProtocol.BadRequest(400);
+                        if(!homeReady||host.appearancePreviewActive()||!host.clearPhoneAvatar())throw new PhoneProtocol.BadRequest(409);
+                        text(out,200,"reset");return;
                     case "/api/reset-wallpaper":
                         if(data.length!=0)throw new PhoneProtocol.BadRequest(400);
                         host.walls.phoneReset();text(out,200,"reset");return;

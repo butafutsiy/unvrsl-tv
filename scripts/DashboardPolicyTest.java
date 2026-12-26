@@ -41,11 +41,14 @@ public final class DashboardPolicyTest {
             assert DashboardPolicy.clockPosition(false,DashboardPolicy.largeClock(p),p)==2;
         }
         java.util.Set<Integer> visited=new java.util.HashSet<>();int pos=0;
-        for(int i=0;i<8;i++){assert visited.add(pos);pos=DashboardPolicy.nextClockPosition(pos!=2,DashboardPolicy.largeClock(pos),pos,1);}
-        assert pos==0 && visited.size()==8;
+        for(int i=0;i<DashboardPolicy.CLOCK_POSITIONS.length;i++){assert visited.add(pos);pos=DashboardPolicy.nextClockPosition(pos!=2,DashboardPolicy.largeClock(pos),pos,1);}
+        assert pos==0 && visited.size()==11;
         assert DashboardPolicy.largeClock(7);
         assert DashboardPolicy.clockPosition(true,false,7)==1;
         assert DashboardPolicy.clockPosition(true,true,8)==0;
+        assert DashboardPolicy.clockPosition(true,false,8)==8;
+        assert DashboardPolicy.clockPosition(true,true,9)==9;
+        assert DashboardPolicy.clockPosition(true,true,10)==10;
         assert DashboardPolicy.nextClockPosition(true,false,1,1)==7;
         assert DashboardPolicy.nextClockPosition(true,true,7,1)==2;
         assert DashboardPolicy.nextClockPosition(false,false,2,-1)==7;

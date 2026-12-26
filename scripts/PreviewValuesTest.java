@@ -61,5 +61,16 @@ public final class PreviewValuesTest {
                 &&(Integer)p.get(true,"clock_style",0)==0
                 &&(Boolean)p.get(true,"show_clock_date",true),"cancel leaves preferences intact");
         System.out.println("Preview state and clock size assertions passed");
+        PreviewValues grid=new PreviewValues();grid.begin();
+        assert grid.put(true,"grid_preset",2)&&grid.put(true,"grid_cells","weather=16,rates=10,news=14");
+        assert grid.put(true,"grid_legacy","fixture")&&grid.put(true,"grid_custom","fixture");
+        assert PreviewValues.actionAllowed("widget:gridPreset");
+        assert PreviewValues.actionAllowed("widget:gridX:weather");
+        assert PreviewValues.actionAllowed("widget:gridY:news");
+        assert PreviewValues.actionAllowed("widget:gridSize:rates");
+        assert !PreviewValues.actionAllowed("widget:gridSize:invalid");
+        assert !grid.put(true,"grid_secret",1);
+        grid.cancel();
+        assert grid.changes(true).isEmpty();
     }
 }

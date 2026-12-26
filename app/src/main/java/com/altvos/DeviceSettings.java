@@ -62,6 +62,22 @@ final class DeviceSettings {
         return bits | (host.walls.enabled() ? 32 : 0) | (host.walls.value("dim") << 6);
     }
 
+    int motionValue(String key){
+        return MotionPolicy.value(key,host.appearance().integer(false,key,MotionPolicy.defaultValue(key)));
+    }
+    int motionFlags(){
+        return MotionPolicy.snapshot(motionValue(MotionPolicy.LABELS),motionValue(MotionPolicy.ZOOM),
+                motionValue(MotionPolicy.MODE),motionValue(MotionPolicy.AVATAR),motionValue(MotionPolicy.SHAPE));
+    }
+    private void motion(String title,String action){
+        String key=MotionPolicy.key(action);
+        int value=motionValue(key);
+        String label=MotionPolicy.label(key,value);
+        if(key.equals(MotionPolicy.ZOOM)&&!host.appearance().bool(false,"zoom",true))label="Выкл. · "+label;
+        if(key.equals(MotionPolicy.AVATAR)&&value==MotionPolicy.PHONE_AVATAR&&!host.hasPhoneAvatar())label+=" · не загружено";
+        add(title,label,action);
+    }
+
     private static String on(boolean value) { return value ? "Вкл." : "Выкл."; }
     private void add(String label, String value, String action) {
         rows.add(new Row(label, value == null ? "" : value, action));
@@ -246,9 +262,13 @@ final class DeviceSettings {
                 page("О программе и обновления", "system");
                 break;
             case "home":
+                page("Расположение и размеры виджетов","widgets-layout");
                 toggle("Рекомендации Top Shelf", "shelf");
                 toggle("Фон YouTube", "youtube");
                 toggle("Увеличение плиток", "zoom");
+                motion("Масштаб при выборе", "motion:scale");
+                motion("Подписи над плитками", "motion:labels");
+                motion("Режим анимации", "motion:mode");
                 toggle("Звуки навигации", "navigationSounds");
                 add("Плитка VPN",host.vpnTileLabel(),"vpn-tile:toggle");
                 page("Приложения Android", "apps");
@@ -314,6 +334,9 @@ final class DeviceSettings {
             case "look":
                 page("Обои", "wall");
                 toggle("Стеклянный Dock", "glass");
+                motion("Аватар", "motion:avatar");
+                motion("Форма аватара", "motion:shape");
+                if(host.hasPhoneAvatar()) add("Удалить фото с телефона", "", "motion:avatarReset");
                 add("Фото профиля Android", on(prefs.getBoolean("photo", false)
                         && host.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED), "toggle:photo");
                 break;
@@ -402,6 +425,14 @@ final class DeviceSettings {
 
     boolean apply(String action, int direction) {
         try {
+            if (MotionPolicy.actionAllowed(action)){
+                String key=MotionPolicy.key(action);
+                int next=MotionPolicy.next(key,motionValue(key),direction);
+                host.appearance().put(false,key,next);
+                if(key.equals(MotionPolicy.ZOOM))host.appearance().put(false,"zoom",next!=0);
+                return true;
+            }
+            if ("motion:avatarReset".equals(action))return direction==0&&host.clearPhoneAvatar();
             if (action.startsWith("phone:")) return host.phone.apply(action.substring(6));
             if ("vpn-tile:toggle".equals(action)) return direction==0&&host.toggleVpnTile();
             if (action.startsWith("vpn:")) return host.quickControls().vpnApply(action.substring(4));

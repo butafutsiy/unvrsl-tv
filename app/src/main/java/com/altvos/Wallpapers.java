@@ -45,6 +45,9 @@ final class Wallpapers {
     synchronized int widgetForegroundMaskLayout(int count,boolean centered,int wideMask,int alignment){
         return enabled()?WallpaperPolicy.widgetForegroundMaskLayout(foreground,value("dim"),count,centered,wideMask,alignment):0;
     }
+    synchronized int widgetForegroundMaskGrid(int count,int position,boolean shown,int code){
+        return enabled()?WallpaperPolicy.widgetForegroundMaskGrid(foreground,value("dim"),count,position,shown,code):0;
+    }
     synchronized boolean widgetRowDarkLayout(int count,boolean centered,int wideMask,int alignment){
         return enabled()&&WallpaperPolicy.widgetRowDarkLayout(foreground,value("dim"),count,centered,wideMask,alignment);
     }

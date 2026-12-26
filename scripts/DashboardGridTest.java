@@ -1,0 +1,88 @@
+package com.altvos;
+
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+public final class DashboardGridTest {
+    private static void valid(List<String> ids,Map<String,Integer> cells){
+        assert cells!=null && cells.size()==ids.size();
+        int used=0;
+        for(String id:ids){
+            int cell=cells.get(id);
+            assert DashboardGrid.valid(cell);
+            int next=DashboardGrid.occupied(cell);
+            assert next!=0 && (used&next)==0 : cells;
+            used|=next;
+        }
+    }
+    public static void main(String[] args){
+        assert DashboardGrid.preset(-1)==0 && DashboardGrid.preset(6)==0;
+        assert DashboardGrid.nextPreset(5,1)==0 && DashboardGrid.nextPreset(0,-1)==5;
+        List<String> info=Arrays.asList("weather","rates","news");
+        String raw=DashboardGrid.presetCells(2);
+        Map<String,Integer> initial=DashboardGrid.resolve(info,raw);
+        valid(info,initial);
+        assert DashboardGrid.height(initial.get("weather"))==2;
+        assert DashboardGrid.width(initial.get("weather"))==2;
+        assert DashboardGrid.y(initial.get("rates"))==0;
+        assert DashboardGrid.y(initial.get("news"))==1;
+        String wide=DashboardGrid.edit(info,raw,"weather","size",1);
+        assert wide!=null;
+        Map<String,Integer> enlarged=DashboardGrid.resolve(info,wide);
+        valid(info,enlarged);
+        assert DashboardGrid.width(enlarged.get("weather"))==4 && DashboardGrid.height(enlarged.get("weather"))==1;
+        assert DashboardGrid.y(enlarged.get("rates"))==1 && DashboardGrid.y(enlarged.get("news"))==1;
+        String small=DashboardGrid.edit(info,wide,"weather","size",1);
+        assert small!=null && DashboardGrid.kind(DashboardGrid.resolve(info,small).get("weather"))==0;
+        String moved=DashboardGrid.edit(info,small,"weather","x",1);
+        assert moved!=null;
+        assert DashboardGrid.x(DashboardGrid.resolve(info,moved).get("weather"))==1;
+        assert DashboardGrid.edit(info,moved,"weather","x",1)!=null;
+        String down=DashboardGrid.edit(info,moved,"weather","y",1);
+        if(down!=null)valid(info,DashboardGrid.resolve(info,down));
+        // A solitary widget can use absolutely every documented shape.
+        List<String> only=Arrays.asList("notes");
+        String single="";
+        for(int kind=1;kind<=5;kind++){
+            single=DashboardGrid.edit(only,single,"notes","size",1);
+            assert DashboardGrid.kind(DashboardGrid.resolve(only,single).get("notes"))==kind%5;
+        }
+        // Every enabled subset, deliberately corrupt/overlapping persisted
+        // layouts, then every possible edit: never lose or overlap a card.
+        String[] ids={"notes","weather","rates","news","vpn","spotify","media"};
+        Random random=new Random(35);
+        int checks=0;
+        for(int mask=1;mask<(1<<ids.length);mask++){
+            List<String> enabled=new ArrayList<>();
+            for(int i=0;i<ids.length;i++) if((mask&(1<<i))!=0)enabled.add(ids[i]);
+            if(enabled.size()>4)continue;
+            for(int attempt=0;attempt<30;attempt++){
+                StringBuilder arbitrary=new StringBuilder("unknown=5");
+                for(String id:ids)arbitrary.append(",").append(id).append("=").append(random.nextInt(64)-10);
+                Map<String,Integer> resolved=DashboardGrid.resolve(enabled,arbitrary.toString());
+                valid(enabled,resolved);
+                String canonical=DashboardGrid.encode(resolved);
+                assert DashboardGrid.resolve(enabled,canonical).equals(resolved);
+                for(String id:enabled)for(String axis:new String[]{"x","y","size"})for(int delta:new int[]{-1,1}){
+                    String next=DashboardGrid.edit(enabled,canonical,id,axis,delta);
+                    if(next!=null){
+                        Map<String,Integer> updated=DashboardGrid.resolve(enabled,next);
+                        valid(enabled,updated);
+                        for(String other:enabled)if(!other.equals(id))
+                            assert DashboardGrid.kind(updated.get(other))==DashboardGrid.kind(resolved.get(other));
+                        checks++;
+                    }
+                }
+            }
+        }
+        // Hidden card position is retained when the actual visible set changes.
+        String withHidden=small+",notes=3";
+        String changed=DashboardGrid.edit(info,withHidden,"weather","x",1);
+        assert changed!=null&&DashboardGrid.parse(changed).get("notes")==3;
+        assert DashboardGrid.parse("weather=999,news=-1,weather=0,weather=2").get("weather")==0;
+        System.out.println("DashboardGridTest: "+checks+" non-overlapping validated edits; size/presets/hide preserved");
+    }
+}

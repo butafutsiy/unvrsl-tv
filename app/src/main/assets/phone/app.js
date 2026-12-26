@@ -204,6 +204,28 @@ $("resetWallpaper").addEventListener("click",()=>act(async()=>{
  if(!confirm("Вернуть обои, которые были до загрузки с телефона?"))return;
  await request("/api/reset-wallpaper");notice("Прежние обои восстановлены.");
 }));
+let avatarChosen=null,avatarUrl=null;
+$("avatarFile").addEventListener("change",()=>{
+ const file=$("avatarFile").files[0];
+ if(avatarUrl)URL.revokeObjectURL(avatarUrl);
+ avatarChosen=null;avatarUrl=null;$("avatarPhoto").removeAttribute("src");$("avatarPreview").hidden=true;$("applyAvatar").disabled=true;
+ if(!file)return;
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024){notice("Выберите JPG, PNG или WebP до 8 МБ.");return;}
+ avatarChosen=file;avatarUrl=URL.createObjectURL(file);$("avatarPhoto").src=avatarUrl;$("avatarPreview").hidden=false;$("applyAvatar").disabled=false;
+ notice("Предпросмотр аватара: обрезка по центру.");
+});
+$("applyAvatar").addEventListener("click",()=>act(async()=>{
+ if(!avatarChosen)return;
+ if(!confirm("Сохранить это фото профиля на телевизоре?"))return;
+ const b=$("applyAvatar");b.disabled=true;
+ try{await request("/api/avatar",avatarChosen,avatarChosen.type);notice("Аватар установлен на телевизоре.");}finally{b.disabled=false;}
+}));
+$("resetAvatar").addEventListener("click",()=>act(async()=>{
+ if(!confirm("Удалить загруженное фото профиля с телевизора?"))return;
+ await request("/api/reset-avatar");
+ if(avatarUrl)URL.revokeObjectURL(avatarUrl);avatarUrl=null;avatarChosen=null;$("avatarFile").value="";
+ $("avatarPhoto").removeAttribute("src");$("avatarPreview").hidden=true;$("applyAvatar").disabled=true;notice("Фото удалено с телевизора.");
+}));
 $("loadNote").addEventListener("click",()=>act(async()=>{
  $("note").value=await request("/api/note");$("noteEditor").hidden=false;notice("Заметка загружена.");
 }));

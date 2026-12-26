@@ -19,7 +19,7 @@ pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
 #[derive(Default)]
 pub(super) struct WidgetGlass {
     textures: Vec<(glow::Texture,[i32;2])>,
-    last: Option<(Scene,usize,bool,u8,i32,i32)>,
+    last: Option<(Scene,usize,bool,u8,i32,i32,i32,i32,[i32;4])>,
     failed: bool,
 }
 
@@ -61,17 +61,26 @@ impl WidgetGlass {
         let mask=(0..count).fold(0u8,|acc,i|{let mode=model.row_data(i).filter(|m|(0..=2).contains(m)).unwrap_or(0) as u8;acc|(mode<<(2*i))});
         let alignment=ui.get_dashboard_alignment().clamp(0,2);
         let style=ui.get_dashboard_glass_style().clamp(0,2);
-        let key=(scene,count,clock,mask,alignment,style);
+        let preset=ui.get_dashboard_grid_preset();
+        let position=ui.get_dashboard_clock_position();
+        let mut slots=[0i32;4];
+        if preset!=0 {
+            for(i,v) in ui.get_dashboard_grid_cells().iter().take(4).enumerate(){slots[i]=v;}
+        }
+        let key=(scene,count,clock,mask,alignment,style,preset,position,slots);
         if self.last==Some(key) { return; }
-        let crops=crate::widget_geometry::widget_crops_layout(scene.size[0],scene.size[1],count,clock,mask,alignment);
+        let crops=if preset!=0 {
+            crate::widget_geometry::widget_grid_crops(scene.size[0],scene.size[1],&slots[..count],position,ui.get_enable_clock())
+        }else {crate::widget_geometry::widget_crops_layout(scene.size[0],scene.size[1],count,clock,mask,alignment)};
         if crops.len()!=count { self.clear(gl,ui); return; }
         // Preserve the original texture size by default; wide cards receive
         // enough horizontal samples without exceeding 576×180 per card.
         let sizes=crops.iter().map(|crop|{
-            if mask==0 {return SIZE;}
+            if preset==0&&mask==0 {return SIZE;}
             let aspect=(crop[2]*scene.size[0] as f32)/(crop[3]*scene.size[1] as f32);
-            let width=((aspect*180./32.).round() as i32*32).clamp(224,576);
-            [width,180]
+            let height=if preset==0{180}else{224};
+            let width=((aspect*height as f32/32.).round() as i32*32).clamp(192,576);
+            [width,height]
         }).collect::<Vec<_>>();
         let allocate=self.textures.len()!=count||self.textures.iter().zip(&sizes).any(|((_,old),new)|old!=new);
         if allocate { self.clear(gl,ui); }

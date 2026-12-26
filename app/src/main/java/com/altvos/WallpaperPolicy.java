@@ -9,11 +9,12 @@ final class WallpaperPolicy {
     // Sample bounded, distant TV text regions. Pixel data never leaves this device.
     interface PixelReader { int rgb(int x,int y) throws java.io.IOException; }
     private static final int LAYOUT_GRID=64,LAYOUT_BASE=24,CLOCK_BASE=LAYOUT_BASE+LAYOUT_GRID*2;
+    private static final int GRID_BASE=CLOCK_BASE+4,GRID_X=32,GRID_Y=18;
     private static final int[][] INK_REGIONS = {{20,80,10,35},{35,65,91,97},{78,98,4,12}};
     static int[] foregroundLuma(int w,int h,PixelReader read) throws java.io.IOException {
         // First three samples serve the clock/footer. The next 20 cover
         // each 1..4-card row with and without centered clock using native geometry.
-        int[] out=new int[CLOCK_BASE+4];
+        int[] out=new int[GRID_BASE+GRID_X*GRID_Y];
         if(w<=0||h<=0)return out;
         for(int i=0;i<INK_REGIONS.length;i++){
             int[] r=INK_REGIONS[i]; int total=0;
@@ -78,6 +79,19 @@ final class WallpaperPolicy {
                 sum+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
             }
             out[CLOCK_BASE+i]=sum/21;
+        }
+        // A tiny 2-D luma grid is computed only while decoding/restoring a
+        // wallpaper. Arbitrarily moved or tall cards can then adapt ink
+        // without retaining bitmaps, reading GL, or doing I/O on D-pad input.
+        for(int gy=0;gy<GRID_Y;gy++)for(int gx=0;gx<GRID_X;gx++){
+            int sum=0;
+            for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
+                int px=Math.min(w-1,Math.max(0,(int)(w*(gx+(dx==0?.25f:.75f))/GRID_X)));
+                int py=Math.min(h-1,Math.max(0,(int)(h*(gy+(dy==0?.25f:.75f))/GRID_Y)));
+                int rgb=read.rgb(px,py);
+                sum+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
+            }
+            out[GRID_BASE+gy*GRID_X+gx]=sum/4;
         }
         return out;
     }
@@ -146,8 +160,27 @@ final class WallpaperPolicy {
         int median=count%2==1?luma[count/2]:(luma[count/2-1]+luma[count/2])/2;
         return bright*4>=count*3&&median>=1500;
     }
+    static int widgetForegroundMaskGrid(int[] raw,int dim,int count,int position,boolean shown,int code){
+        if(count<1||count>4||raw.length<GRID_BASE+GRID_X*GRID_Y)return 0;
+        float top=!shown||position==2||position==1?1.28f:position==5||position==8?2.65f:3.55f;
+        float cw=(16f-1.50f-3*.18f)/4, ch=(6.10f-top-.18f)/2;
+        int factor=10-Math.max(0,Math.min(5,dim)),mask=0;
+        for(int i=0;i<count;i++){
+            int slot=(code>>(6*i))&63, x=slot&3,y=(slot>>2)&1,shape=(slot>>3)&7;
+            int sw=shape==4?4:shape==3?3:shape==0?1:2,sh=shape==2||shape==3?2:1;
+            if(shape>4||x+sw>4||y+sh>2)continue;
+            float left=.75f+x*(cw+.18f),upper=top+y*(ch+.18f),width=sw*cw+(sw-1)*.18f,height=sh*ch+(sh-1)*.18f;
+            int sum=0,n=0;
+            for(int gy=0;gy<GRID_Y;gy++)for(int gx=0;gx<GRID_X;gx++){
+                float xx=16f*(gx+.5f)/GRID_X,yy=9f*(gy+.5f)/GRID_Y;
+                if(xx>=left+.10f*width&&xx<=left+.90f*width&&yy>=upper+.10f*height&&yy<=upper+.90f*height){sum+=raw[GRID_BASE+gy*GRID_X+gx];n++;}
+            }
+            if(n>0&&sum*factor/n>=1250)mask|=1<<i;
+        }
+        return mask;
+    }
     static boolean clockInkLayout(int[] raw,int dim,int position){
-        int index=position==7?CLOCK_BASE+3:position==1?2:position>=3&&position<=5?CLOCK_BASE+position-3:0;
+        int index=position==7?CLOCK_BASE+3:position==1?2:position==9?CLOCK_BASE:position==10?CLOCK_BASE+1:position>=3&&position<=5?CLOCK_BASE+position-3:0;
         int factor=10-Math.max(0,Math.min(5,dim));
         return raw.length>index&&raw[index]*factor>=1400;
     }

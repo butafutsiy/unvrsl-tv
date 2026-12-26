@@ -10,6 +10,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.text.format.DateFormat;
 import java.util.Date;
+import java.io.File;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -90,6 +91,9 @@ public final class LauncherActivity extends NativeActivity {
     public boolean wallpaperClockInkLayout(int position){return walls!=null&&walls.clockInkLayout(position);}
     public int wallpaperWidgetInkLayout(int count,boolean centered,int wideMask,int alignment){
         return walls==null?0:walls.widgetForegroundMaskLayout(count,centered,wideMask,alignment);
+    }
+    public int wallpaperWidgetGridInk(int count,int position,boolean shown,int code){
+        return walls==null?0:walls.widgetForegroundMaskGrid(count,position,shown,code);
     }
     public boolean wallpaperWidgetRowDarkLayout(int count,boolean centered,int wideMask,int alignment){
         return walls!=null&&walls.widgetRowDarkLayout(count,centered,wideMask,alignment);
@@ -179,6 +183,7 @@ public final class LauncherActivity extends NativeActivity {
         return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction);
     }
     public int settingsFlags() { return settings().flags(); }
+    public int motionFlags() { return settings().motionFlags(); }
 
     static final class AppEntry {
         final String packageName;
@@ -285,7 +290,8 @@ public final class LauncherActivity extends NativeActivity {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
             ActivityOptions transition = ActivityOptions.makeCustomAnimation(
-                    this, R.anim.app_enter, R.anim.launcher_hold);
+                    this, settings().motionValue(MotionPolicy.MODE)==1?R.anim.app_enter_fast:R.anim.app_enter,
+                    settings().motionValue(MotionPolicy.MODE)==1?R.anim.launcher_hold_fast:R.anim.launcher_hold);
             getApplicationContext().startActivity(intent, transition.toBundle());
             return true;
         } catch (ActivityNotFoundException | SecurityException unavailable) {
@@ -386,6 +392,9 @@ public final class LauncherActivity extends NativeActivity {
 
     // Only the local "Me" photo, and only after explicit opt-in.
     public int[] profilePhoto() {
+        int style=settings().motionValue(MotionPolicy.AVATAR);
+        if(style==MotionPolicy.PHONE_AVATAR)return readPhoneAvatar();
+        if(style!=0)return null;
         if (!getSharedPreferences("unvrsl_altvos_v040", MODE_PRIVATE).getBoolean("photo", false)
                 || checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             return null;
@@ -398,6 +407,34 @@ public final class LauncherActivity extends NativeActivity {
             Bitmap.createScaledBitmap(bitmap, 96, 96, true).getPixels(pixels, 0, 96, 0, 0, 96, 96);
             return pixels;
         } catch (java.io.IOException | RuntimeException unavailable) { return null; }
+    }
+
+    private File phoneAvatar(){return new File(getFilesDir(),"phone-avatar.jpg");}
+    boolean hasPhoneAvatar(){return phoneAvatar().isFile();}
+    private int[] readPhoneAvatar(){
+        Bitmap bitmap=null;
+        try{
+            bitmap=android.graphics.BitmapFactory.decodeFile(phoneAvatar().getPath());
+            if(bitmap==null||bitmap.getWidth()!=96||bitmap.getHeight()!=96)return null;
+            int[] pixels=new int[96*96];bitmap.getPixels(pixels,0,96,0,0,96,96);return pixels;
+        }catch(RuntimeException unavailable){return null;}
+        finally{if(bitmap!=null)bitmap.recycle();}
+    }
+    synchronized boolean importPhoneAvatar(File staged){
+        if(appearancePreviewActive()||staged==null||!staged.isFile())return false;
+        // Sanitized image is already in this private directory; rename replaces
+        // only the avatar slot, never the existing wallpaper/photo album.
+        if(!staged.renameTo(phoneAvatar()))return false;
+        appearance().put(false,MotionPolicy.AVATAR,MotionPolicy.PHONE_AVATAR);
+        walls.changed.set(true);return true;
+    }
+    synchronized boolean clearPhoneAvatar(){
+        if(appearancePreviewActive())return false;
+        File file=phoneAvatar();
+        if(file.exists()&&!file.delete())return false;
+        if(settings().motionValue(MotionPolicy.AVATAR)==MotionPolicy.PHONE_AVATAR)
+            appearance().put(false,MotionPolicy.AVATAR,0);
+        walls.changed.set(true);return true;
     }
 
     public void requestPhoto() {

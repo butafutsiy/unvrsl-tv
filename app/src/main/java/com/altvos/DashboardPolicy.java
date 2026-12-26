@@ -63,11 +63,11 @@ final class DashboardPolicy {
     static int nextClockPosition(boolean shown,boolean center,int direction){return Math.floorMod(clockPosition(shown,center)+(direction<0?-1:1),3);}
     // Independent positional presets; retain the old clock/center flags so
     // updates from code26 reopen exactly where the user left the clock.
-    static final int[] CLOCK_POSITIONS={0,6,3,4,5,1,7,2};
-    static boolean largeClock(int position){return position==0||position==3||position==4||position==6||position==7;}
+    static final int[] CLOCK_POSITIONS={0,6,3,9,4,10,5,8,1,7,2};
+    static boolean largeClock(int position){return position==0||position==3||position==4||position==6||position==7||position==9||position==10;}
     static int clockPosition(boolean shown,boolean center,int raw){
         if(!shown)return 2;
-        if(raw>=0&&raw<=7&&raw!=2&&largeClock(raw)==center)return raw;
+        if(raw>=0&&raw<=10&&raw!=2&&largeClock(raw)==center)return raw;
         return clockPosition(shown,center);
     }
     static int nextClockPosition(boolean shown,boolean center,int raw,int direction){

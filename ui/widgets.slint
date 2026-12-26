@@ -1,5 +1,5 @@
 // Reuses the original launcher tile mask and restrained glass highlight.
-export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string }
+export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string, lines:string, format:int, note-align:int, note-size:int, line-count:int }
 
 // One glyph pass, no offset duplicates. Every widget uses the same glass
 // material; auto ink follows local wallpaper, explicit ink follows the row.
@@ -9,9 +9,11 @@ component WidgetCopy inherits Rectangle {
     in property <length> type-size;
     in property <int> type-weight:400;
     in property <bool> multiline:false;
+    in property <int> text-align:0;
+    in property <bool> top-align:false;
     clip:true;
     Text {text:root.copy;color:root.ink;font-size:root.type-size;font-weight:root.type-weight;
-        width:parent.width;height:parent.height;vertical-alignment:center;wrap:root.multiline?word-wrap:no-wrap;overflow:elide;}
+        width:parent.width;height:parent.height;vertical-alignment:root.top-align?top:center;horizontal-alignment:root.text-align==1?center:root.text-align==2?right:left;wrap:root.multiline?word-wrap:no-wrap;overflow:elide;}
 }
 
 export component Dashboard inherits Rectangle {
@@ -26,6 +28,21 @@ export component Dashboard inherits Rectangle {
     in property <bool> global-dark:false;
     in property <[DashboardCard]> cards;
     in property <[int]> sizes;
+    in property <int> grid-preset:0;
+    in property <bool> editing-grid:false;
+    in property <[int]> grid-cells;
+    property <bool> grid-active:grid-preset!=0;
+    pure function grid-cell(index:int)->int{return index>=0&&index<grid-cells.length?grid-cells[index]:0;}
+    pure function cell-x(index:int)->int{return mod(grid-cell(index),4);}
+    pure function cell-y(index:int)->int{return mod(floor(grid-cell(index)/4.0),2);}
+    pure function cell-shape(index:int)->int{return floor(grid-cell(index)/8.0);}
+    pure function span-x(index:int)->int{return cell-shape(index)==4?4:cell-shape(index)==3?3:cell-shape(index)==0?1:2;}
+    pure function span-y(index:int)->int{return cell-shape(index)==2||cell-shape(index)==3?2:1;}
+    // Geometry matches src/widget_geometry.rs and 2D wallpaper ink samples.
+    property <length> grid-gap:u*0.18;
+    property <length> grid-top:u*(clock-position==2||clock-position==1?0.18:clock-position==5||clock-position==8?1.55:2.45);
+    property <length> grid-cell-width:(self.width-u*1.50-3*grid-gap)/4;
+    property <length> grid-cell-height:(u*5.00-grid-top-grid-gap)/2;
     in property <int> alignment:1;
     in property <int> glass-style:0;
     in property <bool> center-clock;
@@ -57,15 +74,15 @@ export component Dashboard inherits Rectangle {
 
     // Large anchoring never moves the row of cards: the same reserved clock
     // band is used for center, lower-center, left and right at every scale.
-    property <bool> compact-clock:clock-position==5;
+    property <bool> compact-clock:clock-position==5||clock-position==8;
     property <string> clock-family:clock-style==3 ? "Roboto Condensed" : clock-style==4 || clock-style==8 ? "Droid Sans Mono" : "";
     property <int> clock-weight:clock-style==1 ? 300 : clock-style==7 ? 400 : clock-style==2 || clock-style==3 || clock-style==8 ? 700 : 500;
     if root.center-clock || root.compact-clock: Rectangle {
-        property <bool> align-left:root.clock-position==3 || root.compact-clock;
-        property <bool> align-right:root.clock-position==4;
-        property <bool> low:root.clock-position==6;
+        property <bool> align-left:root.clock-position==3 || root.clock-position==9 || root.clock-position==5;
+        property <bool> align-right:root.clock-position==4||root.clock-position==10;
+        property <bool> low:root.clock-position==6||root.clock-position==9||root.clock-position==10;
         property <bool> compact:root.compact-clock;
-        x:align-left ? root.u*0.75 : align-right ? root.width - self.width - root.u*0.75 : 0px;
+        x:align-left ? root.u*0.75 : align-right ? root.width - self.width - root.u*0.75 : (root.width-self.width)/2;
         y:low ? root.u*0.19 : compact ? 0px : root.u*0.05;
         width:compact ? root.u*5.00 : (align-left || align-right) ? root.u*7.0 : root.width;
         height:compact ? root.u*1.35 : low ? root.u*2.18 : root.u*2.35;
@@ -87,25 +104,46 @@ export component Dashboard inherits Rectangle {
             wrap:no-wrap;overflow:elide;
         }
     }
+    for slot in [0,1,2,3,4,5,6,7]: Rectangle {
+        visible:root.grid-active&&root.editing-grid;
+        x:root.u*0.75+mod(slot,4)*(root.grid-cell-width+root.grid-gap);
+        y:root.grid-top+floor(slot/4.0)*(root.grid-cell-height+root.grid-gap);
+        width:root.grid-cell-width;height:root.grid-cell-height;
+        border-width:max(1px,root.u*0.006);
+        border-radius:root.u*0.13;
+        border-color:root.global-dark?#20304070:#ffffff70;
+        background:transparent;
+    }
     for card[i] in root.cards: Rectangle {
         property <bool> current:i==root.selected;
         property <float> focus-level:current?1:0;
         animate focus-level { duration:155ms; easing:ease-out; }
-        property <length> base-width:root.card-width*root.weight(i);
-        property <bool> compact-card:root.compact(i);
+        property <length> base-width:root.grid-active?root.grid-cell-width*root.span-x(i)+root.grid-gap*(root.span-x(i)-1):root.card-width*root.weight(i);
+        property <length> base-height:root.grid-active?root.grid-cell-height*root.span-y(i)+root.grid-gap*(root.span-y(i)-1):root.card-height;
+        property <bool> compact-card:root.grid-active?base-width<root.u*3.0:root.compact(i);
         property <length> card-pad:compact-card?root.u*0.17:root.u*0.23;
         // Keep focus growth smaller than the available gap, even if adjacent
         // wide cards cross-fade focus at the same time.
-        property <float> scale:1 + min(0.045,root.u*0.162/max(1px,base-width))*focus-level;
+        property <float> scale:1 + min(0.045,root.u*0.162/max(1px,max(base-width,base-height)))*focus-level;
         property <bool> bright:focus-level>0.18;
         property <bool> local-dark:root.auto-ink && root.adaptive-ink && i<root.dark-inks.length ? root.dark-inks[i] : root.global-dark;
         property <color> ink:(bright || local-dark)?#17242d:#ffffffed;
         property <color> secondary:(bright || local-dark)?#34434c:#ffffffdf;
-        width:base-width*scale;height:root.card-height*scale;clip:true;
-        x:root.row-left+root.preceding-weight(i)*root.card-width+i*root.u*0.18+(base-width - self.width)/2;
-        y:root.u*(root.center-clock?2.45:1.55)+(root.card-height - self.height)/2;
+        width:base-width*scale;height:base-height*scale;clip:true;
+        x:(root.grid-active ? root.u*0.75+root.cell-x(i)*(root.grid-cell-width+root.grid-gap) : root.row-left+root.preceding-weight(i)*root.card-width+i*root.u*0.18)+(base-width - self.width)/2;
+        y:(root.grid-active ? root.grid-top+root.cell-y(i)*(root.grid-cell-height+root.grid-gap) : root.u*(root.center-clock?2.45:1.55))+(base-height - self.height)/2;
+        property <float> copy-scale:min(1,base-height/(root.u*1.62));
         property <bool> has-art:card.id=="spotify" && root.spotify-artwork.width>0 && !compact-card;
-        property <length> text-edge:has-art ? root.u*1.22 : card-pad;
+        property <length> art-size:has-art ? min(root.u*(self.height>=root.u*2.15?1.38:0.80)*copy-scale,self.width*0.38) : 0px;
+        property <length> text-edge:has-art ? card-pad+art-size+root.u*0.19*copy-scale : card-pad;
+        // Geometry is owned by the layout engine. Select rich presentation
+        // only when the actual card has sufficient vertical room.
+        property <bool> rich:self.height>=root.u*2.15 && card.lines!="";
+        property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news") && card.format>0));
+        property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
+        property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
+        property <length> footer-y:self.rich ? self.height-root.u*0.39 : root.u*1.20*copy-scale;
+        property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
         // The original mask remains behind the optical image as a fail-safe
         // for drivers that advertise a texture but return transparent pixels.
@@ -116,27 +154,37 @@ export component Dashboard inherits Rectangle {
         if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
         if !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
         WidgetCopy {
-            x:parent.card-pad;y:root.u*0.17;width:parent.width - 2*parent.card-pad;height:root.u*0.33;
-            copy:card.title;ink:parent.secondary;type-size:root.u*(parent.compact-card?0.21:0.225);type-weight:600;
+            x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:parent.width - 2*parent.card-pad;height:root.u*0.33*parent.copy-scale;
+            copy:card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.21:0.225);type-weight:600;
         }
         if self.has-art: Rectangle {
-            x:root.u*0.23;y:root.u*0.56; width:root.u*0.80;height:self.width;clip:true;border-radius:root.u*0.095;
+            x:parent.card-pad;y:root.u*0.56*parent.copy-scale; width:parent.art-size;height:self.width;clip:true;border-radius:root.u*0.095;
             Image {source:root.spotify-artwork;width:parent.width;height:parent.height;image-fit:cover;}
         }
-        WidgetCopy {
+        if !self.rich-list: WidgetCopy {
             // The font's line height is larger than its nominal point size.
             // Reserve enough height even on the 720p TV canvas so elision
             // never suppresses a short temperature (e.g. -30°).
-            x:parent.text-edge;y:root.u*0.53;width:parent.width - self.x - parent.card-pad;
-            height:root.u*0.66;copy:card.value;ink:parent.ink;
-            multiline:(parent.compact-card && (card.id=="notes" || card.id=="news" || card.id=="media" || card.id=="spotify")) || (root.wide(i) && (card.id=="news" || card.id=="media" || card.id=="notes") && parent.base-width>=root.u*3.8);
-            type-size:root.u*(self.multiline?0.235:card.id=="weather"?0.39:card.id=="rates"?(parent.compact-card?0.29:0.35):parent.compact-card?0.25:0.29);
+            x:parent.text-edge;y:root.u*0.53*parent.copy-scale;width:parent.width - self.x - parent.card-pad;
+            height:parent.value-height;copy:card.value;ink:parent.ink;
+            text-align:card.id=="notes"?card.note-align:0;
+            multiline:(card.id=="news" && (parent.rich || card.format==3)) || (parent.compact-card && (card.id=="notes" || card.id=="news" || card.id=="media" || card.id=="spotify")) || (root.wide(i) && (card.id=="news" || card.id=="media" || card.id=="notes") && parent.base-width>=root.u*3.8);
+            type-size:root.u*parent.copy-scale*(self.multiline?0.235:card.id=="weather"?0.39:card.id=="rates"?(parent.compact-card?0.29:0.35):parent.compact-card?0.25:0.29)*(card.id=="notes"?parent.note-scale:1);
             type-weight:600;
         }
+        if self.rich: WidgetCopy {
+            x:parent.text-edge;y:parent.lines-start;width:parent.width-self.x-parent.card-pad;
+            height:max(0px,parent.footer-y-self.y-root.u*0.06);copy:card.lines;ink:parent.ink;
+            multiline:card.id=="notes";
+            text-align:card.id=="notes"?card.note-align:0;top-align:true;
+            type-size:card.id=="notes"?root.u*0.26*parent.note-scale:
+                clamp(self.height/max(1,card.line-count)*0.78,root.u*0.15,root.u*0.235);
+            type-weight:card.id=="notes"?500:400;
+        }
         WidgetCopy {
-            x:parent.text-edge;y:root.u*1.20;width:parent.width - self.x - parent.card-pad;height:root.u*0.26;
+            x:parent.text-edge;y:parent.footer-y;width:parent.width - self.x - parent.card-pad;height:root.u*0.26*parent.copy-scale;
             copy:card.status==""?card.detail:parent.compact-card?card.status:card.status+" · "+card.detail;
-            ink:parent.secondary;type-size:root.u*0.18;
+            ink:parent.secondary;type-size:root.u*0.18*parent.copy-scale;
         }
         TouchArea {clicked => { root.choose(i); }}
     }

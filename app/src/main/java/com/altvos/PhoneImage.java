@@ -7,6 +7,12 @@ import java.io.*;
 /** Validate, crop, rotate and recompress; original metadata never reaches private storage. */
 final class PhoneImage {
     static File sanitize(byte[] bytes, String mime, File dir) throws IOException {
+        return sanitize(bytes,mime,dir,1920,1080,"phone-wall-");
+    }
+    static File sanitizeAvatar(byte[] bytes, String mime, File dir) throws IOException {
+        return sanitize(bytes,mime,dir,96,96,"phone-avatar-");
+    }
+    private static File sanitize(byte[] bytes,String mime,File dir,int w,int h,String prefix) throws IOException {
         if (bytes.length==0 || bytes.length>PhoneProtocol.MAX_IMAGE) throw new IOException("size");
         if (!"image/jpeg".equals(mime) && !"image/png".equals(mime) && !"image/webp".equals(mime)) throw new IOException("type");
         BitmapFactory.Options opts=new BitmapFactory.Options();
@@ -20,12 +26,11 @@ final class PhoneImage {
         } catch (IOException | RuntimeException ignored) { }
         opts.inJustDecodeBounds=false;
         opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
-        opts.inSampleSize=WallpaperPolicy.sample(opts.outWidth,opts.outHeight,1920);
+        opts.inSampleSize=WallpaperPolicy.sample(opts.outWidth,opts.outHeight,Math.max(384,Math.max(w,h)));
         Bitmap source=null, dest=null; File temp=null;
         try {
             source=BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
             if(source==null) throw new IOException("invalid image");
-            final int w=1920,h=1080;
             dest=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
             Canvas canvas=new Canvas(dest);
             canvas.drawColor(Color.BLACK);
@@ -43,7 +48,7 @@ final class PhoneImage {
                 case ExifInterface.ORIENTATION_ROTATE_270: canvas.rotate(-90); break;
             }
             canvas.drawBitmap(source,-source.getWidth()/2f,-source.getHeight()/2f,new Paint(Paint.FILTER_BITMAP_FLAG));
-            temp=File.createTempFile("phone-wall-",".part",dir);
+            temp=File.createTempFile(prefix,".part",dir);
             try(FileOutputStream out=new FileOutputStream(temp)) {
                 if(!dest.compress(Bitmap.CompressFormat.JPEG,90,out)) throw new IOException("encode");
                 out.getFD().sync();

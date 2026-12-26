@@ -104,5 +104,16 @@ public final class WallpaperPolicyTest {
         }
         assert WallpaperPolicy.widgetForegroundMaskLayout(new int[24],0,4,true,1,0)==0;
         System.out.println("Wallpaper policy tests passed");
+        // A true 2x2 left card and two right-row cards sample their own
+        // region of the wallpaper, regardless of provider order or size.
+        for(int width:new int[]{1280,1920}){
+            int height=width*9/16;
+            int[] half=WallpaperPolicy.foregroundLuma(width,height,(x,y)->x<width/2?0xffffff:0x101419);
+            int slots=16|(10<<6)|(14<<12);
+            assert WallpaperPolicy.widgetForegroundMaskGrid(half,0,3,8,true,slots)==1;
+            int[] top=WallpaperPolicy.foregroundLuma(width,height,(x,y)->y<height*.485?0xffffff:0x101419);
+            assert (WallpaperPolicy.widgetForegroundMaskGrid(top,0,3,8,true,slots)&2)==2;
+            assert (WallpaperPolicy.widgetForegroundMaskGrid(top,0,3,8,true,slots)&4)==0;
+        }
     }
 }

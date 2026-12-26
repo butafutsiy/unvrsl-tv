@@ -1,0 +1,52 @@
+package com.altvos;
+
+/** Visual, bounded user choices; no Android intents or private data. */
+final class MotionPolicy {
+    static final String LABELS="dock_labels", ZOOM="dock_scale", MODE="motion_mode",
+            AVATAR="avatar_style", SHAPE="avatar_shape";
+    static final int PHONE_AVATAR=6;
+    static final int HIDDEN_AVATAR=5;
+    private static final String[] LABEL_OPTIONS={"Скрыты","При выборе","Всегда"};
+    private static final String[] ZOOM_OPTIONS={"Без увеличения","+3%","+6%","+12%","+22%"};
+    private static final String[] MODE_OPTIONS={"Плавный","Быстрый"};
+    private static final String[] AVATAR_OPTIONS={"Как сейчас / Android","Минимализм","Персонаж","Робот","Кот","Скрыть фото","Фото с телефона"};
+    private static final String[] SHAPE_OPTIONS={"Круг","Скруглённый квадрат"};
+    static String key(String action){
+        switch(action){
+            case "motion:labels":return LABELS;
+            case "motion:scale":return ZOOM;
+            case "motion:mode":return MODE;
+            case "motion:avatar":return AVATAR;
+            case "motion:shape":return SHAPE;
+            default:return "";
+        }
+    }
+    static boolean allowed(String key){return options(key).length>0;}
+    static boolean actionAllowed(String action){return allowed(key(action));}
+    private static String[] options(String key){
+        switch(key){
+            case LABELS:return LABEL_OPTIONS;
+            case ZOOM:return ZOOM_OPTIONS;
+            case MODE:return MODE_OPTIONS;
+            case AVATAR:return AVATAR_OPTIONS;
+            case SHAPE:return SHAPE_OPTIONS;
+            default:return new String[0];
+        }
+    }
+    static int defaultValue(String key){
+        return LABELS.equals(key)?1:ZOOM.equals(key)?2:0;
+    }
+    static int value(String key,int raw){
+        return raw>=0&&raw<options(key).length?raw:defaultValue(key);
+    }
+    static String label(String key,int raw){return options(key)[value(key,raw)];}
+    static int next(String key,int raw,int direction){
+        if(!allowed(key))throw new IllegalArgumentException("Invalid motion key");
+        return Math.floorMod(value(key,raw)+(direction<0?-1:1),options(key).length);
+    }
+    // Distinct JNI snapshot; never overload the legacy flag bits or dashboard masks.
+    static int snapshot(int labels,int zoom,int mode,int avatar,int shape){
+        return value(LABELS,labels)|(value(ZOOM,zoom)<<2)|(value(MODE,mode)<<5)
+                |(value(AVATAR,avatar)<<6)|(value(SHAPE,shape)<<9);
+    }
+}
