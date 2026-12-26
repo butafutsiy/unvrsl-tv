@@ -99,8 +99,14 @@ def check_weather():
     crop=im.crop((int(w*.832),int(h*.725),int(w*.963),int(h*.774)))
     text=ocr_img(crop.resize((crop.width*4,crop.height*4)),"weather-format-value",psm="7")
     req(re.search(r"7\s*дн",text) is not None,"Seven-day format not visibly selected: "+text)
-    close_to_home();txt=snap_ocr("large-weather-seven-day",2)
-    req("погода" in txt,"No weather card on native home: "+txt)
+    close_to_home();im=frame("large-weather-seven-day",2)
+    txt=ocr_img(im,"large-weather-seven-day")
+    # The seven-day fixture is a 2x2 card at column 0, row 0.
+    # Its title is visibly present even when full-frame OCR drops "По".
+    w,h=im.size
+    crop=im.crop((int(w*.053),int(h*.309),int(w*.24),int(h*.351)))
+    title=ocr_img(crop.resize((crop.width*4,crop.height*4)),"weather-card-title",lang="rus",psm="7")
+    req("погода" in title,"No weather card on native home: "+title)
     # Full row OCR can miss punctuation. Require several distinct date labels,
     # not mere presence of the title or preference alone.
     normalized=re.sub(r"\s*([.,/])\s*",r"\1",txt).replace(",",".").replace("/",".")

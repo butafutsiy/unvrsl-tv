@@ -42,7 +42,10 @@ public final class DashboardGridTest {
         assert DashboardGrid.x(DashboardGrid.resolve(info,moved).get("weather"))==1;
         assert DashboardGrid.edit(info,moved,"weather","x",1)!=null;
         String down=DashboardGrid.edit(info,moved,"weather","y",1);
-        if(down!=null)valid(info,DashboardGrid.resolve(info,down));
+        assert "weather=5,rates=8,news=14".equals(down) : down;
+        valid(info,DashboardGrid.resolve(info,down));
+        String restored=DashboardGrid.edit(info,down,"weather","y",-1);
+        assert "weather=1,rates=10,news=14".equals(restored) : restored;
         // A solitary widget can use absolutely every documented shape.
         List<String> only=Arrays.asList("notes");
         String single="";

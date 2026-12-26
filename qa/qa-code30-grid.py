@@ -64,8 +64,9 @@ def title_at(im,x,y,token,tag):
         min(w,int(left+2.55*u)),min(h,int(top+.53*u))))
     zoom=crop.resize((crop.width*4,crop.height*4))
     stamp=tag+"-"+str(time.monotonic_ns())
-    words=ocr_img(zoom,stamp,psm="7")
-    if token not in words:words+="\n"+ocr_img(zoom,stamp+"-sparse",psm="11")
+    lang="eng" if token.isascii() else "rus"
+    words=ocr_img(zoom,stamp,lang=lang,psm="7")
+    if token not in words:words+="\n"+ocr_img(zoom,stamp+"-sparse",lang=lang,psm="11")
     req(token in words,"No physical card title at cell "+str((x,y))+": "+words)
 
 def resize_and_move():
@@ -87,19 +88,19 @@ def resize_and_move():
     key("DPAD_UP",.7)
     im=frame("preview-weather-moved-column-"+str(time.monotonic_ns()),1)
     title_at(im,1,0,"погода","moved-weather")
-    # Move down then back up; all neighbors must retain their shapes and
-    # reflow where feasible. Here bottom row is full, so movement is rejected
-    # without persisting or breaking the valid grid.
+    # Move down into the full bottom row. DashboardGrid's deterministic
+    # reflow moves the 2x1 rates card to the free left part of row 0;
+    # moving weather back then moves rates right to avoid a new collision.
     key("DPAD_RIGHT",.25);key("DPAD_UP",.6)
     im=frame("preview-vertical-request-"+str(time.monotonic_ns()),1)
-    # To keep this fixture deterministic, if vertical move succeeds, undo it.
-    # Actual renderer determines which cell holds weather.
-    try:
-        title_at(im,1,0,"погода","vertical-blocked")
-    except RuntimeError:
-        title_at(im,1,1,"погода","vertical-moved")
-        key("DPAD_DOWN",.6)
-        title_at(frame("preview-vertical-restored",1),1,0,"погода","vertical-restored")
+    title_at(im,1,1,"погода","vertical-moved")
+    title_at(im,0,0,"курсы","vertical-rates-reflow")
+    title_at(im,2,1,"новости","vertical-news")
+    key("DPAD_DOWN",.6)
+    restored=frame("preview-vertical-restored",1)
+    title_at(restored,1,0,"погода","vertical-restored")
+    title_at(restored,2,0,"курсы","vertical-rates-restored")
+    title_at(restored,2,1,"новости","vertical-news-restored")
     # Current focus chip 3. Explicit apply: four Right gestures to chip 7.
     return 3
 
@@ -112,7 +113,7 @@ def verify_home(expected_size):
     close_to_home();launch()
     im=frame("custom-grid-"+str(expected_size[0])+"-"+str(time.monotonic_ns()),2,expected_size)
     title_at(im,1,0,"погода","persistent-weather")
-    title_at(im,0,1,"курсы","persistent-rates")
+    title_at(im,2,0,"курсы","persistent-rates")
     title_at(im,2,1,"новости","persistent-news")
 
 def main():
@@ -175,7 +176,7 @@ def main():
     p=layout_prefs()
     req(p.get("grid_preset")=="5","Edited grid was not applied as custom")
     expected=p.get("grid_cells","")
-    req("weather=1" in expected and "rates=12" in expected and "news=14" in expected,"Unexpected saved cells: "+expected)
+    req(expected=="weather=1,rates=10,news=14","Unexpected saved cells: "+expected)
     req(p.get("note")=="Grid30Note","Note lost on preset apply")
     verify_home((1280,720))
     shell("am","force-stop",PKG);launch();frame("cold-custom-grid",2)
