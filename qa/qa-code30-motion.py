@@ -50,29 +50,71 @@ def leftmost():
     for _ in range(6):key("DPAD_LEFT",.12)
     req(fg(PKG),"focus navigation launched a package")
 
-def focus_dock_slot(slot,count):
-    # At zero magnification the actual native focus outline is a bright
-    # horizontal stroke on the tile's top edge. Confirm the selected slot
-    # visually before pressing OK (the old blind left sequence hit Camera).
-    for attempt in range(count+6):
-        im=frame("motion-focus-slot-"+str(time.monotonic_ns()),.65)
-        w,h=im.size
-        u=min(w/16,h/9);step=298*u/120
-        scores=[]
-        for i in range(count):
-            center=w/2+(i-(count-1)/2)*step
-            xs=range(int(center-.56*u),int(center+.56*u)+1)
-            scores.append(max(sum(min(im.getpixel((x,y)))>233 for x in xs)/len(xs)
-                for y in range(int(h*.739),int(h*.750))))
-        seen=max(range(count),key=lambda i:scores[i])
-        if scores[seen]>.70 and sum(v>.70 for v in scores)==1:
-            if seen==slot:return im
-            key("DPAD_LEFT" if seen>slot else "DPAD_RIGHT",.7)
-            continue
-        heading=im.crop((0,0,int(w*.4),int(h*.15)))
-        txt=ocr_img(heading,"motion-focus-header-"+str(time.monotonic_ns()),psm="11")
-        key("BACK" if "приложения" in txt else "DPAD_DOWN",.7)
-    raise RuntimeError("Could not verify dock slot "+str(slot)+" ring scores "+repr(scores))
+def visible_dock_pills(im):
+    # With Always labels and 0% zoom, the dark native label bands are
+    # geometrically independent of the saved favorites. The AVD sometimes
+    # has six persisted package keys but only five visible apps. Never treat
+    # raw favorites array length/order as the actual rendered Dock.
+    w,h=im.size
+    u=min(w/16,h/9); step=298*u/120
+    y=round(h*.70)
+    runs=[]; start=None
+    for x in range(w):
+        dark=max(im.getpixel((x,y)))<125
+        if dark and start is None:start=x
+        elif not dark and start is not None:
+            if 1.65*u <= x-start <= 2.40*u:runs.append((start,x))
+            start=None
+    if not 1<=len(runs)<=6:return []
+    centers=[(a+b)/2 for a,b in runs]
+    expected=[w/2+(i-(len(runs)-1)/2)*step for i in range(len(runs))]
+    if any(abs(a-b)>u*.12 for a,b in zip(centers,expected)):return []
+    return runs
+
+def dock_ring_scores(im,pills):
+    w,h=im.size;u=min(w/16,h/9)
+    scores=[]
+    for a,b in pills:
+        center=(a+b)/2
+        xs=range(int(center-.56*u),int(center+.56*u)+1)
+        scores.append(max(sum(min(im.getpixel((x,y)))>233 for x in xs)/len(xs)
+            for y in range(int(h*.739),int(h*.750))))
+    return scores
+
+def dock_label(im,pill,tag):
+    w,h=im.size;a,b=pill
+    crop=im.crop((a,int(h*.695),b,int(h*.725)))
+    text=ocr_img(crop.resize((crop.width*4,crop.height*4)),tag,lang="eng",psm="7")
+    return re.sub(r"[^a-z]","",text)
+
+def focus_dock_target(title):
+    # Clock/Calendar is a safe real launcher tile. Require its exact live
+    # title AND the actual unique white focus outline in that same slot
+    # before pressing OK. If settings left profile focused, one Down
+    # returns to the dock; in the library a single Back restores Home.
+    for attempt in range(14):
+        tag="motion-focus-slot-"+str(time.monotonic_ns())
+        im=frame(tag,.65)
+        pills=visible_dock_pills(im)
+        if pills:
+            labels=[dock_label(im,p,tag+"-label-"+str(i)) for i,p in enumerate(pills)]
+            scores=dock_ring_scores(im,pills)
+            chosen=[i for i,v in enumerate(scores) if v>.70]
+            matches=[i for i,l in enumerate(labels) if l==title]
+            req(len(matches)==1,"Visible safe app not uniquely found: "+repr(labels))
+            if len(chosen)==1:
+                if chosen==matches:return im
+                key("DPAD_LEFT" if chosen[0]>matches[0] else "DPAD_RIGHT",.7)
+            elif not chosen:
+                key("DPAD_DOWN",.7)
+            else:
+                raise RuntimeError("Ambiguous native focus outlines: "+repr(scores))
+        else:
+            w,h=im.size
+            txt=ocr_img(im.crop((0,0,int(w*.4),int(h*.15))),tag+"-header",psm="11")
+            req("приложения" in txt,"Expected dock or library: "+txt)
+            key("BACK",.7)
+    raise RuntimeError("Could not verify dock focus for "+title)
 
 def verify_version():
     observed=shell("dumpsys","package",PKG)
@@ -119,15 +161,15 @@ def main():
     after=frame("motion-robot-avatar",2)
     diff=sum(ImageStat.Stat(ImageChops.difference(before.crop(region),after.crop(region))).mean)/3
     req(diff>1,"avatar visual did not change")
-    # Select a real safe pinned app from package preferences. Prefer the
-    # fixture or an actual built-in Clock/Calendar (no camera/audio/network).
+    # Select a real built-in Clock/Calendar pinned app (no camera/audio/network).
     favorites=read_prefs().get("favorites","").splitlines()
-    safe=("qa.unvrsl.catalogfixture","com.google.android.deskclock","com.android.deskclock","com.google.android.calendar")
-    selected=next(((i,p) for target in safe for i,p in enumerate(favorites[:6]) if p==target),None)
-    req(selected is not None,"no safe pinned fixture/clock/calendar: "+repr(favorites))
-    slot,target=selected
+    safe=(("com.google.android.deskclock","clock"),("com.android.deskclock","clock"),
+          ("com.google.android.calendar","calendar"))
+    selected=next(((p,t) for p,t in safe if p in favorites),None)
+    req(selected is not None,"no safe pinned clock/calendar: "+repr(favorites))
+    target,title=selected
     for n in range(4):
-        focus_dock_slot(slot,min(6,len(favorites)))
+        focus_dock_target(title)
         req(fg(PKG),"focus moved out of Home")
         frame("motion-before-real-launch-"+str(n),.5)
         key("DPAD_CENTER",1);wait_fg(target)
