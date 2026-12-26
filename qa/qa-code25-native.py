@@ -162,10 +162,17 @@ def selected_label():
     # separate right-side value to make one-line OCR reliable.
     return ocr_img(crop.resize((crop.width*3,crop.height*3)), "focus-"+str(time.monotonic_ns()),psm="7")
 def seek_row(*tokens,limit=20):
-    for _ in range(limit):
-        lbl=selected_label()
-        if all(t.casefold() in lbl for t in tokens):return lbl
-        key("DPAD_DOWN",.5)
+    # A slow AVD may render the previous focus row at 500 ms. Scan both
+    # directions with a bounded longer settle; still require the real label.
+    for direction in ("DPAD_DOWN","DPAD_UP"):
+        repeated=0;last=None
+        for _ in range(limit):
+            lbl=selected_label()
+            if all(t.casefold() in lbl for t in tokens):return lbl
+            repeated=repeated+1 if lbl==last else 0
+            if repeated>=2:break
+            last=lbl
+            key(direction,.85)
     raise RuntimeError("Settings native focus could not reach "+str(tokens))
 def open_network():
     settings_open()

@@ -67,6 +67,16 @@ def title_at(im,x,y,token,tag):
     lang="eng" if token.isascii() else "rus"
     words=ocr_img(zoom,stamp,lang=lang,psm="7")
     if token not in words:words+="\n"+ocr_img(zoom,stamp+"-sparse",lang=lang,psm="11")
+    if token not in words:
+        # ES2 optical rim runs into the left of the title crop. Eliminate
+        # low-contrast glass strokes, not characters: the title must still
+        # OCR exactly within its own cell on high-contrast pixels.
+        from PIL import ImageOps
+        gray=ImageOps.grayscale(zoom)
+        bg=gray.getpixel((gray.width-2,gray.height//2))
+        binary=gray.point(lambda v: 0 if (v>185 if bg<128 else v<110) else 255)
+        words+="\n"+ocr_img(binary,stamp+"-contrast",lang=lang,psm="7")
+        if token not in words:words+="\n"+ocr_img(binary,stamp+"-contrast-word",lang=lang,psm="8")
     req(token in words,"No physical card title at cell "+str((x,y))+": "+words)
 
 def resize_and_move():

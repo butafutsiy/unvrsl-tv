@@ -50,6 +50,30 @@ def leftmost():
     for _ in range(6):key("DPAD_LEFT",.12)
     req(fg(PKG),"focus navigation launched a package")
 
+def focus_dock_slot(slot,count):
+    # At zero magnification the actual native focus outline is a bright
+    # horizontal stroke on the tile's top edge. Confirm the selected slot
+    # visually before pressing OK (the old blind left sequence hit Camera).
+    for attempt in range(count+6):
+        im=frame("motion-focus-slot-"+str(time.monotonic_ns()),.65)
+        w,h=im.size
+        u=min(w/16,h/9);step=298*u/120
+        scores=[]
+        for i in range(count):
+            center=w/2+(i-(count-1)/2)*step
+            xs=range(int(center-.56*u),int(center+.56*u)+1)
+            scores.append(max(sum(min(im.getpixel((x,y)))>233 for x in xs)/len(xs)
+                for y in range(int(h*.739),int(h*.750))))
+        seen=max(range(count),key=lambda i:scores[i])
+        if scores[seen]>.70 and sum(v>.70 for v in scores)==1:
+            if seen==slot:return im
+            key("DPAD_LEFT" if seen>slot else "DPAD_RIGHT",.7)
+            continue
+        heading=im.crop((0,0,int(w*.4),int(h*.15)))
+        txt=ocr_img(heading,"motion-focus-header-"+str(time.monotonic_ns()),psm="11")
+        key("BACK" if "приложения" in txt else "DPAD_DOWN",.7)
+    raise RuntimeError("Could not verify dock slot "+str(slot)+" ring scores "+repr(scores))
+
 def verify_version():
     observed=shell("dumpsys","package",PKG)
     req(re.search(r"versionCode=30(?:\D|$)",observed)!=None,"wrong installed version")
@@ -99,12 +123,11 @@ def main():
     # fixture or an actual built-in Clock/Calendar (no camera/audio/network).
     favorites=read_prefs().get("favorites","").splitlines()
     safe=("qa.unvrsl.catalogfixture","com.google.android.deskclock","com.android.deskclock","com.google.android.calendar")
-    selected=next(((i,p) for i,p in enumerate(favorites[:6]) if p in safe),None)
+    selected=next(((i,p) for target in safe for i,p in enumerate(favorites[:6]) if p==target),None)
     req(selected is not None,"no safe pinned fixture/clock/calendar: "+repr(favorites))
     slot,target=selected
     for n in range(4):
-        leftmost()
-        for _ in range(slot):key("DPAD_RIGHT",.15)
+        focus_dock_slot(slot,min(6,len(favorites)))
         req(fg(PKG),"focus moved out of Home")
         frame("motion-before-real-launch-"+str(n),.5)
         key("DPAD_CENTER",1);wait_fg(target)

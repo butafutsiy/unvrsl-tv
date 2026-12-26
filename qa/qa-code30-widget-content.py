@@ -41,7 +41,17 @@ def set_fixture_layout(id):
     """Only synthetic cache + layout fixture; do not modify note/format/rate selection."""
     req(shell("getprop","ro.kernel.qemu")=="1","Disposable emulator only")
     shell("am","force-stop",PKG)
-    run("adb","root");time.sleep(2);adb_uid("0")
+    # adbd can briefly return a nonzero restart result despite successfully
+    # changing UID. Retry transport only on the already-verified disposable AVD.
+    for attempt in range(3):
+        try:adb_short("root",timeout=20)
+        except (sp.TimeoutExpired,sp.CalledProcessError):pass
+        time.sleep(2)
+        try:adb_uid("0");break
+        except RuntimeError:
+            if attempt==2:raise
+            try:adb_short("reconnect",timeout=5)
+            except (sp.TimeoutExpired,sp.CalledProcessError):pass
     try:
         prefix="/data/user/0/"+PKG
         user=shell("stat","-c","%u",prefix)
@@ -74,7 +84,9 @@ def set_fixture_layout(id):
         for k in ("note","note_preview","weather_format","rates_format","rates_selection","note_size","note_align"):
             req(original.get(k)==committed.get(k),"Fixture unexpectedly edited UI preference "+k)
     finally:
-        run("adb","unroot");time.sleep(2);adb_uid("2000")
+        try:adb_short("unroot",timeout=20)
+        except (sp.TimeoutExpired,sp.CalledProcessError):pass
+        time.sleep(2);adb_uid("2000")
     launch();frame("fixture-"+id,2)
     return dates
 
