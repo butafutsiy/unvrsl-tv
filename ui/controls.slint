@@ -66,7 +66,7 @@ export component Avatar inherits Rectangle {
     }
     if root.style==3: Rectangle {
         width:parent.width*0.69;height:parent.height*0.55;
-        x:(parent.width-self.width)/2;y:parent.height*0.29;border-radius:self.height*0.20;background:#d6e8ed;
+        x:(parent.width - self.width)/2;y:parent.height*0.29;border-radius:self.height*0.20;background:#d6e8ed;
         Rectangle {x:parent.width*0.46;y:-parent.height*0.24;width:parent.width*0.08;height:parent.height*0.25;background:#d6e8ed;}
         Rectangle {x:parent.width*0.39;y:-parent.height*0.33;width:parent.width*0.22;height:self.width;border-radius:self.width/2;background:#ffd49d;}
         for i in [0,1]: Rectangle {x:parent.width*(0.18+i*0.43);y:parent.height*0.20;width:parent.width*0.25;height:parent.height*0.30;border-radius:self.height*0.25;background:#264b59;}
