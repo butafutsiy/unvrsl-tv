@@ -98,6 +98,13 @@ impl Panel {
         }
     }
 
+    pub(in crate::android::glass) fn invalidate(&mut self, ui: &Launcher) {
+        if self.last.take().is_some() {
+            ui.set_es2_panel_ready(false);
+            ui.set_panel_glass(Image::default());
+        }
+    }
+
     pub(in crate::android::glass) fn render(
         &mut self,
         wall: &BasicWall,

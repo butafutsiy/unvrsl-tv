@@ -41,8 +41,8 @@ export component Dashboard inherits Rectangle {
     // Geometry matches src/widget_geometry.rs and 2D wallpaper ink samples.
     property <length> grid-gap:u*0.18;
     property <length> grid-top:u*(clock-position==2||clock-position==1?0.18:clock-position==5||clock-position==8?1.55:2.45);
-    property <length> grid-cell-width:(self.width-u*1.50-3*grid-gap)/4;
-    property <length> grid-cell-height:(u*5.00-grid-top-grid-gap)/2;
+    property <length> grid-cell-width:(self.width - u*1.50 - 3*grid-gap)/4;
+    property <length> grid-cell-height:(u*5.00 - grid-top - grid-gap)/2;
     in property <int> alignment:1;
     in property <int> glass-style:0;
     in property <bool> center-clock;
@@ -82,7 +82,7 @@ export component Dashboard inherits Rectangle {
         property <bool> align-right:root.clock-position==4||root.clock-position==10;
         property <bool> low:root.clock-position==6||root.clock-position==9||root.clock-position==10;
         property <bool> compact:root.compact-clock;
-        x:align-left ? root.u*0.75 : align-right ? root.width - self.width - root.u*0.75 : (root.width-self.width)/2;
+        x:align-left ? root.u*0.75 : align-right ? root.width - self.width - root.u*0.75 : (root.width - self.width)/2;
         y:low ? root.u*0.19 : compact ? 0px : root.u*0.05;
         width:compact ? root.u*5.00 : (align-left || align-right) ? root.u*7.0 : root.width;
         height:compact ? root.u*1.35 : low ? root.u*2.18 : root.u*2.35;
@@ -142,7 +142,7 @@ export component Dashboard inherits Rectangle {
         property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news") && card.format>0));
         property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
         property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
-        property <length> footer-y:self.rich ? self.height-root.u*0.39 : root.u*1.20*copy-scale;
+        property <length> footer-y:self.rich ? self.height - root.u*0.39 : root.u*1.20*copy-scale;
         property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
         // The original mask remains behind the optical image as a fail-safe
@@ -173,8 +173,8 @@ export component Dashboard inherits Rectangle {
             type-weight:600;
         }
         if self.rich: WidgetCopy {
-            x:parent.text-edge;y:parent.lines-start;width:parent.width-self.x-parent.card-pad;
-            height:max(0px,parent.footer-y-self.y-root.u*0.06);copy:card.lines;ink:parent.ink;
+            x:parent.text-edge;y:parent.lines-start;width:parent.width - self.x - parent.card-pad;
+            height:max(0px,parent.footer-y - self.y - root.u*0.06);copy:card.lines;ink:parent.ink;
             multiline:card.id=="notes";
             text-align:card.id=="notes"?card.note-align:0;top-align:true;
             type-size:card.id=="notes"?root.u*0.26*parent.note-scale:

@@ -96,6 +96,13 @@ void main() {
             float combined = color.a + behind;
             color = vec4((color.rgb * color.a + veil.rgb * behind) / max(combined, .00001), combined);
         }
+        // Neutral, translucent main controls avoid a saturated stale
+        // texture tint while preserving the live wallpaper underneath.
+        // Quick lists and clock use their separate existing materials.
+        if (mode == 1.) {
+            color.rgb=vec3(dot(color.rgb,vec3(.2126,.7152,.0722)));
+            color.a*=mix(.94,.68,core);
+        }
         return;
     }
     // The standalone home clock retains its existing appearance.

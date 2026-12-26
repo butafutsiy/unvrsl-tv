@@ -55,11 +55,17 @@ void main() {
     shine *= shine;
     float rim = 1.-smoothstep(.002,.021,d);
     c += bevel*(.033+.056*facing)+rim*(.10+.32*shine)*(.80+.2*facing);
-    vec4 glass = vec4(clamp(c,0.,1.),1.);
+    // Main controls use neutral optical transmission instead of a
+    // saturated cached background. The actual live wallpaper still shows
+    // through the translucent centre, while the rim retains its refraction.
+    bool mainCapsule = light.w>0.5 && light.w<1.5;
+    float alpha = mainCapsule ? mix(.92,.66,smoothstep(0.,.125,d)) : 1.;
+    if (mainCapsule) c=vec3(dot(c,vec3(.2126,.7152,.0722)));
+    vec4 glass = vec4(clamp(c,0.,1.),alpha);
     if (d<aa) {
         float coverage=smoothstep(-aa,aa,d);
         if (light.w==3.0) glass=mix(veil(pos,point),glass,coverage);
-        else glass.a=coverage;
+        else glass.a*=coverage;
     }
     gl_FragColor = glass;
 }

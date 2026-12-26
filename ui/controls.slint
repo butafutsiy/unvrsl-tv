@@ -128,7 +128,7 @@ export component Controls inherits Rectangle {
         width:root.u*lens.w*scale;
         height:root.u*lens.h*scale;
         border-radius:self.height/2;
-        background:current ? #fafaf8f5 : root.optics ? transparent : root.tint.mix(#40443f,0.28).transparentize(0.56);
+        background:current ? #fafaf8f5 : root.optics ? transparent : #42464a.transparentize(0.56);
         border-width:root.optics || current ? 0px : max(1px,root.u*0.009);
         border-color:#ffffff75;
         property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : id==11 ? "Настройки телевизора" : "Настройки лаунчера";

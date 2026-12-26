@@ -149,6 +149,12 @@ def main():
         # Main area between the top two button rows, and far-left clear background.
         gaps=[max(abs(a-b) for a,b in zip(sample(home,x,y),sample(opened,x,y))) for x,y in points]
         req(max(gaps)<6,"Control sheet still casts a visible veil across empty gaps: "+str(gaps))
+        # Both top-row capsules sit fully on the near-gray synthetic wallpaper.
+        # Probe their unlabelled top/centre area, away from the focused rim,
+        # to catch a blue/teal optical fill like the user's physical TV photo.
+        neutral_points=[(.794,1.14/9),(.910,1.14/9)]
+        spread=[max(sample(opened,x,y,.004,.003))-min(sample(opened,x,y,.004,.003)) for x,y in neutral_points]
+        req(max(spread)<24,"Unexpected saturated control glass on neutral wallpaper: "+str(spread))
         key("BACK",.65)
         # Warm the renderer, then stress the same navigation path repeatedly.
         for _ in range(3):cc_open();key("BACK",.4)
@@ -159,13 +165,18 @@ def main():
             req(fg(PKG) and pid()==start_pid,"Process restarted or left foreground")
             if n in (4,9,19):
                 frame(f"30-{h}-stress-{n+1}",.1,(w,h))
-                cc_open();key("BACK",.42)
+                cc_open()
+                again=frame(f"30-{h}-panel-reopen-{n+1}",.1,(w,h))
+                repeated=[max(sample(again,x,y,.004,.003))-min(sample(again,x,y,.004,.003)) for x,y in neutral_points]
+                req(max(repeated)<24,"Saturated control glass after reopening: "+str(repeated))
+                spread=[max(a,b) for a,b in zip(spread,repeated)]
+                key("BACK",.42)
                 req(fg(PKG) and pid()==start_pid,"Process restarted during verified panel cycle")
         time.sleep(2);m1=pss()
         req(m0 is not None and m1 is not None,"No process memory measurement")
         # Warm-up/allocator caching allowed; report actual measurements.
         req(m1-m0<98304,"PSS grew more than 96 MiB across 20 control cycles")
-        summary.append({"resolution":[w,h],"gap_delta_max_rgb":gaps,"stable_cycles":20,"pss_before_kib":m0,"pss_after_kib":m1})
+        summary.append({"resolution":[w,h],"gap_delta_max_rgb":gaps,"neutral_control_channel_spread":spread,"stable_cycles":20,"pss_before_kib":m0,"pss_after_kib":m1})
     logs=run("adb","logcat","-d","-v","threadtime").decode("utf8","replace")
     (OUT/"logcat.txt").write_text(logs)
     req(not re.search(r"(?s)FATAL EXCEPTION:.{0,600}Process: "+re.escape(PKG),logs),"Launcher Java crash")

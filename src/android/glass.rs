@@ -126,7 +126,13 @@ impl BasicWall {
             self.release_panel(ui);
             return;
         }
-        if self.panel_failed || (ui.get_opened() == 0. && ui.get_quick() < 0) {
+        if self.panel_failed {
+            return;
+        }
+        if ui.get_opened() == 0. && ui.get_quick() < 0 {
+            if let Some(panel) = &mut self.panel {
+                panel.invalidate(ui);
+            }
             return;
         }
         let result = self
