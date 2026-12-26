@@ -92,8 +92,13 @@ def check_weather():
     dates=set_fixture_layout("weather")
     open_widget("погода")
     choose("формат","карточки",pref="weather_format",expected=3)
-    text=snap_ocr("weather-format-selected")
-    req("7 дней" in text or "7 дн" in text,"Seven-day format not visibly selected: "+text)
+    im=frame("weather-format-selected")
+    # Read the right-hand value separately from the settings label. On the
+    # actual 720p capture the full-page OCR loses the numeral in “7 дней”.
+    w,h=im.size
+    crop=im.crop((int(w*.832),int(h*.725),int(w*.963),int(h*.774)))
+    text=ocr_img(crop.resize((crop.width*4,crop.height*4)),"weather-format-value",psm="7")
+    req(re.search(r"7\s*дн",text) is not None,"Seven-day format not visibly selected: "+text)
     close_to_home();txt=snap_ocr("large-weather-seven-day",2)
     req("погода" in txt,"No weather card on native home: "+txt)
     # Full row OCR can miss punctuation. Require several distinct date labels,

@@ -58,9 +58,14 @@ def title_at(im,x,y,token,tag):
     # Each title must occur within its own rendered cell, not merely a
     # settings/list row elsewhere. Exclude neighboring cells and crop only
     # the title band to reject accidental overlap.
-    crop=im.crop((max(0,int(left-.04*u)),max(0,int(top)),
-        min(w,int(left+cw-.03*u)),min(h,int(top+.55*u))))
-    words=ocr_img(crop.resize((crop.width*3,crop.height*3)),tag+"-"+str(time.monotonic_ns()),psm="7")
+    # Interior title only: the preview cell borders confuse single-line
+    # segmentation (e.g. visible Курсы was OCR-empty in run 51888294504).
+    crop=im.crop((max(0,int(left+.06*u)),max(0,int(top+.07*u)),
+        min(w,int(left+2.55*u)),min(h,int(top+.53*u))))
+    zoom=crop.resize((crop.width*4,crop.height*4))
+    stamp=tag+"-"+str(time.monotonic_ns())
+    words=ocr_img(zoom,stamp,psm="7")
+    if token not in words:words+="\n"+ocr_img(zoom,stamp+"-sparse",psm="11")
     req(token in words,"No physical card title at cell "+str((x,y))+": "+words)
 
 def resize_and_move():

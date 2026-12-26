@@ -118,7 +118,17 @@ def to_profile():
     for _ in range(5):key("DPAD_UP",.3)
 def cc_open():
     to_profile();key("DPAD_CENTER",1.5)
-    txt=snap_ocr("cc-"+str(time.monotonic_ns()))
+    tag="cc-"+str(time.monotonic_ns())
+    im=frame(tag)
+    txt=ocr_img(im,tag)
+    # Full-frame OCR on a bright wallpaper can discard all four visible
+    # English labels. Verify the actual text in each capsule independently.
+    if not seek_text(txt,"wi-fi","vpn","hdmi","bluetooth"):
+        w,h=im.size
+        for i,(x0,y0,x1,y1) in enumerate(((990,96,1080,121),(1140,96,1224,121),(990,205,1081,233),(1140,205,1224,233))):
+            crop=im.crop((int(x0*w/1280),int(y0*h/720),int(x1*w/1280),int(y1*h/720)))
+            label=ocr_img(crop.resize((crop.width*4,crop.height*4)),tag+"-capsule-"+str(i),lang="eng",psm="7")
+            txt+="\n"+label
     assert_text(txt,"wi-fi","vpn","hdmi","bluetooth")
     return txt
 def close_to_home():

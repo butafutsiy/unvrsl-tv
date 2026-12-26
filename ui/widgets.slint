@@ -147,12 +147,21 @@ export component Dashboard inherits Rectangle {
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
         // The original mask remains behind the optical image as a fail-safe
         // for drivers that advertise a texture but return transparent pixels.
-        Image {
+        if !root.grid-active: Image {
             source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
             colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
         }
+        // An ordinary-size raster mask stretched across four columns makes
+        // the selected grid card a giant pill. Keep a fixed physical corner
+        // radius at every aspect ratio, retaining the live optical layer.
+        if root.grid-active: Rectangle {
+            width:parent.width;height:parent.height;border-radius:root.u*0.26;
+            background:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
+            border-width:parent.optical?0px:max(1px,root.u*0.009);
+            border-color:#ffffff55;
+        }
         if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
-        if !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
+        if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
         WidgetCopy {
             x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:parent.width - 2*parent.card-pad;height:root.u*0.33*parent.copy-scale;
             copy:card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.21:0.225);type-weight:600;

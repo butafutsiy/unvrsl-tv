@@ -30,10 +30,23 @@ def label_crop(tag,im):
     w,h=im.size
     crop=im.crop((int(w*.04),int(h*.675),int(w*.96),int(h*.735)))
     crop=crop.resize((crop.width*3,crop.height*3))
-    return ocr_img(crop,tag+"-labels",psm="11")
+    text=ocr_img(crop,tag+"-labels",psm="11")
+    if not any(x in text for x in ("calendar","camera","clock","chrome")):
+        for i in range(4):
+            x0=(.119+i*.155)*w;x1=x0+.14*w
+            label=im.crop((int(x0),int(h*.691),int(x1),int(h*.726)))
+            text+="\n"+ocr_img(label.resize((label.width*4,label.height*4)),tag+"-dock-"+str(i),lang="eng",psm="7")
+    return text
 
 def leftmost():
-    key("DPAD_DOWN",.5)
+    # Returning from settings or the Android HOME intent already focuses
+    # the dock. A blind Down here actually opened the full app library in
+    # run 51888294504, so the subsequent crop was not the dock at all.
+    im=frame("motion-dock-before-"+str(time.monotonic_ns()),.4)
+    w,h=im.size
+    heading=im.crop((0,0,int(w*.4),int(h*.15)))
+    text=ocr_img(heading,"motion-header-"+str(time.monotonic_ns()),psm="11")
+    if "приложения" in text:key("BACK",.8)
     for _ in range(6):key("DPAD_LEFT",.12)
     req(fg(PKG),"focus navigation launched a package")
 
