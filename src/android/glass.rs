@@ -1038,7 +1038,7 @@ impl Glass {
             };
             self.widgets.render(gl,ui,scene,|target,crop,size,mode|draw_crop(target,crop,size,mode));
             // Preview tray uses mode 0, the original Dock material.
-            self.tray.render(gl,ui,scene,|target,crop|draw_crop(target,crop,widgets::TRAY_SIZE,0.));
+            self.tray.render(gl,ui,scene,|target,crop,size,mode|draw_crop(target,crop,size,mode));
             gl.uniform_1_f32(Some(&self.widget_mode),0.);
             gl.uniform_4_f32(Some(&self.crop),0.,0.,0.,0.);
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER,None);

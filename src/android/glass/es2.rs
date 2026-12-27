@@ -219,7 +219,7 @@ impl Dock {
             })
         };
         self.widgets.render(gl,ui,s,|tex,crop,size,mode|draw_crop(tex,crop,size,mode));
-        self.tray.render(gl,ui,s,|tex,crop|draw_crop(tex,crop,widgets::TRAY_SIZE,0.));
+        self.tray.render(gl,ui,s,|tex,crop,size,mode|draw_crop(tex,crop,size,mode));
     }
 
     fn draw(&self, wall: &BasicWall, s: Scene, focus: f32) -> Result<(), String> {

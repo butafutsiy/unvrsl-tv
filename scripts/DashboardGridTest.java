@@ -54,6 +54,17 @@ public final class DashboardGridTest {
         valid(info,DashboardGrid.resolve(info,down));
         String restored=DashboardGrid.edit(info,down,"weather","y",-1);
         assert "weather=1,rates=10,news=14".equals(restored) : restored;
+        // The desktop widget layout fills the two rows with five distinct cards.
+        List<String> desktop=Arrays.asList("spotify","vpn","rates","notes","weather");
+        String desktopCells="spotify=16,vpn=2,rates=3,notes=6,weather=7";
+        assert DashboardGrid.packed(desktop,desktopCells).length==5;
+        Map<String,Integer> layout=DashboardGrid.resolve(desktop,desktopCells);
+        valid(desktop,layout);
+        assert DashboardGrid.kind(layout.get("spotify"))==2;
+        String smaller=DashboardGrid.resize(desktop,desktopCells,"spotify",1);
+        assert smaller!=null;
+        valid(desktop,DashboardGrid.resolve(desktop,smaller));
+        assert DashboardGrid.resize(desktop,desktopCells,"weather",2)==null;
         // A solitary widget can use absolutely every documented shape.
         List<String> only=Arrays.asList("notes");
         String single="";

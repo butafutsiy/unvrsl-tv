@@ -1,6 +1,6 @@
 import {Dial} from "dial.slint";
 // Reuses the original launcher tile mask and restrained glass highlight.
-export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string, lines:string, format:int, note-align:int, note-size:int, line-count:int }
+export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string, lines:string, format:int, note-align:int, note-size:int, line-count:int, controls:int }
 
 // One glyph pass, no offset duplicates. Every widget uses the same glass
 // material; auto ink follows local wallpaper, explicit ink follows the row.
@@ -44,9 +44,11 @@ export component Dashboard inherits Rectangle {
     property <length> grid-gap:u*0.18;
     property <length> grid-top:u*(clock-position==2||clock-position==1?0.18:clock-position==5||clock-position==8?1.55:2.45);
     property <length> grid-cell-width:(self.width - u*1.50 - 3*grid-gap)/4;
-    property <length> grid-cell-height:(u*5.00 - grid-top - grid-gap)/2;
+    property <length> grid-cell-height:(u*4.73 - grid-top - grid-gap)/2;
     in property <int> alignment:1;
     in property <int> glass-style:0;
+    in property <int> desktop-layout;
+    in property <bool> clock-selected;
     in property <bool> center-clock;
     in property <int> clock-position:0;
     in property <int> minutes;
@@ -58,6 +60,7 @@ export component Dashboard inherits Rectangle {
     in property <int> selected:-1;
     in property <color> tint;
     callback choose(int);
+    callback playback(string);
     // Per-widget size: 0 normal, 1 wide, 2 compact. All retain equal height.
     pure function size(index:int)->int {
         return index>=0 && index<root.cards.length && index<root.sizes.length ? root.sizes[index] : 0;
@@ -80,19 +83,46 @@ export component Dashboard inherits Rectangle {
     property <bool> compact-clock:clock-position==5||clock-position==8;
     property <string> clock-family:clock-style==3 ? "Roboto Condensed" : clock-style==4 || clock-style==8 ? "Droid Sans Mono" : "";
     property <int> clock-weight:clock-style==1 ? 300 : clock-style==7 ? 400 : clock-style==2 || clock-style==3 || clock-style==8 ? 700 : 500;
-    if root.center-clock || root.compact-clock: Rectangle {
+    if root.desktop-layout!=0 && (root.center-clock || root.compact-clock): Rectangle {
+        width:min(parent.width - root.u*0.20,root.u*(root.desktop-layout==1?11:8));
+        height:root.u*(root.desktop-layout==1?3.85:1.55);
+        x:(parent.width - self.width)/2;y:root.u*(root.desktop-layout==1?0.53:0.01);
+        border-width:root.clock-selected?max(1px,root.u*0.015):0px;border-color:white;
+        border-radius:root.u*0.18;
+        property <length> time-height:root.u*(root.desktop-layout==1?2.95:1.00);
+        property <color> ink:root.dark-ink?#17242d:white;
+        if root.clock-style==9: Dial {
+            minutes:root.minutes;ink:parent.ink;
+            width:parent.time-height*(0.62+0.07*root.clock-size);height:self.width;
+            x:(parent.width - self.width)/2;y:(parent.time-height - self.height)/2;
+        }
+        if root.clock-style!=9: Text {
+            text:root.clock;color:parent.ink;font-family:root.clock-family;font-weight:root.clock-weight;
+            font-size:root.u*(root.desktop-layout==1?1.18+0.29*root.clock-size:0.44+0.105*root.clock-size);
+            height:parent.time-height;horizontal-alignment:center;vertical-alignment:center;
+        }
+        Text {
+            text:root.date;color:parent.ink;opacity:0.88;
+            y:parent.time-height;height:root.u*(root.desktop-layout==1?0.52:0.37);
+            font-size:root.u*(root.desktop-layout==1?0.36:0.235);font-weight:550;
+            horizontal-alignment:center;vertical-alignment:center;overflow:elide;
+        }
+    }
+    if root.desktop-layout==0 && (root.center-clock || root.compact-clock): Rectangle {
         property <bool> align-left:root.clock-position==3 || root.clock-position==9 || root.clock-position==5;
         property <bool> align-right:root.clock-position==4||root.clock-position==10;
         property <bool> low:root.clock-position==6||root.clock-position==9||root.clock-position==10;
         property <bool> compact:root.compact-clock;
+        property <bool> time-first:root.clock-position==0;
         x:align-left ? root.u*0.75 : align-right ? root.width - self.width - root.u*0.75 : (root.width - self.width)/2;
         y:low ? root.u*0.19 : compact ? 0px : root.u*0.05;
         width:compact ? root.u*5.00 : (align-left || align-right) ? root.u*7.0 : root.width;
         height:compact ? root.u*1.35 : low ? root.u*2.18 : root.u*2.35;
         clip:true;
+        border-width:root.clock-selected?max(1px,root.u*0.014):0px;border-color:white;border-radius:root.u*0.18;
         Text {
             text:root.date; color:root.dark-ink?#23313a:#ffffffdb; font-size:root.u*(parent.compact?0.235:0.33);font-weight:600;
-            x:0px;y:0px;width:parent.width;height:root.u*(parent.compact?0.37:0.53);
+            x:0px;y:parent.time-first?root.u*1.73:0px;width:parent.width;height:root.u*(parent.compact?0.37:0.53);
             horizontal-alignment:parent.align-left?left:parent.align-right?right:center; vertical-alignment:center;
             wrap:no-wrap;overflow:elide;
         }
@@ -100,15 +130,15 @@ export component Dashboard inherits Rectangle {
             minutes:root.minutes;ink:root.dark-ink?#17242d:white;
             width:root.u*(parent.compact?0.87:1.55)*(0.72+0.07*root.clock-size);height:self.width;
             x:parent.align-left?0px:parent.align-right?parent.width - self.width:(parent.width - self.width)/2;
-            y:root.u*(parent.compact?0.4:0.56);
+            y:root.u*(parent.time-first?0.15:parent.compact?0.4:0.56);
         }
         if root.clock-style!=9: Text {
             text:root.clock;color:root.dark-ink?#17242d:white;
             font-family:root.clock-family;
-            font-size:root.u*(parent.compact?0.59:root.clock-style==1?1.03:root.clock-style==2?1.10:1.06)*(0.78+0.11*clamp(root.clock-size,0,4));
+            font-size:root.u*(parent.compact?0.59:parent.time-first?1.24:root.clock-style==1?1.03:root.clock-style==2?1.10:1.06)*(0.78+0.11*clamp(root.clock-size,0,4));
             font-weight:root.clock-weight;
             letter-spacing:root.u*(root.clock-style==6?0.13:root.clock-style==7?0.035:root.clock-style==8?0.0:root.clock-style==5?0.065:root.clock-style==1?0.015:root.clock-style==2?-0.035:-0.025)*(parent.compact?0.55:1);
-            x:0px;y:root.u*(parent.compact?0.39:0.60);width:parent.width;height:root.u*(parent.compact?0.88:parent.low?1.55:1.70);
+            x:0px;y:root.u*(parent.time-first?0.03:parent.compact?0.39:0.60);width:parent.width;height:root.u*(parent.compact?0.88:parent.low?1.55:1.70);
             horizontal-alignment:parent.align-left?left:parent.align-right?right:center;vertical-alignment:center;
             wrap:no-wrap;overflow:elide;
         }
@@ -134,10 +164,9 @@ export component Dashboard inherits Rectangle {
         // Keep focus growth smaller than the available gap, even if adjacent
         // wide cards cross-fade focus at the same time.
         property <float> scale:1 + min(0.045,root.u*0.162/max(1px,max(base-width,base-height)))*focus-level;
-        property <bool> bright:focus-level>0.18;
         property <bool> local-dark:root.auto-ink && root.adaptive-ink && i<root.dark-inks.length ? root.dark-inks[i] : root.global-dark;
-        property <color> ink:(bright || local-dark)?#17242d:#ffffffed;
-        property <color> secondary:(bright || local-dark)?#34434c:#ffffffdf;
+        property <color> ink:local-dark?#17242d:#ffffffed;
+        property <color> secondary:local-dark?#34434c:#ffffffdf;
         width:base-width*scale;height:base-height*scale;clip:true;
         x:(root.grid-active ? root.u*0.75+root.cell-x(i)*(root.grid-cell-width+root.grid-gap) : root.row-left+root.preceding-weight(i)*root.card-width+i*root.u*0.18)+(base-width - self.width)/2;
         y:(root.grid-active ? root.grid-top+root.cell-y(i)*(root.grid-cell-height+root.grid-gap) : root.u*(root.center-clock?2.45:1.55))+(base-height - self.height)/2;
@@ -149,30 +178,32 @@ export component Dashboard inherits Rectangle {
         // only when the actual card has sufficient vertical room.
         property <bool> strip:card.id=="weather" && card.format>0 && root.grid-active
             && root.forecast-strip.length>0 && base-width>=root.u*(card.format==1?6.6:card.format==2?5.8:base-height>=root.u*2.15?6.6:12.0);
-        property <bool> rich:self.height>=root.u*2.15 && card.lines!="";
+        property <bool> rich:self.height>=root.u*2.15 && card.lines!="" && card.id!="spotify";
         property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news") && card.format>0));
         property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
         property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
+        property <bool> transport: card.id=="spotify" && card.controls>0 && !root.editing-grid;
+        property <bool> tall: self.base-height>=root.u*2.3;
         property <length> footer-y:self.strip ? self.height*0.805 : self.rich ? self.height - root.u*0.39 : root.u*1.20*copy-scale;
         property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
-        property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0 && !bright;
+        property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0;
         // The original mask remains behind the optical image as a fail-safe
         // for drivers that advertise a texture but return transparent pixels.
         if !root.grid-active: Image {
             source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
-            colorize:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
+            colorize:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
         }
         // An ordinary-size raster mask stretched across four columns makes
         // the selected grid card a giant pill. Keep a fixed physical corner
         // radius at every aspect ratio, retaining the live optical layer.
         if root.grid-active: Rectangle {
             width:parent.width;height:parent.height;border-radius:root.u*0.26;
-            background:parent.bright?#fafaf8f5:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
+            background:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
             border-width:parent.optical?0px:max(1px,root.u*0.009);
             border-color:#ffffff55;
         }
         if self.optical: Image { source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill; }
-        if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:parent.bright?0.80:0.36;}
+        if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}
         WidgetCopy {
             x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:parent.width - 2*parent.card-pad;height:root.u*0.33*parent.copy-scale;
             copy:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.21:0.225);type-weight:600;
@@ -220,6 +251,46 @@ export component Dashboard inherits Rectangle {
             copy:parent.strip ? (card.status==""?card.detail:card.status) : card.status==""?card.detail:parent.compact-card?card.status:card.status+" · "+card.detail;
             ink:parent.secondary;type-size:root.u*0.18*parent.copy-scale;
         }
+        if self.focus-level>0: Rectangle {
+            border-radius:root.grid-active?root.u*0.26:root.u*0.31;
+            border-width:max(1px,root.u*0.015);
+            border-color:#ffffff.with-alpha(parent.focus-level);
+            Rectangle {
+                x:max(1px,root.u*0.015);y:self.x;
+                width:parent.width - self.x*2;height:parent.height - self.y*2;
+                border-radius:parent.border-radius - self.x;
+                border-width:max(1px,root.u*0.006);
+                border-color:#14212e.with-alpha(self.parent-focus);
+                property <float> parent-focus:root.selected==i?0.55:0;
+            }
+        }
         TouchArea {clicked => { root.choose(i); }}
+        if card.id=="vpn" && card.controls==1 && !root.editing-grid: Rectangle {
+            x:parent.width - self.width - parent.card-pad;y:root.u*0.19;
+            width:root.u*0.46;height:root.u*0.24;border-radius:self.height/2;
+            background:card.value=="Активен"?#37936e:#7b8087;
+            Rectangle {
+                height:parent.height*0.74;width:self.height;
+                x:card.value=="Активен"?parent.width - self.width - root.u*0.03:root.u*0.03;
+                y:(parent.height - self.height)/2;border-radius:self.height/2;background:white;
+            }
+        }
+        if self.transport: Rectangle {
+            x:parent.tall?parent.text-edge:parent.width - parent.card-pad - root.u*0.45;
+            y:parent.tall?parent.height - root.u*0.86:root.u*0.10;
+            height:root.u*0.42;width:parent.tall?root.u*1.52:root.u*0.45;
+            property <bool> large:parent.tall;
+            for action[j] in ["previous","toggle","next"]: Rectangle {
+                property <int> bit:j==0?2:j==1?1:4;
+                visible:(parent.large||j==1) && mod(floor(card.controls/self.bit),2)==1;
+                x:parent.large?j*root.u*0.52:0px;width:root.u*0.42;height:parent.height;
+                border-radius:self.height/2;background:#ffffff24;border-color:#ffffff60;border-width:1px;
+                Text {
+                    text:j==0?"‹":j==2?"›":card.controls>=8?"Ⅱ":"▶";color:white;
+                    font-size:root.u*0.22;font-weight:650;horizontal-alignment:center;vertical-alignment:center;
+                }
+                TouchArea {clicked=>{root.playback(action);}}
+            }
+        }
     }
 }

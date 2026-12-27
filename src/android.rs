@@ -411,6 +411,7 @@ struct State {
     // Captured at OK, not looked up again by the current focus. PackageManager
     // refreshes during a delayed cold launch cannot select the wrong app.
     pending_launch: Option<(String,String,String)>,
+    desktop_return: Option<String>,
 }
 
 impl State {
@@ -717,13 +718,19 @@ impl State {
         self.sync_focus_inner(ui, false);
     }
 
+    fn desktop_window(&self,ui:&Launcher)->Option<Range<usize>> {
+        if self.library || ui.get_desktop_layout()!=3 {return None;}
+        let start=ui.get_desktop_apps_index().max(0) as usize / 10 * 10;
+        Some(start.min(self.apps.len())..(start+10).min(self.apps.len()))
+    }
+
     fn sync_focus_inner(&mut self, ui: &Launcher, resumed: bool) {
         let row = match self.focus {
             Focus::App(i) => i / COLUMNS,
             _ => 0,
         };
         let next = if self.visible {
-            crate::grid::catalogue_window(self.library,row,self.apps.len(),self.favorite_count,COLUMNS)
+            self.desktop_window(ui).unwrap_or_else(||crate::grid::catalogue_window(self.library,row,self.apps.len(),self.favorite_count,COLUMNS))
         } else {
             0..0
         };
@@ -1099,9 +1106,8 @@ impl State {
                         // Resolve the menu before the transition starts. It shares
                         // the launcher window and needs no Android intent.
                         self.open_settings(ui);
-                        if ui.get_settings_title().is_empty() {
-                            return;
-                        }
+                        self.android.navigation_sound(0,0);
+                        return;
                     } else {
                         self.pending_launch=Some((app.package.clone(),app.activity.clone(),app.category.clone()));
                     }
@@ -1151,6 +1157,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         visible: false,
         origin: None,
         pending_launch: None,
+        desktop_return: None,
     }));
 
     let resume = Rc::new(glass::Resume::default());
@@ -1221,7 +1228,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
             if matches!(event, PollEvent::Main(MainEvent::Resume { .. })) {
                 if let Some(ui) = ui_for_resume.borrow().upgrade() {
-                    state.borrow().reconcile_appearance_preview(&ui);
+                    state.borrow_mut().reconcile_appearance_preview(&ui);
                     state.borrow_mut().catalogue_retries = 2;
                     ui.set_message("".into());
                     ui.set_launching(false);
@@ -1784,6 +1791,56 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     }
     poll_phone(ui.as_weak(),state.clone());
 
+
+    ui.on_edit_desktop({
+        let state=state.clone();
+        let weak=ui.as_weak();
+        move |id| if let Some(ui)=weak.upgrade() {
+            state.borrow_mut().open_desktop_editor(&ui,id.as_str());
+        }
+    });
+    ui.on_desktop_app_focus({
+        let state=state.clone();
+        let weak=ui.as_weak();
+        move || if let Some(ui)=weak.upgrade() {
+            state.borrow_mut().sync_focus_inner(&ui,false);
+        }
+    });
+    ui.on_desktop_launch({
+        let state=state.clone();
+        let weak=ui.as_weak();
+        move |index| if let Some(ui)=weak.upgrade() {
+            let mut s=state.borrow_mut();
+            if !ui.get_settings_title().is_empty() || ui.get_launching() {return;}
+            if let Some(app)=s.apps.get(index as usize) {
+                if app.package==settings::PACKAGE {s.open_settings(&ui);}
+                else if app.package==VPN_TILE {
+                    let _=s.android.call(|env,a|{
+                        let action=env.new_string("vpn:open")?;
+                        env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",
+                            &[JValue::Object(&action),JValue::Int(0)])?.z()
+                    });
+                } else {
+                    s.pending_launch=Some((app.package.clone(),app.activity.clone(),app.category.clone()));
+                    ui.set_launching(true);
+                }
+            }
+        }
+    });
+
+    ui.on_spotify_playback({
+        let state=state.clone();
+        let weak=ui.as_weak();
+        move |command| if let Some(ui)=weak.upgrade() {
+            let state=state.borrow();
+            let ok=state.android.call(|env,a|{
+                let action=env.new_string(format!("widget:spotify:{command}"))?;
+                env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",
+                    &[JValue::Object(&action),JValue::Int(0)])?.z()
+            }).unwrap_or(false);
+            if ok {state.android.refresh_dashboard(&ui);}
+        }
+    });
     ui.run()?;
     Ok(())
 }

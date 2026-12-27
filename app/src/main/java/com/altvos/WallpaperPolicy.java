@@ -161,9 +161,9 @@ final class WallpaperPolicy {
         return bright*4>=count*3&&median>=1500;
     }
     static int widgetForegroundMaskGrid(int[] raw,int dim,int count,int position,boolean shown,int code){
-        if(count<1||count>4||raw.length<GRID_BASE+GRID_X*GRID_Y)return 0;
+        if(count<1||count>5||raw.length<GRID_BASE+GRID_X*GRID_Y)return 0;
         float top=!shown||position==2||position==1?1.28f:position==5||position==8?2.65f:3.55f;
-        float cw=(16f-1.50f-3*.18f)/4, ch=(6.10f-top-.18f)/2;
+        float cw=(16f-1.50f-3*.18f)/4, ch=(5.83f-top-.18f)/2;
         int factor=10-Math.max(0,Math.min(5,dim)),mask=0;
         for(int i=0;i<count;i++){
             int slot=(code>>(6*i))&63, x=slot&3,y=(slot>>2)&1,shape=(slot>>3)&7;

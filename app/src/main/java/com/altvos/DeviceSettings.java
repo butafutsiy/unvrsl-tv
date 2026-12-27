@@ -255,6 +255,23 @@ final class DeviceSettings {
 
     private void populate(String page) {
         switch (page) {
+            case "launcher-panel":
+                page("Рабочий стол","desktop");
+                page("Виджеты","widgets");
+                page("Часы и погода","widgets-clock");
+                page("Обои","wall");
+                page("Автоматизация VPN","network");
+                page("Подключение телефона по QR","phone");
+                page("Сцены и расписание","desks");
+                page("Оформление","look");
+                break;
+            case "tv-panel":
+                system("Все настройки Android",Settings.ACTION_SETTINGS);
+                page("Сеть и устройства","network");
+                page("Приложения Android","apps");
+                page("Сон и питание","sleep");
+                page("О программе и обновления","system");
+                break;
             case "root":
                 page("Оформление", "look");
                 page("Главный экран и приложения", "home");
@@ -415,7 +432,7 @@ final class DeviceSettings {
                 info("Перезагрузка и сброс", "В меню Android");
                 break;
         }
-        if (!page.equals("root") && !page.equals("interval"))
+        if (!java.util.Arrays.asList("root","interval","launcher-panel","tv-panel").contains(page))
             system("Все настройки Android", Settings.ACTION_SETTINGS);
     }
 

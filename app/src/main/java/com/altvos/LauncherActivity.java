@@ -82,6 +82,7 @@ public final class LauncherActivity extends NativeActivity {
     Wallpapers walls;
     DeskScenes desks;
     DeskBackup backup;
+    DesktopLayouts desktop;
     public int wallpaperFrame(int current, int w, int h, int art, int soft) {
         return walls.frame(current, w, h, art, soft);
     }
@@ -140,6 +141,8 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     public DeviceSettings.Row[] settingsRows(String page) {
+        if(page.equals("desktop"))return desktop.rows();
+        if(page.equals("desktop-editor"))return desktop.editRows();
         if(page.equals("desks"))return desks.rows();
         if (page.equals("widgets") || page.startsWith("widgets-")) return dashboard().rows(page);
         if (page.startsWith("panel") || page.startsWith("quick"))
@@ -163,8 +166,18 @@ public final class LauncherActivity extends NativeActivity {
         updates.result(request, result);
         if (request == QuickControls.ADD) quick.result(result, data);
     }
+    public String desktopEditorTarget(){return desktop.selected();}
     public boolean settingsApply(String action, int direction) {
         phone.cancelLayout();
+        if(action.equals("desktop:title"))return desktop.titleToggle();
+        if(action.equals("desktop:clockSize"))return desktop.clockSize(direction);
+        if(action.matches("desktop:[0-3]"))return desktop.switchTo(Integer.parseInt(action.substring(8)));
+        if(action.startsWith("editor:select-start:")){
+            if(appearance().active())return false;
+            desktop.begin(action.substring(20));
+            return appearance().begin();
+        }
+        if(action.startsWith("editor:"))return desktop.edit(action.substring(7),direction);
         if("preview:begin".equals(action)){appearance().begin();dashboard().previewStarted();preview.stop();return true;}
         if("preview:apply".equals(action))return appearance().apply();
         if("preview:cancel".equals(action))return appearance().cancel();
@@ -335,6 +348,8 @@ public final class LauncherActivity extends NativeActivity {
         walls = new Wallpapers(this);
         desks = new DeskScenes(this);
         backup = new DeskBackup(this);
+        desktop = new DesktopLayouts(this);
+        desktop.initialize();
         super.onCreate(state);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_DREAMING_STARTED);

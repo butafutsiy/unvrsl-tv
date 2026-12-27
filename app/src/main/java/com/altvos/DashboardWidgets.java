@@ -60,12 +60,16 @@ final class DashboardWidgets {
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
         final String id,title,value,detail,status,lines;
-        final int format,noteAlign,noteSize,lineCount;
+        final int format,noteAlign,noteSize,lineCount,controls;
         Card(String id,String title,String value,String detail,String status) {
             this(id,title,value,detail,status,"",0,0,0);
         }
         Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize) {
+            this(id,title,value,detail,status,lines,format,noteAlign,noteSize,0);
+        }
+        Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize,int controls) {
             this.id=id;this.title=title;this.value=value;this.detail=detail;this.status=status;
+            this.controls=controls;
             this.lines=DashboardPolicy.limit(lines,1000);this.format=format;this.noteAlign=noteAlign;this.noteSize=noteSize;this.lineCount=this.lines.isEmpty()?0:this.lines.split("\n",-1).length;
         }
     }
@@ -146,7 +150,7 @@ final class DashboardWidgets {
     boolean gridActive(){return gridPreset()!=0;}
     String gridCells(){return host.appearance().string(true,"grid_cells","");}
     String gridPresetLabel(){return DashboardGrid.PRESETS[gridPreset()];}
-    private int gridCell(String id){
+    int gridCell(String id){
         java.util.Map<String,Integer> cells=DashboardGrid.resolve(visibleIds(),gridCells());
         return cells==null||!cells.containsKey(id)?0:cells.get(id);
     }
@@ -160,9 +164,9 @@ final class DashboardWidgets {
                 minutes=60*now.get(java.util.Calendar.HOUR)+now.get(java.util.Calendar.MINUTE);
             }
             int preset=gridPreset();
-            int[] slots=preset==0?new int[4]:DashboardGrid.packed(visibleIds(),gridCells());
+            int[] slots=preset==0?new int[5]:DashboardGrid.packed(visibleIds(),gridCells());
             return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(),
-                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay()};
+                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4]};
         }
     }
     // Keep the user's classic layout and custom grid independently.
@@ -388,7 +392,7 @@ final class DashboardWidgets {
     private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный","Узкий","Моноширинный","Разреженный","Широкий","Мягкий","Табло","Стрелочные"};
     boolean showClockDate(){return host.appearance().bool(true,"show_clock_date",true);}
     boolean centerWeather(){return host.appearance().bool(true,"center_weather",true);}
-    private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
+    private boolean centerWeatherActive(){if(host.desktop.current()!=0)return centerWeather()&&host.appearance().bool(false,"clock",true);return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
     String centerWeatherCaption(){
         if(!centerWeatherActive())return "";
         JSONObject d=cached("weather");
@@ -403,8 +407,12 @@ final class DashboardWidgets {
         for(String id:DashboardPolicy.IDS) if(enabled(id))selected.add(id);
         return selected;
     }
-    private List<String> visibleIds(){
-        return DashboardPolicy.visible(order(),enabledIds(),centerWeatherActive());
+    List<String> visibleIds(){
+        int mode=host.desktop.current();
+        if(mode==1||mode==3)return new ArrayList<>();
+        if(mode!=2)return DashboardPolicy.visible(order(),enabledIds(),centerWeatherActive());
+        List<String> items=DashboardPolicy.active(order(),enabledIds(),false);
+        return new ArrayList<>(items.subList(0,Math.min(gridActive()?5:4,items.size())));
     }
 
     /** Stable native tray record: label, status, active position/count, visible
@@ -467,7 +475,7 @@ final class DashboardWidgets {
         return visibleIds().contains(id)?"Вкл.":"Вне первых 4";
     }
     private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
-    private static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
+    static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
     private final Object cacheLock=new Object();
     private final String[] cacheSource=new String[3];
     private final JSONObject[] cacheParsed=new JSONObject[3];
@@ -573,13 +581,17 @@ final class DashboardWidgets {
                 case "spotify":
                     if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
                     SpotifySessions.Snapshot now=spotifySnapshot();
-                    boolean ready=now.status.equals("ready"),control=ready&&(now.canPrevious||now.canPlayPause||now.canNext);
-                    rows.add(new Card(id,now.progress.isEmpty()?label(id):label(id)+" · "+now.progress,ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",control?"OK · Управление треком":"",0,0,0));break;
+                    boolean ready=now.status.equals("ready");
+                    int controls=(now.canPlayPause?1:0)|(now.canPrevious?2:0)|(now.canNext?4:0)
+                        |("playing".equals(now.state)?8:0);
+                    rows.add(new Card(id,now.progress.isEmpty()?label(id):label(id)+" · "+now.progress,ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
                 case "vpn":
-                    rows.add(new Card(id,label(id),host.quickControls().vpnStatus(),host.quickControls().vpnActionLabel(),""));break;
+                    String vpnStatus=host.quickControls().vpnStatus(),vpnAction=host.quickControls().vpnActionLabel();
+                    rows.add(new Card(id,label(id),vpnStatus,vpnAction,"","",0,0,0,
+                        "Переключить VPN".equals(vpnAction)?1:0));break;
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
                     int newsFormat=contentChoice("news_format",4);
@@ -723,6 +735,13 @@ final class DashboardWidgets {
                     rows.add(row((saved?"Заменить макет ":"Сохранить макет ")+slot,"После применения","widget:saveLayout:"+slot));
                 }
             }else rows.add(row("Мои макеты","Предпросмотр → Изменить","preview:layout"));
+        }else if(page.equals("widgets-clock")){
+            rows.add(row("Размер часов",DesktopLayouts.CLOCK_SIZES[Math.min(3,clockSize())],"desktop:clockSize"));
+            rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
+            rows.add(row("Дата",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
+            rows.add(row("Погода у часов",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
+            rows.add(row("Город и прогноз","","page:widgets-weather"));
+            rows.add(row("Редактировать рабочий стол","","editor:begin"));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{
