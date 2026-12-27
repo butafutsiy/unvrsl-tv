@@ -71,12 +71,25 @@ def seed_baseline():
     return favorites
 
 def panel():
-    press("DPAD_RIGHT", 6)
+    # The profile is above the dock, widgets and clock, not beyond its right
+    # edge. Open the real Control Center, then the focused Launcher settings.
+    press("DPAD_UP", 5, pause=.45)
     press("DPAD_CENTER", pause=1.1)
+    tag = "control-center-" + str(time.monotonic_ns())
+    assert_text(snap_ocr(tag), "wi-fi", "vpn", "bluetooth", "hdmi")
+    press("DPAD_CENTER", pause=1.1)
+    assert_text(snap_ocr("launcher-settings-" + str(time.monotonic_ns())), "рабочий стол", "виджеты", "обои")
 
 def desktop_page():
     panel()
     press("DPAD_CENTER", pause=.85)
+    assert_text(snap_ocr("desktop-settings-" + str(time.monotonic_ns())), "сбалансированный", "размер часов", "избранное")
+
+def dock():
+    # Closing settings restores the profile selection. Down returns to the
+    # same dock, Left selects its first real installed application.
+    press("DPAD_DOWN", pause=.6)
+    press("DPAD_LEFT", 6)
 
 def choose_layout(index):
     desktop_page()
@@ -115,12 +128,16 @@ def migration():
 def choose_wallpaper():
     panel()
     press("DPAD_DOWN", 3)
-    press("DPAD_CENTER")
-    press("DPAD_DOWN", 3)
+    press("DPAD_CENTER", pause=1.1)
+    assert_text(snap_ocr("wallpaper-settings"), "байкал")
+    # Wall settings prepend the live preview row at index 0.
+    press("DPAD_DOWN", 4)
+    frame("wallpaper-selected-row")
     press("DPAD_CENTER", pause=1.6)
     flags = read_prefs(LAUNCHER)
     req(flags.get("baikal") == "true" and flags.get("wall") == "true", "Bundled wallpaper not selected")
     press("BACK", 2, pause=.5)
+    frame("baikal-wallpaper", 3)
 
 def label_test():
     desktop_page()
@@ -128,14 +145,14 @@ def label_test():
     press("DPAD_CENTER")
     req(read_prefs(DASH).get("desktop_dock_title") == "false", "Could not disable the large title")
     press("BACK", 2)
-    press("DPAD_LEFT", 6)
+    dock()
     hidden = frame("dock-title-off")
     desktop_page()
     press("DPAD_DOWN", 3)
     press("DPAD_CENTER")
     req(read_prefs(DASH).get("desktop_dock_title") == "true", "Could not enable the large title")
     press("BACK", 2)
-    press("DPAD_LEFT", 6)
+    dock()
     visible = frame("dock-title-on")
     w, h = visible.size
     band = (int(w*.04), int(h*.60), int(w*.52), int(h*.70))
@@ -152,11 +169,13 @@ def resize_test():
     choose_layout(2)
     original = read_prefs(DASH).get("grid_cells")
     req(original is not None and "spotify=16" in original, "Missing initial tall card")
+    dock()
     press("DPAD_UP")
     shell("input", "keyevent", "--longpress", "DPAD_CENTER")
     time.sleep(.8)
     panel_ocr = snap_ocr("desktop-editor")
     assert_text(panel_ocr, "редактирован", "сохранить")
+    assert_text(panel_ocr, "spotify")
     press("DPAD_DOWN")
     press("DPAD_RIGHT")
     press("DPAD_CENTER")
@@ -169,8 +188,9 @@ def resize_test():
     press("DPAD_DOWN")
     press("DPAD_RIGHT")
     press("DPAD_CENTER")
-    press("DPAD_DOWN", 13, pause=.16)
+    press("DPAD_DOWN", 13, pause=.25)
     press("DPAD_UP")
+    frame("desktop-editor-save-focused")
     press("DPAD_CENTER", pause=.9)
     saved = read_prefs(DASH).get("grid_cells", "")
     req("spotify=8" in saved, f"Size M not committed: {saved}")
@@ -204,6 +224,7 @@ def main():
         if match:
             geometry[f"{w}x{h}"] = int(match.group(1))
     crashes = run("adb", "logcat", "-d", "-b", "crash").decode(errors="replace").splitlines()
+    req(set(geometry) == {"1280x720", "1920x1080"}, "Missing measured PSS for both resolutions")
     req(not any(PKG in line for line in crashes), "Launcher crash in Android crash buffer")
     log = run("adb", "logcat", "-d").decode(errors="replace")
     req(f"ANR in {PKG}" not in log, "Launcher ANR")
