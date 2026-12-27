@@ -31,6 +31,9 @@ final class Wallpapers {
         this.host = host;
         frameCache = new WallpaperFrame(host.getCacheDir());
         prefs = host.getSharedPreferences("unvrsl_altvos_v040", Activity.MODE_PRIVATE);
+        if (!prefs.contains("wall") && !local()) {
+            prefs.edit().putBoolean("baikal", true).putBoolean("wall", true).apply();
+        }
     }
 
     boolean enabled() { return prefs.getBoolean("wall", false); }
@@ -53,6 +56,7 @@ final class Wallpapers {
     }
     boolean phoneActive() { return prefs.getBoolean("phoneWall", false); }
     boolean local() { return phoneActive() || prefs.getBoolean("local", false); }
+    boolean baikal() { return !local() && prefs.getBoolean("baikal", false); }
     int value(String key) { return "dim".equals(key)?host.appearance().integer(false,"dim",0):phoneActive() && "count".equals(key) ? 1 : prefs.getInt(key, 0); }
 
     // Phone uploads have a separate private slot. Never overwrite the chosen photo album
@@ -107,14 +111,19 @@ final class Wallpapers {
         SharedPreferences.Editor edit = prefs.edit();
         switch (key) {
             case "pick": pick(); return true;
+            case "baikal":
+                edit.putBoolean("baikal", true).putBoolean("wall", true).putBoolean("local", false)
+                        .remove("phoneWall").remove("phonePreviousWall").remove("phoneEpoch");
+                break;
             case "enabled": edit.putBoolean("wall", !enabled()); break;
             case "source":
                 if (phoneActive()) { phoneReset(); return true; }
+                if (baikal()) { edit.putBoolean("baikal", false).putBoolean("wall", true); break; }
                 if (!local() && value("count") == 0) { pick(); return true; }
                 edit.putBoolean("local", !local()).putBoolean("wall", true);
                 break;
             case "category":
-                edit.putInt(key, Math.floorMod(value(key) + step, WallpaperPolicy.CATEGORIES.length))
+                edit.putBoolean("baikal", false).putInt(key, Math.floorMod(value(key) + step, WallpaperPolicy.CATEGORIES.length))
                         .putBoolean("wall", true);
                 break;
             case "interval":
@@ -238,6 +247,7 @@ final class Wallpapers {
     }
 
     private String frameKey(boolean own, int index, int category, String path) {
+        if (baikal()) return "built-in:baikal-v1";
         if (phoneActive()) return "phone:" + prefs.getLong("phoneEpoch", 0);
         return own ? "photo:" + prefs.getLong("album", 0) + ":" + index
                 : "web:" + category + ":" + path;
@@ -250,9 +260,13 @@ final class Wallpapers {
         boolean failed = false;
         int category = value("category"), index = value("index");
         boolean own = local();
+        boolean bundled = baikal();
         String path = null;
         try {
-            if (phoneActive()) {
+            if (bundled) {
+                Uri resource=Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE+"://"+host.getPackageName()+"/"+R.drawable.unvrsl_baikal);
+                image=decode(resource,w);
+            } else if (phoneActive()) {
                 image = decode(Uri.fromFile(phonePhoto()), w);
             } else if (own) {
                 index = (index + (next ? 1 : 0)) % value("count");
@@ -324,7 +338,7 @@ final class Wallpapers {
     }
 
     private boolean due(long now) {
-        return (!local() || value("count") > 1)
+        return !baikal() && (!local() || value("count") > 1)
                 && WallpaperPolicy.due(value("interval"), now - prefs.getLong("since", 0));
     }
 

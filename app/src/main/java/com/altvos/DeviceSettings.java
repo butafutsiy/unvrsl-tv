@@ -348,12 +348,13 @@ final class DeviceSettings {
                 Wallpapers wall = host.walls;
                 add("Обои", on(wall.enabled()), "wall:enabled");
                 toggle("Top Shelf", "shelf");
-                add("Источник", wall.local() ? "Мои фото" : "Wallhaven", "wall:source");
+                add("Источник", wall.baikal() ? "Байкал в сумерках" : wall.local() ? "Мои фото" : "Wallhaven", "wall:source");
+                add("Байкал в сумерках", wall.baikal() && wall.enabled() ? "✓" : "", "wall:baikal");
                 add("Выбрать с диска", wall.value("count") + " / 12", "wall:pick");
                 if (!wall.local()) add("Категория", WallpaperPolicy.CATEGORIES[wall.value("category")], "wall:category");
                 add("Смена обоев", WallpaperPolicy.PERIODS[wall.value("interval")], "wall:interval");
                 add("Затемнение", wall.value("dim") * 10 + " %", "wall:dim");
-                if (!wall.local() || wall.value("count") > 1) add("Следующие обои", "", "wall:next");
+                if (!wall.baikal() && (!wall.local() || wall.value("count") > 1)) add("Следующие обои", "", "wall:next");
                 break;
             case "look":
                 page("Обои", "wall");

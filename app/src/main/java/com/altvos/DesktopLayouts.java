@@ -22,7 +22,7 @@ final class DesktopLayouts {
         prefs=host.getSharedPreferences("unvrsl_dashboard_v1",0);
     }
     int current(){return Math.max(0,Math.min(3,prefs.getInt("desktop_layout",0)));}
-    boolean titleEnabled(){return prefs.getBoolean("desktop_dock_title",false);}
+    boolean titleEnabled(){return prefs.getBoolean("desktop_dock_title",true);}
     boolean titleToggle(){prefs.edit().putBoolean("desktop_dock_title",!titleEnabled()).apply();return true;}
     String selected(){return selected;}
     void initialize(){

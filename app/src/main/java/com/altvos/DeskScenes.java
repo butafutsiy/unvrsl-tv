@@ -29,7 +29,7 @@ final class DeskScenes {
         out.put("layout",new JSONObject(host.dashboard().layoutSnapshot()));
         out.put("favorites",host.favoritePackages());
         for(String k:new String[]{"grid_custom","grid_legacy"})out.put(k,host.appearance().string(true,k,""));
-        out.put("wall",host.walls.enabled()).put("phone",host.walls.phoneActive());
+        out.put("wall",host.walls.enabled()).put("phone",host.walls.phoneActive()).put("baikal",host.walls.baikal());
         out.put("local",prefs.getBoolean("local",false));
         out.put("category",host.walls.value("category")).put("dim",host.walls.value("dim"));
         return out;
@@ -84,6 +84,7 @@ final class DeskScenes {
         String favorites=incoming.optString("favorites",host.favoritePackages());
         if(!"-".equals(favorites))edit.putString("favorites",favorites);
         edit.putBoolean("wall",incoming.optBoolean("wall",false));
+        edit.putBoolean("baikal",incoming.optBoolean("baikal",false));
         edit.putBoolean("local",incoming.optBoolean("local",false)&&prefs.getInt("count",0)>0);
         edit.putBoolean("phoneWall",incoming.optBoolean("phone",false)&&host.walls.scenePhoto(pending).isFile());
         edit.putInt("category",incoming.optInt("category",0));

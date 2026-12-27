@@ -1159,7 +1159,7 @@ export component Launcher inherits Window {
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
     }
     if root.desktop-layout==3 && !root.render-library && !root.expanded && root.panel<0 && root.setup-page<0: Rectangle {
-        x:(root.width - self.width)/2;y:root.unit*2.55;
+        x:(root.width - self.width)/2;y:root.unit*2.40;
         width:root.unit*10.36;height:root.unit*3.21;
         property <int> first: max(0,floor(root.desktop-apps-index/10)*10);
         for j in [0,1,2,3,4,5,6,7,8,9]: Tile {
@@ -1169,8 +1169,8 @@ export component Launcher inherits Window {
             masks:root.masks;direct-shadow:root.glass-ready;
             fast-motion:root.motion-fast;icon-style:4;name-in-tile:!self.app.vpn && !self.app.settings;
             selected:parent.first+j==root.desktop-apps-index && root.settings-title=="";
-            x:mod(j,5)*root.unit*2.10;y:floor(j/5)*root.unit*1.65;
-            width:root.unit*1.96;height:root.unit*1.48;
+            x:mod(j,5)*root.unit*2.10;y:floor(j/5)*root.unit*1.55;
+            width:root.unit*1.96;height:root.unit*1.41;
             magnification:1.035;
             TouchArea {clicked=>{if root.settings-title=="" {root.desktop-launch(parent.catalogue-slot);}}}
         }
@@ -1247,11 +1247,11 @@ export component Launcher inherits Window {
             && root.desktop-apps-index<0 && !root.clock-selected && !root.expanded
             && (root.settings-title=="" || root.dock-title-preview): Text {
             x:dock.x - parent.x + root.unit*0.14;
-            y:dock.y - parent.y - root.unit*0.49;
-            width:max(root.unit*4.5,dock.width - root.unit*0.28);
-            height:root.unit*0.49;
+            y:dock.y - parent.y - root.unit*0.89;
+            width:min(root.unit*11,root.width - dock.x - root.unit*0.35);
+            height:root.unit*0.80;
             text:entry.title;color:white;
-            font-size:root.unit*0.39;font-weight:650;
+            font-size:root.unit*0.67;font-weight:500;
             vertical-alignment:center;wrap:no-wrap;overflow:elide;
         }
         TouchArea { clicked => { root.widget-index=-1; root.open-app(entry.slot); } }

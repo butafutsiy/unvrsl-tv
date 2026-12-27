@@ -31,7 +31,7 @@ pub(crate) fn widget_crops_in_workspace(w:i32,h:i32,count:usize,clock:bool,size_
 }
 
 // Two-row layout shares the same safe 16:9 design units and bottom bound
-// as Dashboard (5.83u before the Dock). A compact clock reserves its own
+// as Dashboard (5.42u before the Dock). A compact clock reserves its own
 // smaller band; hidden/top-right clock leaves the entire grid available.
 pub(crate) fn grid_shape(code:i32)->Option<(i32,i32,i32,i32)> {
     if code<0||code>=40{return None;}
@@ -42,7 +42,7 @@ pub(crate) fn grid_shape(code:i32)->Option<(i32,i32,i32,i32)> {
 }
 pub(crate) fn grid_top(position:i32,clock:bool)->f32 {
     if !clock||position==2||position==1 {1.28}
-    else if position==5||position==8 {2.65}
+    else if position==5||position==8 {2.42}
     else {3.55}
 }
 pub(crate) fn widget_grid_crops(w:i32,h:i32,slots:&[i32],position:i32,clock:bool)->Vec<[f32;4]> {
@@ -52,7 +52,7 @@ pub(crate) fn widget_grid_crops(w:i32,h:i32,slots:&[i32],position:i32,clock:bool
 pub(crate) fn widget_grid_crops_in_workspace(w:i32,h:i32,slots:&[i32],position:i32,clock:bool,editing:bool,widget_desktop:bool)->Vec<[f32;4]> {
     if w<=0||h<=0||slots.is_empty()||slots.len()>5{return Vec::new();}
     let(w,h)=(w as f32,h as f32);let u=(w/16.).min(h/9.);
-    let gap=u*0.18;let top=u*grid_top(position,clock);let bottom=u*5.83;
+    let gap=u*0.18;let top=u*grid_top(position,clock);let bottom=u*5.42;
     let workspace=if editing {u*10.15} else {w};
     let inset=if widget_desktop && !editing {1.42*u} else {0.75*u};
     let cw=(workspace-2.*inset-3.*gap)/4.;let ch=(bottom-top-gap)/2.;
@@ -111,7 +111,7 @@ mod tests {
                     for(v,w)in p.iter().zip(q.iter()){assert!((v-w).abs()<0.00001);}
                     assert!(p[0]>=0.75/16.-0.00001);
                     assert!(p[0]+p[2]<=1.-0.75/16.+0.00001);
-                    assert!(p[1]+p[3]<=5.83/9.+0.00001);
+                    assert!(p[1]+p[3]<=5.42/9.+0.00001);
                 }
                 assert!(a[0][3]>a[1][3]*2.);
                 assert!(a[0][0]+a[0][2]<a[1][0]);
@@ -140,7 +140,7 @@ mod tests {
             assert_eq!(main[1],preview[1]);
             assert_eq!(main[3],preview[3]);
             assert!(preview[0]+preview[2]<10.15/16.);
-            assert!(main[1]+main[3]<=5.83/9.+0.00001);
+            assert!(main[1]+main[3]<=5.42/9.+0.00001);
         }
     }
 

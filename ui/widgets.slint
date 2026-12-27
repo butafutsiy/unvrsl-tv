@@ -54,10 +54,10 @@ export component Dashboard inherits Rectangle {
     pure function span-y(index:int)->int{return cell-shape(index)==2||cell-shape(index)==3?2:1;}
     // Geometry matches src/widget_geometry.rs and 2D wallpaper ink samples.
     property <length> grid-gap:u*0.18;
-    property <length> grid-top:u*(clock-position==2||clock-position==1?0.18:clock-position==5||clock-position==8?1.55:2.45);
+    property <length> grid-top:u*(clock-position==2||clock-position==1?0.18:clock-position==5||clock-position==8?1.32:2.45);
     property <length> grid-inset:u*(desktop-layout==2 && !editor-workspace ? 1.42 : 0.75);
     property <length> grid-cell-width:(self.width - 2*grid-inset - 3*grid-gap)/4;
-    property <length> grid-cell-height:(u*4.73 - grid-top - grid-gap)/2;
+    property <length> grid-cell-height:(u*4.32 - grid-top - grid-gap)/2;
     in property <int> alignment:1;
     in property <int> glass-style:0;
     in property <int> desktop-layout;
@@ -99,7 +99,7 @@ export component Dashboard inherits Rectangle {
     if root.desktop-layout!=0 && (root.center-clock || root.compact-clock): Rectangle {
         width:min(parent.width - root.u*0.20,root.u*(root.desktop-layout==1?11:8));
         height:root.u*(root.desktop-layout==1?3.85:1.55);
-        x:(parent.width - self.width)/2;y:root.u*(root.desktop-layout==1?0.53:0.01);
+        x:(parent.width - self.width)/2;y:root.u*(root.desktop-layout==1?0.53:-0.14);
         border-width:root.clock-selected?max(1px,root.u*0.015):0px;border-color:white;
         border-radius:root.u*0.18;
         property <length> time-height:root.u*(root.desktop-layout==1?2.95:1.00);
@@ -161,10 +161,24 @@ export component Dashboard inherits Rectangle {
         x:root.grid-inset+mod(slot,4)*(root.grid-cell-width+root.grid-gap);
         y:root.grid-top+floor(slot/4.0)*(root.grid-cell-height+root.grid-gap);
         width:root.grid-cell-width;height:root.grid-cell-height;
-        border-width:max(1px,root.u*0.006);
         border-radius:root.u*0.13;
-        border-color:root.global-dark?#20304070:#ffffff70;
-        background:transparent;
+        property <color> guide:root.global-dark?#26394c88:#ffffff72;
+        for x-segment in [0,1,2,3,4,5,6,7]: Rectangle {
+            x:parent.width*(0.035+x-segment*0.117);
+            y:0px;width:parent.width*0.073;height:max(1px,root.u*0.008);background:parent.guide;
+        }
+        for x-segment in [0,1,2,3,4,5,6,7]: Rectangle {
+            x:parent.width*(0.035+x-segment*0.117);
+            y:parent.height - self.height;width:parent.width*0.073;height:max(1px,root.u*0.008);background:parent.guide;
+        }
+        for y-segment in [0,1,2,3]: Rectangle {
+            x:0px;y:parent.height*(0.09+y-segment*0.24);
+            width:max(1px,root.u*0.008);height:parent.height*0.13;background:parent.guide;
+        }
+        for y-segment in [0,1,2,3]: Rectangle {
+            x:parent.width - self.width;y:parent.height*(0.09+y-segment*0.24);
+            width:max(1px,root.u*0.008);height:parent.height*0.13;background:parent.guide;
+        }
     }
     for card[i] in root.cards: Rectangle {
         property <bool> current:i==root.selected;
