@@ -91,8 +91,8 @@ final class DashboardPolicy {
 
     static int clockSize(int raw){return Math.max(0,Math.min(4,raw));}
     static int nextClockSize(int raw,int direction){return clockSize(clockSize(raw)+(direction<0?-1:1));}
-    static int clockStyle(int raw){return raw>=0&&raw<9?raw:0;}
-    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),9);}
+    static int clockStyle(int raw){return raw>=0&&raw<10?raw:0;}
+    static int nextClockStyle(int raw,int direction){return Math.floorMod(clockStyle(raw)+(direction<0?-1:1),10);}
     /** Join only visible clock metadata without empty separators or duplicate spaces. */
     static String clockCaption(boolean dateEnabled,String date,String weather){
         String visibleDate=dateEnabled&&date!=null?date:"";
@@ -121,12 +121,13 @@ final class DashboardPolicy {
         if (!Double.isFinite(value) || value < 0) return "—";
         return String.format(Locale.ROOT, "%,." + digits + "f", value).replace(',', ' ').replace('.', ',');
     }
-    static boolean allowedNewsLink(String raw) {
+    static boolean allowedNewsLink(String raw) {return allowedNewsLink(raw,0);}
+    static boolean allowedNewsLink(String raw,int source) {
         try {
             URI uri = URI.create(raw);
-            return "https".equalsIgnoreCase(uri.getScheme()) && "habr.com".equalsIgnoreCase(uri.getHost())
+            return "https".equalsIgnoreCase(uri.getScheme()) && (source==0?"habr.com":source==1?"lenta.ru":"").equalsIgnoreCase(uri.getHost())
                 && uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443)
-                && uri.getPath() != null && uri.getPath().startsWith("/ru/");
+                && uri.getPath() != null && uri.normalize().getPath().startsWith(source==0?"/ru/":"/news/");
         } catch (RuntimeException e) { return false; }
     }
     static String weather(int code) {

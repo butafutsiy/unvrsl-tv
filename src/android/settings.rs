@@ -72,6 +72,10 @@ impl Android {
             self.avatar(ui);
         }
         ui.set_avatar_shape((motion >> 9) & 1);
+        ui.set_dock_size_step(((motion >> 10) & 3).min(2));
+        ui.set_dock_gap_step(((motion >> 12) & 3).min(2));
+        ui.set_icon_style(((motion >> 16) & 7).min(4));
+        ui.set_dock_offset_step(((motion >> 14) & 3).min(2));
     }
 }
 
@@ -378,8 +382,8 @@ impl State {
         ) || row.action.starts_with("widget:move:") || row.action.starts_with("widget:size:")
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
-            || matches!(row.action.as_str(), "widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"
-                |"motion:labels"|"motion:scale"|"motion:mode"|"motion:avatar"|"motion:shape");
+            || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"
+                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:labels"|"motion:scale"|"motion:mode"|"motion:avatar"|"motion:shape");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);
@@ -443,6 +447,7 @@ impl State {
                 self.setting(ui, -1, 0);
             } else if row.action.starts_with("toggle:")
                 || row.action.starts_with("wall:")
+                || row.action.starts_with("desk:")
                 || row.action.starts_with("motion:")
                 || row.action.starts_with("vpn:select:")
                 || row.action.starts_with("phone:")

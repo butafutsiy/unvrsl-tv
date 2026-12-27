@@ -1,0 +1,26 @@
+// Rotating inexpensive vector hands only when the minute changes.
+export component Dial inherits Rectangle {
+    in property <int> minutes;
+    in property <color> ink;
+    for tick in 12: Rectangle {
+        x:0px;y:0px;width:root.width;height:root.height;
+        transform-rotation:tick*30deg;
+        Rectangle {
+            width:max(1px,root.width*(mod(tick,3)==0?0.027:0.014));
+            height:root.height*(mod(tick,3)==0?0.085:0.048);
+            x:(root.width - self.width)/2;y:root.height*0.02;
+            background:root.ink;opacity:mod(tick,3)==0?1:0.64;border-radius:self.width/2;
+        }
+    }
+    for hand in 2: Rectangle {
+        x:0px;y:0px;width:root.width;height:root.height;
+        transform-rotation:hand==0?root.minutes*0.5deg:mod(root.minutes,60)*6deg;
+        Rectangle {
+            width:max(1px,root.width*(hand==0?0.047:0.026));
+            height:root.height*(hand==0?0.29:0.415);
+            x:(root.width - self.width)/2;y:root.height*0.52 - self.height;
+            background:root.ink;border-radius:self.width/2;
+        }
+    }
+    Rectangle {border-radius:self.width/2;width:root.width*0.077;height:self.width;x:(root.width - self.width)/2;y:self.x;background:root.ink;}
+}

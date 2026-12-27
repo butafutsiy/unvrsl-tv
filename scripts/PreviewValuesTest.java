@@ -2,6 +2,10 @@ package com.altvos;
 public final class PreviewValuesTest {
     static void check(boolean value,String what){if(!value)throw new AssertionError(what);}
     public static void main(String[] args){
+        assert PreviewValues.allowed(true,"grid_slot_3");
+        assert !PreviewValues.allowed(true,"grid_slot_4");
+        assert PreviewValues.actionAllowed("widget:loadLayout:1");
+        assert !PreviewValues.actionAllowed("widget:saveLayout:0");
         PreviewValues p=new PreviewValues();
         check(!p.put(false,"glass",false),"outside staging");
         p.begin();check(p.active(),"begin");

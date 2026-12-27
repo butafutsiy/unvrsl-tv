@@ -14,7 +14,7 @@ final class PreviewValues {
     boolean reset(){if(!active)return false;launcher.clear();dashboard.clear();return true;}
     static boolean allowed(boolean dash,String key){
         if(!dash) return MotionPolicy.allowed(key)||java.util.Arrays.asList("glass","zoom","clock","shelf","youtube","navigationSounds","dim").contains(key);
-        if(java.util.Arrays.asList("center_clock","clock_position","clock_style","clock_size","widget_alignment","widget_glass_style","widget_ink_mode","center_weather","show_clock_date","order","vpn_placement","note_preview","grid_preset","grid_cells","grid_legacy","grid_custom").contains(key))return true;
+        if(java.util.Arrays.asList("center_clock","clock_position","clock_style","clock_size","widget_alignment","widget_glass_style","widget_ink_mode","center_weather","show_clock_date","order","vpn_placement","note_preview","grid_preset","grid_cells","grid_legacy","grid_custom","grid_slot_1","grid_slot_2","grid_slot_3").contains(key))return true;
         if(DashboardContent.VISUAL_KEYS.contains(key))return true;
         if(key.startsWith("widget_size_"))return DashboardPolicy.canSize(key.substring(12));
         if(key.startsWith("wide_"))return DashboardPolicy.canWide(key.substring(5));
@@ -24,6 +24,7 @@ final class PreviewValues {
         if("wall:dim".equals(action)||MotionPolicy.actionAllowed(action))return true;
         if(action.startsWith("toggle:"))return allowed(false,action.substring(7))&&!action.equals("toggle:dim");
         if(java.util.Arrays.asList("widget:clock","widget:clockStyle","widget:clockSize","widget:align","widget:glassStyle","widget:inkMode","widget:clockWeather","widget:clockDate","widget:vpnPlacement","widget:notePreview","widget:gridPreset").contains(action))return true;
+        if(action.matches("widget:(save|load)Layout:[1-3]"))return true;
         if(DashboardContent.actionAllowed(action))return true;
         if(action.startsWith("widget:gridSize:"))return DashboardPolicy.canSize(action.substring(16));
         if(action.startsWith("widget:gridX:")||action.startsWith("widget:gridY:"))return DashboardPolicy.canSize(action.substring(13));

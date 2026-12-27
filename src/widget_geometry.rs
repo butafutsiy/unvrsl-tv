@@ -81,7 +81,7 @@ pub(crate) fn preview_tray_crop(w:i32,h:i32)->Option<[f32;4]> {
     if w<=0||h<=0 {return None;}
     let (w,h)=(w as f32,h as f32);
     let u=(w/16.).min(h/9.);
-    Some([u*0.42/w,u*0.19/h,u*9.90/w,u*0.84/h])
+    Some([u*0.42/w,u*0.19/h,u*11.90/w,u*0.84/h])
 }
 
 #[cfg(test)]
@@ -122,7 +122,7 @@ mod tests {
         for (x,y) in a.iter().zip(b.iter()) {assert!((x-y).abs()<0.000001);}
         assert!((a[0]*16.-0.42).abs()<0.00001);
         assert!((a[1]*9.-0.19).abs()<0.00001);
-        assert!((a[2]*16.-9.90).abs()<0.00001);
+        assert!((a[2]*16.-11.90).abs()<0.00001);
         assert!((a[3]*9.-0.84).abs()<0.00001);
         assert!(preview_tray_crop(0,720).is_none());
     }

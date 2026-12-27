@@ -1,4 +1,5 @@
 import {Dashboard, DashboardCard} from "widgets.slint";
+import {Dial} from "dial.slint";
 import {FullClock} from "full-clock.slint";
 export {DashboardCard}
 import {SetupScreen} from "setup.slint";
@@ -21,6 +22,8 @@ export struct AppTile {
 }
 
 component Tile inherits Rectangle {
+    in property <int> icon-style;
+    property <int> style-id:app.settings || app.vpn ? 0 : icon-style;
     in property <bool> direct-shadow;
     in property <bool> fast-motion:false;
     in property <bool> show-name:false;
@@ -49,12 +52,12 @@ component Tile inherits Rectangle {
     }
 
     face := Rectangle {
-        width: parent.width * root.zoom;
+        width: (root.style-id==1 || root.style-id==2 ? parent.height : parent.width) * root.zoom;
         height: parent.height * root.zoom;
         x: (parent.width - self.width) / 2 + root.displacement;
         y: (parent.height - self.height) / 2;
         Image {
-            visible: !root.fullscreen-copy;
+            visible: !root.fullscreen-copy && root.style-id==0;
             // A single Alpha8 mask needs no opacity group on ES3.
             source: root.masks[6];
             colorize:root.direct-shadow ? black.transparentize(1 - root.shadow-alpha) : black;
@@ -65,7 +68,24 @@ component Tile inherits Rectangle {
             opacity: root.direct-shadow ? 1 : root.selected ? 0.38 : 0.24;
             animate opacity, y { duration:root.motion-time; easing:ease-out; }
         }
-        Image {
+        if root.style-id!=0: Rectangle {
+            width:parent.width;height:parent.height;
+            border-radius:root.style-id==2 ? self.height/2 : self.height*0.2;
+            background:root.style-id==4 ? @linear-gradient(155deg,#ffffff38,#ffffff0c)
+                : root.style-id==3 ? #212225 : root.app.color;
+            border-color:#ffffff30;border-width:max(1px,self.height*0.007);
+            if root.style-id==3: Text {
+                text:root.app.title;color:#fafafa;font-weight:650;font-size:parent.height*0.20;
+                x:parent.width*0.08;width:parent.width*0.84;height:parent.height;
+                horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:word-wrap;
+            }
+            if root.style-id!=3: Image {
+                source:root.app.icon;image-fit:contain;
+                width:parent.width*(root.app.banner?0.76:0.66);height:parent.height*0.66;
+                x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+            }
+        }
+        if root.style-id==0: Image {
             source: root.masks[4];
             width: parent.width;
             height: parent.height;
@@ -92,7 +112,7 @@ component Tile inherits Rectangle {
                 width:parent.width*0.94;x:parent.width*0.03;y:parent.height*0.76;height:parent.height*0.20;
                 vertical-alignment:center;horizontal-alignment:center;overflow:elide;wrap:no-wrap;}
         }
-        if !root.app.settings && !root.app.vpn: Image {
+        if root.style-id==0 && !root.app.settings && !root.app.vpn: Image {
             source: root.app.icon;
             image-fit: root.app.banner ? cover : contain;
             width: root.app.banner ? parent.width : parent.height * 0.56;
@@ -100,7 +120,7 @@ component Tile inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: root.app.banner ? 0px : parent.height * 0.10;
         }
-        if !root.app.banner && !root.app.settings && !root.app.vpn: Text {
+        if root.style-id==0 && !root.app.banner && !root.app.settings && !root.app.vpn: Text {
             text: root.app.title;
             color: white;
             font-size: parent.height * 0.17;
@@ -111,7 +131,7 @@ component Tile inherits Rectangle {
             x: parent.width * 0.05;
             y: parent.height * 0.70;
         }
-        Image {
+        if root.style-id==0: Image {
             source: root.masks[5];
             width: parent.width;
             height: parent.height;
@@ -120,7 +140,7 @@ component Tile inherits Rectangle {
         // Focus is distinguishable even at 0% zoom or on a white wallpaper.
         if root.selected && root.show-focus-ring && !root.fullscreen-copy: Rectangle {
             width:parent.width;height:parent.height;
-            border-radius:parent.height*0.13;
+            border-radius:parent.height*(root.style-id==2 ? 0.5 : root.style-id==0 ? 0.13 : 0.2);
             border-width:max(1px,parent.height*0.018);border-color:#fffffff5;
             Rectangle {
                 x:max(1px,parent.height*0.018);y:self.x;
@@ -158,17 +178,19 @@ export component Launcher inherits Window {
     out property <bool> dashboard-glass-visible: dashboard-visible && enable-glass && active && opened==0 && setup-opacity==0;
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
+    in property <[string]> forecast-strip;
     in property <string> dashboard-clock;
+    in property <int> clock-minutes;
     in property <int> dashboard-clock-style:0;
     in property <int> dashboard-clock-size:2;
     in property <int> dashboard-clock-position:0;
     in property <[int]> dashboard-card-sizes;
     in property <int> dashboard-grid-preset:0;
     in property <[int]> dashboard-grid-cells;
-    property <[string]> layout-preset-labels:["Классика","Минимум","Инфопанель","Медиацентр","Большие часы","Своя сетка"];
+    property <[string]> layout-preset-labels:["Классика","Минимум","Сводка","Медиа","Часы XL","Своя сетка"];
     in property <int> dashboard-alignment:1;
     in property <int> dashboard-glass-style:0;
-    property <[string]> clock-style-labels:["Классика","Тонкий","Жирный","Узкий","Моно","Разреж.","Широкий","Мягкий","Табло"];
+    property <[string]> clock-style-labels:["Классика","Тонкий","Жирный","Узкий","Моно","Разреж.","Широкий","Мягкий","Табло","Стрелки"];
     property <[string]> clock-position-labels:["Центр","Верх справа","Скрыты","Слева","Справа","Верх слева","Ниже","Весь экран","Верх центр","Ниже слева","Ниже справа"];
     property <[string]> glass-style-labels:["Прозрачное","Матовое","Мягкое"];
     // The Settings stack is retained. Preview only changes presentation of
@@ -267,8 +289,16 @@ export component Launcher inherits Window {
     property <length> lift: root.unit*(2.35*(1 - entrance) + 2.8*full);
     property <float> expansion: 0.76 + 0.24*entrance;
     in property <bool> active: true;
+    in property <int> saver-mode;
+    in property <int> idle-limit:60;
+    in-out property <int> idle-steps;
+    property <bool> idle-home:saver-mode>0 && active && !render-library && !expanded && !modal
+        && !moving && panel<0 && opened==0 && quick<0 && setup-page<0 && !launching
+        && !playing && !preview-session && settings-title=="" && widget-index<0;
+    changed idle-home => { root.idle-steps=0; }
+    out property <bool> saver-visible:idle-home && idle-steps>=idle-limit;
     callback tick();
-    Timer { running:root.active; interval:5000ms; triggered()=>{root.tick();} }
+    Timer { running:root.active; interval:5000ms; triggered()=>{root.tick();if root.idle-home {root.idle-steps+=1;}} }
     in property <string> message;
     in property <int> columns: 6;
     in property <int> hero;
@@ -550,9 +580,15 @@ export component Launcher inherits Window {
     property <length> unit: min(self.width / 16, self.height / 9);
     // Reference coordinates at 1920 × 1080, scaled uniformly with the viewport.
     property <length> design-pixel: unit / 120;
-    property <length> step: 298 * design-pixel;
-    property <length> tile-width: 250 * design-pixel;
-    property <length> tile-height: 150 * design-pixel;
+    in property <int> icon-style;
+    in property <int> dock-size-step:0;
+    in property <int> dock-gap-step:0;
+    in property <int> dock-offset-step:0;
+    // Keep the six-column library independent from Home preferences.
+    property <length> dock-pixel: design-pixel*(render-library?1:1 - 0.1*dock-size-step);
+    property <length> step: (render-library||dock-gap-step==0?298:dock-gap-step==1?290:306)*dock-pixel;
+    property <length> tile-width: 250 * dock-pixel;
+    property <length> tile-height: 150 * dock-pixel;
     // A focused end tile has the same inset on its outer side as above and below.
     property <float> dock-zoom: !root.enable-zoom || root.dock-scale-step==0 ? 1
         : root.dock-scale-step==1 ? 1.03 : root.dock-scale-step==2 ? 1.06
@@ -567,7 +603,7 @@ export component Launcher inherits Window {
     property <int> page-row: floor(grid-row / 3) * 3;
     property <length> pitch: (render-library ? 250 : 230) * design-pixel;
     property <length> grid-top: render-library ? (205 - 250 * page-row) * design-pixel
-        : self.height - 278 * design-pixel;
+        : self.height - (203 - 5*dock-offset-step) * design-pixel - tile-height/2;
     property <length> text-unit: unit;
 
     in property <int> setup-page: -1;
@@ -591,6 +627,14 @@ export component Launcher inherits Window {
 
     remote := FocusScope {
         key-pressed(event) => {
+            if root.saver-visible {
+                root.idle-steps=0;
+                root.clock-screen-dismissed=true;
+                root.clock-screen-dismissing=true;
+                return accept;
+            }
+            root.idle-steps=0;
+            if root.clock-screen-dismissing && event.repeat {return accept;}
             if root.setup-page>=0 || root.setup-waiting || root.setup-opacity>0 {
                 if root.setup-waiting || event.repeat || root.setup-page<0 { return accept; }
                 if event.text==Key.Back || event.text==Key.Escape {
@@ -987,9 +1031,9 @@ export component Launcher inherits Window {
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:root.preview-active&&root.preview-mode>=3;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
+        forecast-strip:root.forecast-strip;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:root.preview-active&&root.preview-mode>=3;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
-        date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
+        minutes:root.clock-minutes;date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
         choose(i)=>{root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}
     }
     dock := Image {
@@ -997,8 +1041,8 @@ export component Launcher inherits Window {
             : root.enable-glass && root.es2-dock.width>0 ? root.es2-dock : @image-url("dock.png");
         image-fit: fill;
         visible:!root.full-clock-visible && !root.render-library && root.favorite-count>0;
-        width: (340 + (max(1,root.favorite-count) - 1)*298) * root.design-pixel;
-        height: 230 * root.design-pixel;
+        width: 340*root.dock-pixel + (max(1,root.favorite-count) - 1)*root.step;
+        height: 230 * root.dock-pixel;
         x: (root.width - self.width) / 2;
         y: root.render-library || root.favorite-count==0 ? root.height*2
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
@@ -1023,6 +1067,7 @@ export component Launcher inherits Window {
         }
     }
     for entry[index] in root.applications: Tile {
+        icon-style:root.render-library ? 0 : root.icon-style;
         direct-shadow: root.glass-ready;
         x: (root.width - root.step * (root.render-library ? root.columns : max(1,root.favorite-count)) + root.step - self.width) / 2
             + mod(entry.slot, root.columns) * root.step;
@@ -1044,10 +1089,9 @@ export component Launcher inherits Window {
         show-name:!root.render-library && !root.moving && root.dock-label-mode!=0
             && (root.dock-label-mode==2 || self.selected);
         magnification: root.render-library ? min(root.dock-zoom,1.08) : root.dock-zoom;
-        // Let neighbours give the growing tile room, without moving the lower rows.
+        // Only the focused end tile needs the inset. Neighbours keep their anchors.
         shift: !root.enable-zoom || !root.dock-active || entry.slot>=root.columns ? 0px
-            : entry.slot<root.render-index ? -root.edge-shift
-            : entry.slot>root.render-index ? root.edge-shift
+            : entry.slot!=root.render-index ? 0px
             : entry.slot==0 ? root.edge-shift
             : entry.slot==root.favorite-count - 1 ? -root.edge-shift : 0px;
         animate x, y { duration: root.moving ? 160ms : 0ms; easing:ease-out; }
@@ -1098,7 +1142,7 @@ export component Launcher inherits Window {
     }
     if root.full-clock-visible: FullClock {
         width:root.width;height:root.height;u:root.unit;
-        clock:root.dashboard-clock;date:root.dashboard-date;size-step:root.dashboard-clock-size;style:root.dashboard-clock-style;
+        minutes:root.clock-minutes;clock:root.dashboard-clock;date:root.dashboard-date;size-step:root.dashboard-clock-size;style:root.dashboard-clock-style;
         dark:root.custom-wall && root.center-dark-ink;preview:root.preview-active;
         exit()=>{root.clock-screen-dismissed=true;}
     }
@@ -1150,10 +1194,15 @@ export component Launcher inherits Window {
         if root.optics-ready && (!root.render-profile || root.vpn-top-selected): Image {
             source:root.clock-glass;width:parent.width;height:parent.height;image-fit:fill;
         }
+        if root.top-right-clock && root.dashboard-clock-style==9: Dial {
+            minutes:root.clock-minutes;ink:time.color;
+            width:parent.height*0.83;height:self.width;
+            x:time.x+(time.width - self.width)/2;y:(parent.height - self.height)/2;
+        }
         time := Text {
             x:parent.height*0.12;y:0px;
             width:parent.width - parent.height*1.14;height:parent.height;
-            text:root.top-right-clock ? root.clock : "";
+            text:root.top-right-clock && root.dashboard-clock-style!=9 ? root.clock : "";
             horizontal-alignment:center; vertical-alignment:center;
             font-size:parent.height*0.43;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.status-tracking*parent.height;
             color:((root.render-profile && !root.vpn-top-selected) || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
@@ -1289,33 +1338,64 @@ export component Launcher inherits Window {
             property <bool> dark:root.custom-wall && root.preview-tray-dark-ink;
             property <bool> optical:root.preview-tray-glass-visible && root.preview-tray-glass.width>0;
             x:root.unit*0.42;y:root.unit*0.19;
-            width:root.unit*9.90;height:root.unit*0.84;border-radius:root.unit*0.21;
+            width:root.unit*11.90;height:root.unit*0.84;border-radius:root.unit*0.21;
             background:self.optical ? transparent : self.dark ? #ffffff38 : #ffffff18;
             border-width:self.optical ? 0px : max(1px,root.unit*0.006);border-color:#ffffff30;
             if self.optical: Image {source:root.preview-tray-glass;width:parent.width;height:parent.height;image-fit:fill;}
             Text {text:root.preview-mode==4 ? "Компоновка · Вверх/вниз: шаблон, виджет, размер · не сохранено" : root.preview-mode==3 ? "Сетка: "+root.preview-widget-coordinate+" · Вверх/вниз: выбор, столбец, ряд · не сохранено" : root.preview-mode==2 ? "Оформление: "+root.preview-widget-label+" · Вверх/вниз: размер, ряд, стекло · не сохранено" : root.preview-mode==1 ? "Виджеты · Вверх/вниз: выбор, место, видимость · не сохранено" : "Часы · Вверх/вниз: размер, стиль, положение · не сохранено";
                 color:parent.dark ? #34434c : #ffffffd9;
                 x:root.unit*0.16;y:root.unit*0.01;width:parent.width - root.unit*0.32;
-                height:root.unit*0.29;font-size:root.unit*0.18;vertical-alignment:center;overflow:elide;}
+                height:root.unit*0.29;font-size:root.unit*0.20;vertical-alignment:center;overflow:elide;}
             for label[i] in [root.preview-mode==4 ? "Макет" : root.preview-mode==3 ? "Сетка" : root.preview-mode==2 ? "Дизайн" : root.preview-mode==1 ? "Виджеты" : "Часы",
                 root.preview-mode==4 ? root.layout-preset-labels[root.dashboard-grid-preset] : root.preview-mode==3 ? root.preview-widget-label : root.preview-mode==2 ? root.preview-widget-size-label : root.preview-mode==1 ? root.preview-widget-label : "Размер "+(root.dashboard-clock-size+1)+"/5",
                 root.preview-mode==4 ? root.preview-widget-label : root.preview-mode==3 ? "Столбец" : root.preview-mode==2 ? (root.dashboard-grid-preset!=0?"Сетка":root.dashboard-alignment==0 ? "Слева" : root.dashboard-alignment==2 ? "Справа" : "По центру") : root.preview-mode==1 ? root.preview-widget-place : root.clock-style-labels[root.dashboard-clock-style],
                 root.preview-mode==4 ? root.preview-widget-size-label : root.preview-mode==3 ? "Ряд" : root.preview-mode==2 ? root.glass-style-labels[root.dashboard-glass-style] : root.preview-mode==1 ? root.preview-widget-state : root.clock-position-labels[root.dashboard-clock-position],
                 "Изменить","Сброс","Отмена","Применить"]: Rectangle {
-                x:root.unit*(0.10 + i*1.22);y:root.unit*0.32;
-                width:root.unit*1.15;height:root.unit*0.43;border-radius:self.height/2;
+                x:root.unit*(0.10 + i*1.46);y:root.unit*0.32;
+                width:root.unit*1.40;height:root.unit*0.43;border-radius:self.height/2;
                 property <bool> chosen:root.preview-control-index==i;
                 property <bool> dark:parent.dark;
                 background:chosen ? #ffffff : dark ? #17242d18 : #ffffff16;
                 Text {text:label;color:(parent.chosen || parent.dark) ? #162027 : #ffffffee;
-                    font-size:root.unit*(label=="Компактный" || label=="Весь экран"?0.158:0.18);font-weight:600;
+                    font-size:root.unit*(label=="Компактный" || label=="Весь экран" || label=="Во всю ширину" || label=="Применить"?0.18:0.205);font-weight:600;
                     x:root.unit*0.045;width:parent.width - root.unit*0.09;height:parent.height;
                     horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
                 TouchArea {clicked=>{root.preview-control-index=i;root.appearance-preview(i,i<=3 ? 1 : 0);}}
             }
         }
     }
-    if root.message != "": Text {
+    if root.saver-visible: Rectangle {
+        background:#090a0d;
+        if root.saver-mode==2 && (root.basic-wall.width>0 || root.wallpaper.width>0): Image {
+            source:root.basic-wall.width>0 ? root.basic-wall : root.wallpaper;
+            image-fit:cover;opacity:0.84;
+        }
+        Rectangle {
+            property <int> phase:floor((root.idle-steps - root.idle-limit)/6);
+            width:root.unit*9;height:root.unit*5;
+            x:root.unit*(1 + mod(self.phase*3 + 2,6));
+            y:root.unit*(0.6 + mod(self.phase*2 + 1,4)*0.82);
+            property <bool> art:root.saver-mode==4 && root.spotify-artwork.width>0;
+            if self.art: Image {
+                source:root.spotify-artwork;image-fit:contain;
+                x:root.unit*3;y:0px;width:root.unit*3;height:self.width;
+            }
+            Text {
+                text:root.dashboard-clock;color:white;font-weight:300;
+                font-size:root.unit*(parent.art || root.saver-mode==2 ? 0.65 : 2);
+                y:root.unit*(parent.art?3.1:0.4);height:root.unit*(parent.art?0.86:2.6);
+                horizontal-alignment:center;vertical-alignment:center;
+            }
+            for item in root.dashboard-cards: Text {
+                visible:(root.saver-mode==3 && item.id=="weather") || (root.saver-mode==4 && item.id=="spotify");
+                text:item.value+"   "+item.detail;color:#ffffffda;
+                y:root.unit*(parent.art?4:3.1);height:root.unit*0.65;
+                font-size:root.unit*0.34;horizontal-alignment:center;overflow:elide;wrap:no-wrap;
+            }
+        }
+        TouchArea {clicked=>{root.idle-steps=0;}}
+    }
+    if root.message != "" && !root.saver-visible: Text {
         y: root.unit * (root.preview-active ? 5.7 : 0.5);
         text: root.message;
         color: white;

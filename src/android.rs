@@ -1756,7 +1756,9 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             };
             // The first remote gesture reveals clock-only Home, never an
             // unseen app or VPN action. Explicit catalogue save remains valid.
-            if ui.get_full_clock_visible() && (1..=7).contains(&command) {
+            let wake = ui.get_saver_visible() && (1..=7).contains(&command);
+            if command>0 && command!=10 { ui.set_idle_steps(0); }
+            if wake || (ui.get_full_clock_visible() && (1..=7).contains(&command)) {
                 ui.set_clock_screen_dismissed(true);
             } else { match command {
                 1 => ui.invoke_move_focus(-1, 0),
@@ -1768,6 +1770,12 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 6 => ui.invoke_close_library(),
                 7 if pinnable => ui.invoke_toggle_favorite(),
                 8 => state.borrow_mut().handle_phone_catalogue(&ui),
+                10 => state.borrow_mut().refresh(&ui),
+                9 => {
+                    let s = state.borrow();
+                    s.android.preferences(&ui);
+                    s.android.refresh_dashboard(&ui);
+                }
                 _ => (),
             } }
         // A dormant phone companion wakes once per second instead of ten

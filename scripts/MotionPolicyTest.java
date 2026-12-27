@@ -6,7 +6,7 @@ public final class MotionPolicyTest {
                 "compatibility: focused labels and gentle zoom");
         check(MotionPolicy.value(MotionPolicy.ZOOM,99)==2&&MotionPolicy.value(MotionPolicy.AVATAR,-1)==0,
                 "invalid saved values bounded");
-        for(String action:new String[]{"motion:labels","motion:scale","motion:mode","motion:avatar","motion:shape"}){
+        for(String action:new String[]{"motion:icons","motion:dockGap","motion:dockSize","motion:dockOffset","motion:labels","motion:scale","motion:mode","motion:avatar","motion:shape"}){
             String key=MotionPolicy.key(action);
             check(MotionPolicy.actionAllowed(action)&&MotionPolicy.allowed(key),"action/allowlist "+action);
             for (int i=0;i<50;i++){
@@ -19,6 +19,10 @@ public final class MotionPolicyTest {
         for(int l=0;l<=2;l++)for(int z=0;z<=4;z++)for(int m=0;m<=1;m++)for(int a=0;a<=6;a++)for(int s=0;s<=1;s++){
             int flags=MotionPolicy.snapshot(l,z,m,a,s);
             check((flags&3)==l&&((flags>>2)&7)==z&&((flags>>5)&1)==m&&((flags>>6)&7)==a&&((flags>>9)&1)==s,"dedicated JNI flag layout");
+        }
+        for(int size=0;size<3;size++)for(int gap=0;gap<3;gap++)for(int offset=0;offset<3;offset++){
+            int flags=MotionPolicy.dockFlags(size,gap,offset);
+            check((flags&1023)==0&&((flags>>10)&3)==size&&((flags>>12)&3)==gap&&((flags>>14)&3)==offset,"dock preferences");
         }
         PreviewValues p=new PreviewValues();p.begin();
         check(PreviewValues.allowed(false,MotionPolicy.LABELS)&&PreviewValues.actionAllowed("motion:labels"),"transactional motion action");

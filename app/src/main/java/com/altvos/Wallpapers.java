@@ -57,7 +57,11 @@ final class Wallpapers {
 
     // Phone uploads have a separate private slot. Never overwrite the chosen photo album
     // or change its Wallhaven/category/rotation settings. The staging JPEG is fully sanitized.
-    private File phonePhoto() { return new File(host.getFilesDir(), "phone-custom-wall.jpg"); }
+    File scenePhoto(int scene){
+        return new File(host.getFilesDir(),scene==0?"phone-custom-wall.jpg":"desk-"+scene+".jpg");
+    }
+    private File phonePhoto(){return scenePhoto(host.desks.current());}
+    synchronized void sceneChanged(){invalidate(false);changed.set(true);}
 
     synchronized boolean phoneImport(File sanitized) {
         if (closed || importing || sanitized == null || !sanitized.isFile()) return false;

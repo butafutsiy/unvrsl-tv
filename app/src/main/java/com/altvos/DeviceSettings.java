@@ -67,7 +67,9 @@ final class DeviceSettings {
     }
     int motionFlags(){
         return MotionPolicy.snapshot(motionValue(MotionPolicy.LABELS),motionValue(MotionPolicy.ZOOM),
-                motionValue(MotionPolicy.MODE),motionValue(MotionPolicy.AVATAR),motionValue(MotionPolicy.SHAPE));
+                motionValue(MotionPolicy.MODE),motionValue(MotionPolicy.AVATAR),motionValue(MotionPolicy.SHAPE))
+                | (motionValue(MotionPolicy.ICONS)<<16)
+                | MotionPolicy.dockFlags(motionValue(MotionPolicy.SIZE),motionValue(MotionPolicy.GAP),motionValue(MotionPolicy.OFFSET));
     }
     private void motion(String title,String action){
         String key=MotionPolicy.key(action);
@@ -260,6 +262,7 @@ final class DeviceSettings {
                 page("Сеть и устройства", "network");
                 page("Телефон", "phone");
                 page("О программе и обновления", "system");
+                page("Сцены и расписание","desks");
                 break;
             case "home":
                 page("Расположение и размеры виджетов","widgets-layout");
@@ -269,6 +272,10 @@ final class DeviceSettings {
                 motion("Масштаб при выборе", "motion:scale");
                 motion("Подписи над плитками", "motion:labels");
                 motion("Режим анимации", "motion:mode");
+                motion("Размер плиток Dock","motion:dockSize");
+                motion("Интервал Dock","motion:dockGap");
+                motion("Положение Dock","motion:dockOffset");
+                motion("Стиль приложений","motion:icons");
                 toggle("Звуки навигации", "navigationSounds");
                 add("Плитка VPN",host.vpnTileLabel(),"vpn-tile:toggle");
                 page("Приложения Android", "apps");

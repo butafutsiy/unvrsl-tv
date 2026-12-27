@@ -71,7 +71,7 @@ public final class LauncherActivity extends NativeActivity {
 
     final UpdateCenter updates = new UpdateCenter(this);
     final PhoneCompanion phone = new PhoneCompanion(this);
-    public int pollPhoneCommand(boolean home) { return phone.takeCommand(home); }
+    public int pollPhoneCommand(boolean home) { return desks.tick(home)?10:phone.takeCommand(home); }
     public String takePhoneCatalogue() { return phone.takeCatalogue(); }
     public int commitPhoneCatalogue(long request, String order, String favorites) {
         return phone.commitCatalogue(request,order,favorites);
@@ -80,6 +80,8 @@ public final class LauncherActivity extends NativeActivity {
         phone.completeCatalogue(request,code,response);
     }
     Wallpapers walls;
+    DeskScenes desks;
+    DeskBackup backup;
     public int wallpaperFrame(int current, int w, int h, int art, int soft) {
         return walls.frame(current, w, h, art, soft);
     }
@@ -138,6 +140,7 @@ public final class LauncherActivity extends NativeActivity {
     }
 
     public DeviceSettings.Row[] settingsRows(String page) {
+        if(page.equals("desks"))return desks.rows();
         if (page.equals("widgets") || page.startsWith("widgets-")) return dashboard().rows(page);
         if (page.startsWith("panel") || page.startsWith("quick"))
             return quick.rows(Integer.parseInt(page.substring(5)), settings(), page.startsWith("panel"));
@@ -154,12 +157,14 @@ public final class LauncherActivity extends NativeActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (backup!=null && backup.result(request,result,data))return;
         if (request == Wallpapers.PICK && result == RESULT_OK && data != null) walls.result(data);
         if (request == SetupAssistant.REQUEST) setup.result();
         updates.result(request, result);
         if (request == QuickControls.ADD) quick.result(result, data);
     }
     public boolean settingsApply(String action, int direction) {
+        phone.cancelLayout();
         if("preview:begin".equals(action)){appearance().begin();dashboard().previewStarted();preview.stop();return true;}
         if("preview:apply".equals(action))return appearance().apply();
         if("preview:cancel".equals(action))return appearance().cancel();
@@ -179,6 +184,7 @@ public final class LauncherActivity extends NativeActivity {
         if(action.startsWith("preview:widgetMove:")||action.startsWith("preview:widgetToggle:"))
             return dashboard().previewWidgetAction(action);
         if(appearancePreviewActive()&&!PreviewValues.actionAllowed(action))return false;
+        if(action.startsWith("desk:"))return desks.apply(action.substring(5),direction);
         if (action.startsWith("widget:")) return dashboard().apply(action, direction);
         return action.startsWith("q:") ? quick.apply(action.substring(2)) : settings().apply(action, direction);
     }
@@ -327,6 +333,8 @@ public final class LauncherActivity extends NativeActivity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         setup = new SetupAssistant(this);
         walls = new Wallpapers(this);
+        desks = new DeskScenes(this);
+        backup = new DeskBackup(this);
         super.onCreate(state);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_DREAMING_STARTED);

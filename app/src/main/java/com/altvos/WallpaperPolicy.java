@@ -47,7 +47,7 @@ final class WallpaperPolicy {
         // Cache restore already recomputes these bounded samples from RGB565.
         int total=0;
         for(int y=0;y<3;y++)for(int x=0;x<13;x++){
-            int px=Math.max(0,Math.min(w-1,Math.round(u*(.42f+9.90f*(.06f+.88f*x/12)))));
+            int px=Math.max(0,Math.min(w-1,Math.round(u*(.42f+11.90f*(.06f+.88f*x/12)))));
             int py=Math.max(0,Math.min(h-1,Math.round(u*(.19f+.84f*(.18f+.64f*y/2)))));
             int rgb=read.rgb(px,py);
             total+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;

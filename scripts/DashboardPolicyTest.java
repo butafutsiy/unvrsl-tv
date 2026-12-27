@@ -10,6 +10,10 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.stale(100_000, 50_000, 1000);
         assert !DashboardPolicy.stale(100_000, 99_500, 1000);
         assert DashboardPolicy.allowedNewsLink("https://habr.com/ru/news/1234/");
+        assert DashboardPolicy.allowedNewsLink("https://lenta.ru/news/2026/12/test/",1);
+        assert !DashboardPolicy.allowedNewsLink("https://lenta.ru/news/2026/12/test/",0);
+        assert !DashboardPolicy.allowedNewsLink("https://lenta.ru/news/../redirect",1);
+        assert !DashboardPolicy.allowedNewsLink("https://lenta.ru.example/news/x",1);
         assert !DashboardPolicy.allowedNewsLink("https://habr.com.evil.example/ru/news/");
         assert !DashboardPolicy.allowedNewsLink("https://habr.com@evil.example/ru/news/");
         assert !DashboardPolicy.allowedNewsLink("http://habr.com/ru/news/");
@@ -27,13 +31,13 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.weatherCaption("Иркутск",-31,"Из кэша").equals("Иркутск -31° · Из кэша");
         assert DashboardPolicy.weatherCaption("Иркутск",null,"Нет данных").equals("Иркутск · Нет данных");
         assert DashboardPolicy.clockStyle(-1)==0;
-        for(int style=0;style<9;style++)assert DashboardPolicy.clockStyle(style)==style;
-        assert DashboardPolicy.clockStyle(9)==0 && DashboardPolicy.clockStyle(Integer.MAX_VALUE)==0;
+        for(int style=0;style<10;style++)assert DashboardPolicy.clockStyle(style)==style;
+        assert DashboardPolicy.clockStyle(10)==0 && DashboardPolicy.clockStyle(Integer.MAX_VALUE)==0;
         assert DashboardPolicy.nextClockStyle(0,0)==1;
         assert DashboardPolicy.nextClockStyle(1,1)==2;
         assert DashboardPolicy.nextClockStyle(2,1)==3 && DashboardPolicy.nextClockStyle(5,1)==6;
-        assert DashboardPolicy.nextClockStyle(6,1)==7 && DashboardPolicy.nextClockStyle(7,1)==8 && DashboardPolicy.nextClockStyle(8,1)==0;
-        assert DashboardPolicy.nextClockStyle(0,-1)==8;
+        assert DashboardPolicy.nextClockStyle(6,1)==7 && DashboardPolicy.nextClockStyle(7,1)==8 && DashboardPolicy.nextClockStyle(8,1)==9 && DashboardPolicy.nextClockStyle(9,1)==0;
+        assert DashboardPolicy.nextClockStyle(0,-1)==9;
         assert DashboardPolicy.clockPosition(true,true,-1)==0 && DashboardPolicy.clockPosition(true,false,-1)==1;
         for(int p:DashboardPolicy.CLOCK_POSITIONS){
             if(p==2)continue;

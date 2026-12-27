@@ -45,13 +45,16 @@ impl Android {
         // Sizes are aligned to the same authoritative visible-card order.
         if let Ok(values)=self.call(|env,a| {
             let array=JIntArray::from(env.call_method(a,"dashboardAppearance","()[I",&[])?.l()?);
-            let mut values=[0;13];
+            let mut values=[0;16];
             env.get_int_array_region(&array,0,&mut values)?;Ok(values)
         }) {
             ui.set_widget_ink_mode(values[0].clamp(0,2));
             ui.set_vpn_placement(values[1].clamp(0,2));
             ui.set_dashboard_clock_size(values[2].clamp(0,4));
-            ui.set_dashboard_clock_style(values[3].clamp(0,8));
+            ui.set_dashboard_clock_style(values[3].clamp(0,9));
+            ui.set_clock_minutes(values[13].clamp(0,719));
+            ui.set_saver_mode(values[14].clamp(0,4));
+            ui.set_idle_limit(values[15].clamp(1,15)*12);
             let position=values[4].clamp(0,10);
             ui.set_dashboard_clock_position(position);
             ui.set_center_clock(matches!(position,0|3|4|6|7|9|10));
@@ -82,6 +85,19 @@ impl Android {
                 })
             })).collect()
         }) {
+            // The one weather provider already supplies localized, dated lines.
+            // Reuse the model on unchanged ticks, including forecast gaps.
+            let forecast=rows.iter().find(|r|r.id=="weather" && r.format>0)
+                .map(|r|r.lines.as_str()).unwrap_or("");
+            let old_forecast=ui.get_forecast_strip();
+            let samples=forecast.lines().filter_map(|line|{
+                let (time,rest)=line.split_once("  ")?;
+                Some(format!("{}\n{}",time,rest.split("  · ").next()?.trim()))
+            }).take(7);
+            if !old_forecast.iter().map(|s|s.to_string()).eq(samples.clone()){
+                let labels=samples.map(slint::SharedString::from).collect::<Vec<_>>();
+                ui.set_forecast_strip(ModelRc::new(VecModel::from(labels)));
+            }
             let count=rows.len();
             let old=ui.get_dashboard_cards();
             if old.row_count()!=count || !old.iter().eq(rows.iter().cloned()) {

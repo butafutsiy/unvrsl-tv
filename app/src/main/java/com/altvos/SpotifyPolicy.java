@@ -39,6 +39,17 @@ final class SpotifyPolicy {
         } else if ((a & PlaybackState.ACTION_PLAY) != 0) return Command.PLAY;
         return (a & PlaybackState.ACTION_PLAY_PAUSE) != 0 ? Command.TOGGLE : Command.UNSUPPORTED;
     }
+    // PlaybackState timestamps and elapsedRealtime share the boot clock.
+    static String progress(long position,long duration,int state,float speed,long updated,long now){
+        if(position<0||duration<=0)return "";
+        if(state==PlaybackState.STATE_PLAYING&&updated>0&&updated<=now&&Float.isFinite(speed)&&speed>0)
+            position=(long)(position+(now-updated)*(double)speed);
+        return elapsed(Math.min(position,duration))+" / "+elapsed(duration);
+    }
+    private static String elapsed(long ms){
+        long seconds=ms/1000;
+        return seconds/60+":"+(seconds%60<10?"0":"")+seconds%60;
+    }
     static String bounded(CharSequence raw) {
         if (raw == null) return "";
         StringBuilder out = new StringBuilder();
