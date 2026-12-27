@@ -77,7 +77,7 @@ export component Preferences inherits Rectangle {
     border-radius:u*0.23;
     clip:true;
     if root.optical: Image {source:root.glass;width:parent.width;height:parent.height;image-fit:fill;}
-    if root.optical: Rectangle {background:#0b101938;}
+    if root.optical: Rectangle {background:@linear-gradient(165deg,#141b28ad,#0b111989 80%,#0b11199c);}
     if root.tabs: Rectangle {
         x:root.u*0.18;y:root.u*0.18;width:parent.width - root.u*0.36;height:root.u*0.52;
         border-radius:root.u*0.12;background:#ffffff14;border-color:#ffffff24;border-width:1px;
@@ -136,6 +136,19 @@ export component Preferences inherits Rectangle {
             border-color:focused?white:#ffffff1a;
             border-radius:root.u*0.09;
             background:focused?(root.pressed?#ffffff44:#ffffff28):#ffffff08;
+            property <int> symbol:!root.launcher?-1:row.action=="page:desktop"?0:row.action=="page:widgets"?1
+                :row.action=="page:widgets-clock"?2:row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
+            if self.symbol>=0: Path {
+                x:root.u*0.14;y:(parent.height - self.height)/2;
+                width:root.u*0.25;height:self.width;
+                viewbox-width:24;viewbox-height:24;stroke:#ffffffda;stroke-width:1.45px;fill:transparent;
+                commands:parent.symbol==0?"M3 4H10V11H3Z M14 4H21V11H14Z M3 15H10V22H3Z M14 15H21V22H14Z"
+                    :parent.symbol==1?"M2 9L12 3L22 9L12 15Z M2 13L12 19L22 13 M2 17L12 23L22 17"
+                    :parent.symbol==2?"M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0 -20 M12 6V12L16 15"
+                    :parent.symbol==3?"M2 4H22V20H2Z M3 17L9 11L13 15L17 11L22 16 M17 8h1"
+                    :parent.symbol==4?"M12 2L21 6V12C21 17 17 21 12 23C7 21 3 17 3 12V6Z M8 12L11 15L16 9"
+                    :"M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14";
+            }
             property <int> size-option:row.action=="editor:size:0"?0:row.action=="editor:size:1"?1:row.action=="editor:size:2"?2:-1;
             if self.size-option>=0: Rectangle {
                 x:root.u*0.13;y:(parent.height - self.height)/2;
@@ -144,7 +157,7 @@ export component Preferences inherits Rectangle {
                 border-radius:root.u*0.036;background:#ffffff42;border-width:1px;border-color:#ffffff72;
             }
             Text {
-                x:root.u*(parent.size-option>=0?0.88:0.13);width:parent.width - value.width - self.x - root.u*0.22;height:parent.height;
+                x:root.u*(parent.size-option>=0?0.88:parent.symbol>=0?0.55:0.13);width:parent.width - value.width - self.x - root.u*0.22;height:parent.height;
                 text:parent.size-card?(parent.size-option==0?"S":parent.size-option==1?"M":"L"):row.label;color:white;font-size:root.u*0.235;font-weight:parent.focused?650:500;
                 vertical-alignment:center;overflow:elide;wrap:no-wrap;
             }

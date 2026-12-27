@@ -16,8 +16,9 @@ impl Android {
         let alignment=ui.get_dashboard_alignment();
         if ui.get_dashboard_grid_preset()!=0 {
             let code=ui.get_dashboard_grid_cells().iter().take(5).enumerate().fold(0_i32,|mask,(i,v)|mask|((v.clamp(0,39))<<(6*i)));
-            if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetGridInk","(IIZI)I",
-                &[JValue::Int(count),JValue::Int(position),JValue::Bool(u8::from(ui.get_enable_clock())),JValue::Int(code)])?.i()) {
+            if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperWidgetGridInk","(IIZIZ)I",
+                &[JValue::Int(count),JValue::Int(position),JValue::Bool(u8::from(ui.get_enable_clock())),JValue::Int(code),
+                  JValue::Bool(u8::from(ui.get_desktop_editing()))])?.i()) {
                 let ink=(0..5).map(|i|mask&(1<<i)!=0).collect::<Vec<_>>();
                 let old=ui.get_widget_dark_inks();
                 if old.row_count()!=ink.len() || !old.iter().eq(ink.iter().copied()) {ui.set_widget_dark_inks(ModelRc::new(VecModel::from(ink)));}
@@ -81,10 +82,11 @@ impl Android {
                 Ok(DashboardCard {
                     id:string_field(env,&c,"id")?.into(),title:string_field(env,&c,"title")?.into(),
                     value:string_field(env,&c,"value")?.into(),detail:string_field(env,&c,"detail")?.into(),status:string_field(env,&c,"status")?.into(),
-                    lines:string_field(env,&c,"lines")?.into(),format:env.get_field(&c,"format","I")?.i()?,
+                    lines:string_field(env,&c,"lines")?.into(),compact_lines:string_field(env,&c,"compactLines")?.into(),format:env.get_field(&c,"format","I")?.i()?,
                     note_align:env.get_field(&c,"noteAlign","I")?.i()?,note_size:env.get_field(&c,"noteSize","I")?.i()?,
                     line_count:env.get_field(&c,"lineCount","I")?.i()?,
                     controls:env.get_field(&c,"controls","I")?.i()?,
+                    weather_mark:env.get_field(&c,"weatherMark","I")?.i()?,
                 })
             })).collect()
         }) {

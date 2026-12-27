@@ -46,15 +46,16 @@ pub(crate) fn grid_top(position:i32,clock:bool)->f32 {
     else {3.55}
 }
 pub(crate) fn widget_grid_crops(w:i32,h:i32,slots:&[i32],position:i32,clock:bool)->Vec<[f32;4]> {
-    widget_grid_crops_in_workspace(w,h,slots,position,clock,false)
+    widget_grid_crops_in_workspace(w,h,slots,position,clock,false,false)
 }
 
-pub(crate) fn widget_grid_crops_in_workspace(w:i32,h:i32,slots:&[i32],position:i32,clock:bool,editing:bool)->Vec<[f32;4]> {
+pub(crate) fn widget_grid_crops_in_workspace(w:i32,h:i32,slots:&[i32],position:i32,clock:bool,editing:bool,widget_desktop:bool)->Vec<[f32;4]> {
     if w<=0||h<=0||slots.is_empty()||slots.len()>5{return Vec::new();}
     let(w,h)=(w as f32,h as f32);let u=(w/16.).min(h/9.);
     let gap=u*0.18;let top=u*grid_top(position,clock);let bottom=u*5.83;
     let workspace=if editing {u*10.15} else {w};
-    let cw=(workspace-1.50*u-3.*gap)/4.;let ch=(bottom-top-gap)/2.;
+    let inset=if widget_desktop && !editing {1.42*u} else {0.75*u};
+    let cw=(workspace-2.*inset-3.*gap)/4.;let ch=(bottom-top-gap)/2.;
     let mut used=0u16;let mut out=Vec::new();
     for &code in slots {
         let Some((x,y,sw,sh))=grid_shape(code) else{return Vec::new();};
@@ -62,7 +63,7 @@ pub(crate) fn widget_grid_crops_in_workspace(w:i32,h:i32,slots:&[i32],position:i
         for r in y..y+sh {for c in x..x+sw {bits|=1u16<<(4*r+c);}}
         if used&bits!=0{return Vec::new();}
         used|=bits;
-        out.push([(0.75*u+x as f32*(cw+gap))/w,(top+y as f32*(ch+gap))/h,
+        out.push([(inset+x as f32*(cw+gap))/w,(top+y as f32*(ch+gap))/h,
             (sw as f32*cw+(sw-1) as f32*gap)/w,(sh as f32*ch+(sh-1) as f32*gap)/h]);
     }
     out
@@ -129,7 +130,10 @@ mod tests {
     fn editor_grid_reserves_panel_and_dock_title_space() {
         let slots=[16,2,3,6,7];
         let normal=widget_grid_crops(1920,1080,&slots,8,true);
-        let editing=widget_grid_crops_in_workspace(1920,1080,&slots,8,true,true);
+        let editing=widget_grid_crops_in_workspace(1920,1080,&slots,8,true,true,true);
+        let centered=widget_grid_crops_in_workspace(1920,1080,&slots,8,true,false,true);
+        assert!((centered[0][0]*16.0-1.42).abs()<0.00001);
+        assert!((centered[4][0]+centered[4][2]-(1.0-1.42/16.0)).abs()<0.00001);
         assert_eq!(normal.len(),5);
         assert_eq!(editing.len(),5);
         for (main,preview) in normal.iter().zip(editing.iter()) {

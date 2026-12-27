@@ -19,7 +19,7 @@ pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
 #[derive(Default)]
 pub(super) struct WidgetGlass {
     textures: Vec<(glow::Texture,[i32;2])>,
-    last: Option<(Scene,usize,bool,u16,i32,i32,i32,i32,[i32;5],bool)>,
+    last: Option<(Scene,usize,bool,u16,i32,i32,i32,i32,[i32;5],bool,bool)>,
     failed: bool,
 }
 
@@ -68,10 +68,11 @@ impl WidgetGlass {
             for(i,v) in ui.get_dashboard_grid_cells().iter().take(5).enumerate(){slots[i]=v;}
         }
         let editing=ui.get_desktop_editing();
-        let key=(scene,count,clock,mask,alignment,style,preset,position,slots,editing);
+        let widget_desktop=ui.get_desktop_layout()==2;
+        let key=(scene,count,clock,mask,alignment,style,preset,position,slots,editing,widget_desktop);
         if self.last==Some(key) { return; }
         let crops=if preset!=0 {
-            crate::widget_geometry::widget_grid_crops_in_workspace(scene.size[0],scene.size[1],&slots[..count],position,ui.get_enable_clock(),editing)
+            crate::widget_geometry::widget_grid_crops_in_workspace(scene.size[0],scene.size[1],&slots[..count],position,ui.get_enable_clock(),editing,widget_desktop)
         }else {crate::widget_geometry::widget_crops_in_workspace(scene.size[0],scene.size[1],count,clock,mask as u8,alignment,editing)};
         if crops.len()!=count { self.clear(gl,ui); return; }
         // Preserve the original texture size by default; wide cards receive

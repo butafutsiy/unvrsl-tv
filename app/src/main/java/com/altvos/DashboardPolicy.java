@@ -130,6 +130,20 @@ final class DashboardPolicy {
                 && uri.getPath() != null && uri.normalize().getPath().startsWith(source==0?"/ru/":"/news/");
         } catch (RuntimeException e) { return false; }
     }
+    static int weatherMark(String condition) {
+        switch (condition) {
+            case "Ясно": return 1;
+            case "Малооблачно":
+            case "Облачно": return 2;
+            case "Туман": return 3;
+            case "Морось":
+            case "Дождь":
+            case "Гроза": return 4;
+            case "Снег": return 5;
+            default: return 0;
+        }
+    }
+
     static String weather(int code) {
         if (code == 0) return "Ясно";
         if (code == 1 || code == 2) return "Малооблачно";

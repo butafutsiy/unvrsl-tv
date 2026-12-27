@@ -95,8 +95,8 @@ public final class LauncherActivity extends NativeActivity {
     public int wallpaperWidgetInkLayout(int count,boolean centered,int wideMask,int alignment){
         return walls==null?0:walls.widgetForegroundMaskLayout(count,centered,wideMask,alignment);
     }
-    public int wallpaperWidgetGridInk(int count,int position,boolean shown,int code){
-        return walls==null?0:walls.widgetForegroundMaskGrid(count,position,shown,code);
+    public int wallpaperWidgetGridInk(int count,int position,boolean shown,int code,boolean editing){
+        return walls==null?0:walls.widgetForegroundMaskGrid(count,position,shown,code,editing,desktop.current()==2);
     }
     public boolean wallpaperWidgetRowDarkLayout(int count,boolean centered,int wideMask,int alignment){
         return walls!=null&&walls.widgetRowDarkLayout(count,centered,wideMask,alignment);

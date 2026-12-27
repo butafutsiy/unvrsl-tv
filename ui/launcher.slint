@@ -351,7 +351,7 @@ export component Launcher inherits Window {
     property <bool> going-back;
     property <duration> transition-start;
     property <float> page-progress: outgoing.title=="" ? 1 :
-        clamp((animation-tick() - transition-start)/(motion-fast ? 220ms : 360ms),0,1);
+        clamp((animation-tick() - transition-start)/(motion-fast ? 150ms : 240ms),0,1);
     public function begin-page-change(back:bool) {
         root.outgoing = {title:settings-title, section:section, rows:settings-rows, selected:setting-index};
         root.going-back = back;
@@ -1139,7 +1139,7 @@ export component Launcher inherits Window {
     }
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.desktop-editing?root.unit*10.15:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
-        desktop-layout:root.desktop-layout; clock-selected:root.clock-selected;
+        desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
         forecast-strip:root.forecast-strip;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
@@ -1159,8 +1159,8 @@ export component Launcher inherits Window {
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
     }
     if root.desktop-layout==3 && !root.render-library && !root.expanded && root.panel<0 && root.setup-page<0: Rectangle {
-        x:(root.width - self.width)/2;y:root.unit*2.88;
-        width:root.unit*12.36;height:root.unit*3.1;
+        x:(root.width - self.width)/2;y:root.unit*2.55;
+        width:root.unit*10.36;height:root.unit*3.21;
         property <int> first: max(0,floor(root.desktop-apps-index/10)*10);
         for j in [0,1,2,3,4,5,6,7,8,9]: Tile {
             property <int> catalogue-slot:parent.first+j;
@@ -1169,8 +1169,8 @@ export component Launcher inherits Window {
             masks:root.masks;direct-shadow:root.glass-ready;
             fast-motion:root.motion-fast;icon-style:4;name-in-tile:!self.app.vpn && !self.app.settings;
             selected:parent.first+j==root.desktop-apps-index && root.settings-title=="";
-            x:mod(j,5)*root.unit*2.5;y:floor(j/5)*root.unit*1.56;
-            width:root.unit*2.36;height:root.unit*1.38;
+            x:mod(j,5)*root.unit*2.10;y:floor(j/5)*root.unit*1.65;
+            width:root.unit*1.96;height:root.unit*1.48;
             magnification:1.035;
             TouchArea {clicked=>{if root.settings-title=="" {root.desktop-launch(parent.catalogue-slot);}}}
         }

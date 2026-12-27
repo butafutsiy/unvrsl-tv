@@ -59,8 +59,8 @@ final class DashboardWidgets {
     private volatile boolean closed;
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
-        final String id,title,value,detail,status,lines;
-        final int format,noteAlign,noteSize,lineCount,controls;
+        final String id,title,value,detail,status,lines,compactLines;
+        final int format,noteAlign,noteSize,lineCount,controls,weatherMark;
         Card(String id,String title,String value,String detail,String status) {
             this(id,title,value,detail,status,"",0,0,0);
         }
@@ -68,9 +68,20 @@ final class DashboardWidgets {
             this(id,title,value,detail,status,lines,format,noteAlign,noteSize,0);
         }
         Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize,int controls) {
+            this(id,title,value,detail,status,lines,format,noteAlign,noteSize,controls,0);
+        }
+        Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize,int controls,int weatherMark) {
             this.id=id;this.title=title;this.value=value;this.detail=detail;this.status=status;
+            this.weatherMark=weatherMark;
             this.controls=controls;
-            this.lines=DashboardPolicy.limit(lines,1000);this.format=format;this.noteAlign=noteAlign;this.noteSize=noteSize;this.lineCount=this.lines.isEmpty()?0:this.lines.split("\n",-1).length;
+            this.lines=DashboardPolicy.limit(lines,1000);
+            this.format=format;this.noteAlign=noteAlign;this.noteSize=noteSize;
+            this.lineCount=this.lines.isEmpty()?0:this.lines.split("\n",-1).length;
+            String compact="rates".equals(id)&&format==0
+                ? (this.lines.isEmpty()?value:value+"\n"+this.lines) : this.lines;
+            int firstBreak=compact.indexOf('\n');
+            int secondBreak=firstBreak<0?-1:compact.indexOf('\n',firstBreak+1);
+            this.compactLines=secondBreak<0?compact:compact.substring(0,secondBreak);
         }
     }
     DashboardWidgets(LauncherActivity host) {
@@ -567,7 +578,8 @@ final class DashboardWidgets {
                 case "weather":
                     boolean weather=d.has("temperature") && city().equals(d.optString("query"));
                     int weatherFormat=contentChoice("weather_format",4);
-                    rows.add(new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat),weatherFormat,0,0));break;
+                    rows.add(new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat),weatherFormat,0,0,0,
+                        weather?DashboardPolicy.weatherMark(d.optString("condition")):0));break;
                 case "rates":
                     List<String> selected=ratesSelection();int ratesFormat=contentChoice("rates_format",3);
                     String value=ratePrice(d,selected.get(0));
@@ -584,7 +596,7 @@ final class DashboardWidgets {
                     boolean ready=now.status.equals("ready");
                     int controls=(now.canPlayPause?1:0)|(now.canPrevious?2:0)|(now.canNext?4:0)
                         |("playing".equals(now.state)?8:0);
-                    rows.add(new Card(id,now.progress.isEmpty()?label(id):label(id)+" · "+now.progress,ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
+                    rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
