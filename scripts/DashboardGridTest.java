@@ -22,6 +22,14 @@ public final class DashboardGridTest {
         assert DashboardGrid.preset(-1)==0 && DashboardGrid.preset(6)==0;
         assert DashboardGrid.nextPreset(5,1)==0 && DashboardGrid.nextPreset(0,-1)==5;
         List<String> info=Arrays.asList("weather","rates","news");
+        // Moving news to bottom left forces both other cards to relocate.
+        String reflow=DashboardGrid.moveTo(info,"weather=16,rates=10,news=6,notes=7","news",4);
+        assert reflow!=null;
+        valid(info,DashboardGrid.resolve(info,reflow));
+        assert DashboardGrid.parse(reflow).get("notes")==7;
+        assert DashboardGrid.parse(reflow).get("news")==4;
+        assert DashboardGrid.moveTo(info,reflow,"vpn",1)==null;
+        assert DashboardGrid.moveTo(info,reflow,"news",39)==null;
         String raw=DashboardGrid.presetCells(2);
         Map<String,Integer> initial=DashboardGrid.resolve(info,raw);
         valid(info,initial);
