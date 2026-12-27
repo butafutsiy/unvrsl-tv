@@ -41,7 +41,17 @@ def set_fixture_layout(id):
     """Only synthetic cache + layout fixture; do not modify note/format/rate selection."""
     req(shell("getprop","ro.kernel.qemu")=="1","Disposable emulator only")
     shell("am","force-stop",PKG)
-    run("adb","root");time.sleep(2);adb_uid("0")
+    # adbd can briefly return a nonzero restart result despite successfully
+    # changing UID. Retry transport only on the already-verified disposable AVD.
+    for attempt in range(3):
+        try:adb_short("root",timeout=20)
+        except (sp.TimeoutExpired,sp.CalledProcessError):pass
+        time.sleep(2)
+        try:adb_uid("0");break
+        except RuntimeError:
+            if attempt==2:raise
+            try:adb_short("reconnect",timeout=5)
+            except (sp.TimeoutExpired,sp.CalledProcessError):pass
     try:
         prefix="/data/user/0/"+PKG
         user=shell("stat","-c","%u",prefix)
@@ -74,7 +84,9 @@ def set_fixture_layout(id):
         for k in ("note","note_preview","weather_format","rates_format","rates_selection","note_size","note_align"):
             req(original.get(k)==committed.get(k),"Fixture unexpectedly edited UI preference "+k)
     finally:
-        run("adb","unroot");time.sleep(2);adb_uid("2000")
+        try:adb_short("unroot",timeout=20)
+        except (sp.TimeoutExpired,sp.CalledProcessError):pass
+        time.sleep(2);adb_uid("2000")
     launch();frame("fixture-"+id,2)
     return dates
 
@@ -99,8 +111,14 @@ def check_weather():
     crop=im.crop((int(w*.832),int(h*.725),int(w*.963),int(h*.774)))
     text=ocr_img(crop.resize((crop.width*4,crop.height*4)),"weather-format-value",psm="7")
     req(re.search(r"7\s*дн",text) is not None,"Seven-day format not visibly selected: "+text)
-    close_to_home();txt=snap_ocr("large-weather-seven-day",2)
-    req("погода" in txt,"No weather card on native home: "+txt)
+    close_to_home();im=frame("large-weather-seven-day",2)
+    txt=ocr_img(im,"large-weather-seven-day")
+    # The seven-day fixture is a 2x2 card at column 0, row 0.
+    # Its title is visibly present even when full-frame OCR drops "По".
+    w,h=im.size
+    crop=im.crop((int(w*.053),int(h*.309),int(w*.24),int(h*.351)))
+    title=ocr_img(crop.resize((crop.width*4,crop.height*4)),"weather-card-title",lang="rus",psm="7")
+    req("погода" in title,"No weather card on native home: "+title)
     # Full row OCR can miss punctuation. Require several distinct date labels,
     # not mere presence of the title or preference alone.
     normalized=re.sub(r"\s*([.,/])\s*",r"\1",txt).replace(",",".").replace("/",".")
