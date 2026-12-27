@@ -1,0 +1,90 @@
+name: UNVRSL TV code30 final exact APK native QA
+on:
+  push:
+    branches: [qa/universal-tv-code30-final]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: [normal, es2-request]
+        scenario: [release-desktop]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: Universal-TV-signed-code30
+          path: candidate
+          run-id: 52127795246
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          SOURCE=90fda8cac32ad0ec1714e28acb6db24d06649a96
+          git merge-base --is-ancestor "$SOURCE" "$GITHUB_SHA"
+          [[ "$(git diff --name-only "$SOURCE" "$GITHUB_SHA" | sort)" == "$(printf '%s\n' .github/workflows/qa-code30-final-exact.yml qa/qa-code30-release-desktop.py | sort)" ]]
+          grep -Fx "source=$SOURCE" candidate/evidence/build-source.txt
+          echo "015ed6a1f9d4515a274f5abfdb0c35e9cac0a12b1650d58fb84bf35346882b7f  candidate/output/Universal-TV.apk" | sha256sum --strict -c -
+          [[ "$(stat -c %s candidate/output/Universal-TV.apk)" == 123489507 ]]
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_BASE29="$RUNNER_TEMP/base29.apk"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-29/Universal-TV.apk -o "$QA_BASE29"
+          echo "2527922dd373a3f763c0aadaa19b0cec7263ec940361ede0911d7541654678f7  $QA_BASE29" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code30-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          case "$SCENARIO" in
+            release-desktop)
+              python3 qa/qa-code30-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            stability-motion)
+              python3 qa/qa-code30-stability.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence
+              # Legacy stability finishes at 1080p. Return to the ordinary
+              # 720p canvas for app labels and avatar navigation.
+              adb shell wm size 1280x720
+              adb shell wm density 160
+              sleep 4
+              python3 qa/qa-code30-motion.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence/motion ;;
+            widget-content)
+              python3 qa/qa-code30-widget-content.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            grid)
+              python3 qa/qa-code30-grid.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code30-${{ matrix.scenario }}-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7

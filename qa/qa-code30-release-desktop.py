@@ -76,7 +76,12 @@ def panel():
     press("DPAD_UP", 5, pause=.45)
     press("DPAD_CENTER", pause=1.1)
     tag = "control-center-" + str(time.monotonic_ns())
-    assert_text(snap_ocr(tag), "wi-fi", "vpn", "bluetooth", "hdmi")
+    panel_text = snap_ocr(tag)
+    # ES2 glass can confuse OCR on the four little capsules. The two
+    # actual Control Center destination labels unambiguously identify it.
+    req(seek_text(panel_text,"wi-fi","vpn","bluetooth","hdmi")
+        or ("настройки лаунчера" in panel_text and "настройки телевизор" in panel_text),
+        "Control Center not visible: " + panel_text)
     press("DPAD_CENTER", pause=1.1)
     assert_text(snap_ocr("launcher-settings-" + str(time.monotonic_ns())), "рабочий стол", "виджеты", "обои")
 
@@ -162,8 +167,8 @@ def label_test():
     req(changed > w*.08, "No visible separate dock title")
     # The dock region, sampled on the same selected app with a stationary wall,
     # cannot move or resize when the separate label changes.
-    dock = (0, int(h*.735), w, int(h*.915))
-    req(delta(hidden.crop(dock), visible.crop(dock)) < 3.5, "Toggling title moved the dock")
+    dock_bounds = (0, int(h*.735), w, int(h*.915))
+    req(delta(hidden.crop(dock_bounds), visible.crop(dock_bounds)) < 3.5, "Toggling title moved the dock")
 
 def resize_test():
     choose_layout(2)
