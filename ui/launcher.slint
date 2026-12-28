@@ -342,6 +342,7 @@ export component Launcher inherits Window {
     callback spotify-playback(string);
     callback desktop-app-focus();
     callback desktop-launch(int);
+    callback desktop-app-action(int,int);
     in property <string> settings-title;
     in property <string> section;
     in property <[SettingRow]> settings-rows;
@@ -498,9 +499,14 @@ export component Launcher inherits Window {
             if index>=0 && index<root.hidden-names.length {root.restore-app(index);}
         } else if root.action-index>=0 {
             root.action-index=-1;
-            if index==0 {root.toggle-favorite();}
-            if index==1 {root.edit(true);}
-            if index==2 {root.hide-app();}
+            if root.desktop-apps-index>=0 {
+                root.desktop-app-action(root.desktop-apps-index,index);
+            } else {
+                if index==0 {root.toggle-favorite();}
+                if index==1 {root.edit(true);}
+                if index==2 {root.hide-app();}
+                if index==3 {root.activate();}
+            }
         }
     }
     in property <bool> moving;
@@ -521,7 +527,7 @@ export component Launcher inherits Window {
         interval:550ms;
         triggered=>{root.open-held-desktop();}
     }
-    property <bool> can-open-app-menu: root.active && root.focused-index>=0
+    property <bool> can-open-app-menu: root.active && (root.focused-index>=0 || root.desktop-apps-index>=0)
         && !root.profile-focused && root.widget-index<0 && root.card<0
         && !root.moving && !root.modal && root.panel<0 && root.quick<0
         && root.settings-title=="" && !root.expanded && !root.launching;
@@ -797,10 +803,10 @@ export component Launcher inherits Window {
                         root.hidden-index=max(0,min(root.hidden-names.length - 1,root.hidden-index + (event.text==Key.UpArrow ? -1 : 1)));
                     } else {
                         if (event.text==Key.UpArrow && root.action-index>0) ||
-                            (event.text==Key.DownArrow && root.action-index<2) {
+                            (event.text==Key.DownArrow && root.action-index<3) {
                             root.navigation-feedback(0,event.text==Key.UpArrow ? -1 : 1);
                         }
-                        root.action-index=clamp(root.action-index + (event.text==Key.UpArrow ? -1 : 1),0,2);
+                        root.action-index=clamp(root.action-index + (event.text==Key.UpArrow ? -1 : 1),0,3);
                     }
                 }
                 return accept;
@@ -856,8 +862,13 @@ export component Launcher inherits Window {
                 }
                 if event.text==Key.LeftArrow && (mod(index,5)>0 || (mod(index,10)==0 && index>0)) {root.desktop-apps-index=max(0,index - 1);}
                 if event.text==Key.RightArrow && (mod(index,5)<4 || mod(index,10)==9) {root.desktop-apps-index=min(root.applications.length - 1,index+1);}
-                if index!=root.desktop-apps-index {root.desktop-app-focus();}
-                if event.text==Key.Return && !event.repeat {root.desktop-launch(index);}
+                if index!=root.desktop-apps-index {
+                    root.pressed=false;root.held=false;root.desktop-app-focus();
+                }
+                if event.text==Key.Return {
+                    if !event.repeat {root.pressed=true;root.held=false;}
+                    else {root.open-app-menu-if-held();}
+                }
                 return accept;
             }
             if root.dashboard-visible && root.widget-index>=0 {
@@ -946,6 +957,7 @@ export component Launcher inherits Window {
                         if root.hidden-index<0 || root.hidden-index<root.hidden-names.length {root.navigation-feedback(0,0);}
                         root.choose-option(root.hidden-index>=0 ? root.hidden-index : root.action-index);
                     }
+                    else if root.desktop-apps-index>=0 {root.desktop-launch(root.desktop-apps-index);}
                     else {root.activate();}
                 }
                 root.pressed=false;return accept;
@@ -1456,11 +1468,12 @@ export component Launcher inherits Window {
         width:root.width;height:root.height;
         u:root.unit;tint:root.tint;
         restoring:root.hidden-index>=0;
-        heading:self.restoring ? "Скрытые приложения" : root.applications[root.hero].title;
+        property <int> menu-slot:root.desktop-apps-index>=0 ? root.desktop-apps-index : root.hero;
+        heading:self.restoring ? "Скрытые приложения" : root.applications[self.menu-slot].title;
         entries:self.restoring ? root.hidden-names : [
-            root.focused-index<root.favorite-count ? "Убрать из Dock" :
+            self.menu-slot<root.favorite-count ? "Убрать из Dock" :
                 root.favorite-count>=root.columns ? "В Dock вместо последнего" : "Добавить в Dock",
-            "Переместить","Скрыть"];
+            "Переместить","Скрыть","Открыть"];
         selected:self.restoring ? root.hidden-index : root.action-index;
         choose(i)=>{root.choose-option(i);}
         close()=>{root.close-menus();}

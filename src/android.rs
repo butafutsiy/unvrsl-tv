@@ -422,8 +422,23 @@ impl State {
         self.visible = true;
         ui.set_active(true);
         self.android.preferences(ui);
-        self.android.avatar(ui);
-        self.android.refresh_dashboard(ui);
+        if self.apps.is_empty() && ui.get_settings_title().is_empty() {
+            // Let the first app model and focus reach the event loop before
+            // requesting provider rows and decoding the profile artwork.
+            let android = self.android.clone();
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(180), move || {
+                if let Some(ui) = weak.upgrade() {
+                    if ui.get_active() && ui.get_setup_page() < 0 {
+                        android.avatar(&ui);
+                        android.refresh_dashboard(&ui);
+                    }
+                }
+            });
+        } else {
+            self.android.avatar(ui);
+            self.android.refresh_dashboard(ui);
+        }
         self.show_page(ui, ui.get_setting_index());
         self.refresh_quick(ui);
 
@@ -1804,6 +1819,43 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         let weak=ui.as_weak();
         move || if let Some(ui)=weak.upgrade() {
             state.borrow_mut().sync_focus_inner(&ui,false);
+        }
+    });
+    ui.on_desktop_app_action({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |index, action| {
+            let Some(ui) = weak.upgrade() else { return };
+            if action == 3 {
+                ui.invoke_desktop_launch(index);
+                return;
+            }
+            let mut s = state.borrow_mut();
+            if !s.visible || ui.get_launching() || !ui.get_settings_title().is_empty()
+                || index < 0 || index as usize >= s.apps.len() || s.origin.is_some()
+            {
+                return;
+            }
+            let index = index as usize;
+            ui.set_desktop_apps_index(-1);
+            if action == 1 {
+                s.open_library(&ui);
+                if s.library {
+                    s.focus = Focus::App(index);
+                    s.origin = Some(index);
+                    ui.set_moving(true);
+                    s.sync_focus(&ui);
+                }
+            } else {
+                s.focus = Focus::App(index);
+                if action == 0 { s.toggle_favorite(&ui); }
+                if action == 2 { s.hide(&ui); }
+                if matches!(s.focus, Focus::App(slot) if slot >= s.favorite_count) {
+                    s.focus = if s.favorite_count == 0 { Focus::Profile }
+                        else { Focus::App(s.favorite_count - 1) };
+                    s.sync_focus(&ui);
+                }
+            }
         }
     });
     ui.on_desktop_launch({
