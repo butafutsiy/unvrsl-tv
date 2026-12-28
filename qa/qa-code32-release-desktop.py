@@ -364,11 +364,22 @@ def calendar_and_media_smoke():
                                "-c","tessedit_char_whitelist=0123456789").decode().strip()
             req(observed_day == day,f"Current calendar date missing: expected {day}, OCR {observed_day!r}")
             media_crop = im.crop(bounds(media,w,h))
-            # The brand names are Latin. Mixed OCR may turn LAMPA into Cyrillic.
-            brands = ocr_img(media_crop, name+"-media-brands", lang="eng", psm="6")
+            # Uniform translucent glass leaves real wallpaper detail visible,
+            # including inside the wide/tall media card. OCR the actual value
+            # and footer line boxes (not background between those lines).
+            # This still requires both Latin service names and the access label
+            # on every actual captured size, independent of graphics mode.
+            mw,mh=media_crop.size
+            media_tall=(media>>3) in (2,3)
+            unit=min(w/16,h/9)
+            brand_crop=media_crop.crop((0,round(mh*(.16 if media_tall else .34)),
+                min(mw,round(3.2*unit)),round(mh*(.42 if media_tall else .71))))
+            brands = ocr_img(brand_crop, name+"-media-brands", lang="eng", psm="7")
             assert_text(brands,"youtube")
             assert_text(brands,"lampa")
-            access = ocr_img(media_crop, name+"-media-access", psm="6")
+            access_crop=media_crop.crop((0,round(mh*(.72 if media_tall else .70)),
+                min(mw,round(3.6*unit)),mh))
+            access = ocr_img(access_crop, name+"-media-access", psm="7")
             assert_text(access,"доступ")
     # Start on the dock after process launch. Verify the actual media
     # destination is reachable with the remote, not just drawn in a screenshot.
