@@ -331,26 +331,35 @@ final class DashboardWidgets {
     private boolean layoutSlot(String action){
         AppearancePreview stage=host.appearance();
         synchronized(stage){
-            if(!stage.active())return false;
-            String key="grid_slot_"+action.charAt(action.length()-1);
-            if(action.startsWith("widget:save")){
-                String snapshot=layoutSnapshot();
-                if(snapshot.isEmpty())return false;
-                stage.put(true,key,snapshot);
-                return true;
+            if(stage.active())return stageLayoutSlot(stage,action);
+            stage.begin();
+            try{
+                return stageLayoutSlot(stage,action)&&stage.apply();
+            }finally{
+                if(stage.active())stage.cancel();
             }
-            String saved=stage.string(true,key,"");
-            int preset;
-            try{preset=DashboardGrid.preset(new JSONObject(saved).getInt("preset"));}
-            catch(Exception invalid){return false;}
-            int old=gridPreset();
-            String original=layoutSnapshot();
-            if(!restoreLayoutSnapshot(saved))return false;
-            if(old==0&&preset!=0)stage.put(true,"grid_legacy",original);
-            if(old==5)stage.put(true,"grid_custom",original);
-            stage.put(true,"grid_preset",preset);
+        }
+    }
+
+    private boolean stageLayoutSlot(AppearancePreview stage,String action){
+        String key="grid_slot_"+action.charAt(action.length()-1);
+        if(action.startsWith("widget:save")){
+            String snapshot=layoutSnapshot();
+            if(snapshot.isEmpty())return false;
+            stage.put(true,key,snapshot);
             return true;
         }
+        String saved=stage.string(true,key,"");
+        int preset;
+        try{preset=DashboardGrid.preset(new JSONObject(saved).getInt("preset"));}
+        catch(Exception invalid){return false;}
+        int old=gridPreset();
+        String original=layoutSnapshot();
+        if(!restoreLayoutSnapshot(saved))return false;
+        if(old==0&&preset!=0)stage.put(true,"grid_legacy",original);
+        if(old==5)stage.put(true,"grid_custom",original);
+        stage.put(true,"grid_preset",preset);
+        return true;
     }
     boolean restoreScene(JSONObject o){
         if(!restoreLayoutSnapshot(o.toString()))return false;
@@ -763,7 +772,6 @@ final class DashboardWidgets {
     private DeviceSettings.Row row(String title,String value,String action){return new DeviceSettings.Row(title,value,action);}
     DeviceSettings.Row[] rows(String page){
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
-        rows.add(row("Живой предпросмотр",host.appearancePreviewActive()?"Не сохранено":"","preview:begin"));
         if(page.equals("widgets")){
             rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
             rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
@@ -777,23 +785,23 @@ final class DashboardWidgets {
             rows.add(row("Дата рядом с часами",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
             rows.add(row("Расположение и размеры виджетов",gridPresetLabel(),"page:widgets-layout"));
         }else if(page.equals("widgets-layout")){
-            rows.add(row("Компоновка и редактор сетки",gridPresetLabel(),"preview:layout"));
+            rows.add(row("Компоновка",gridPresetLabel(),"widget:gridPreset"));
+            rows.add(row("Редактировать сетку","","editor:begin"));
             if(gridActive()){
                 rows.add(row("Сетка 4 × 2","Перемещайте и меняйте размеры",""));
                 for(String id:visibleIds())rows.add(row(label(id),DashboardGrid.label(gridCell(id))+" · "+DashboardGrid.coordinate(gridCell(id)),"page:widgets-"+id));
             }else rows.add(row("Выберите компоновку вне классики", "Для настоящих больших карточек",""));
-            if(host.appearancePreviewActive()){
-                for(int slot=1;slot<=3;slot++){
-                    boolean saved=!host.appearance().string(true,"grid_slot_"+slot,"").isEmpty();
-                    if(saved)rows.add(row("Загрузить макет "+slot,"В предпросмотр","widget:loadLayout:"+slot));
-                    rows.add(row((saved?"Заменить макет ":"Сохранить макет ")+slot,"После применения","widget:saveLayout:"+slot));
-                }
-            }else rows.add(row("Мои макеты","Предпросмотр → Изменить","preview:layout"));
+            for(int slot=1;slot<=3;slot++){
+                boolean saved=!host.appearance().string(true,"grid_slot_"+slot,"").isEmpty();
+                if(saved)rows.add(row("Загрузить макет "+slot,"","widget:loadLayout:"+slot));
+                rows.add(row((saved?"Заменить макет ":"Сохранить макет ")+slot,"","widget:saveLayout:"+slot));
+            }
         }else if(page.equals("widgets-clock")){
             rows.add(row("Размер часов",DesktopLayouts.CLOCK_SIZES[Math.min(3,clockSize())],"desktop:clockSize"));
             rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
             rows.add(row("Дата",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
             rows.add(row("Погода у часов",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
+            rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
             rows.add(row("Город и прогноз","","page:widgets-weather"));
             rows.add(row("Редактировать рабочий стол","","editor:begin"));
         }else if(page.equals("widgets-order")){

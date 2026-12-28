@@ -159,9 +159,11 @@ def choose_wallpaper():
     panel()
     press("DPAD_DOWN", 3)
     press("DPAD_CENTER", pause=1.1)
-    assert_text(snap_ocr("wallpaper-settings"), "байкал")
-    # Wall settings prepend the live preview row at index 0.
-    press("DPAD_DOWN", 4)
+    wallpaper_settings = snap_ocr("wallpaper-settings")
+    assert_text(wallpaper_settings, "байкал")
+    req(not seek_text(wallpaper_settings,"живой предпросмотр"), "Old preview entry in wallpaper settings")
+    # Baikal is the fourth row in the side panel.
+    press("DPAD_DOWN", 3)
     frame("wallpaper-selected-row")
     press("DPAD_CENTER", pause=1.6)
     flags = read_prefs(LAUNCHER)

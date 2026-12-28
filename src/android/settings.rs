@@ -63,7 +63,6 @@ impl Android {
         // The new visual preferences use a distinct bounded snapshot.
         let motion = self.call(|env,a| env.call_method(a,"motionFlags","()I",&[])?.i())
             .unwrap_or(1 | (2 << 2));
-        ui.set_dock_label_mode((motion & 3).min(2));
         ui.set_dock_scale_step(((motion >> 2) & 7).min(4));
         ui.set_motion_fast(motion & 32 != 0);
         ui.set_glass_economy(motion & (1 << 19) != 0);
@@ -89,147 +88,6 @@ impl State {
         }).unwrap_or(false)
     }
 
-    fn preview_widget_id(ui:&Launcher)->&'static str {
-        const IDS:[&str;8]=["notes","weather","rates","news","vpn","spotify","media","calendar"];
-        IDS[ui.get_preview_widget_index().clamp(0,7) as usize]
-    }
-    fn refresh_preview_widget(&self,ui:&Launcher) {
-        let index=ui.get_preview_widget_index().clamp(0,7);
-        if let Ok(value)=self.android.call(|env,a| {
-            let text=JString::from(env.call_method(a,"dashboardPreviewWidgetInfo","(I)Ljava/lang/String;",&[JValue::Int(index)])?.l()?);
-            let result:String=env.get_string(&text)?.into();Ok(result)
-        }) {
-            let mut fields=value.splitn(6,'\n');
-            ui.set_preview_widget_label(fields.next().unwrap_or("Виджет").into());
-            ui.set_preview_widget_state(fields.next().unwrap_or("-").into());
-            ui.set_preview_widget_place(fields.next().unwrap_or("Место -").into());
-            ui.set_preview_widget_visible_index(fields.next().and_then(|v|v.parse::<i32>().ok()).unwrap_or(-1));
-            ui.set_preview_widget_size_label(fields.next().unwrap_or("Обычный").into());
-            ui.set_preview_widget_coordinate(fields.next().unwrap_or("—").into());
-        }
-    }
-
-    /// The actual Home model remains in memory behind Settings. Render
-    /// override selects its retained Dock app without changing navigable state.
-    fn show_appearance_preview(&mut self, ui:&Launcher) {
-        if ui.get_settings_title().is_empty() || ui.get_launching() || ui.get_setup_page()>=0 {
-            return;
-        }
-        if !self.preview_command("preview:begin",0) {
-            ui.set_message("Предпросмотр недоступен".into());
-            return;
-        }
-        let count=self.favorite_count.min(self.apps.len());
-        let index=self.apps.iter().take(count).position(|app|app.package==self.home_package)
-            .or_else(|| if count>0 { Some(self.selected.min(count - 1)) } else {None});
-        ui.set_preview_focus_index(index.map_or(-1,|i|i as i32));
-        ui.set_preview_hero(index.and_then(|i|self.apps.get(i)).map_or(0,|app|app.id as i32));
-        ui.set_preview_gear(index.is_some_and(|i|self.apps[i].package==PACKAGE));
-        ui.set_preview_youtube(index.is_some_and(|i|self.apps[i].package=="com.google.android.youtube.tv"));
-        if !ui.get_preview_session() {ui.set_preview_mode(0);ui.set_preview_widget_index(0);}
-        ui.set_preview_session(true);
-        ui.set_preview_control_index(1);
-        ui.set_preview_active(true);
-        self.android.preferences(ui);
-        self.android.refresh_dashboard(ui);
-        self.refresh_preview_widget(ui);
-    }
-
-    /// D-pad preview commands are scoped to this transaction; no app action
-    /// or permission dialog can be reached from the preview controls.
-    pub(super) fn appearance_preview(&mut self,ui:&Launcher,control:i32,direction:i32) {
-        if !ui.get_preview_session() {return;}
-        if (0..=3).contains(&control) {
-            if !ui.get_preview_active() {return;}
-            let delta=if direction<0 {-1} else {1};
-            if control==0 {
-                ui.set_preview_mode((ui.get_preview_mode()+delta).rem_euclid(5));
-                self.refresh_preview_widget(ui);
-                self.android.navigation_sound(0,0);
-                return;
-            }
-            if ui.get_preview_mode()>=3 {
-                let mode=ui.get_preview_mode();
-                if (mode==3&&control==1)||(mode==4&&control==2){
-                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(8));
-                    self.refresh_preview_widget(ui);ui.set_message("".into());self.android.navigation_sound(0,-delta);return;
-                }
-                let action=if mode==4&&control==1 {"widget:gridPreset".to_string()}
-                    else{
-                        if ui.get_dashboard_grid_preset()==0 {ui.set_message("Выберите компоновку с сеткой".into());return;}
-                        if ui.get_preview_widget_visible_index()<0 {ui.set_message("Сначала покажите карточку".into());return;}
-                        let id=Self::preview_widget_id(ui);
-                        match (mode,control) {(3,2)=>format!("widget:gridX:{id}"),(3,3)=>format!("widget:gridY:{id}"),_=>format!("widget:gridSize:{id}")}
-                    };
-                if !self.preview_command(&action,delta){ui.set_message("Нет свободного места для карточки".into());return;}
-                self.android.preferences(ui);self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
-                self.android.navigation_sound(0,-delta);return;
-            }
-            if ui.get_preview_mode()==2 {
-                let id=Self::preview_widget_id(ui);
-                if control==1 && ui.get_preview_widget_visible_index()<0 {ui.set_message("Сначала покажите карточку".into());return;}
-                if control==2&&ui.get_dashboard_grid_preset()!=0 {ui.set_message("Положение карточки меняется в режиме Сетка".into());return;}
-                let action=match control {1=>if ui.get_dashboard_grid_preset()!=0 {format!("widget:gridSize:{id}")}else{format!("widget:size:{id}")},2=>"widget:align".into(),_=>"widget:glassStyle".into()};
-                if !self.preview_command(&action,delta) {
-                    ui.set_message("Не удалось изменить размер карточки".into());return;
-                }
-                self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
-                self.android.navigation_sound(0,-delta);return;
-            }
-            if ui.get_preview_mode()==1 {
-                if control==1 {
-                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(8));
-                    self.refresh_preview_widget(ui);self.android.navigation_sound(0,-delta);return;
-                }
-                let id=Self::preview_widget_id(ui);
-                let action=if control==2 {format!("preview:widgetMove:{id}:{delta}")}else{format!("preview:widgetToggle:{id}")};
-                if !self.preview_command(&action,0) {
-                    ui.set_message("Сначала покажите виджет".into());return;
-                }
-                self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
-                self.android.navigation_sound(0,-delta);return;
-            }
-            if control!=3 && !ui.get_enable_clock() {
-                ui.set_message("Сначала выберите положение часов".into());return;
-            }
-            let before_size=ui.get_dashboard_clock_size();
-            if control==1 && (before_size+delta<0 || before_size+delta>4) {return;}
-            let action=match (control,delta) {
-                (1,-1)=>"preview:clock:-1",(1,_)=>"preview:clock:1",
-                (2,-1)=>"preview:style:-1",(2,_)=>"preview:style:1",
-                (3,-1)=>"preview:position:-1",_=>"preview:position:1",
-            };
-            if !self.preview_command(action,0) {ui.set_message("Не удалось изменить часы".into());return;}
-            if control==3 {self.android.preferences(ui);}
-            self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
-            self.android.navigation_sound(0,-delta);return;
-        }
-        if control==4 {
-            if !ui.get_preview_active() {return;}
-            ui.set_preview_active(false);self.show_page(ui,ui.get_setting_index());return;
-        }
-        if control==5 {
-            if !ui.get_preview_active() || !self.preview_command("preview:reset",0) {return;}
-            self.android.preferences(ui);self.android.refresh_dashboard(ui);self.refresh_preview_widget(ui);ui.set_message("".into());
-            self.android.navigation_sound(0,0);return;
-        }
-        let action=match control {6=>"preview:cancel",7=>"preview:apply",_=>return};
-        if control==7 && !ui.get_preview_active() {return;}
-        if !self.preview_command(action,0) {
-            // A cancellation from lifecycle may already have occurred in Java.
-            if control!=6 || self.java_preview_active() {
-                ui.set_message("Не удалось завершить предпросмотр".into());
-                return;
-            }
-        }
-        ui.set_preview_active(false);
-        ui.set_preview_session(false);
-        self.android.preferences(ui);
-        self.android.refresh_dashboard(ui);
-        self.show_page(ui,ui.get_setting_index());
-        ui.set_message("".into());
-    }
-
     fn java_preview_active(&self)->bool {
         self.android.call(|env,a|env.call_method(a,"appearancePreviewActive","()Z",&[])?.z())
             .unwrap_or(false)
@@ -243,13 +101,6 @@ impl State {
             ui.set_clock_selected(false);
             ui.set_editor_card(-1);
             self.setting(ui,-1,0);
-        }
-        if ui.get_preview_session() && !self.java_preview_active() {
-            ui.set_preview_active(false);
-            ui.set_preview_session(false);
-            self.android.preferences(ui);
-            self.android.refresh_dashboard(ui);
-            self.show_page(ui,ui.get_setting_index());
         }
     }
 
@@ -359,10 +210,6 @@ impl State {
             return;
         }
         if index < 0 {
-            if ui.get_preview_session() {
-                self.appearance_preview(ui,6,0);
-                return;
-            }
             self.settings.stack.pop();
             if let Some(page) = self.settings.stack.last() {
                 self.show_page(ui, page.selected);
@@ -390,24 +237,6 @@ impl State {
             if direction==0 {self.open_desktop_editor(ui,"");}
             return;
         }
-        if row.action == "preview:begin" || row.action == "preview:layout" {
-            if direction == 0 {
-                self.show_appearance_preview(ui);
-                if row.action=="preview:layout"&&ui.get_preview_session(){
-                    ui.set_preview_mode(4);ui.set_preview_control_index(1);
-                    self.refresh_preview_widget(ui);
-                }
-            }
-            return;
-        }
-        if ui.get_preview_session() {
-            let action=row.action.as_str();
-            // Do not allow direct Rust shortcuts around the staged Java guard.
-            if action=="hidden" || action=="hdmi" || action=="setup" ||
-               (action.starts_with("page:") && !matches!(action,"page:look"|"page:wall"|"page:home") && !action.starts_with("page:widgets")) {
-                ui.set_message("Сначала примените или отмените предпросмотр".into());return;
-            }
-        }
         // A horizontal gesture can adjust a control or navigate, never confirm an action.
         let adjustable = matches!(
             row.action.as_str(),
@@ -416,7 +245,7 @@ impl State {
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
             || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"|"widget:mediaMode"
-                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:labels"|"motion:scale"|"motion:mode"|"motion:quality"|"motion:avatar"|"motion:shape");
+                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:scale"|"motion:mode"|"motion:quality"|"motion:avatar"|"motion:shape");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);

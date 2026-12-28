@@ -29,9 +29,11 @@ component LayoutPreview inherits Rectangle {
         x:parent.width*0.23;width:parent.width*0.54;height:root.u*0.035;
         y:root.u*0.54;border-radius:self.height/2;background:#ffffffb0;
     }
-    if root.checked: Text {
-        text:"✓";x:parent.width - root.u*0.27;y:root.u*0.01;
-        font-size:root.u*0.18;font-weight:700;color:white;
+    if root.checked: Path {
+        x:parent.width - root.u*0.24;y:root.u*0.04;
+        width:root.u*0.16;height:self.width;
+        viewbox-width:24;viewbox-height:24;stroke:white;stroke-width:2.2px;fill:transparent;
+        commands:"M4 12L9 17L20 6";
     }
 }
 
@@ -143,8 +145,10 @@ export component Preferences inherits Rectangle {
             border-color:focused?white:#ffffff12;
             border-radius:root.u*0.09;
             background:focused?(root.pressed?#ffffff42:#ffffff24):row.action==""?transparent:#ffffff06;
-            property <int> symbol:!root.launcher?-1:row.action=="page:desktop"?0:row.action=="page:widgets"?1
-                :row.action=="page:widgets-clock"?2:row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
+            property <bool> checked:(row.action=="wall:baikal" && row.value=="Выбрано") || row.value=="✓";
+            property <int> symbol:row.action=="wall:baikal"?3:row.action=="wall:pick"?6:!root.launcher?-1
+                :row.action=="page:desktop"?0:row.action=="page:widgets"?1:row.action=="page:widgets-clock"?2
+                :row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
             if self.symbol>=0: Path {
                 x:root.u*0.14;y:(parent.height - self.height)/2;
                 width:root.u*0.25;height:self.width;
@@ -154,6 +158,7 @@ export component Preferences inherits Rectangle {
                     :parent.symbol==2?"M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0 -20 M12 6V12L16 15"
                     :parent.symbol==3?"M2 4H22V20H2Z M3 17L9 11L13 15L17 11L22 16 M17 8h1"
                     :parent.symbol==4?"M12 2L21 6V12C21 17 17 21 12 23C7 21 3 17 3 12V6Z M8 12L11 15L16 9"
+                    :parent.symbol==6?"M2 7H9L11 9H22V19H2Z M2 7V5H9L11 7H20V9"
                     :"M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14";
             }
             property <int> size-option:row.action=="editor:size:0"?0:row.action=="editor:size:1"?1:row.action=="editor:size:2"?2:-1;
@@ -176,9 +181,15 @@ export component Preferences inherits Rectangle {
             }
             value:=Text {
                 x:parent.width - self.width - root.u*0.13;
-                width:min(root.u*1.72,self.preferred-width);height:parent.height;
-                text:row.value==""&&row.action!=""?"›":row.value;
+                width:parent.checked?root.u*0.22:min(root.u*1.72,self.preferred-width);height:parent.height;
+                text:parent.checked?"":row.value==""&&row.action!=""?"›":row.value;
                 color:row.action==""?#ffffffa8:#ffffffdb;font-size:root.u*0.19;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
+            }
+            if self.checked: Path {
+                x:value.x;y:(parent.height - self.height)/2;
+                width:value.width;height:self.width;
+                viewbox-width:24;viewbox-height:24;stroke:#ffffffef;stroke-width:2.2px;fill:transparent;
+                commands:"M4 12L9 17L20 6";
             }
             TouchArea {clicked=>{root.choose(i);}}
         }

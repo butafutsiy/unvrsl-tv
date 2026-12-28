@@ -1348,15 +1348,6 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    ui.on_appearance_preview({
-        let weak=ui.as_weak();
-        let state=state.clone();
-        move |control,direction| {
-            if let Some(ui)=weak.upgrade() {
-                state.borrow_mut().appearance_preview(&ui,control,direction);
-            }
-        }
-    });
     ui.on_grid_neighbor({
         let weak=ui.as_weak();
         move |index,dx,dy| {

@@ -302,7 +302,6 @@ final class DeviceSettings {
                 toggle("Фон YouTube", "youtube");
                 toggle("Увеличение плиток", "zoom");
                 motion("Масштаб при выборе", "motion:scale");
-                motion("Подписи над плитками", "motion:labels");
                 motion("Режим анимации", "motion:mode");
                 motion("Качество стекла", "motion:quality");
                 motion("Размер плиток Dock","motion:dockSize");
@@ -365,7 +364,7 @@ final class DeviceSettings {
                 add("Обои", on(wall.enabled()), "wall:enabled");
                 toggle("Top Shelf", "shelf");
                 add("Источник", wall.baikal() ? "Байкал в сумерках" : wall.local() ? "Мои фото" : "Wallhaven", "wall:source");
-                add("Байкал в сумерках", wall.baikal() && wall.enabled() ? "✓" : "", "wall:baikal");
+                add("Байкал в сумерках", wall.baikal() && wall.enabled() ? "Выбрано" : "", "wall:baikal");
                 add("Выбрать с диска", wall.value("count") + " / 12", "wall:pick");
                 if (!wall.local()) add("Категория", WallpaperPolicy.CATEGORIES[wall.value("category")], "wall:category");
                 add("Смена обоев", WallpaperPolicy.PERIODS[wall.value("interval")], "wall:interval");
@@ -459,8 +458,6 @@ final class DeviceSettings {
         catch (RuntimeException unavailable) {
             add("Настройки Android", "", Settings.ACTION_SETTINGS);
         }
-        if(java.util.Arrays.asList("look","wall","home").contains(page))
-            rows.add(0,new Row("Живой предпросмотр",host.appearancePreviewActive()?"Не сохранено":"","preview:begin"));
         return rows.toArray(new Row[0]);
     }
 
