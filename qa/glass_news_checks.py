@@ -9,6 +9,46 @@ import time
 import xml.etree.ElementTree as ET
 
 
+# Fixed regions outside the widget slot: the QA fixture always uses Baikal,
+# title at upper left and the same two real apps in the Dock. They also reveal
+# a partially entered launcher (dim global overlay, Dock below the canvas).
+_HOME_REGIONS=((.31,.73,.69,.91),(.73,.40,.96,.58),(.015,.01,.16,.09))
+
+
+def home_material_delta(a,b):
+    if a.size!=b.size:return float("inf")
+    w,h=a.size
+    diffs=[]
+    for x1,y1,x2,y2 in _HOME_REGIONS:
+        points=[max(abs(v-k) for v,k in zip(a.getpixel((x,y)),b.getpixel((x,y))))
+                for x in range(int(x1*w),int(x2*w),max(1,w//400))
+                for y in range(int(y1*h),int(y2*h),max(1,h//240))]
+        diffs.append(statistics.median(points))
+    return max(diffs)
+
+
+def home_entrance_complete(im):
+    w,h=im.size;u=min(w/16,h/9)
+    logo=im.crop(tuple(map(round,(.25*u,.15*u,2.4*u,.65*u))))
+    dock=im.crop(tuple(map(round,(w*.31,h*.73,w*.69,h*.91))))
+    # In real code32 evidence the fully entered 720p frame contains 920
+    # bright logo pixels and 6784 bright Dock pixels; the failed intermediate
+    # normal-mode frame has zero in both. Require visible logo and Dock with
+    # ample margin, then require a second stable frame.
+    return (sum(1 for px in logo.getdata() if min(px)>170)>=.025*u*u
+        and sum(1 for px in dock.getdata() if min(px)>170)>=.15*u*u)
+
+
+def calendar_month_crop(im,rect):
+    x,y,cw,ch=rect;w,h=im.size;u=min(w/16,h/9)
+    # Isolate the actual month (not the day number or week dots), preserve
+    # a margin before the first letter, then upscale native TV glyphs 3x.
+    # Verified: both exact failed-run images read full "ДЕКАБРЬ" with rus/psm7.
+    crop=im.crop(tuple(map(round,(x+.12*u,y+ch*.70,x+cw*.34,y+ch*.96))))
+    from PIL import Image
+    return crop.resize((crop.width*3,crop.height*3),Image.Resampling.LANCZOS)
+
+
 def check_glass_and_news(q):
     shell,run,req=q["shell"],q["run"],q["req"]
     frame,press,launch=q["frame"],q["press"],q["launch"]
@@ -100,6 +140,23 @@ def check_glass_and_news(q):
         ch=(5.42*u-2.42*u-.18*u)/2
         return 1.42*u+x*(cw+.18*u),2.42*u+y*(ch+.18*u),sw*cw+(sw-1)*.18*u,sh*ch+(sh-1)*.18*u
 
+    def settled_home(name,size=None):
+        last=None
+        for attempt in range(12):
+            if not q["fg"](pkg):
+                last=None;time.sleep(.8);continue
+            probe_name=name+"-settle-probe"
+            current=frame(probe_name,.85,size)
+            if home_entrance_complete(current) and q["fg"](pkg):
+                if last is not None and home_material_delta(last,current)<=3:
+                    # Preserve the actual last screencap bytes as evidence.
+                    (out/(probe_name+".png")).replace(out/(name+".png"))
+                    return current
+                last=current
+            else:
+                last=None
+        raise RuntimeError("Launcher did not settle with visible Dock and logo: "+name)
+
     evidence={}
     # Compare identical geometry over the same wallpaper after layout settles.
     # A robust median over sparse interior points excludes text differences;
@@ -109,9 +166,11 @@ def check_glass_and_news(q):
         shell("wm","density","160" if w==1280 else "240")
         time.sleep(3)
         seed_widget("notes")
-        notes=frame(f"glass-note-{w}x{h}",3,(w,h))
+        notes=settled_home(f"glass-note-{w}x{h}",(w,h))
         seed_widget("calendar")
-        calendar=frame(f"glass-calendar-{w}x{h}",3,(w,h))
+        calendar=settled_home(f"glass-calendar-{w}x{h}",(w,h))
+        outside=home_material_delta(notes,calendar)
+        req(outside<=3,f"Glass fixture states differ outside the widget at {w}x{h}: {outside}")
         x,y,cw,ch=rect(w,h)
         diffs=[]
         for i in range(1,36):
@@ -126,10 +185,10 @@ def check_glass_and_news(q):
         req(len(diffs)>=100,"Insufficient material samples")
         med=statistics.median(diffs)
         req(med<=18,f"Calendar material differs from notes at {w}x{h}: median RGB max delta {med}")
-        evidence[f"shared-material-{w}x{h}"]={"samples":len(diffs),"medianRgbMaxDelta":med}
+        evidence[f"shared-material-{w}x{h}"]={"samples":len(diffs),"medianRgbMaxDelta":med,"outsideWidgetDelta":outside}
         # Preserve legibility of the calendar over exactly this wallpaper.
-        month=calendar.crop(tuple(map(round,(x,y,x+cw*.42,y+ch))))
-        month_text=q["ocr_img"](month,f"glass-calendar-legibility-{w}x{h}",psm="6")
+        month=calendar_month_crop(calendar,(x,y,cw,ch))
+        month_text=q["ocr_img"](month,f"glass-calendar-legibility-{w}x{h}",lang="rus",psm="7")
         months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
         assert_text(month_text,months[int(shell("date","+%m"))-1])
 
@@ -148,22 +207,25 @@ def check_glass_and_news(q):
     # Fresh process starts on Dock. Existing q helpers navigate without
     # guessing screen coordinates and verify actual settings page labels.
     seed_widget("notes")
+    settled_home("before-settings-desktop")
     q["desktop_page"]()
     im=frame("settings-desktop-icons",1)
     check_icon(im,1.88,2,"settings-dock-title-icon")
     press("BACK",2,pause=.4)
     seed_widget("notes")
+    settled_home("before-settings-wallpaper")
     q["panel"]()
     press("DPAD_DOWN",3)
     press("DPAD_CENTER",pause=.9)
     assert_text(snap_ocr("settings-wallpaper-icons"),"обои","выбрать с диска")
     im=frame("settings-wallpaper-icons-rendered",1)
-    # First seven rows (all visible in the wallpaper page regardless of source).
+    # Eight visible rows for the fixture's selected Baikal source.
     for pos,label in enumerate(("wall-enabled","top-shelf","wall-source","baikal","wall-pick","wall-category","wall-interval","wall-dim")):
         check_icon(im,1.04,pos,"settings-icon-"+label)
 
     # Verify a real rendered thumbnail path without assuming internet works.
     seed_widget("news",16,synthetic_preview=True)
+    settled_home("before-news-preview")
     visible=False
     for attempt in range(8):
         im=frame("news-vc-synthetic-thumbnail",1)
@@ -182,6 +244,7 @@ def check_glass_and_news(q):
 
     # Real remote-navigation path to news source, no canned recommendations.
     seed_widget("news",16)
+    settled_home("before-news-source-selection")
     press("DPAD_UP",pause=.6)
     press("DPAD_CENTER",pause=1.1)
     assert_text(snap_ocr("news-source-settings-start"),"новости","формат карточки")
