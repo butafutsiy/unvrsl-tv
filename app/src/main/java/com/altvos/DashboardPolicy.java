@@ -11,6 +11,9 @@ final class DashboardPolicy {
     static final int MAX_VISIBLE = 4;
     static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news", "vpn", "spotify", "media", "calendar");
     static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media", "calendar").contains(id); }
+    static int calendarWeeks(java.time.LocalDate date) {
+        return (date.withDayOfMonth(1).getDayOfWeek().getValue()-1+date.lengthOfMonth()+6)/7;
+    }
     /** Monday-first, 42 fixed cells. Local device date only; no events access. */
     static String calendarCells(java.time.LocalDate date) {
         java.time.LocalDate first=date.withDayOfMonth(1);

@@ -18,6 +18,9 @@ final class MediaShelfPanel {
     private int generation;
     private CancellationSignal running;
     private MediaShelf.Result youtube, lampa;
+    private DashboardWidgets.Card cachedCard;
+    private int cachedGeneration=-1, cachedMode=-1;
+    private String cachedState="";
     MediaShelfPanel(LauncherActivity host) { this.host=host; }
     synchronized void configure(boolean visible,boolean consent,boolean active) {
         if(enabled==visible && optedIn==consent && foreground==active)return;
@@ -25,9 +28,9 @@ final class MediaShelfPanel {
         if(!permitted()) clear();
     }
     private boolean permitted(){return !closed&&foreground&&enabled&&optedIn&&host.checkSelfPermission(MediaShelf.PERMISSION)==PackageManager.PERMISSION_GRANTED;}
-    private void clear(){if(running!=null)running.cancel();running=null;youtube=null;lampa=null;checkedAt=-1;generation++;}
+    private void clear(){if(running!=null)running.cancel();running=null;youtube=null;lampa=null;checkedAt=-1;generation++;cachedCard=null;cachedState="";}
     synchronized void refresh(boolean forced) {
-        if(!permitted()){if(youtube!=null||lampa!=null||running!=null)clear();return;}
+        if(!permitted()){if(youtube!=null||lampa!=null||running!=null||cachedCard!=null)clear();return;}
         long now=SystemClock.elapsedRealtime();
         if(running!=null||checkedAt>=0&&now-checkedAt<(forced?3000:REFRESH_MS))return;
         CancellationSignal signal=new CancellationSignal();running=signal;checkedAt=now;
@@ -37,7 +40,7 @@ final class MediaShelfPanel {
             catch(RuntimeException unavailable){}finally{
                 synchronized(this){
                     if(running==signal){running=null;
-                        if(permitted()&&!signal.isCanceled()){youtube=y;lampa=l;generation++;}
+                        if(permitted()&&!signal.isCanceled()){youtube=y;lampa=l;generation++;cachedCard=null;}
                     }
                 }
             }
@@ -51,10 +54,9 @@ final class MediaShelfPanel {
         return true;
     }
     synchronized String heading(){return MODES[mode()];}
-    private ArrayList<MediaShelf.Card> selection(){
+    private ArrayList<MediaShelf.Card> selection(int choice){
         ArrayList<MediaShelf.Card> cards=new ArrayList<>();
         if(!permitted())return cards;
-        int choice=mode();
         // Alternate both sources instead of allowing one app to consume the widget.
         for(MediaShelf.Kind kind:new MediaShelf.Kind[]{MediaShelf.Kind.CONTINUE,MediaShelf.Kind.RECOMMENDATION}){
             if(choice==1&&kind!=MediaShelf.Kind.CONTINUE)continue;
@@ -69,31 +71,38 @@ final class MediaShelfPanel {
         return cards;
     }
     private static String source(MediaShelf.Card c){return MediaShelf.YOUTUBE.equals(c.packageName)?"YouTube":"LAMPA";}
-    synchronized String firstTitle() {
+    /** Snapshot once per provider generation and mode. Never retain a personal
+     * card after revocation, backgrounding, hiding, or a new provider result. */
+    synchronized DashboardWidgets.Card snapshot() {
         refresh(false);
-        ArrayList<MediaShelf.Card> cards=selection();
-        if(!cards.isEmpty())return DashboardPolicy.limit(cards.get(0).title,120);
-        if(mode()==1)return "Нет доступных просмотров";
-        return mode()==2?"YouTube":mode()==3?"LAMPA":"YouTube и LAMPA";
-    }
-    synchronized String previewLines(){
-        ArrayList<MediaShelf.Card> cards=selection();
+        int choice=mode();
+        boolean allowed=permitted();
+        String state=!enabled||!optedIn?"Настроить доступ":
+            !allowed?(foreground?"Нужен доступ Android":"Открыть медиа"):
+            running!=null&&youtube==null&&lampa==null?"Загрузка…":"";
+        if(allowed&&cachedCard!=null&&cachedGeneration==generation&&cachedMode==choice&&cachedState.equals(state))
+            return cachedCard;
+        ArrayList<MediaShelf.Card> cards=allowed?selection(choice):new ArrayList<>();
+        String value=choice==2?"YouTube":choice==3?"LAMPA":"YouTube и LAMPA";
+        String detail=state;
         ArrayList<String> lines=new ArrayList<>();
-        for(int i=0;i<Math.min(3,cards.size());i++){
-            MediaShelf.Card c=cards.get(i);
-            lines.add(source(c)+" · "+DashboardPolicy.limit(c.title,72));
+        if(!cards.isEmpty()){
+            MediaShelf.Card first=cards.get(0);
+            value=DashboardPolicy.limit(first.title,120);
+            detail=(first.kind==MediaShelf.Kind.CONTINUE?"Продолжить · ":"")+source(first)+" · OK";
+            // The first title has its own prominent line; additional cards
+            // belong to the expanded presentation, not a duplicate title.
+            for(int i=1;i<Math.min(3,cards.size());i++){
+                MediaShelf.Card c=cards.get(i);
+                lines.add(source(c)+" · "+DashboardPolicy.limit(c.title,72));
+            }
+        } else if(detail.isEmpty()){
+            detail=choice==1?"Нет доступных просмотров":"Нет опубликованных карточек";
         }
-        return String.join("\n",lines);
-    }
-    synchronized String summary() {
-        if(!enabled||!optedIn)return "Настроить доступ";
-        if(host.checkSelfPermission(MediaShelf.PERMISSION)!=PackageManager.PERMISSION_GRANTED)return "Нужен доступ Android";
-        if(running!=null&&youtube==null&&lampa==null)return "Загрузка…";
-        if(!permitted())return "Открыть медиа";
-        ArrayList<MediaShelf.Card> cards=selection();
-        if(cards.isEmpty())return "Нет опубликованных карточек";
-        MediaShelf.Card first=cards.get(0);
-        return (first.kind==MediaShelf.Kind.CONTINUE?"Продолжить · ":"")+source(first)+" · OK";
+        DashboardWidgets.Card card=new DashboardWidgets.Card("media",MODES[choice],value,detail,"",
+            String.join("\n",lines),1,0,0);
+        if(allowed){cachedCard=card;cachedGeneration=generation;cachedMode=choice;cachedState=state;}
+        return card;
     }
     private static String label(MediaShelf.Result r){
         if(r==null)return "Проверяем…";

@@ -78,10 +78,18 @@ pub(crate) fn grid_neighbor(slots:&[i32],index:usize,dx:i32,dy:i32)->Option<usiz
         if i==index {continue;}
         let Some((a,b,c,d))=grid_shape(slot) else{continue};
         let (ax,ay)=(2*a+c,2*b+d);
-        let(primary,cross,overlap)=if dx!=0{((ax-cx)*dx,(ay-cy).abs(),y<b+d&&b<y+h)}
-            else{((ay-cy)*dy,(ax-cx).abs(),x<a+c&&a<x+w)};
+        let(primary,cross,overlap,gap)=if dx!=0{
+            ((ax-cx)*dx,(ay-cy).abs(),y<b+d&&b<y+h,
+                if dx>0{a-(x+w)}else{x-(a+c)})
+        } else {
+            ((ay-cy)*dy,(ax-cx).abs(),x<a+c&&a<x+w,
+                if dy>0{b-(y+h)}else{y-(b+d)})
+        };
         if primary<=0 {continue;}
-        let rank=(if overlap{0}else{100})+primary*10+cross;
+        // Distance between actual edges, rather than only centers, prevents
+        // a large card from losing its nearest adjacent neighbor to a small
+        // card farther away. Overlap remains the primary preference.
+        let rank=(if overlap{0}else{100})+gap.max(0)*20+cross*3+primary;
         if best.is_none_or(|(old,_)|rank<old){best=Some((rank,i));}
     }
     best.map(|(_,i)|i)
@@ -125,6 +133,8 @@ mod tests {
         assert_eq!(grid_neighbor(&slots,2,0,-1),Some(1));
         assert_eq!(grid_neighbor(&slots,1,-1,0),Some(0));
         assert_eq!(grid_neighbor(&slots,2,1,0),None);
+        assert_eq!(grid_neighbor(&[0,17,7],0,1,0),Some(1));
+        assert_eq!(grid_neighbor(&[0,17,7],1,-1,0),Some(0));
     }
     #[test]
     fn editor_grid_reserves_panel_and_dock_title_space() {

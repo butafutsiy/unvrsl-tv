@@ -121,6 +121,9 @@ public final class DashboardPolicyTest {
         assert leap.length==42 && leap[3].equals("1") && leap[31].equals("29") && leap[32].isEmpty();
         String[] sunday=DashboardPolicy.calendarCells(java.time.LocalDate.of(2026,2,1)).split(",",-1);
         assert sunday[6].equals("1") && sunday[33].equals("28") && sunday[34].isEmpty();
+        assert DashboardPolicy.calendarWeeks(java.time.LocalDate.of(2021,2,1))==4;
+        assert DashboardPolicy.calendarWeeks(java.time.LocalDate.of(2024,2,29))==5;
+        assert DashboardPolicy.calendarWeeks(java.time.LocalDate.of(2020,8,1))==6;
         System.out.println("Dashboard policy tests passed (including 8-widget preview order/toggle invariants)");
     }
 }

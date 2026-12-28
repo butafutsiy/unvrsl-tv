@@ -565,6 +565,21 @@ final class DashboardWidgets {
         if(items!=null)for(int i=0;i<Math.min(limit,items.length());i++){JSONObject r=items.optJSONObject(i);if(r!=null)out.add("• "+DashboardPolicy.limit(r.optString("title"),130));}
         return String.join("\n",out);
     }
+    private LocalDate calendarCacheDate;
+    private Card calendarCache;
+    private synchronized Card calendarCard(){
+        LocalDate local=LocalDate.now();
+        if(local.equals(calendarCacheDate)&&calendarCache!=null)return calendarCache;
+        Locale ru=Locale.forLanguageTag("ru");
+        String month=local.getMonth().getDisplayName(java.time.format.TextStyle.FULL_STANDALONE,ru);
+        String weekday=local.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL,ru);
+        int offset=local.withDayOfMonth(1).getDayOfWeek().getValue()-1;
+        int weeks=DashboardPolicy.calendarWeeks(local);
+        calendarCache=new Card("calendar",month.toUpperCase(ru),Integer.toString(local.getDayOfMonth()),
+            weekday,"",DashboardPolicy.calendarCells(local),weeks,(local.getDayOfMonth()+offset-1)/7,0);
+        calendarCacheDate=local;
+        return calendarCache;
+    }
     Card[] cards(){
         boolean visualPreview=host.appearancePreviewActive();
         if(!visualPreview){refresh(false);configureMedia();spotify.enabled(enabled("spotify"));}
@@ -598,15 +613,10 @@ final class DashboardWidgets {
                         |("playing".equals(now.state)?8:0);
                     rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
                 case "calendar":
-                    LocalDate local=LocalDate.now();
-                    Locale ru=Locale.forLanguageTag("ru");
-                    String month=local.getMonth().getDisplayName(java.time.format.TextStyle.FULL_STANDALONE,ru);
-                    String weekday=local.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL,ru);
-                    rows.add(new Card(id,month.toUpperCase(ru),Integer.toString(local.getDayOfMonth()),
-                        weekday,"",DashboardPolicy.calendarCells(local),local.getDayOfMonth(),(local.getDayOfMonth()+local.withDayOfMonth(1).getDayOfWeek().getValue()-2)/7,0));break;
+                    rows.add(calendarCard());break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
-                    rows.add(new Card(id,media.heading(),media.firstTitle(),media.summary(),"",media.previewLines(),1,0,0));break;
+                    rows.add(media.snapshot());break;
                 case "vpn":
                     String vpnStatus=host.quickControls().vpnStatus(),vpnAction=host.quickControls().vpnActionLabel();
                     rows.add(new Card(id,label(id),vpnStatus,vpnAction,"","",0,0,0,

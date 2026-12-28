@@ -294,6 +294,27 @@ jobs:
         with:
           name: Universal-TV-signed-code31
           path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Universal-TV-code31-release-desktop-*
+          path: tested
+      - name: Compare both native QA evidence hashes to the signed candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import hashlib,json
+          from pathlib import Path
+          digest=hashlib.sha256(Path("candidate/output/Universal-TV.apk").read_bytes()).hexdigest()
+          for graphics in ("normal","es2-request"):
+              folder=Path("tested")/("Universal-TV-code31-release-desktop-"+graphics)
+              evidence=json.loads((folder/"evidence.json").read_text())
+              assert evidence["apk"]==digest, graphics
+              assert set(evidence["pss_kib"])=={"1280x720","1920x1080"}, graphics
+              for size in ("1280x720","1920x1080"):
+                  for variant in ("small","wide","default"):
+                      assert (folder/f"calendar-media-{variant}-{size}.png").stat().st_size>10000
+              assert (folder/"media-settings-from-remote.png").stat().st_size>10000
+          PYCODE
       - name: Verify tested artifact and publish immutable version before updating OTA pointer
         run: |
           set -euo pipefail

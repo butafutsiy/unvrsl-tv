@@ -105,7 +105,7 @@ impl Android {
             }
             let calendar=rows.iter().find(|r|r.id=="calendar")
                 .map(|r|r.lines.as_str()).unwrap_or("");
-            let days=calendar.split(',').take(42);
+            let days=calendar.split(',').take(if calendar.is_empty(){0}else{42});
             let old_days=ui.get_calendar_days();
             if !old_days.iter().map(|s|s.to_string()).eq(days.clone()) {
                 ui.set_calendar_days(ModelRc::new(VecModel::from(days.map(slint::SharedString::from).collect::<Vec<_>>())));
@@ -115,7 +115,9 @@ impl Android {
             if old.row_count()!=count || !old.iter().eq(rows.iter().cloned()) {
                 // Retain selected semantic id across changes to ordering when possible.
                 let prior=old.row_data(ui.get_widget_index().max(0) as usize);
-                let next=if ui.get_widget_index()<0 {-1} else {prior.and_then(|r|rows.iter().position(|v|v.id==r.id)).map_or(-1,|i|i as i32)};
+                let next=if ui.get_widget_index()<0 || count==0 {-1}
+                    else {prior.and_then(|r|rows.iter().position(|v|v.id==r.id))
+                        .map_or_else(||ui.get_widget_index().min(count as i32-1),|i|i as i32)};
                 ui.set_dashboard_cards(ModelRc::new(VecModel::from(rows)));
                 ui.set_widget_index(next);
             }

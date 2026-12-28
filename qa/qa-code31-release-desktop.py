@@ -210,7 +210,7 @@ def resize_test():
     req(read_prefs(DASH).get("grid_cells") == saved, "Restart lost desktop changes")
     req(read_prefs(DASH).get("desktop_dock_title") == "true", "Restart lost dock title")
 
-def calendar_and_media_smoke():
+def seed_calendar_media(cells):
     # Seed only the disposable emulator after the normal D-pad migration run.
     # No provider history, account data or fictitious recommendations are used.
     shell("am", "force-stop", PKG)
@@ -227,7 +227,8 @@ def calendar_and_media_smoke():
                 "show_notes":("boolean","false"),"show_rates":("boolean","false"),
                 "show_news":("boolean","false"),"show_weather":("boolean","false"),
                 "show_spotify":("boolean","false"),"vpn_placement":("int","0"),
-                "order":("string","calendar,media"),"grid_cells":("string","calendar=16,media=10"),
+                "order":("string","calendar,media"),"grid_cells":("string",cells),
+                "media_widget_mode":("int","0"),
                 "media_consent":("boolean","false")}
         for field,(kind,value) in values.items():
             for old in list(tree):
@@ -247,12 +248,55 @@ def calendar_and_media_smoke():
         run("adb","unroot")
         adb_uid("2000")
     launch()
-    months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
-    month=months[int(shell("date","+%m"))-1]
-    result=snap_ocr("calendar-media-1080p",3)
-    assert_text(result,month)
-    assert_text(result,"youtube","lampa","подборка")
     req(read_prefs(DASH).get("show_calendar")=="true","Calendar preference not retained")
+    req(read_prefs(DASH).get("show_media")=="true","Media preference not retained")
+    req(read_prefs(DASH).get("media_consent")=="false","Consent changed unexpectedly")
+
+def calendar_and_media_smoke():
+    months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
+    # Geometry is the same normalized 16:9 grid as widget_geometry.rs.
+    # Crop only the actual card text, rather than OCR'ing busy wallpaper.
+    def bounds(code,w,h,lead=False):
+        u=min(w/16,h/9)
+        x,y,shape=code&3,(code>>2)&1,code>>3
+        sw,sh=((1,1),(2,1),(2,2),(3,2),(4,1))[shape]
+        gap=.18*u
+        cw=(w-2*1.42*u-3*gap)/4
+        ch=(5.42*u-2.42*u-gap)/2
+        left=1.42*u+x*(cw+gap)
+        top=2.42*u+y*(ch+gap)
+        width=sw*cw+(sw-1)*gap
+        height=sh*ch+(sh-1)*gap
+        # The calendar lead occupies 34% of its inner content when wide.
+        right=left+(width*.36 if lead and sw>1 else width)
+        return tuple(round(v) for v in (left+.10*u,top+.08*u,right-.06*u,top+height-.08*u))
+    # Exercise all actual size variants, leaving the original large calendar
+    # and medium media arrangement for the remote-navigation assertion.
+    for variant,calendar,media in (("small",0,1),("wide",8,18),("default",16,10)):
+        seed_calendar_media(f"calendar={calendar},media={media}")
+        for w,h in ((1280,720),(1920,1080)):
+            shell("wm","size",f"{w}x{h}")
+            shell("wm","density","160" if w==1280 else "240")
+            time.sleep(4)
+            name=f"calendar-media-{variant}-{w}x{h}"
+            im=frame(name,2,(w,h))
+            month=months[int(shell("date","+%m"))-1]
+            day=str(int(shell("date","+%d")))
+            calendar_text=ocr_img(im.crop(bounds(calendar,w,h,True)),name+"-calendar",psm="6")
+            assert_text(calendar_text,month)
+            req(re.search(r"(?<!\\d)"+day+r"(?!\\d)",calendar_text) is not None,"Current calendar date missing: "+calendar_text)
+            media_text=ocr_img(im.crop(bounds(media,w,h)),name+"-media",psm="6")
+            assert_text(media_text,"youtube")
+            assert_text(media_text,"lampa")
+            assert_text(media_text,"доступ")
+    # Start on the dock after process launch. Verify the actual media
+    # destination is reachable with the remote, not just drawn in a screenshot.
+    press("DPAD_UP")
+    frame("calendar-focused")
+    press("DPAD_RIGHT")
+    frame("media-focused")
+    press("DPAD_CENTER",pause=1.1)
+    assert_text(snap_ocr("media-settings-from-remote"),"доступ к рекомендациям","что показывать","персональная лента")
 
 def main():
     req(shell("getprop", "ro.kernel.qemu") == "1", "Disposable emulator required")
