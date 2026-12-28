@@ -104,7 +104,6 @@ final class DesktopLayouts {
     }
     private int[] shapes(){
         if(selected.equals("vpn"))return new int[]{0};
-        if(selected.equals("weather"))return new int[]{0,1};
         return new int[]{0,1,2};
     }
     DeviceSettings.Row[] editRows(){

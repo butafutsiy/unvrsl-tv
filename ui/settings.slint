@@ -80,7 +80,7 @@ export component Preferences inherits Rectangle {
     border-radius:u*0.23;
     clip:true;
     if root.optical: Image {source:root.glass;width:parent.width;height:parent.height;image-fit:fill;}
-    if root.optical: Rectangle {background:@linear-gradient(165deg,#1822319f,#10172279 80%,#10172293);}
+    if root.optical: Rectangle {background:@linear-gradient(165deg,#182231e3,#101722d4 80%,#101722e6);}
     if root.tabs: Rectangle {
         x:root.u*0.18;y:root.u*0.18;width:parent.width - root.u*0.36;height:root.u*0.52;
         border-radius:root.u*0.12;background:#ffffff14;border-color:#ffffff24;border-width:1px;
@@ -146,6 +146,7 @@ export component Preferences inherits Rectangle {
             border-radius:root.u*0.09;
             background:focused?(root.pressed?#ffffff42:#ffffff24):row.action==""?transparent:#ffffff06;
             property <bool> checked:(row.action=="wall:baikal" && row.value=="Выбрано") || row.value=="✓";
+            property <bool> chevron:!self.checked && row.value=="" && row.action!="";
             property <int> symbol:row.action=="wall:baikal"?3:row.action=="wall:pick"?6:!root.launcher?-1
                 :row.action=="page:desktop"?0:row.action=="page:widgets"?1:row.action=="page:widgets-clock"?2
                 :row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
@@ -181,15 +182,15 @@ export component Preferences inherits Rectangle {
             }
             value:=Text {
                 x:parent.width - self.width - root.u*0.13;
-                width:parent.checked?root.u*0.22:min(root.u*1.72,self.preferred-width);height:parent.height;
-                text:parent.checked?"":row.value==""&&row.action!=""?"›":row.value;
+                width:(parent.checked || parent.chevron)?root.u*0.22:min(root.u*1.72,self.preferred-width);height:parent.height;
+                text:parent.checked?"":row.value;
                 color:row.action==""?#ffffffa8:#ffffffdb;font-size:root.u*0.19;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
             }
-            if self.checked: Path {
+            if self.checked || self.chevron: Path {
                 x:value.x;y:(parent.height - self.height)/2;
                 width:value.width;height:self.width;
                 viewbox-width:24;viewbox-height:24;stroke:#ffffffef;stroke-width:2.2px;fill:transparent;
-                commands:"M4 12L9 17L20 6";
+                commands:parent.checked?"M4 12L9 17L20 6":"M9 6L15 12L9 18";
             }
             TouchArea {clicked=>{root.choose(i);}}
         }

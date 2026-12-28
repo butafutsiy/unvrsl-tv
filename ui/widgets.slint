@@ -189,6 +189,7 @@ export component Dashboard inherits Rectangle {
         property <length> base-width:root.grid-active?root.grid-cell-width*root.span-x(i)+root.grid-gap*(root.span-x(i)-1):root.card-width*root.weight(i);
         property <length> base-height:root.grid-active?root.grid-cell-height*root.span-y(i)+root.grid-gap*(root.span-y(i)-1):root.card-height;
         property <bool> compact-card:root.grid-active?base-width<root.u*3.0:root.compact(i);
+        property <bool> tall:root.grid-active && root.span-y(i)>1;
         property <length> card-pad:compact-card?root.u*0.17:root.u*0.23;
         // Keep focus growth smaller than the available gap, even if adjacent
         // wide cards cross-fade focus at the same time.
@@ -199,24 +200,29 @@ export component Dashboard inherits Rectangle {
         width:base-width*scale;height:base-height*scale;clip:true;
         x:(root.grid-active ? root.grid-inset+root.cell-x(i)*(root.grid-cell-width+root.grid-gap) : root.row-left+root.preceding-weight(i)*root.card-width+i*root.u*0.18)+(base-width - self.width)/2;
         y:(root.grid-active ? root.grid-top+root.cell-y(i)*(root.grid-cell-height+root.grid-gap) : root.u*(root.center-clock?2.45:1.55))+(base-height - self.height)/2;
+        // Animate the selected card only, keeping the other slots responsive.
+        // Widget content chooses its layout by the target slot, not mid-animation size.
+        animate x, y, width, height {
+            duration:root.editor-workspace && i==root.selected ? (root.fast-motion ? 90ms : 165ms) : 0ms;
+            easing:ease-out;
+        }
         property <float> copy-scale:min(1,base-height/(root.u*1.62));
         property <bool> has-art:card.id=="spotify" && root.spotify-artwork.width>0 && !compact-card;
-        property <length> art-size:has-art ? min(root.u*(self.height>=root.u*2.15?1.38:0.80)*copy-scale,self.width*0.38) : 0px;
+        property <length> art-size:has-art ? min(root.u*(self.tall?1.20:0.80)*copy-scale,self.width*0.38) : 0px;
         property <length> text-edge:has-art ? card-pad+art-size+root.u*0.19*copy-scale : card-pad;
         // Geometry is owned by the layout engine. Select rich presentation
         // only when the actual card has sufficient vertical room.
         property <bool> strip:card.id=="weather" && card.format>0 && root.grid-active
-            && root.forecast-strip.length>0 && base-width>=root.u*(card.format==1?6.6:card.format==2?5.8:base-height>=root.u*2.15?6.6:12.0);
-        property <bool> compact-rates:card.id=="rates" && card.format<2 && self.base-height<root.u*2.15 && card.lines!="";
-        property <bool> compact-weather:card.id=="weather" && card.format==0 && self.base-height<root.u*2.15 && card.weather-mark>0;
-        property <bool> compact-note:card.id=="notes" && self.base-height<root.u*2.15 && card.lines!="";
+            && root.forecast-strip.length>0 && base-width>=root.u*(card.format==1?6.6:card.format==2?5.8:self.tall?4.1:12.0);
+        property <bool> compact-rates:card.id=="rates" && card.format<2 && !self.tall && card.lines!="";
+        property <bool> compact-weather:card.id=="weather" && card.format==0 && !self.tall && card.weather-mark>0;
+        property <bool> compact-note:card.id=="notes" && !self.tall && card.lines!="";
         property <bool> compact-list:self.compact-rates || self.compact-note;
-        property <bool> rich:self.base-height>=root.u*2.15 && card.lines!="" && card.id!="spotify" && card.id!="calendar";
+        property <bool> rich:self.tall && card.lines!="" && card.id!="spotify" && card.id!="calendar";
         property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news" || card.id=="media") && card.format>0));
         property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
         property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
         property <bool> transport: card.id=="spotify" && card.controls>0 && !root.editing-grid;
-        property <bool> tall: self.base-height>=root.u*2.3;
         property <length> footer-y:self.strip ? self.height*0.805 : self.rich ? self.height - root.u*0.39 : root.u*1.20*copy-scale;
         property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0;
@@ -249,11 +255,12 @@ export component Dashboard inherits Rectangle {
             x:max(1px,root.u*0.018);y:self.x;
             width:parent.width - self.x*2;height:parent.height - self.y*2;
             border-radius:root.u*(root.grid-active?0.24:0.29);
-            background:parent.local-dark?#f5f8fbd4:#102033bd;
+            background:parent.local-dark?(root.glass-style==2?#f5f8fbb5:#f5f8fbd4)
+                :(root.glass-style==2?#102033a5:#102033bd);
         }
         if card.id=="calendar": Rectangle {
-            property <bool> wide:parent.base-width>=root.u*4.1 && root.calendar-days.length==42;
-            property <bool> full:self.wide && parent.base-height>=root.u*2.15;
+            property <bool> wide:parent.base-width>=root.u*3.95 && root.calendar-days.length==42;
+            property <bool> full:self.wide && parent.tall;
             property <color> ink:parent.ink;
             property <color> secondary:parent.secondary;
             x:parent.card-pad;y:root.u*0.10;width:parent.width - 2*parent.card-pad;height:parent.height - 2*self.y;
@@ -295,7 +302,7 @@ export component Dashboard inherits Rectangle {
             width:parent.width - 2*parent.card-pad;height:parent.height - 2*self.y;
             property <color> ink:parent.ink;
             property <color> secondary:parent.secondary;
-            property <bool> roomy:parent.base-height>=root.u*2.15;
+            property <bool> roomy:parent.tall;
             property <bool> narrow:parent.base-width<root.u*3.5;
             WidgetCopy {
                 x:0px;y:0px;width:parent.width;height:parent.roomy?root.u*0.42:parent.height*0.28;
@@ -307,7 +314,7 @@ export component Dashboard inherits Rectangle {
                 copy:card.value;ink:parent.ink;type-size:min(root.u*(parent.narrow?0.27:0.34),self.height*0.68);type-weight:650;
             }
             if self.roomy && card.lines!="": WidgetCopy {
-                x:0px;y:root.u*1.12;width:parent.width;
+                x:0px;y:min(root.u*1.12,parent.height*0.55);width:parent.width;
                 height:max(0px,parent.height - self.y - root.u*0.44);
                 copy:card.lines;ink:parent.ink;top-align:true;multiline:true;type-size:root.u*0.23;type-weight:500;
             }
@@ -416,9 +423,13 @@ export component Dashboard inherits Rectangle {
                 visible:(parent.large||j==1) && mod(floor(card.controls/self.bit),2)==1;
                 x:parent.large?j*root.u*0.52:0px;width:root.u*0.42;height:parent.height;
                 border-radius:self.height/2;background:#ffffff24;border-color:#ffffff60;border-width:1px;
-                Text {
-                    text:j==0?"‹":j==2?"›":card.controls>=8?"Ⅱ":"▶";color:white;
-                    font-size:root.u*0.22;font-weight:650;horizontal-alignment:center;vertical-alignment:center;
+                Path {
+                    width:parent.height*0.53;height:self.width;
+                    x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                    viewbox-width:24;viewbox-height:24;fill:white;
+                    commands:j==0?"M18 5L8 12L18 19Z M5 5H8V19H5Z"
+                        :j==2?"M6 5L16 12L6 19Z M16 5H19V19H16Z"
+                        :card.controls>=8?"M6 4H10V20H6Z M14 4H18V20H14Z":"M7 4L20 12L7 20Z";
                 }
                 TouchArea {clicked=>{root.playback(action);}}
             }
