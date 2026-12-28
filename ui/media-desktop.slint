@@ -37,7 +37,7 @@ export component MediaDesktop inherits Rectangle {
         property <bool> two:self.ready&&root.entries[self.offset+2].action!="";
         property <length> card-width:(parent.width - root.service-width - 2*root.gap)/2;
         Rectangle {
-            width:root.service-width;height:parent.height;border-radius:root.u*0.14;clip:true;
+            x:0px;y:0px;width:root.service-width;height:parent.height;border-radius:root.u*0.14;clip:true;
             property <bool> focused:root.selected==parent.offset;
             background:focused?#263c4dd9:#182633bc;
             border-width:focused?max(2px,root.u*0.015):1px;border-color:focused?white:#ffffff42;
@@ -82,3 +82,4 @@ export component MediaDesktop inherits Rectangle {
         }
     }
 }
+

@@ -68,17 +68,47 @@ def seed_real_provider(pkg=FIXTURE):
 def colors(im):
     return sum(1 for r,g,b in im.getdata() if r>150 and g<70 and b>110),sum(1 for r,g,b in im.getdata() if r<70 and g>150 and b<100)
 
+def cyan_icon_pixels(im):
+    return sum(1 for r,g,b in im.getdata() if r<70 and g>120 and b>120)
+
+def screen_crop(im,bounds):
+    u=min(im.width/16,im.height/9)
+    return im.crop(tuple(round(v*u) for v in bounds))
+
+def inspect_media_page(w,h,page,expected):
+    tag=f'media-fixture-{w}x{h}-page-{page+1}'
+    for i in range(10):
+        shot=frame(tag,1,(w,h))
+        # Fixed native card text zones, independent of artwork and background;
+        # use separate English OCR for each multi-line synthetic title.
+        texts=[' '.join(ocr_img(screen_crop(shot,rect),tag+suffix,lang='eng',psm='6').split())
+               for rect,suffix in (((7.32,1.55,9.58,2.68),'-title1'),((12.98,1.55,15.24,2.68),'-title2'))]
+        c=colors(screen_crop(shot,(4.04,1.38,15.25,3.38)))
+        icon=cyan_icon_pixels(screen_crop(shot,(.82,1.68,1.82,3.06)))
+        if expected+' one' in texts[0] and expected+' two' in texts[1] and min(c)>100 and icon>100:break
+        time.sleep(1)
+    req(expected+' one' in texts[0] and expected+' two' in texts[1],str(texts))
+    req(min(c)>100,'Actual synthetic provider artwork did not render: '+str(c))
+    req(icon>100,'Service icon missing from left-hand column (possible card overlap): '+str(icon))
+    # Negative evidence covers every visible row, not just the two titles.
+    band=screen_crop(shot,(.72,1.35,15.28,5.48))
+    txt=ocr_img(band,tag+'-rows',lang='eng+rus',psm='11')
+    req('qa blocked' not in ' '.join(txt.split()),'Hidden or unsafe target exposed')
+    return {'size':f'{w}x{h}','page':page+1,'art_pixels':c,'left_service_icon_pixels':icon}
+
 def inspect_media(w,h):
     shell('wm','size',f'{w}x{h}');shell('wm','density','160' if w==1280 else '240');time.sleep(3)
-    for i in range(10):
-        shot=frame(f'media-fixture-{w}x{h}',1,(w,h));band=shot.crop((int(w*.04),int(h*.11),int(w*.96),int(h*.63)))
-        txt=' '.join(ocr_img(band,f'media-fixture-{w}x{h}-rows',lang='eng+rus',psm='11').split());c=colors(band)
-        if 'qa video one' in txt and 'qa video two' in txt and min(c)>100:break
-        time.sleep(1)
-    req('qa video one' in txt and 'qa video two' in txt,txt)
-    req(min(c)>100,'Actual synthetic provider artwork did not render: '+str(c))
-    req('qa blocked' not in txt,'Hidden or unsafe target exposed')
-    return {'size':f'{w}x{h}','art_pixels':c}
+    # Resolution changes can recreate NativeActivity. Start at its known
+    # Dock/page-zero state for each resolution, then reach VK with the remote.
+    shell('am','force-stop',PKG);launch();time.sleep(2)
+    req(int(read_prefs(DASH).get('desktop_layout','0'))==4,'Media layout not retained')
+    # Both fixture publishers are tested at both resolutions, including the
+    # authentic service logo's left column. Up enters LAMPA on page one.
+    press('DPAD_UP');press('DPAD_UP')
+    first=inspect_media_page(w,h,0,'qa youtube')
+    press('DPAD_DOWN');press('DPAD_DOWN')
+    second=inspect_media_page(w,h,1,'qa video')
+    return [first,second]
 
 def seed_youtube_widget(cell):
     shell('am','force-stop',PKG)
@@ -140,14 +170,17 @@ def main():
         try:
             if not standin:seed_real_provider();seed_real_provider(YT)
             grant_permission();seed_media_consent(True);launch();time.sleep(3)
-            # From the Dock, Up visits the second visible source LAMPA; Down
-            # scrolls to the VK lane on the second page of large cards.
-            press('DPAD_UP');press('DPAD_DOWN');press('DPAD_DOWN');
-            evidence=[inspect_media(w,h) for w,h in ((1280,720),(1920,1080))]
-            # From the Dock, Up visits RUTUBE, then VK and its first published card.
-            press('DPAD_UP');press('DPAD_RIGHT');frame('media-vk-card-focused',.4,(1920,1080));press('DPAD_CENTER',pause=.9);wait_fg(FIXTURE)
+            evidence=[item for w,h in ((1280,720),(1920,1080)) for item in inspect_media(w,h)]
+            # inspect_media ends on the VK source tile; Right selects its first card.
+            press('DPAD_RIGHT');frame('media-vk-card-focused',.4,(1920,1080));press('DPAD_CENTER',pause=.9);wait_fg(FIXTURE)
             shell('uiautomator','dump','/sdcard/qa-media-link.xml');req('QA DEEP LINK https://vkvideo.ru/video-10_20' in shell('cat','/sdcard/qa-media-link.xml'),'Incorrect media deep link')
-            shell('pm','revoke',PKG,PERMISSION);launch();revoked=frame('media-permission-revoked',2,(1920,1080));txt=ocr_img(revoked,'media-revoked-ocr');req('qa video' not in txt and min(colors(revoked))<100,'Private metadata survived permission revocation')
+            shell('pm','revoke',PKG,PERMISSION);shell('am','force-stop',PKG);launch()
+            for page in (0,1):
+                if page==1:press('DPAD_UP');press('DPAD_DOWN')
+                revoked=frame(f'media-permission-revoked-{page}',2,(1920,1080))
+                band=revoked.crop((int(revoked.width*.04),int(revoked.height*.11),int(revoked.width*.96),int(revoked.height*.63)))
+                txt=ocr_img(band,f'media-revoked-{page}-ocr',lang='eng+rus',psm='11')
+                req('qa video' not in txt and 'qa youtube' not in txt and max(colors(band))<100,'Private metadata survived permission revocation: '+txt)
             grant_permission();inspect_youtube_widget()
             (OUT/'media-evidence.json').write_text(json.dumps({'apk':hashlib.sha256(APK.read_bytes()).hexdigest(),'synthetic_provider':'stand-in' if standin else 'Android TvProvider','screens':evidence,'deep_link':'verified','permission_revocation':'verified','standalone_youtube_widget':['large','wide','compact'],'youtube_deep_link':'verified'},indent=2))
         finally:shell('pm','uninstall',FIXTURE);shell('pm','uninstall',YT)
@@ -156,3 +189,4 @@ if __name__=='__main__':
     try:main()
     except Exception:
         save_failure_diagnostics();raise
+
