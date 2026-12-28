@@ -37,15 +37,19 @@ public final class SetupFlowTest extends SetupFlow {
         flow.advance(PRIMARY);
         flow.allowed.add(TV);
         flow.result();
-        assert flow.state == PHOTO;
-        flow.advance(PRIMARY);
-        flow.restore(flow.saved, flow.later);
-        assert flow.state == PHOTO;
+        assert flow.state == WRITE;
+        // Devices paused on the removed page continue at the next step.
+        flow.restore(PHOTO, false);
+        assert flow.state == WRITE && flow.saved == WRITE;
+        flow.restore(PHOTO, true);
+        assert flow.state == CLOSED;
+        flow.advance(REOPEN);
+        assert flow.state == WRITE && !flow.later;
         flow.missing = true;
         flow.advance(PRIMARY);
-        assert flow.state == DECLINED + PHOTO;
+        assert flow.state == DECLINED + WRITE;
         flow.allowed.add(HOME);
-        for (int step = PHOTO; step <= UPDATE; step++) {
+        for (int step = WRITE; step <= UPDATE; step++) {
             assert flow.state % 100 == step;
             flow.advance(SKIP);
         }

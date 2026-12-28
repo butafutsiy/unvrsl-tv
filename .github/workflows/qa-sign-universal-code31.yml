@@ -95,7 +95,7 @@ jobs:
       - name: Compile exact source into universal and per-ABI unsigned APKs
         run: |
           set -euo pipefail
-          gradle --no-daemon -PallApks=true :app:assembleRelease
+          gradle --no-daemon --stacktrace -PallApks=true :app:assembleRelease
           mkdir unsigned inspect
           for apk in app/build/outputs/apk/release/altvOS-*-3.6.0-release-unsigned.apk; do
             b="$(basename "$apk")"

@@ -62,7 +62,6 @@ final class SetupAssistant extends SetupFlow {
                         || granted(Manifest.permission.BLUETOOTH_CONNECT);
                 case TV: return granted(LauncherActivity.TV_LISTINGS)
                         || host.getPackageManager().resolveContentProvider("android.media.tv", 0) == null;
-                case PHOTO: return granted(Manifest.permission.READ_CONTACTS);
                 case WRITE: return true;
                 case QUIET: return true;
                 case POWER: return true;
@@ -88,11 +87,6 @@ final class SetupAssistant extends SetupFlow {
             case TV:
                 prefs.edit().putBoolean("listingsAsked", true).apply();
                 host.requestPermissions(new String[]{LauncherActivity.TV_LISTINGS}, REQUEST);
-                break;
-            case PHOTO:
-                // Explicit opt-in survives a process restart during the permission dialog.
-                prefs.edit().putBoolean("photo", true).apply();
-                host.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST);
                 break;
             case UPDATE:
                 host.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, app), REQUEST);

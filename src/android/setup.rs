@@ -27,12 +27,7 @@ const PAGES: [(&str, &str, &str, i32); 12] = [
         "Разрешить",
         15,
     ),
-    (
-        "Фото профиля",
-        "Чтобы поставить ваше фото вместо аватара, нужен доступ к контактам. UNVRSL TV читает только фото профиля «Я» на этом устройстве.",
-        "Использовать фото",
-        2,
-    ),
+    ("", "", "", -1), // Reserved for the old profile-photo step.
     (
         "Таймер экрана",
         "Разрешите UNVRSL TV изменять системные настройки, чтобы задавать время отключения экрана прямо из центра управления.",
@@ -83,7 +78,6 @@ impl State {
         let Some(&(title, body, button, icon)) = PAGES.get(index as usize) else {
             if ui.get_setup_page() >= 0 {
                 ui.set_setup_page(-1);
-                self.android.avatar(ui);
                 self.android.refresh_dashboard(ui);
                 self.sync_focus_inner(ui, true);
             }

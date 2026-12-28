@@ -20,7 +20,9 @@ abstract class SetupFlow {
     }
 
     private void show(int next) {
-        while (next >= WIFI && next <= HOME && complete(next)) next++;
+        // Preserve persisted step numbers from older APKs. Step 5 no
+        // longer has a screen or permission request.
+        while (next >= WIFI && next <= HOME && (next == PHOTO || complete(next))) next++;
         page = next;
         save(page, false);
         state = page;
