@@ -9,8 +9,19 @@ import java.net.URI;
 /** Pure local dashboard policy, no network/Android dependencies. */
 final class DashboardPolicy {
     static final int MAX_VISIBLE = 4;
-    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news", "vpn", "spotify", "media");
-    static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media").contains(id); }
+    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news", "vpn", "spotify", "media", "calendar");
+    static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media", "calendar").contains(id); }
+    /** Monday-first, 42 fixed cells. Local device date only; no events access. */
+    static String calendarCells(java.time.LocalDate date) {
+        java.time.LocalDate first=date.withDayOfMonth(1);
+        int start=first.getDayOfWeek().getValue()-1;
+        List<String> cells=new ArrayList<>(42);
+        for(int i=0;i<42;i++){
+            int day=i-start+1;
+            cells.add(day<1||day>date.lengthOfMonth()?"":Integer.toString(day));
+        }
+        return String.join(",",cells);
+    }
     static int vpnPlacement(int raw) { return raw>=0 && raw<=2 ? raw : 0; }
     static int nextVpnPlacement(int raw,int direction) { return Math.floorMod(vpnPlacement(raw)+(direction<0?-1:1),3); }
     // All enabled separate-card slots, including the overflow beyond Home's

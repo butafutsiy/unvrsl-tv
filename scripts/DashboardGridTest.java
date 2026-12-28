@@ -74,7 +74,10 @@ public final class DashboardGridTest {
         }
         // Every enabled subset, deliberately corrupt/overlapping persisted
         // layouts, then every possible edit: never lose or overlap a card.
-        String[] ids={"notes","weather","rates","news","vpn","spotify","media"};
+        java.util.List<String> calendar=Arrays.asList("calendar","notes","media");
+        valid(calendar,DashboardGrid.resolve(calendar,"calendar=16,notes=2,media=3"));
+        assert DashboardGrid.kind(DashboardGrid.resolve(calendar,"calendar=16,notes=2,media=3").get("calendar"))==2;
+        String[] ids={"notes","weather","rates","news","vpn","spotify","media","calendar"};
         Random random=new Random(35);
         int checks=0;
         for(int mask=1;mask<(1<<ids.length);mask++){

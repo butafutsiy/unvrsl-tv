@@ -90,11 +90,11 @@ impl State {
     }
 
     fn preview_widget_id(ui:&Launcher)->&'static str {
-        const IDS:[&str;7]=["notes","weather","rates","news","vpn","spotify","media"];
-        IDS[ui.get_preview_widget_index().clamp(0,6) as usize]
+        const IDS:[&str;8]=["notes","weather","rates","news","vpn","spotify","media","calendar"];
+        IDS[ui.get_preview_widget_index().clamp(0,7) as usize]
     }
     fn refresh_preview_widget(&self,ui:&Launcher) {
-        let index=ui.get_preview_widget_index().clamp(0,6);
+        let index=ui.get_preview_widget_index().clamp(0,7);
         if let Ok(value)=self.android.call(|env,a| {
             let text=JString::from(env.call_method(a,"dashboardPreviewWidgetInfo","(I)Ljava/lang/String;",&[JValue::Int(index)])?.l()?);
             let result:String=env.get_string(&text)?.into();Ok(result)
@@ -151,7 +151,7 @@ impl State {
             if ui.get_preview_mode()>=3 {
                 let mode=ui.get_preview_mode();
                 if (mode==3&&control==1)||(mode==4&&control==2){
-                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(7));
+                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(8));
                     self.refresh_preview_widget(ui);ui.set_message("".into());self.android.navigation_sound(0,-delta);return;
                 }
                 let action=if mode==4&&control==1 {"widget:gridPreset".to_string()}
@@ -178,7 +178,7 @@ impl State {
             }
             if ui.get_preview_mode()==1 {
                 if control==1 {
-                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(7));
+                    ui.set_preview_widget_index((ui.get_preview_widget_index()+delta).rem_euclid(8));
                     self.refresh_preview_widget(ui);self.android.navigation_sound(0,-delta);return;
                 }
                 let id=Self::preview_widget_id(ui);
@@ -415,7 +415,7 @@ impl State {
         ) || row.action.starts_with("widget:move:") || row.action.starts_with("widget:size:")
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
-            || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"
+            || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"|"widget:mediaMode"
                 |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:labels"|"motion:scale"|"motion:mode"|"motion:quality"|"motion:avatar"|"motion:shape");
         if direction != 0 && !adjustable {
             if direction < 0 {

@@ -43,19 +43,57 @@ final class MediaShelfPanel {
             }
         });
     }
+    private static final String[] MODES={"Подборка","Продолжить просмотр","YouTube","LAMPA"};
+    private int mode(){return Math.max(0,Math.min(MODES.length-1,host.getSharedPreferences("unvrsl_dashboard_v1",0).getInt("media_widget_mode",0)));}
+    synchronized boolean changeMode(int direction){
+        host.getSharedPreferences("unvrsl_dashboard_v1",0).edit().putInt("media_widget_mode",
+            Math.floorMod(mode()+(direction<0?-1:1),MODES.length)).apply();
+        return true;
+    }
+    synchronized String heading(){return MODES[mode()];}
+    private ArrayList<MediaShelf.Card> selection(){
+        ArrayList<MediaShelf.Card> cards=new ArrayList<>();
+        if(!permitted())return cards;
+        int choice=mode();
+        // Alternate both sources instead of allowing one app to consume the widget.
+        for(MediaShelf.Kind kind:new MediaShelf.Kind[]{MediaShelf.Kind.CONTINUE,MediaShelf.Kind.RECOMMENDATION}){
+            if(choice==1&&kind!=MediaShelf.Kind.CONTINUE)continue;
+            ArrayList<MediaShelf.Card> y=new ArrayList<>(),l=new ArrayList<>();
+            if(choice!=3&&youtube!=null)for(MediaShelf.Card c:youtube.cards)if(c.kind==kind)y.add(c);
+            if(choice!=2&&lampa!=null)for(MediaShelf.Card c:lampa.cards)if(c.kind==kind)l.add(c);
+            for(int i=0;i<Math.max(y.size(),l.size());i++){
+                if(i<y.size())cards.add(y.get(i));
+                if(i<l.size())cards.add(l.get(i));
+            }
+        }
+        return cards;
+    }
+    private static String source(MediaShelf.Card c){return MediaShelf.YOUTUBE.equals(c.packageName)?"YouTube":"LAMPA";}
     synchronized String firstTitle() {
         refresh(false);
-        if(!permitted())return "YouTube и LAMPA";
-        for(MediaShelf.Result r:new MediaShelf.Result[]{youtube,lampa})if(r!=null&&r.cards.length>0)return DashboardPolicy.limit(r.cards[0].title,120);
-        return "YouTube и LAMPA";
+        ArrayList<MediaShelf.Card> cards=selection();
+        if(!cards.isEmpty())return DashboardPolicy.limit(cards.get(0).title,120);
+        if(mode()==1)return "Нет доступных просмотров";
+        return mode()==2?"YouTube":mode()==3?"LAMPA":"YouTube и LAMPA";
+    }
+    synchronized String previewLines(){
+        ArrayList<MediaShelf.Card> cards=selection();
+        ArrayList<String> lines=new ArrayList<>();
+        for(int i=0;i<Math.min(3,cards.size());i++){
+            MediaShelf.Card c=cards.get(i);
+            lines.add(source(c)+" · "+DashboardPolicy.limit(c.title,72));
+        }
+        return String.join("\n",lines);
     }
     synchronized String summary() {
-        if(!enabled||!optedIn)return "Открыть медиа";
-        if(host.checkSelfPermission(MediaShelf.PERMISSION)!=PackageManager.PERMISSION_GRANTED)return "Нужен доступ";
+        if(!enabled||!optedIn)return "Настроить доступ";
+        if(host.checkSelfPermission(MediaShelf.PERMISSION)!=PackageManager.PERMISSION_GRANTED)return "Нужен доступ Android";
         if(running!=null&&youtube==null&&lampa==null)return "Загрузка…";
         if(!permitted())return "Открыть медиа";
-        int count=(youtube==null?0:youtube.cards.length)+(lampa==null?0:lampa.cards.length);
-        return count>0?count+" карточек · OK":"Нет доступных карточек";
+        ArrayList<MediaShelf.Card> cards=selection();
+        if(cards.isEmpty())return "Нет опубликованных карточек";
+        MediaShelf.Card first=cards.get(0);
+        return (first.kind==MediaShelf.Kind.CONTINUE?"Продолжить · ":"")+source(first)+" · OK";
     }
     private static String label(MediaShelf.Result r){
         if(r==null)return "Проверяем…";
@@ -71,6 +109,7 @@ final class MediaShelfPanel {
         refresh(false);
         boolean granted=host.checkSelfPermission(MediaShelf.PERMISSION)==PackageManager.PERMISSION_GRANTED;
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
+        rows.add(new DeviceSettings.Row("Что показывать",MODES[mode()],"widget:mediaMode"));
         rows.add(new DeviceSettings.Row("Доступ к рекомендациям",consent?(granted?"Вкл.":"Нужен доступ"):"Выкл.","widget:mediaConsent"));
         rows.add(new DeviceSettings.Row("Только опубликованные карточки Android TV","", ""));
         rows.add(new DeviceSettings.Row("Персональная лента YouTube недоступна","", ""));
@@ -85,12 +124,16 @@ final class MediaShelfPanel {
         try{host.getPackageManager().getApplicationInfo(pkg,0);installed=true;}catch(Exception e){installed=false;}
         String status=!installed?"Не установлено":!permitted()?"Открыть приложение":label(result);
         rows.add(new DeviceSettings.Row(app,status,installed?"widget:mediaOpen:"+pkg:""));
-        if(result==null||!permitted())return;
-        for(int i=0;i<result.cards.length;i++){
+        if(result==null||!permitted()||(mode()==2&&!pkg.equals(MediaShelf.YOUTUBE))||(mode()==3&&!pkg.equals(MediaShelf.LAMPA)))return;
+        for(MediaShelf.Kind kind:new MediaShelf.Kind[]{MediaShelf.Kind.CONTINUE,MediaShelf.Kind.RECOMMENDATION}){
+            if(mode()==1&&kind!=MediaShelf.Kind.CONTINUE)continue;
+            for(int i=0;i<result.cards.length;i++){
             MediaShelf.Card c=result.cards[i];
+            if(c.kind!=kind)continue;
             String secondary=c.kind==MediaShelf.Kind.CONTINUE?"Продолжить · карточка":DashboardPolicy.limit(c.section,40);
             if(!c.detail.isEmpty())secondary+=" · "+c.detail;
             rows.add(new DeviceSettings.Row(c.title,secondary,"widget:mediaCard:"+generation+":"+pkg+":"+i));
+            }
         }
     }
     synchronized boolean apply(String action) {

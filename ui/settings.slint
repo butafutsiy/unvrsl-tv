@@ -91,8 +91,13 @@ export component Preferences inherits Rectangle {
         }
     }
     if !root.tabs: Text {
-        x:root.u*0.23;y:root.u*0.12;width:parent.width - 2*self.x;height:root.u*0.60;
+        x:root.u*0.23;y:root.u*0.12;width:parent.width - 2*self.x - (root.rows.length>root.max-rows?root.u*0.75:0px);height:root.u*0.60;
         text:root.title;color:white;font-size:root.u*0.31;font-weight:650;vertical-alignment:center;overflow:elide;
+    }
+    if !root.tabs && root.rows.length>root.max-rows: Text {
+        x:parent.width - root.u*0.95;y:root.u*0.12;width:root.u*0.74;height:root.u*0.60;
+        text:(root.selected+1)+" / "+root.rows.length;
+        color:#ffffffa8;font-size:root.u*0.18;horizontal-alignment:right;vertical-alignment:center;
     }
     if root.desktop: Rectangle {
         x:root.u*0.20;y:root.u*0.77;width:parent.width - 2*self.x;height:root.u*0.95;
@@ -137,7 +142,7 @@ export component Preferences inherits Rectangle {
             border-width:focused?max(1px,root.u*0.014):1px;
             border-color:focused?white:#ffffff12;
             border-radius:root.u*0.09;
-            background:focused?(root.pressed?#ffffff42:#ffffff24):#ffffff04;
+            background:focused?(root.pressed?#ffffff42:#ffffff24):row.action==""?transparent:#ffffff06;
             property <int> symbol:!root.launcher?-1:row.action=="page:desktop"?0:row.action=="page:widgets"?1
                 :row.action=="page:widgets-clock"?2:row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
             if self.symbol>=0: Path {
@@ -173,7 +178,7 @@ export component Preferences inherits Rectangle {
                 x:parent.width - self.width - root.u*0.13;
                 width:min(root.u*1.72,self.preferred-width);height:parent.height;
                 text:row.value==""&&row.action!=""?"›":row.value;
-                color:#ffffffdb;font-size:root.u*0.19;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
+                color:row.action==""?#ffffffa8:#ffffffdb;font-size:root.u*0.19;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
             }
             TouchArea {clicked=>{root.choose(i);}}
         }

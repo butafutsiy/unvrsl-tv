@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Signed OTA migration and desktop smoke test on a fresh disposable AVD."""
+import hashlib
+import json
+import os
+import runpy
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+q = runpy.run_path(str(Path(__file__).with_name("qa-code25-native.py")))
+globals().update({name: value for name, value in q.items() if not name.startswith("__")})
+DASH = "unvrsl_dashboard_v1"
+LAUNCHER = "unvrsl_altvos_v040"
+BASE30 = Path(os.environ["QA_BASE30"])
+SHA30 = "015ed6a1f9d4515a274f5abfdb0c35e9cac0a12b1650d58fb84bf35346882b7f"
+NOTE = "ReleaseUpgradeNote31"
+
+def press(symbol, count=1, pause=.32):
+    for _ in range(count):
+        key(symbol, pause)
+
+def seed_baseline():
+    """Only on this disposable AVD. Seed known prefs before the signed upgrade."""
+    shell("am", "force-stop", PKG)
+    run("adb", "root")
+    adb_uid("0")
+    prefix = f"/data/user/0/{PKG}"
+    owner = shell("stat", "-c", "%u", prefix)
+    folder = f"{prefix}/shared_prefs"
+    shell("mkdir", "-p", folder)
+    shell("chown", f"{owner}:{owner}", folder)
+    packages = shell("pm", "list", "packages")
+    component = next((p for p in ("com.google.android.deskclock", "com.android.deskclock",
+                                 "com.android.traceur", "com.android.chrome")
+                      if f"package:{p}\n" in packages + "\n"), None)
+    req(component is not None, "No test app for the real dock")
+    favorites = f"{component}\n{PKG}.settings"
+
+    def update(name, settings):
+        path = f"{folder}/{name}.xml"
+        if shell("test -f " + path + " && echo present || true") == "present":
+            tree = ET.fromstring(run("adb", "exec-out", "cat", path))
+        else:
+            tree = ET.Element("map")
+        for field, (kind, value) in settings.items():
+            for old in list(tree):
+                if old.get("name") == field:
+                    tree.remove(old)
+            entry = ET.SubElement(tree, kind, name=field)
+            if kind == "string":
+                entry.text = value
+            else:
+                entry.set("value", value)
+        scratch = OUT / "synthetic-prefs.xml"
+        scratch.write_bytes(ET.tostring(tree, encoding="utf-8", xml_declaration=True))
+        run("adb", "push", scratch, "/data/local/tmp/code31-release.xml")
+        shell("cp", "/data/local/tmp/code31-release.xml", path)
+        shell("chown", f"{owner}:{owner}", path)
+        shell("chmod", "600", path)
+        shell("restorecon", path)
+        scratch.unlink()
+
+    try:
+        update(LAUNCHER, {"setupLater": ("boolean", "true"),
+                          "favorites": ("string", favorites), "wall": ("boolean", "false")})
+        update(DASH, {"note": ("string", NOTE), "note_preview": ("boolean", "true")})
+    finally:
+        run("adb", "unroot")
+        adb_uid("2000")
+    return favorites
+
+def panel():
+    # The profile is above the dock, widgets and clock, not beyond its right
+    # edge. Open the real Control Center, then the focused Launcher settings.
+    press("DPAD_UP", 5, pause=.45)
+    press("DPAD_CENTER", pause=1.1)
+    tag = "control-center-" + str(time.monotonic_ns())
+    panel_text = snap_ocr(tag)
+    # ES2 glass can confuse OCR on the four little capsules. The two
+    # actual Control Center destination labels unambiguously identify it.
+    req(seek_text(panel_text,"wi-fi","vpn","bluetooth","hdmi")
+        or ("настройки лаунчера" in panel_text and "настройки телевизор" in panel_text),
+        "Control Center not visible: " + panel_text)
+    press("DPAD_CENTER", pause=1.1)
+    assert_text(snap_ocr("launcher-settings-" + str(time.monotonic_ns())), "рабочий стол", "виджеты", "обои")
+
+def desktop_page():
+    panel()
+    press("DPAD_CENTER", pause=.85)
+    assert_text(snap_ocr("desktop-settings-" + str(time.monotonic_ns())), "сбалансированный", "размер часов", "избранное")
+
+def dock():
+    # Closing settings restores the profile selection. Down returns to the
+    # same dock, Left selects its first real installed application.
+    press("DPAD_DOWN", pause=.6)
+    press("DPAD_LEFT", 6)
+
+def choose_layout(index):
+    desktop_page()
+    press("DPAD_RIGHT", index)
+    press("DPAD_CENTER", pause=1.1)
+    req(int(read_prefs(DASH).get("desktop_layout", "0")) == index,
+        f"Layout {index} did not apply")
+    press("BACK", 2, pause=.45)
+
+def migration():
+    req(hashlib.sha256(BASE30.read_bytes()).hexdigest() == SHA30, "Wrong base APK")
+    req("Success" in run("adb", "install", BASE30).decode(), "Base install failed")
+    favorites = seed_baseline()
+    shell("cmd", "package", "set-home-activity", ALIAS)
+    for _ in range(12):
+        if current_home() == ALIAS:
+            break
+        time.sleep(1)
+    req(current_home() == ALIAS, "Could not choose HOME on the AVD")
+    launch()
+    frame("30-before-upgrade")
+    baseline_id = identity()
+    req("Success" in run("adb", "install", "-r", APK).decode(), "Signed replacement failed")
+    launch()
+    req("versionCode=31" in shell("dumpsys", "package", PKG), "Wrong installed candidate version")
+    frame("31-after-upgrade", 3)
+    req(identity() == baseline_id, "Package UID or first install time changed")
+    for _ in range(15):
+        if current_home() == ALIAS:
+            break
+        time.sleep(1)
+    req(current_home() == ALIAS, "Preferred HOME was lost after migration")
+    req(read_prefs(DASH).get("note") == NOTE, "Note lost")
+    req(read_prefs(LAUNCHER).get("favorites") == favorites, "Favorites lost")
+    req(read_prefs(LAUNCHER).get("wall") == "false", "Explicit wallpaper choice lost")
+
+def choose_wallpaper():
+    panel()
+    press("DPAD_DOWN", 3)
+    press("DPAD_CENTER", pause=1.1)
+    assert_text(snap_ocr("wallpaper-settings"), "байкал")
+    # Wall settings prepend the live preview row at index 0.
+    press("DPAD_DOWN", 4)
+    frame("wallpaper-selected-row")
+    press("DPAD_CENTER", pause=1.6)
+    flags = read_prefs(LAUNCHER)
+    req(flags.get("baikal") == "true" and flags.get("wall") == "true", "Bundled wallpaper not selected")
+    press("BACK", 2, pause=.5)
+    frame("baikal-wallpaper", 3)
+
+def label_test():
+    desktop_page()
+    press("DPAD_DOWN", 3)
+    press("DPAD_CENTER")
+    req(read_prefs(DASH).get("desktop_dock_title") == "false", "Could not disable the large title")
+    press("BACK", 2)
+    dock()
+    hidden = frame("dock-title-off")
+    desktop_page()
+    press("DPAD_DOWN", 3)
+    press("DPAD_CENTER")
+    req(read_prefs(DASH).get("desktop_dock_title") == "true", "Could not enable the large title")
+    press("BACK", 2)
+    dock()
+    visible = frame("dock-title-on")
+    w, h = visible.size
+    band = (int(w*.04), int(h*.60), int(w*.52), int(h*.70))
+    before = hidden.crop(band)
+    after = visible.crop(band)
+    changed = sum(1 for px in ImageChops.difference(before, after).getdata() if max(px) > 48)
+    req(changed > w*.08, "No visible separate dock title")
+    # The dock region, sampled on the same selected app with a stationary wall,
+    # cannot move or resize when the separate label changes.
+    dock_bounds = (0, int(h*.735), w, int(h*.915))
+    req(delta(hidden.crop(dock_bounds), visible.crop(dock_bounds)) < 3.5, "Toggling title moved the dock")
+
+def resize_test():
+    choose_layout(2)
+    original = read_prefs(DASH).get("grid_cells")
+    req(original is not None and "spotify=16" in original, "Missing initial tall card")
+    dock()
+    press("DPAD_UP")
+    shell("input", "keyevent", "--longpress", "DPAD_CENTER")
+    time.sleep(.8)
+    panel_ocr = snap_ocr("desktop-editor")
+    assert_text(panel_ocr, "редактирован", "сохранить")
+    assert_text(panel_ocr, "spotify")
+    press("DPAD_DOWN")
+    press("DPAD_RIGHT")
+    press("DPAD_CENTER")
+    frame("middle-size-draft")
+    req(read_prefs(DASH).get("grid_cells") == original, "Preview committed early")
+    press("BACK")
+    req(read_prefs(DASH).get("grid_cells") == original, "Back did not cancel preview")
+    shell("input", "keyevent", "--longpress", "DPAD_CENTER")
+    time.sleep(.8)
+    press("DPAD_DOWN")
+    press("DPAD_RIGHT")
+    press("DPAD_CENTER")
+    press("DPAD_DOWN", 13, pause=.25)
+    press("DPAD_UP")
+    frame("desktop-editor-save-focused")
+    press("DPAD_CENTER", pause=.9)
+    saved = read_prefs(DASH).get("grid_cells", "")
+    req("spotify=8" in saved, f"Size M not committed: {saved}")
+    press("BACK")
+    choose_layout(1)
+    choose_layout(2)
+    req(read_prefs(DASH).get("grid_cells") == saved, "Switch lost desktop changes")
+    shell("am", "force-stop", PKG)
+    launch()
+    frame("restored-layout-after-process-restart", 2)
+    req(read_prefs(DASH).get("grid_cells") == saved, "Restart lost desktop changes")
+    req(read_prefs(DASH).get("desktop_dock_title") == "true", "Restart lost dock title")
+
+def calendar_and_media_smoke():
+    # Seed only the disposable emulator after the normal D-pad migration run.
+    # No provider history, account data or fictitious recommendations are used.
+    shell("am", "force-stop", PKG)
+    run("adb", "root")
+    adb_uid("0")
+    prefix=f"/data/user/0/{PKG}"
+    owner=shell("stat","-c","%u",prefix)
+    path=f"{prefix}/shared_prefs/{DASH}.xml"
+    try:
+        tree=ET.fromstring(run("adb","exec-out","cat",path))
+        values={"desktop_layout":("int","2"),"grid_preset":("int","5"),
+                "clock_position":("int","8"),"center_clock":("boolean","false"),
+                "show_calendar":("boolean","true"),"show_media":("boolean","true"),
+                "show_notes":("boolean","false"),"show_rates":("boolean","false"),
+                "show_news":("boolean","false"),"show_weather":("boolean","false"),
+                "show_spotify":("boolean","false"),"vpn_placement":("int","0"),
+                "order":("string","calendar,media"),"grid_cells":("string","calendar=16,media=10"),
+                "media_consent":("boolean","false")}
+        for field,(kind,value) in values.items():
+            for old in list(tree):
+                if old.get("name")==field:tree.remove(old)
+            entry=ET.SubElement(tree,kind,name=field)
+            if kind=="string":entry.text=value
+            else:entry.set("value",value)
+        scratch=OUT/"synthetic-calendar-prefs.xml"
+        scratch.write_bytes(ET.tostring(tree,encoding="utf-8",xml_declaration=True))
+        run("adb","push",scratch,"/data/local/tmp/code31-calendar.xml")
+        shell("cp","/data/local/tmp/code31-calendar.xml",path)
+        shell("chown",f"{owner}:{owner}",path)
+        shell("chmod","600",path)
+        shell("restorecon",path)
+        scratch.unlink()
+    finally:
+        run("adb","unroot")
+        adb_uid("2000")
+    launch()
+    months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
+    month=months[int(shell("date","+%m"))-1]
+    result=snap_ocr("calendar-media-1080p",3)
+    assert_text(result,month)
+    assert_text(result,"youtube","lampa","подборка")
+    req(read_prefs(DASH).get("show_calendar")=="true","Calendar preference not retained")
+
+def main():
+    req(shell("getprop", "ro.kernel.qemu") == "1", "Disposable emulator required")
+    req(APK.is_file(), "Missing signed candidate")
+    migration()
+    choose_wallpaper()
+    label_test()
+    resize_test()
+    geometry = {}
+    for w,h in ((1280,720),(1920,1080)):
+        shell("wm", "size", f"{w}x{h}")
+        shell("wm", "density", "160" if w==1280 else "240")
+        time.sleep(4)
+        for index in range(4):
+            choose_layout(index)
+            frame(f"layout-{index}-{w}x{h}", 1, (w,h))
+        record = shell("dumpsys", "meminfo", PKG)
+        match = re.search(r"TOTAL PSS:\s*(\d+)", record)
+        if match:
+            geometry[f"{w}x{h}"] = int(match.group(1))
+    calendar_and_media_smoke()
+    crashes = run("adb", "logcat", "-d", "-b", "crash").decode(errors="replace").splitlines()
+    req(set(geometry) == {"1280x720", "1920x1080"}, "Missing measured PSS for both resolutions")
+    req(not any(PKG in line for line in crashes), "Launcher crash in Android crash buffer")
+    log = run("adb", "logcat", "-d").decode(errors="replace")
+    req(f"ANR in {PKG}" not in log, "Launcher ANR")
+    (OUT/"evidence.json").write_text(json.dumps({"apk": hashlib.sha256(APK.read_bytes()).hexdigest(),
+        "pss_kib":geometry,"home":current_home()}, indent=2))
+
+if __name__ == "__main__":
+    main()

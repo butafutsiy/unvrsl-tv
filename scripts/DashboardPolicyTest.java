@@ -2,9 +2,9 @@ package com.altvos;
 
 public final class DashboardPolicyTest {
     public static void main(String[] args) {
-        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media]");
-        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media");
-        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media");
+        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media, calendar]");
+        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media,calendar");
+        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media,calendar");
         assert DashboardPolicy.limit("A😀B", 2).equals("A😀");
         assert DashboardPolicy.stale(100_000, 0, 1000);
         assert DashboardPolicy.stale(100_000, 50_000, 1000);
@@ -86,7 +86,7 @@ public final class DashboardPolicyTest {
         String raw="notes,weather,rates,news,vpn,spotify,media";
         java.util.List<String> subset=java.util.Arrays.asList("notes","weather","rates","vpn","media");
         assert DashboardPolicy.active(raw,subset,true).toString().equals("[notes, rates, vpn, media]");
-        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media");
+        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media,calendar");
         assert DashboardPolicy.moveActive(raw,subset,true,"weather",1)==null;
         assert DashboardPolicy.moveActive(raw,subset,true,"news",-1)==null;
         assert DashboardPolicy.moveActive(raw,subset,true,"notes",-1)==null;
@@ -98,7 +98,7 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.previewVpnToggle(2)==0&&DashboardPolicy.previewVpnToggle(0)==2&&DashboardPolicy.previewVpnToggle(1)==2;
         assert !DashboardPolicy.previewWeatherToggle(true,false)&&!DashboardPolicy.previewWeatherToggle(false,true)
                 &&!DashboardPolicy.previewWeatherToggle(true,true)&&DashboardPolicy.previewWeatherToggle(false,false);
-        for(int mask=0;mask<128;mask++){
+        for(int mask=0;mask<(1<<all.size());mask++){
             java.util.List<String> enabled=new java.util.ArrayList<>();
             for(int i=0;i<all.size();i++)if((mask&(1<<i))!=0)enabled.add(all.get(i));
             for(boolean inline:new boolean[]{false,true}){
@@ -116,6 +116,11 @@ public final class DashboardPolicyTest {
                 }
             }
         }
-        System.out.println("Dashboard policy tests passed (including 7-widget preview order/toggle invariants)");
+        assert !DashboardPolicy.defaultEnabled("calendar");
+        String[] leap=DashboardPolicy.calendarCells(java.time.LocalDate.of(2024,2,29)).split(",",-1);
+        assert leap.length==42 && leap[3].equals("1") && leap[31].equals("29") && leap[32].isEmpty();
+        String[] sunday=DashboardPolicy.calendarCells(java.time.LocalDate.of(2026,2,1)).split(",",-1);
+        assert sunday[6].equals("1") && sunday[33].equals("28") && sunday[34].isEmpty();
+        System.out.println("Dashboard policy tests passed (including 8-widget preview order/toggle invariants)");
     }
 }

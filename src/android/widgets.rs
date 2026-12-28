@@ -8,7 +8,7 @@ impl Android {
             ui.set_clock_dark_ink(mask&4!=0);
             ui.set_preview_tray_dark_ink(mask&8!=0);
         }
-        let count=ui.get_dashboard_cards().row_count().min(4) as i32;
+        let count=ui.get_dashboard_cards().row_count().min(5) as i32;
         let centered=ui.get_enable_clock()&&ui.get_center_clock();
         let position=ui.get_dashboard_clock_position();
         if let Ok(dark)=self.call(|env,a|env.call_method(a,"wallpaperClockInkLayout","(I)Z",&[JValue::Int(position)])?.z()) {ui.set_center_dark_ink(dark);}
@@ -103,6 +103,13 @@ impl Android {
                 let labels=samples.map(slint::SharedString::from).collect::<Vec<_>>();
                 ui.set_forecast_strip(ModelRc::new(VecModel::from(labels)));
             }
+            let calendar=rows.iter().find(|r|r.id=="calendar")
+                .map(|r|r.lines.as_str()).unwrap_or("");
+            let days=calendar.split(',').take(42);
+            let old_days=ui.get_calendar_days();
+            if !old_days.iter().map(|s|s.to_string()).eq(days.clone()) {
+                ui.set_calendar_days(ModelRc::new(VecModel::from(days.map(slint::SharedString::from).collect::<Vec<_>>())));
+            }
             let count=rows.len();
             let old=ui.get_dashboard_cards();
             if old.row_count()!=count || !old.iter().eq(rows.iter().cloned()) {
@@ -148,7 +155,7 @@ impl State {
             if !ok {ui.set_message("VPN недоступен на этом устройстве".into());}
             return;
         }
-        if !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media") {return;}
+        if !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar") {return;}
         self.open_settings(ui);
         let root_rows=ui.get_settings_rows();
         let Some(widget)=root_rows.iter().position(|r|r.action.as_str()=="page:widgets") else {return;};

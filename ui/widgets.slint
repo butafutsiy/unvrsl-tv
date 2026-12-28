@@ -42,6 +42,7 @@ export component Dashboard inherits Rectangle {
     in property <[DashboardCard]> cards;
     in property <[int]> sizes;
     in property <[string]> forecast-strip;
+    in property <[string]> calendar-days;
     in property <int> grid-preset:0;
     in property <bool> editing-grid:false;
     in property <bool> editor-workspace:false;
@@ -210,8 +211,8 @@ export component Dashboard inherits Rectangle {
         property <bool> compact-weather:card.id=="weather" && card.format==0 && self.base-height<root.u*2.15 && card.weather-mark>0;
         property <bool> compact-note:card.id=="notes" && self.base-height<root.u*2.15 && card.lines!="";
         property <bool> compact-list:self.compact-rates || self.compact-note;
-        property <bool> rich:self.height>=root.u*2.15 && card.lines!="" && card.id!="spotify";
-        property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news") && card.format>0));
+        property <bool> rich:self.base-height>=root.u*2.15 && card.lines!="" && card.id!="spotify" && card.id!="calendar";
+        property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news" || card.id=="media") && card.format>0));
         property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
         property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
         property <bool> transport: card.id=="spotify" && card.controls>0 && !root.editing-grid;
@@ -235,14 +236,53 @@ export component Dashboard inherits Rectangle {
             border-color:#ffffff55;
         }
         if self.optical: Image {source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill;}
-        if self.optical && root.adaptive-ink: Rectangle {
+        if self.optical: Rectangle {
             border-radius:root.u*(root.grid-active?0.26:0.31);
             border-width:max(1px,root.u*0.006);
             border-color:#ffffff30;
-            background:parent.local-dark?#ffffff36:(root.glass-style==2?#12171f29:#12171f45);
+            background:parent.local-dark?#ffffff36:(root.glass-style==2?#12171f32:#12171f4d);
         }
         if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}
-        WidgetCopy {
+        if card.id=="calendar": Rectangle {
+            property <bool> wide:parent.base-width>=root.u*4.1 && root.calendar-days.length==42;
+            property <bool> full:self.wide && parent.base-height>=root.u*2.15;
+            property <color> ink:parent.ink;
+            property <color> secondary:parent.secondary;
+            x:parent.card-pad;y:root.u*0.10;width:parent.width - 2*parent.card-pad;height:parent.height - 2*self.y;
+            property <length> lead:wide?self.width*0.36:self.width;
+            Text {text:card.detail;color:parent.secondary;font-size:root.u*(parent.full?0.25:0.22)*min(1,parent.height/(root.u*1.35));
+                x:0px;y:0px;width:parent.lead;height:parent.height*0.23;vertical-alignment:center;overflow:elide;}
+            Text {text:card.value;color:parent.ink;font-size:min(root.u*(parent.full?0.85:0.60),parent.height*0.45);font-weight:550;
+                x:0px;y:parent.height*0.22;width:parent.lead;height:parent.height*0.49;vertical-alignment:center;}
+            Text {text:card.title;color:parent.secondary;font-size:root.u*0.21*min(1,parent.height/(root.u*1.35));
+                x:0px;y:parent.height*0.74;width:parent.lead;height:parent.height*0.22;vertical-alignment:center;overflow:elide;}
+            if self.wide: Rectangle {
+                x:parent.lead+root.u*0.13;y:0px;width:parent.width - self.x;height:parent.height;
+                property <length> cell-w:self.width/7;
+                property <length> cell-h:self.height/(parent.full?7:2);
+                property <bool> month-view:parent.full;
+                property <color> ink:parent.ink;
+                for label[j] in ["П","В","С","Ч","П","С","В"]: Text {
+                    text:label;color:parent.ink;opacity:j>=5?0.62:0.88;
+                    x:j*parent.cell-w;y:0px;width:parent.cell-w;height:parent.cell-h;
+                    font-size:min(root.u*0.19,parent.cell-h*0.64);horizontal-alignment:center;vertical-alignment:center;
+                }
+                for day[j] in root.calendar-days: Rectangle {
+                    visible:parent.month-view || floor(j/7)==card.note-align;
+                    x:mod(j,7)*parent.cell-w;y:(parent.month-view?floor(j/7)+1:1)*parent.cell-h;
+                    width:parent.cell-w;height:parent.cell-h;
+                    property <bool> today:day==card.value;
+                    property <color> day-ink:parent.ink;
+                    if self.today: Rectangle {width:min(parent.width,parent.height)*0.90;height:self.width;
+                        x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                        border-radius:self.width/2;background:#d15e51;}
+                    Text {text:day;color:parent.today?white:parent.day-ink;opacity:mod(j,7)>=5&&!parent.today?0.70:1;
+                        font-size:min(root.u*0.20,parent.height*0.68);font-weight:parent.today?700:500;
+                        horizontal-alignment:center;vertical-alignment:center;}
+                }
+            }
+        }
+        if card.id!="calendar": WidgetCopy {
             x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:max(0px,parent.width - 2*parent.card-pad - (parent.transport && !parent.tall || card.id=="vpn" && card.controls==1 && !root.editing-grid ? root.u*0.60 : 0px));height:root.u*0.33*parent.copy-scale;
             copy:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.238:0.26);type-weight:620;
         }
@@ -278,7 +318,7 @@ export component Dashboard inherits Rectangle {
             x:parent.card-pad;y:root.u*0.54*parent.copy-scale;
             width:root.u*0.55*parent.copy-scale;height:self.width;
         }
-        if !self.rich-list && !self.strip && !self.compact-list: WidgetCopy {
+        if card.id!="calendar" && !self.rich-list && !self.strip && !self.compact-list: WidgetCopy {
             // The font's line height is larger than its nominal point size.
             // Reserve enough height even on the 720p TV canvas so elision
             // never suppresses a short temperature (e.g. -30°).
@@ -293,13 +333,13 @@ export component Dashboard inherits Rectangle {
         if self.rich && !self.strip: WidgetCopy {
             x:parent.text-edge;y:parent.lines-start;width:parent.width - self.x - parent.card-pad;
             height:max(0px,parent.footer-y - self.y - root.u*0.06);copy:card.lines;ink:parent.ink;
-            multiline:card.id=="notes";
+            multiline:card.id=="notes" || card.id=="media";
             text-align:card.id=="notes"?card.note-align:0;top-align:true;
             type-size:card.id=="notes"?root.u*0.26*parent.note-scale:
                 clamp(self.height/max(1,card.line-count)*0.78,root.u*0.15,root.u*0.235);
             type-weight:card.id=="notes"?500:400;
         }
-        if !self.compact-note: WidgetCopy {
+        if card.id!="calendar" && !self.compact-note: WidgetCopy {
             x:parent.text-edge;y:parent.footer-y;width:parent.width - self.x - parent.card-pad;height:root.u*0.26*parent.copy-scale;
             copy:card.id=="spotify" && card.lines!="" ? card.detail+"  ·  "+card.lines
                 :parent.strip ? (card.status==""?card.detail:card.status)

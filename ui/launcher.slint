@@ -185,6 +185,7 @@ export component Launcher inherits Window {
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
     in property <[string]> forecast-strip;
+    in property <[string]> calendar-days;
     in property <string> dashboard-clock;
     in property <int> clock-minutes;
     in property <int> dashboard-clock-style:0;
@@ -766,7 +767,7 @@ export component Launcher inherits Window {
                     } else if root.section=="desktop" && root.setting-index<4 && event.text==Key.DownArrow {root.setting-index=4;}
                     else {root.setting-index=clamp(root.setting-index + (event.text==Key.UpArrow ? -1 : 1),0,root.settings-rows.length - 1);}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
-                    if !event.repeat || root.settings-rows[root.setting-index].action=="volume" {
+                    if root.setting-index>=0 && root.setting-index<root.settings-rows.length && (!event.repeat || root.settings-rows[root.setting-index].action=="volume") {
                         if root.size-choice-count>0 && root.setting-index>=1 && root.setting-index<=root.size-choice-count {
                         root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),1,root.size-choice-count);
                     } else if root.section=="launcher-panel" || root.section=="tv-panel" {
@@ -846,15 +847,15 @@ export component Launcher inherits Window {
                 let index=root.desktop-apps-index;
                 if event.text==Key.Back || event.text==Key.Escape {root.desktop-apps-index=-1;}
                 if event.text==Key.UpArrow {
-                    if mod(index,10)<5 {root.desktop-apps-index=-1;root.clock-selected=true;}
+                    if mod(index,10)<5 {root.desktop-apps-index=-1;if root.enable-clock {root.clock-selected=true;} else {root.move-focus(0,-1);}}
                     else {root.desktop-apps-index=index - 5;}
                 }
                 if event.text==Key.DownArrow {
                     if mod(index,10)>=5 || index+5>=root.applications.length {root.desktop-apps-index=-1;}
                     else {root.desktop-apps-index=index+5;}
                 }
-                if event.text==Key.LeftArrow {root.desktop-apps-index=max(0,index - 1);}
-                if event.text==Key.RightArrow {root.desktop-apps-index=min(root.applications.length - 1,index+1);}
+                if event.text==Key.LeftArrow && (mod(index,5)>0 || (mod(index,10)==0 && index>0)) {root.desktop-apps-index=max(0,index - 1);}
+                if event.text==Key.RightArrow && (mod(index,5)<4 || mod(index,10)==9) {root.desktop-apps-index=min(root.applications.length - 1,index+1);}
                 if index!=root.desktop-apps-index {root.desktop-app-focus();}
                 if event.text==Key.Return && !event.repeat {root.desktop-launch(index);}
                 return accept;
@@ -1143,7 +1144,7 @@ export component Launcher inherits Window {
         desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
         fast-motion:root.motion-fast || root.glass-economy;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        forecast-strip:root.forecast-strip;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
+        forecast-strip:root.forecast-strip;calendar-days:root.calendar-days;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         minutes:root.clock-minutes;date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.desktop-editing?root.editor-card:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
         choose(i)=>{if root.settings-title=="" && i>=0 && i<root.dashboard-cards.length {root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}}
@@ -1164,6 +1165,11 @@ export component Launcher inherits Window {
         x:(root.width - self.width)/2;y:root.unit*2.40;
         width:root.unit*10.36;height:root.unit*3.21;
         property <int> first: max(0,floor(root.desktop-apps-index/10)*10);
+        if root.applications.length>10: Text {
+            x:0px;y:root.unit*3.04;width:parent.width;height:root.unit*0.25;
+            text:(floor(parent.first/10)+1)+" / "+ceil(root.applications.length/10);
+            color:#ffffffdb;font-size:root.unit*0.18;horizontal-alignment:center;vertical-alignment:center;
+        }
         for j in [0,1,2,3,4,5,6,7,8,9]: Tile {
             property <int> catalogue-slot:parent.first+j;
             visible:parent.first+j<root.applications.length;

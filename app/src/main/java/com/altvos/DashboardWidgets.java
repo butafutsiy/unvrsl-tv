@@ -486,7 +486,7 @@ final class DashboardWidgets {
         return visibleIds().contains(id)?"Вкл.":"Вне первых 4";
     }
     private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
-    static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
+    static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";case "calendar":return "Календарь";default:return "";}}
     private final Object cacheLock=new Object();
     private final String[] cacheSource=new String[3];
     private final JSONObject[] cacheParsed=new JSONObject[3];
@@ -597,9 +597,16 @@ final class DashboardWidgets {
                     int controls=(now.canPlayPause?1:0)|(now.canPrevious?2:0)|(now.canNext?4:0)
                         |("playing".equals(now.state)?8:0);
                     rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
+                case "calendar":
+                    LocalDate local=LocalDate.now();
+                    Locale ru=Locale.forLanguageTag("ru");
+                    String month=local.getMonth().getDisplayName(java.time.format.TextStyle.FULL_STANDALONE,ru);
+                    String weekday=local.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL,ru);
+                    rows.add(new Card(id,month.toUpperCase(ru),Integer.toString(local.getDayOfMonth()),
+                        weekday,"",DashboardPolicy.calendarCells(local),local.getDayOfMonth(),(local.getDayOfMonth()+local.withDayOfMonth(1).getDayOfWeek().getValue()-2)/7,0));break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
-                    rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
+                    rows.add(new Card(id,media.heading(),media.firstTitle(),media.summary(),"",media.previewLines(),1,0,0));break;
                 case "vpn":
                     String vpnStatus=host.quickControls().vpnStatus(),vpnAction=host.quickControls().vpnActionLabel();
                     rows.add(new Card(id,label(id),vpnStatus,vpnAction,"","",0,0,0,
@@ -795,6 +802,12 @@ final class DashboardWidgets {
                 java.util.Collections.addAll(rows,media.rows(mediaConsent()));
                 return rows.toArray(new DeviceSettings.Row[0]);
             }
+            if(id.equals("calendar")){
+                rows.add(row("Источник","Дата телевизора",""));
+                rows.add(row("Месяц","Пн – Вс",""));
+                rows.add(row("События","Не подключены",""));
+                return rows.toArray(new DeviceSettings.Row[0]);
+            }
             if(id.equals("notes")){
                 rows.add(row("Текст заметки",note().isEmpty()?"Пусто":"На этом ТВ","widget:note"));
                 rows.add(row("Предпросмотр",notePreview()?"Вкл.":"Выкл.","widget:notePreview"));
@@ -839,6 +852,7 @@ final class DashboardWidgets {
             spotify.enabled(enabled("spotify"));String result=spotify.action(action.substring(15));
             return result.equals("sent")||result.equals("ready");
         }
+        if(action.equals("widget:mediaMode")){configureMedia();return media.changeMode(direction);}
         if(action.equals("widget:mediaConsent")){
             if(!enabled("media")&&!mediaConsent())return false;
             prefs.edit().putBoolean("media_consent",!mediaConsent()).apply();configureMedia();
