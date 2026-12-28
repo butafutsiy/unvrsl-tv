@@ -142,15 +142,19 @@ def migration():
     frame("30-before-upgrade")
     baseline_id = identity()
     req("Success" in run("adb", "install", "-r", APK).decode(), "Signed replacement failed")
-    launch()
     req("versionCode=31" in shell("dumpsys", "package", PKG), "Wrong installed candidate version")
-    frame("31-after-upgrade", 3)
     req(identity() == baseline_id, "Package UID or first install time changed")
     for _ in range(15):
         if current_home() == ALIAS:
             break
         time.sleep(1)
     req(current_home() == ALIAS, "Preferred HOME was lost after migration")
+    # Use the same entry point as the TV remote after the package replacement.
+    # Do not set or repair the default HOME after installing the candidate.
+    adb_short("shell","input","keyevent","KEYCODE_HOME",timeout=10)
+    wait_fg(PKG)
+    frame("31-after-upgrade", 3)
+    req(current_home() == ALIAS, "Preferred HOME changed when returning home")
     req(read_prefs(DASH).get("note") == NOTE, "Note lost")
     req(read_prefs(LAUNCHER).get("favorites") == favorites, "Favorites lost")
     req(read_prefs(LAUNCHER).get("wall") == "false", "Explicit wallpaper choice lost")
@@ -335,6 +339,20 @@ def calendar_and_media_smoke():
     press("DPAD_CENTER",pause=1.1)
     assert_text(snap_ocr("media-settings-from-remote"),"доступ к рекомендациям","что показывать","персональная лента")
 
+def apps_hold_ok(w,h):
+    # The Apps desktop has a distinct grid focus path from Dock and Library.
+    before = read_prefs(LAUNCHER).get("favorites")
+    dock()
+    press("DPAD_UP", pause=.6)
+    shell("input", "keyevent", "--longpress", "DPAD_CENTER")
+    tag = f"apps-hold-ok-{w}x{h}"
+    menu = snap_ocr(tag, .85, (w,h))
+    assert_text(menu, "переместить")
+    assert_text(menu, "скрыть")
+    press("BACK")
+    req(fg(PKG), "Closing the Apps action menu left the launcher")
+    req(read_prefs(LAUNCHER).get("favorites") == before, "Opening the Apps action menu modified favorites")
+
 def main():
     req(shell("getprop", "ro.kernel.qemu") == "1", "Disposable emulator required")
     req(APK.is_file(), "Missing signed candidate")
@@ -350,6 +368,7 @@ def main():
         for index in range(4):
             choose_layout(index)
             frame(f"layout-{index}-{w}x{h}", 1, (w,h))
+        apps_hold_ok(w,h)
         record = shell("dumpsys", "meminfo", PKG)
         match = re.search(r"TOTAL PSS:\s*(\d+)", record)
         if match:
