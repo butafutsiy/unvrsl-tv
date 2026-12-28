@@ -1,12 +1,12 @@
 name: UNVRSL TV altvOS 0.4.0 code31 source build
 on:
   push:
-    branches: [feature/glass-v2-performance]
+    branches: [feature/glass-v2-performance, feature/tv-focus-and-responsiveness]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: unvrsl-tv-code31-ota
+  group: unvrsl-tv-code31-ota-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   source_tests:

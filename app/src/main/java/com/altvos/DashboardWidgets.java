@@ -156,7 +156,14 @@ final class DashboardWidgets {
         int legacy=DashboardPolicy.canWide(id)&&host.appearance().bool(true,"wide_"+id,false)?1:0;
         return DashboardPolicy.widgetSize(host.appearance().integer(true,"widget_size_"+id,legacy));
     }
-    int sizeCode(){int code=0,index=0;for(String id:visibleIds()){code|=cardSize(id)<<(2*index);index++;}return code;}
+    int sizeCode(){return sizeCode(visibleIds());}
+    private int sizeCode(List<String> visible){
+        int code=0;
+        for(int index=0;index<visible.size();index++){
+            code|=cardSize(visible.get(index))<<(2*index);
+        }
+        return code;
+    }
     int gridPreset(){return DashboardGrid.preset(host.appearance().integer(true,"grid_preset",0));}
     boolean gridActive(){return gridPreset()!=0;}
     String gridCells(){return host.appearance().string(true,"grid_cells","");}
@@ -165,18 +172,36 @@ final class DashboardWidgets {
         java.util.Map<String,Integer> cells=DashboardGrid.resolve(visibleIds(),gridCells());
         return cells==null||!cells.containsKey(id)?0:cells.get(id);
     }
+    // Guarded by the appearance lock. Match the effective preview values as well
+    // as saved preferences so resize, cancellation and reordering update at once.
+    private String packedGridSpec;
+    private List<String> packedGridIds;
+    private int[] packedGridSlots;
+    private static final int[] EMPTY_GRID_SLOTS=new int[5];
+
+    private int[] packedGrid(List<String> visible,String spec){
+        if(packedGridSlots==null||!spec.equals(packedGridSpec)||!visible.equals(packedGridIds)){
+            packedGridSlots=DashboardGrid.packed(visible,spec);
+            packedGridIds=new ArrayList<>(visible);
+            packedGridSpec=spec;
+        }
+        return packedGridSlots;
+    }
+
     int[] appearanceSnapshot(){
         // Preserve the first eight fields exactly. Extra fields are only a
         // typed geometry model, independent of provider/thread lifetimes.
         synchronized(host.appearance()){
             int minutes=0;
-            if(clockStyle()==9){
+            int style=clockStyle();
+            if(style==9){
                 java.util.Calendar now=java.util.Calendar.getInstance();
                 minutes=60*now.get(java.util.Calendar.HOUR)+now.get(java.util.Calendar.MINUTE);
             }
             int preset=gridPreset();
-            int[] slots=preset==0?new int[5]:DashboardGrid.packed(visibleIds(),gridCells());
-            return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(),
+            List<String> visible=visibleIds();
+            int[] slots=preset==0?EMPTY_GRID_SLOTS:packedGrid(visible,gridCells());
+            return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),style,clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(visible),
                 preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4]};
         }
     }
