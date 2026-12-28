@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Signed OTA migration and desktop smoke test on a fresh disposable AVD."""
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 import runpy
@@ -44,54 +45,96 @@ def press(symbol, count=1, pause=.32):
     for _ in range(count):
         key(symbol, pause)
 
+def fixture_adbd_uid(want):
+    # AVD's adbd explicitly restarts its transport; a nonzero root/unroot
+    # reply is not proof the switch failed. Wait for the actual shell UID.
+    action = "root" if want == "0" else "unroot"
+    for attempt in range(3):
+        try:
+            adb_short(action, timeout=20)
+        except (sp.TimeoutExpired, sp.CalledProcessError) as exc:
+            print(f"Fixture {action} transport reply: {exc}")
+        try:
+            adb_uid(want)
+            return
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            try:
+                adb_short("reconnect", timeout=10)
+            except (sp.TimeoutExpired, sp.CalledProcessError):
+                pass
+
+@contextmanager
+def fixture_root():
+    # An individual su command avoids restarting the ADB connection at all.
+    # Only use this for synthetic preferences on the disposable emulator.
+    req(shell("getprop", "ro.kernel.qemu") == "1", "Disposable emulator required")
+    adb_uid("2000")
+    try:
+        use_su = adb_short("shell", "su", "0", "id", "-u", timeout=8).strip() == b"0"
+    except (sp.TimeoutExpired, sp.CalledProcessError):
+        use_su = False
+    if use_su:
+        def privileged(*args):
+            return adb_short("shell", "su", "0", *args, timeout=30).decode().strip()
+        def read(path):
+            return adb_short("exec-out", "su", "0", "cat", path, timeout=30)
+        try:
+            yield privileged, read
+        finally:
+            adb_uid("2000")
+    else:
+        try:
+            fixture_adbd_uid("0")
+            yield shell, lambda path: adb_short("exec-out", "cat", path, timeout=30)
+        finally:
+            fixture_adbd_uid("2000")
+
 def seed_baseline():
     """Only on this disposable AVD. Seed known prefs before the signed upgrade."""
     shell("am", "force-stop", PKG)
-    run("adb", "root")
-    adb_uid("0")
-    prefix = f"/data/user/0/{PKG}"
-    owner = shell("stat", "-c", "%u", prefix)
-    folder = f"{prefix}/shared_prefs"
-    shell("mkdir", "-p", folder)
-    shell("chown", f"{owner}:{owner}", folder)
-    packages = shell("pm", "list", "packages")
-    component = next((p for p in ("com.google.android.deskclock", "com.android.deskclock",
-                                 "com.android.traceur", "com.android.chrome")
-                      if f"package:{p}\n" in packages + "\n"), None)
-    req(component is not None, "No test app for the real dock")
-    favorites = f"{component}\n{PKG}.settings"
+    with fixture_root() as (privileged, read):
+        prefix = f"/data/user/0/{PKG}"
+        owner = privileged("stat", "-c", "%u", prefix)
+        folder = f"{prefix}/shared_prefs"
+        privileged("mkdir", "-p", folder)
+        privileged("chown", f"{owner}:{owner}", folder)
+        packages = privileged("pm", "list", "packages")
+        component = next((p for p in ("com.google.android.deskclock", "com.android.deskclock",
+                                     "com.android.traceur", "com.android.chrome")
+                          if f"package:{p}\n" in packages + "\n"), None)
+        req(component is not None, "No test app for the real dock")
+        favorites = f"{component}\n{PKG}.settings"
 
-    def update(name, settings):
-        path = f"{folder}/{name}.xml"
-        if shell("test -f " + path + " && echo present || true") == "present":
-            tree = ET.fromstring(run("adb", "exec-out", "cat", path))
-        else:
-            tree = ET.Element("map")
-        for field, (kind, value) in settings.items():
-            for old in list(tree):
-                if old.get("name") == field:
-                    tree.remove(old)
-            entry = ET.SubElement(tree, kind, name=field)
-            if kind == "string":
-                entry.text = value
+        def update(name, settings):
+            path = f"{folder}/{name}.xml"
+            if name + ".xml" in privileged("ls", "-1", folder).splitlines():
+                tree = ET.fromstring(read(path))
             else:
-                entry.set("value", value)
-        scratch = OUT / "synthetic-prefs.xml"
-        scratch.write_bytes(ET.tostring(tree, encoding="utf-8", xml_declaration=True))
-        run("adb", "push", scratch, "/data/local/tmp/code31-release.xml")
-        shell("cp", "/data/local/tmp/code31-release.xml", path)
-        shell("chown", f"{owner}:{owner}", path)
-        shell("chmod", "600", path)
-        shell("restorecon", path)
-        scratch.unlink()
+                tree = ET.Element("map")
+            for field, (kind, value) in settings.items():
+                for old in list(tree):
+                    if old.get("name") == field:
+                        tree.remove(old)
+                entry = ET.SubElement(tree, kind, name=field)
+                if kind == "string":
+                    entry.text = value
+                else:
+                    entry.set("value", value)
+            scratch = OUT / "synthetic-prefs.xml"
+            scratch.write_bytes(ET.tostring(tree, encoding="utf-8", xml_declaration=True))
+            run("adb", "push", scratch, "/data/local/tmp/code31-release.xml")
+            privileged("cp", "/data/local/tmp/code31-release.xml", path)
+            privileged("chown", f"{owner}:{owner}", path)
+            privileged("chmod", "600", path)
+            privileged("restorecon", path)
+            privileged("rm", "/data/local/tmp/code31-release.xml")
+            scratch.unlink()
 
-    try:
         update(LAUNCHER, {"setupLater": ("boolean", "true"),
                           "favorites": ("string", favorites), "wall": ("boolean", "false")})
         update(DASH, {"note": ("string", NOTE), "note_preview": ("boolean", "true")})
-    finally:
-        run("adb", "unroot")
-        adb_uid("2000")
     return favorites
 
 def panel():
@@ -245,13 +288,11 @@ def seed_calendar_media(cells):
     # Seed only the disposable emulator after the normal D-pad migration run.
     # No provider history, account data or fictitious recommendations are used.
     shell("am", "force-stop", PKG)
-    run("adb", "root")
-    adb_uid("0")
-    prefix=f"/data/user/0/{PKG}"
-    owner=shell("stat","-c","%u",prefix)
-    path=f"{prefix}/shared_prefs/{DASH}.xml"
-    try:
-        tree=ET.fromstring(run("adb","exec-out","cat",path))
+    with fixture_root() as (privileged, read):
+        prefix=f"/data/user/0/{PKG}"
+        owner=privileged("stat","-c","%u",prefix)
+        path=f"{prefix}/shared_prefs/{DASH}.xml"
+        tree=ET.fromstring(read(path))
         values={"desktop_layout":("int","2"),"grid_preset":("int","5"),
                 "clock_position":("int","8"),"center_clock":("boolean","false"),
                 "show_calendar":("boolean","true"),"show_media":("boolean","true"),
@@ -270,18 +311,17 @@ def seed_calendar_media(cells):
         scratch=OUT/"synthetic-calendar-prefs.xml"
         scratch.write_bytes(ET.tostring(tree,encoding="utf-8",xml_declaration=True))
         run("adb","push",scratch,"/data/local/tmp/code31-calendar.xml")
-        shell("cp","/data/local/tmp/code31-calendar.xml",path)
-        shell("chown",f"{owner}:{owner}",path)
-        shell("chmod","600",path)
-        shell("restorecon",path)
+        privileged("cp","/data/local/tmp/code31-calendar.xml",path)
+        privileged("chown",f"{owner}:{owner}",path)
+        privileged("chmod","600",path)
+        privileged("restorecon",path)
+        privileged("rm", "/data/local/tmp/code31-calendar.xml")
         scratch.unlink()
-    finally:
-        run("adb","unroot")
-        adb_uid("2000")
     launch()
-    req(read_prefs(DASH).get("show_calendar")=="true","Calendar preference not retained")
-    req(read_prefs(DASH).get("show_media")=="true","Media preference not retained")
-    req(read_prefs(DASH).get("media_consent")=="false","Consent changed unexpectedly")
+    seeded = read_prefs(DASH)
+    req(seeded.get("show_calendar")=="true","Calendar preference not retained")
+    req(seeded.get("show_media")=="true","Media preference not retained")
+    req(seeded.get("media_consent")=="false","Consent changed unexpectedly")
 
 def calendar_and_media_smoke():
     months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
