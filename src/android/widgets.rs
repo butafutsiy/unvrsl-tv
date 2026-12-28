@@ -56,7 +56,7 @@ impl Android {
             ui.set_clock_minutes(values[13].clamp(0,719));
             ui.set_saver_mode(values[14].clamp(0,4));
             ui.set_idle_limit(values[15].clamp(1,15)*12);
-            ui.set_desktop_layout(values[16].clamp(0,3));
+            ui.set_desktop_layout(values[16].clamp(0,4));
             ui.set_desktop_dock_title(values[17]!=0);
             let position=values[4].clamp(0,10);
             ui.set_dashboard_clock_position(position);
@@ -139,6 +139,89 @@ impl Android {
                 ui.set_spotify_artwork(image);ui.set_spotify_artwork_key(key.into());
             }
         }
+        // A single, bounded article thumbnail; transfer only when its key changes.
+        if let Ok(key)=self.caption("dashboardNewsArtKey") {
+            if key.as_str()!=ui.get_news_artwork_key().as_str() {
+                if key.is_empty(){
+                    ui.set_news_artwork(Image::default());ui.set_news_artwork_key("".into());
+                }else if let Ok(Some(image))=self.call(|env,a|{
+                    let requested=env.new_string(&key)?;
+                    let pixels=JIntArray::from(env.call_method(a,"dashboardNewsArtPixels","(Ljava/lang/String;)[I",&[JValue::Object(&requested)])?.l()?);
+                    if pixels.is_null() || env.get_array_length(&pixels)?!=192*108 {return Ok(None);}
+                    let mut data=vec![0;192*108];env.get_int_array_region(&pixels,0,&mut data)?;
+                    let mut buffer=SharedPixelBuffer::<Rgba8Pixel>::new(192,108);
+                    for (out,pixel) in buffer.make_mut_slice().iter_mut().zip(data){
+                        let [a,r,g,b]=pixel.to_be_bytes();*out=Rgba8Pixel::new(r,g,b,a);
+                    }
+                    Ok(Some(Image::from_rgba8(buffer)))
+                }){
+                    ui.set_news_artwork(image);ui.set_news_artwork_key(key.into());
+                }else{
+                    // The feed may change while JNI copies pixels. Clear old art
+                    // and let the next tick retry the matching thumbnail.
+                    ui.set_news_artwork(Image::default());ui.set_news_artwork_key("".into());
+                }
+            }
+        }
+        if let Ok(key)=self.caption("dashboardMediaWidgetArtKey") {
+            if key.as_str()!=ui.get_media_widget_art_key().as_str() {
+                let image=if key.is_empty(){Image::default()}else{
+                    self.call(|env,a|{
+                        let pixels=JIntArray::from(env.call_method(a,"dashboardMediaWidgetArtPixels","()[I",&[])?.l()?);
+                        if pixels.is_null() || env.get_array_length(&pixels)?!=320*180 {return Ok(Image::default());}
+                        let mut data=vec![0;320*180];env.get_int_array_region(&pixels,0,&mut data)?;
+                        let mut buffer=SharedPixelBuffer::<Rgba8Pixel>::new(320,180);
+                        for (out,pixel) in buffer.make_mut_slice().iter_mut().zip(data){
+                            let [alpha,r,g,b]=pixel.to_be_bytes();*out=Rgba8Pixel::new(r,g,b,alpha);
+                        }
+                        Ok(Image::from_rgba8(buffer))
+                    }).unwrap_or_default()
+                };
+                ui.set_media_widget_art(image);ui.set_media_widget_art_key(key.into());
+            }
+        }
+        // A dedicated desktop model; never keep personal card or thumbnail
+        // pixels on another layout, in appearance preview, or after background.
+        if ui.get_desktop_layout()==4 && !ui.get_preview_session() {
+            if let Ok(revision)=self.call(|env,a|env.call_method(a,"dashboardMediaRevision","()I",&[])?.i()) {
+                if revision!=ui.get_media_revision() {
+                    let old=ui.get_media_entries();
+                    if let Ok(rows)=self.call(|env,a| -> JniResult<Vec<MediaEntry>> {
+                        let arr=JObjectArray::from(env.call_method(a,"dashboardMediaRows","()[Lcom/altvos/MediaShelfPanel$DesktopEntry;",&[])?.l()?);
+                        (0..env.get_array_length(&arr)?.min(12)).map(|i|env.with_local_frame(12,|env|{
+                            let item=env.get_object_array_element(&arr,i)?;
+                            let key=env.get_field(&item,"imageKey","I")?.i()?;
+                            let prior=old.row_data(i as usize);
+                            let artwork=if key==0 {Image::default()}
+                            else if let Some(previous)=prior.filter(|r|r.image_key==key){previous.artwork}
+                            else {
+                                let pixels=JIntArray::from(env.get_field(&item,"pixels","[I")?.l()?);
+                                if pixels.is_null() || env.get_array_length(&pixels)?!=320*180 {Image::default()}
+                                else {
+                                    let mut data=vec![0;320*180];env.get_int_array_region(&pixels,0,&mut data)?;
+                                    let mut buffer=SharedPixelBuffer::<Rgba8Pixel>::new(320,180);
+                                    for (out,pixel) in buffer.make_mut_slice().iter_mut().zip(data){
+                                        let [alpha,r,g,b]=pixel.to_be_bytes();*out=Rgba8Pixel::new(r,g,b,alpha);
+                                    }
+                                    Image::from_rgba8(buffer)
+                                }
+                            };
+                            Ok(MediaEntry{title:string_field(env,&item,"title")?.into(),detail:string_field(env,&item,"detail")?.into(),
+                                action:string_field(env,&item,"action")?.into(),artwork,image_key:key})
+                        })).collect()
+                    }) {
+                        let selected=ui.get_media_index();
+                        if (0..12).contains(&selected) && selected%3!=0 && rows.get(selected as usize).map_or(true,|r|r.action.is_empty()) {
+                            ui.set_media_index(selected/3*3);
+                        }
+                        ui.set_media_entries(ModelRc::new(VecModel::from(rows)));
+                        ui.set_media_revision(revision);
+                    }
+                }
+            }
+        }else if ui.get_media_revision()!=-1 {
+            ui.set_media_entries(ModelRc::default());ui.set_media_revision(-1);ui.set_media_index(-1);
+        }
         if let Ok(date)=self.caption("dashboardDate") { if ui.get_dashboard_date()!=date.as_str(){ui.set_dashboard_date(date.into());} }
         if let Ok(clock)=self.caption("dashboardClockText") { if ui.get_dashboard_clock()!=clock.as_str(){ui.set_dashboard_clock(clock.into());} }
         self.refresh_wall_ink(ui);
@@ -157,6 +240,7 @@ impl State {
             if !ok {ui.set_message("VPN недоступен на этом устройстве".into());}
             return;
         }
+        if id=="media" && ui.get_desktop_layout()!=4 && self.android.call(|env,a|env.call_method(a,"dashboardMediaWidgetOpen","()Z",&[])?.z()).unwrap_or(false) {return;}
         if !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar") {return;}
         self.open_settings(ui);
         let root_rows=ui.get_settings_rows();

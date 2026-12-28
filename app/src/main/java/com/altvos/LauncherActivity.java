@@ -122,6 +122,13 @@ public final class LauncherActivity extends NativeActivity {
     public DashboardWidgets.Card[] dashboardCards() { return dashboard().cards(); }
     public String dashboardSpotifyArtKey() { return dashboard().spotifyArtKey(); }
     public int[] dashboardSpotifyArtPixels() { return dashboard().spotifyArtPixels(); }
+    public String dashboardNewsArtKey() { return dashboard().newsArtKey(); }
+    public int[] dashboardNewsArtPixels(String key) { return dashboard().newsArtPixels(key); }
+    public boolean dashboardMediaWidgetOpen(){return dashboard().openMediaWidget();}
+    public String dashboardMediaWidgetArtKey(){return dashboard().mediaWidgetArtKey();}
+    public int[] dashboardMediaWidgetArtPixels(){return dashboard().mediaWidgetArtPixels();}
+    public int dashboardMediaRevision(){return dashboard().mediaDesktopRevision();}
+    public MediaShelfPanel.DesktopEntry[] dashboardMediaRows(){return dashboard().mediaDesktopRows();}
     public int dashboardVpnPlacement() { return dashboard().vpnPlacement(); }
     public boolean dashboardCenterClock() { return dashboard().centerClock(); }
     public int dashboardClockStyle() { return dashboard().clockStyle(); }
@@ -171,7 +178,7 @@ public final class LauncherActivity extends NativeActivity {
         phone.cancelLayout();
         if(action.equals("desktop:title"))return desktop.titleToggle();
         if(action.equals("desktop:clockSize"))return desktop.clockSize(direction);
-        if(action.matches("desktop:[0-3]"))return desktop.switchTo(Integer.parseInt(action.substring(8)));
+        if(action.matches("desktop:[0-4]"))return desktop.switchTo(Integer.parseInt(action.substring(8)));
         if(action.startsWith("editor:select-start:")){
             if(appearance().active())return false;
             desktop.begin(action.substring(20));

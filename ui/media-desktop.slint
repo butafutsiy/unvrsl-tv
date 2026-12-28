@@ -1,0 +1,84 @@
+// Dedicated TV home: four real service lanes, two provider-published cards per lane.
+// This native lightweight layout preserves the regular Dock; no video autoplay.
+export struct MediaEntry { title:string, detail:string, action:string, artwork:image, image-key:int }
+
+export component MediaDesktop inherits Rectangle {
+    in property <length> u;
+    in property <[MediaEntry]> entries;
+    in property <int> selected:-1;
+    in property <int> page:0;
+    in property <string> clock;
+    in property <string> date;
+    in property <color> tint;
+    callback choose(int);
+    property <length> gap:u*0.12;
+    property <length> row-height:(self.height - u*0.56 - gap)/2;
+    property <length> service-width:u*3.18;
+    Text {x:0px;y:0px;width:root.u*4.2;height:root.u*0.46;text:"Медиатека";color:white;font-size:root.u*0.33;font-weight:650;vertical-alignment:center;}
+    Text {x:root.u*4.1;y:0px;width:parent.width - self.x - root.u*3.5;height:root.u*0.46;
+        text:(root.page+1)+" / 2  ·  "+root.clock+" · "+root.date;color:#ffffffda;font-size:root.u*0.235;vertical-alignment:center;overflow:elide;horizontal-alignment:right;}
+    Rectangle {
+        x:parent.width - self.width;y:0px;width:root.u*3.36;height:root.u*0.43;border-radius:root.u*0.11;
+        background:root.selected==12?#ffffff38:#14222c99;border-width:root.selected==12?max(2px,root.u*0.014):1px;
+        border-color:root.selected==12?white:#ffffff42;
+        Path {x:root.u*0.12;y:(parent.height - self.height)/2;width:root.u*0.22;height:self.width;
+            viewbox-width:24;viewbox-height:24;stroke:white;stroke-width:1.55px;fill:transparent;
+            commands:"M4 6H20 M4 12H20 M4 18H20 M8 4V8 M16 10V14 M10 16V20";}
+        Text {x:root.u*0.45;y:0px;width:parent.width - self.x - root.u*0.1;height:parent.height;text:"Настроить рекомендации";color:white;
+            vertical-alignment:center;font-size:root.u*0.19;font-weight:550;overflow:elide;}
+        TouchArea {clicked=>{root.choose(12);}}
+    }
+    for service[p] in ["YouTube","LAMPA","VK Видео","RUTUBE"]: lane := Rectangle {
+        visible:floor(p/2)==root.page;
+        x:0px;y:root.u*0.56+mod(p,2)*(root.row-height+root.gap);width:parent.width;height:root.row-height;
+        property <bool> ready:root.entries.length==12;
+        property <int> offset:p*3;
+        property <bool> recommendations:self.ready&&root.entries[self.offset+1].action!="";
+        property <bool> two:self.ready&&root.entries[self.offset+2].action!="";
+        property <length> card-width:(parent.width - root.service-width - 2*root.gap)/2;
+        Rectangle {
+            width:root.service-width;height:parent.height;border-radius:root.u*0.14;clip:true;
+            property <bool> focused:root.selected==parent.offset;
+            background:focused?#263c4dd9:#182633bc;
+            border-width:focused?max(2px,root.u*0.015):1px;border-color:focused?white:#ffffff42;
+            Rectangle {x:root.u*0.12;y:(parent.height - self.height)/2;width:root.u*0.90;height:root.u*0.68;border-radius:root.u*0.12;background:#ffffff15;clip:true;
+                if lane.ready&&root.entries[lane.offset].artwork.width>0:Image {
+                    source:root.entries[lane.offset].artwork;width:parent.width;height:parent.height;image-fit:contain;}
+                if !lane.ready||root.entries[lane.offset].artwork.width==0:Path {width:parent.width*0.53;height:parent.height*0.53;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                    viewbox-width:24;viewbox-height:24;stroke:#ffffffbd;stroke-width:1.55px;fill:transparent;commands:"M3 4H21V20H3Z M9 8L16 12L9 16Z";}
+            }
+            Text {text:service;x:root.u*1.10;y:parent.height*0.27;width:parent.width - self.x - root.u*0.1;height:root.u*0.35;
+                color:white;font-size:root.u*0.26;font-weight:650;vertical-alignment:center;overflow:elide;}
+            Text {text:lane.ready?root.entries[lane.offset].detail:"Проверяем…";x:root.u*1.10;y:parent.height*0.49;width:parent.width - self.x - root.u*0.1;height:min(root.u*0.50,max(0px,parent.height - self.y - root.u*0.04));
+                color:#ffffffba;font-size:root.u*0.17;vertical-alignment:center;wrap:word-wrap;overflow:elide;}
+            TouchArea {clicked=>{root.choose(lane.offset);}}
+        }
+        if lane.recommendations==false: Rectangle {
+            x:root.service-width+root.gap;width:parent.width - self.x;height:parent.height;border-radius:root.u*0.14;
+            border-color:#ffffff20;border-width:1px;background:#14222c65;
+            Text {x:root.u*0.24;width:parent.width - self.x - root.u*0.3;height:parent.height;
+                text:lane.ready&&root.entries[lane.offset].action!=""?"Откройте приложение, чтобы смотреть видео":"Карточки будут здесь, если сервис публикует их для Android TV";
+                color:#ffffffbd;font-size:root.u*0.205;vertical-alignment:center;overflow:elide;}
+        }
+        for k in [0,1]: video := Rectangle {
+            property <int> slot:parent.offset + k+1;
+            property <bool> loaded:parent.ready&&root.entries[self.slot].action!="";
+            visible:self.loaded;
+            property <bool> focused:root.selected==self.slot;
+            x:root.service-width + root.gap + k*(self.width+root.gap);
+            width:parent.card-width;height:parent.height;border-radius:root.u*0.14;
+            background:focused?#263c4ded:#182633cb;border-width:focused?max(2px,root.u*0.015):1px;border-color:focused?white:#ffffff32;clip:true;
+            property <length> artwork-width:min(self.width*0.57,(self.height - root.u*0.14)*16/9);
+            Rectangle {x:root.u*0.07;y:root.u*0.07;width:parent.artwork-width;height:parent.height - 2*self.y;border-radius:root.u*0.09;background:#101b28d2;clip:true;
+                if video.loaded&&root.entries[video.slot].artwork.width>0:Image {source:root.entries[video.slot].artwork;width:parent.width;height:parent.height;image-fit:contain;}
+                if video.loaded&&root.entries[video.slot].artwork.width==0:Path {width:root.u*0.42;height:self.width;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                    viewbox-width:24;viewbox-height:24;stroke:#ffffffa8;stroke-width:1.55px;fill:transparent;commands:"M10 6L18 12L10 18Z";}
+            }
+            Text {x:parent.artwork-width+root.u*0.18;y:parent.height*0.15;width:parent.width - self.x - root.u*0.11;height:parent.height*0.50;
+                text:parent.loaded?root.entries[parent.slot].title:""; color:white;font-size:root.u*0.25;font-weight:600;wrap:word-wrap;vertical-alignment:center;overflow:elide;}
+            Text {x:parent.artwork-width+root.u*0.18;y:parent.height*0.64;width:parent.width - self.x - root.u*0.13;height:parent.height*0.26;
+                text:parent.loaded?root.entries[parent.slot].detail:"";color:#ffffffba;font-size:root.u*0.17;vertical-alignment:center;overflow:elide;}
+            TouchArea {clicked=>{if parent.loaded {root.choose(parent.slot);}}}
+        }
+    }
+}

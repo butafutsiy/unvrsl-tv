@@ -18,11 +18,11 @@ component LayoutPreview inherits Rectangle {
         border-radius:self.height/2;background:#ffffffc0;
     }
     for i in [0,1,2,3,4,5,6,7,8,9]: Rectangle {
-        visible:root.mode==0?i<4:root.mode==2?i<5:root.mode==3;
-        width:parent.width*(root.mode==2&&i==0?0.34:root.mode==0?0.16:root.mode==3?0.14:0.17);
+        visible:root.mode==0?i<4:root.mode==2?i<5:root.mode==4?i<8:root.mode==3;
+        width:parent.width*(root.mode==2&&i==0?0.34:root.mode==0?0.16:root.mode==3?0.14:root.mode==4?0.17:0.17);
         height:root.u*(root.mode==2&&i==0?0.24:0.10);
-        x:parent.width*(root.mode==0?0.13+0.185*i:root.mode==2?(i==0?0.10:0.48+0.21*mod(i - 1,2)):0.11+0.16*mod(i,5));
-        y:root.u*(0.23 + (root.mode==2?floor(max(0,i - 1)/2)*0.14:root.mode==3?floor(i/5)*0.13:0.07));
+        x:parent.width*(root.mode==0?0.13+0.185*i:root.mode==2?(i==0?0.10:0.48+0.21*mod(i - 1,2)):root.mode==4?0.075+0.22*mod(i,4):0.11+0.16*mod(i,5));
+        y:root.u*(0.23 + (root.mode==2?floor(max(0,i - 1)/2)*0.14:root.mode==3?floor(i/5)*0.13:root.mode==4?floor(i/4)*0.13:0.07));
         border-radius:root.u*0.026;background:#ffffff65;
     }
     Rectangle {
@@ -69,7 +69,7 @@ export component Preferences inherits Rectangle {
     }
     property <int> list-count:rows.length - (footer?2:0) - compressed;
     property <bool> tabs:section=="launcher-panel"||section=="tv-panel";
-    property <int> offset:desktop ? 4 : 0;
+    property <int> offset:desktop ? 5 : 0;
     property <length> row-height:u*0.51;
     property <length> list-top:u*(desktop?1.88:1.04);
     property <int> max-rows:max(1,floor((self.height - list-top - footer-height - previews-height - size-extra - u*0.16)/row-height));
@@ -103,15 +103,15 @@ export component Preferences inherits Rectangle {
     }
     if root.desktop: Rectangle {
         x:root.u*0.20;y:root.u*0.77;width:parent.width - 2*self.x;height:root.u*0.95;
-        for i in [0,1,2,3]: LayoutPreview {
+        for i in [0,1,2,3,4]: LayoutPreview {
             mode:i;u:root.u;current:i==root.selected;checked:i<root.rows.length && root.rows[i].value=="✓";
-            width:(parent.width - root.u*0.24)/4;height:root.u*0.66;
+            width:(parent.width - root.u*0.32)/5;height:root.u*0.66;
             x:i*(self.width + root.u*0.08);y:0px;
             TouchArea {clicked=>{root.choose(i);}}
         }
         Text {
             x:0px;y:root.u*0.68;width:parent.width;height:root.u*0.26;
-            text:root.rows.length>=4?root.rows[root.selected>=0&&root.selected<4?root.selected:clamp(root.active-desktop,0,3)].label:"";
+            text:root.rows.length>=5?root.rows[root.selected>=0&&root.selected<5?root.selected:clamp(root.active-desktop,0,4)].label:"";
             font-size:root.u*0.19;color:#ffffffda;horizontal-alignment:center;vertical-alignment:center;
         }
     }
@@ -122,9 +122,9 @@ export component Preferences inherits Rectangle {
         clip:true;
         if root.launcher && root.first==0: Rectangle {
             x:root.u*0.06;y:root.u*0.55;width:parent.width - root.u*0.12;height:root.u*0.70;
-            for i in [0,1,2,3]: LayoutPreview {
+            for i in [0,1,2,3,4]: LayoutPreview {
                 u:root.u;mode:i;current:false;checked:root.active-desktop==i;
-                width:(parent.width - root.u*0.24)/4;height:root.u*0.65;
+                width:(parent.width - root.u*0.32)/5;height:root.u*0.65;
                 x:i*(self.width + root.u*0.08);
                 TouchArea {clicked=>{root.choose(0);}}
             }
@@ -165,8 +165,19 @@ export component Preferences inherits Rectangle {
                 :row.action=="page:widgets-media" ? 14
                 :row.action=="page:look" || row.action=="page:home" ? 15
                 :row.action=="desktop:favorites" ? 16
-                :-1;
-            if self.symbol>=0: Path {
+                :row.action=="desktop:title" ? 17
+                :row.action=="wall:enabled" || row.action=="toggle:youtube" ? 3
+                :row.action=="wall:next" || row.action=="widget:refresh:news" || row.action=="widget:refresh:rates" || row.action=="widget:refresh:weather" ? 18
+                :row.action=="wall:dim" ? 19
+                :row.action=="wall:category" ? 20
+                :row.action=="toggle:shelf" || row.action=="toggle:glass" ? 21
+                :row.action=="wall:interval" ? 2
+                :row.action=="wall:source" || row.action=="widget:source" ? 22
+                :row.action=="" ? 23
+                :row.value=="Вкл." || row.value=="Выкл." ? 21
+                :row.value=="" ? 24
+                :15;
+            if !self.size-card: Path {
                 x:root.u*0.14;y:(parent.height - self.height)/2;
                 width:root.u*0.25;height:self.width;
                 viewbox-width:24;viewbox-height:24;stroke:#ffffffda;stroke-width:1.55px;fill:transparent;
@@ -187,7 +198,15 @@ export component Preferences inherits Rectangle {
                     :parent.symbol==13?"M9 17V6L20 3V15 M9 17a3 2 0 1 1 -6 0a3 2 0 1 1 6 0 M20 15a3 2 0 1 1 -6 0a3 2 0 1 1 6 0"
                     :parent.symbol==14?"M2 4H22V20H2Z M10 8L16 12L10 16Z"
                     :parent.symbol==15?"M4 6H20 M4 12H20 M4 18H20 M8 4V8 M16 10V14 M10 16V20"
-                    :"M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z";
+                    :parent.symbol==16?"M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z"
+                    :parent.symbol==17?"M3 5H21M6 9H18 M3 13H21V20H3Z M7 16H11M14 16H18"
+                    :parent.symbol==18?"M20 6V12H14 M20 12A8 8 0 1 0 18 18"
+                    :parent.symbol==19?"M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0 -10 M12 2V4M12 20V22M2 12H4M20 12H22M5 5L7 7M17 17L19 19M5 19L7 17M17 7L19 5"
+                    :parent.symbol==20?"M3 4H21V9H3Z M3 15H10V21H3Z M14 15H21V21H14Z"
+                    :parent.symbol==21?"M8 6H16A6 6 0 1 1 16 18H8A6 6 0 1 1 8 6Z M8 9A3 3 0 1 1 8 15A3 3 0 1 1 8 9Z"
+                    :parent.symbol==22?"M12 3L21 8L12 13L3 8Z M3 12L12 17L21 12 M3 16L12 21L21 16"
+                    :parent.symbol==23?"M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0 -20 M12 7V8 M12 11V17"
+                    :"M3 4H21V20H3Z M9 9L12 12L9 15 M14 15H18";
             }
             property <int> size-option:row.action=="editor:size:0"?0:row.action=="editor:size:1"?1:row.action=="editor:size:2"?2:-1;
             if self.size-option>=0: Rectangle {
@@ -203,7 +222,7 @@ export component Preferences inherits Rectangle {
                 horizontal-alignment:center;vertical-alignment:center;
             }
             if !self.size-card: Text {
-                x:root.u*(parent.symbol>=0?0.55:0.13);width:parent.width - value.width - self.x - root.u*0.22;height:parent.height;
+                x:root.u*0.55;width:parent.width - value.width - self.x - root.u*0.22;height:parent.height;
                 text:row.label;color:white;font-size:root.u*0.235;font-weight:parent.focused?650:500;
                 vertical-alignment:center;overflow:elide;wrap:no-wrap;
             }

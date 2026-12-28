@@ -1,0 +1,97 @@
+package com.altvos;
+
+import android.content.Context;
+import android.content.res.AssetFileDescriptor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.CancellationSignal;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Tiny, ephemeral provider-supplied art, never a video download. No redirects,
+ * disk cache, cookies, account tokens, legacy cleartext or arbitrary content URI. */
+final class MediaDesktopArtwork {
+    static final int WIDTH=320,HEIGHT=180;
+    private static final int LIMIT=512*1024;
+    private MediaDesktopArtwork(){}
+    static int[] icon(Context host,String pkg){
+        Bitmap bitmap=null;
+        try{
+            Drawable icon=host.getPackageManager().getApplicationIcon(pkg);
+            bitmap=Bitmap.createBitmap(WIDTH,HEIGHT,Bitmap.Config.ARGB_8888);
+            int w=Math.max(1,icon.getIntrinsicWidth()),h=Math.max(1,icon.getIntrinsicHeight());
+            float scale=Math.min((float)WIDTH/w,(float)HEIGHT/h);
+            int iw=Math.max(1,Math.round(w*scale)),ih=Math.max(1,Math.round(h*scale));
+            icon.setBounds((WIDTH-iw)/2,(HEIGHT-ih)/2,(WIDTH+iw)/2,(HEIGHT+ih)/2);
+            icon.draw(new Canvas(bitmap));
+            return pixels(bitmap);
+        }catch(Exception|OutOfMemoryError unavailable){return null;}
+        finally{if(bitmap!=null)bitmap.recycle();}
+    }
+    private static byte[] read(InputStream stream,CancellationSignal signal)throws java.io.IOException{
+        if(stream==null)return null;
+        try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream(8192)){
+            byte[] buf=new byte[8192];int count;long deadline=android.os.SystemClock.elapsedRealtime()+2500;
+            while((count=in.read(buf))!=-1){
+                signal.throwIfCanceled();
+                if(out.size()+count>LIMIT||android.os.SystemClock.elapsedRealtime()>deadline)return null;
+                if(count>0)out.write(buf,0,count);
+            }
+            return out.toByteArray();
+        }
+    }
+    private static byte[] source(Context host,String pkg,String uri,CancellationSignal signal)throws Exception{
+        String safe=MediaShelf.artwork(host,pkg,uri);
+        if(safe.isEmpty())return null;
+        Uri u=Uri.parse(safe);
+        if("content".equals(u.getScheme())){
+            try(AssetFileDescriptor fd=host.getContentResolver().openAssetFileDescriptor(u,"r",signal)){
+                if(fd==null||fd.getLength()>LIMIT)return null;
+                return read(fd.createInputStream(),signal);
+            }
+        }
+        if("android.resource".equals(u.getScheme()))return read(host.getContentResolver().openInputStream(u),signal);
+        HttpsURLConnection con=(HttpsURLConnection)new URL(safe).openConnection();
+        try{
+            con.setInstanceFollowRedirects(false);con.setUseCaches(false);
+            con.setRequestProperty("Accept","image/*");
+            con.setConnectTimeout(1800);con.setReadTimeout(1800);
+            if(con.getResponseCode()!=200||con.getContentLengthLong()>LIMIT)return null;
+            String type=con.getContentType();if(type==null||!type.startsWith("image/"))return null;
+            return read(con.getInputStream(),signal);
+        }finally{con.disconnect();}
+    }
+    static int[] thumbnail(Context host,MediaShelf.Card card,CancellationSignal signal){
+        Bitmap decoded=null,scaled=null;
+        try{
+            signal.throwIfCanceled();
+            if(host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return null;
+            byte[] data=source(host,card.packageName,card.artworkUri,signal);
+            if(data==null||data.length==0)return null;
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
+            BitmapFactory.decodeByteArray(data,0,data.length,opts);
+            if(opts.outWidth<1||opts.outHeight<1||opts.outWidth>4096||opts.outHeight>4096)return null;
+            int sample=1;while(Math.max(opts.outWidth,opts.outHeight)/sample>384)sample*=2;
+            opts.inJustDecodeBounds=false;opts.inSampleSize=sample;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
+            decoded=BitmapFactory.decodeByteArray(data,0,data.length,opts);if(decoded==null)return null;
+            signal.throwIfCanceled();
+            scaled=Bitmap.createBitmap(WIDTH,HEIGHT,Bitmap.Config.ARGB_8888);
+            Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
+            int w=decoded.getWidth(),h=decoded.getHeight();
+            // Tall poster: fit within fixed-size canvas rather than crop the whole title.
+            float scale=Math.min((float)WIDTH/w,(float)HEIGHT/h);
+            int iw=Math.max(1,Math.round(w*scale)),ih=Math.max(1,Math.round(h*scale));
+            new Canvas(scaled).drawBitmap(decoded,null,new Rect((WIDTH-iw)/2,(HEIGHT-ih)/2,(WIDTH+iw)/2,(HEIGHT+ih)/2),paint);
+            return pixels(scaled);
+        }catch(Exception|OutOfMemoryError unavailable){return null;}
+        finally{if(decoded!=null)decoded.recycle();if(scaled!=null)scaled.recycle();}
+    }
+    private static int[] pixels(Bitmap bitmap){int[] p=new int[WIDTH*HEIGHT];bitmap.getPixels(p,0,WIDTH,0,0,WIDTH,HEIGHT);return p;}
+}

@@ -1195,6 +1195,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_active(false);
                     // MediaSession artwork and app-published metadata are ephemeral.
                     // Drop renderer copies while another app is foreground.
+                    ui.set_media_entries(ModelRc::default());ui.set_media_revision(-1);ui.set_media_index(-1);
+                    ui.set_media_widget_art(Image::default());ui.set_media_widget_art_key("".into());
                     ui.set_spotify_artwork(Image::default());
                     ui.set_spotify_artwork_key("".into());
                     let rows=ui.get_dashboard_cards();
@@ -1345,6 +1347,23 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = weak.upgrade() {
                 state.borrow_mut().open_dashboard_card(&ui, id.as_str());
             }
+        }
+    });
+    ui.on_media_action({
+        let weak=ui.as_weak();let state=state.clone();
+        move |action| {
+            let Some(ui)=weak.upgrade() else{return;};
+            if ui.get_desktop_layout()!=4||!ui.get_active()||ui.get_preview_session(){return;}
+            if action=="media:settings"{
+                state.borrow_mut().open_dashboard_card(&ui,"media");return;
+            }
+            if !action.starts_with("widget:mediaOpen:")&&!action.starts_with("widget:mediaCard:"){return;}
+            let state=state.borrow();
+            let ok=state.android.call(|env,a|{
+                let a_action=env.new_string(action.as_str())?;
+                env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",&[JValue::Object(&a_action),JValue::Int(0)])?.z()
+            }).unwrap_or(false);
+            if !ok{ui.set_message("Карточка недоступна · обновите рекомендации".into());state.android.refresh_dashboard(&ui);}
         }
     });
     ui.on_move_focus({

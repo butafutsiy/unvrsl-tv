@@ -26,6 +26,11 @@
         <package android:name="com.spotify.music" />
         <package android:name="com.google.android.youtube.tv" />
         <package android:name="top.rootu.lampa" />
+        <package android:name="com.vk.tv" />
+        <package android:name="com.vk.vkvideo" />
+        <package android:name="ru.rutube.app.tv" />
+        <package android:name="ru.rutube.app" />
+        <package android:name="rtb.mobile.android" />
         <package android:name="su.happ.proxyutility" />
         <package android:name="com.happproxy" />
         <intent>

@@ -36,12 +36,23 @@ final class DashboardWidgets {
     private static final String CBR = "https://www.cbr.ru/scripts/XML_daily.asp";
     private static final String MIRROR = "https://www.cbr-xml-daily.ru/daily_json.js";
     private static final String KRAKEN = "https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD,SOLUSD,USDTUSD";
-    private static final String[] NEWS={"https://habr.com/ru/rss/news/?fl=ru","https://lenta.ru/rss/news"};
-    private static final String[] SOURCES={"Хабр","Лента.ру"};
-    private int source(){return prefs.getInt("news_source",0)==1?1:0;}
-    private synchronized boolean changeSource(){
+    private static final String[] NEWS=DashboardPolicy.NEWS_FEEDS;
+    private static final String[] SOURCES=DashboardPolicy.NEWS_SOURCES;
+    private int source(){return DashboardPolicy.newsSource(prefs.getInt("news_source",0));}
+    private synchronized boolean changeSource(int direction){
         if(host.appearancePreviewActive())return false;
-        prefs.edit().putInt("news_source",1-source()).remove("data_news").remove("error_news").apply();
+        int old=source(),next=DashboardPolicy.nextNewsSource(old,direction);
+        // Preserve the last bounded cache of each feed, never show old-feed
+        // headlines or artwork under the newly selected source.
+        String previous=prefs.getString("data_news","{}");
+        boolean error=prefs.getBoolean("error_news",false);
+        SharedPreferences.Editor edit=prefs.edit().putInt("news_source",next)
+            .putString("data_news_"+old,previous).putBoolean("error_news_"+old,error);
+        edit.putString("data_news",prefs.getString("data_news_"+next,"{}"))
+            .putBoolean("error_news",prefs.getBoolean("error_news_"+next,false)).apply();
+        newsGeneration++;
+        newsArt=null;
+        artAttemptKey="";
         lastAttempt[2]=0;
         refreshOne("news",true);
         return true;
@@ -56,6 +67,19 @@ final class DashboardWidgets {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final long[] lastAttempt = new long[3];
     private final boolean[] running = new boolean[3];
+    // One small decoded preview in memory, separate from the provider worker
+    // so a slow image never blocks weather, exchange rates or the RSS list.
+    private final ExecutorService newsImages=Executors.newSingleThreadExecutor();
+    private static final int NEWS_ART_W=192,NEWS_ART_H=108,NEWS_ART_MAGIC=0x55564e31;
+    private long newsGeneration;
+    private String artAttemptKey="";
+    private long artAttemptAt;
+    private boolean artRunning;
+    private static final class NewsArt {
+        final String key; final int[] pixels;
+        NewsArt(String key,int[] pixels){this.key=key;this.pixels=pixels;}
+    }
+    private volatile NewsArt newsArt;
     private volatile boolean closed;
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
@@ -90,10 +114,17 @@ final class DashboardWidgets {
         launcherPrefs=host.getSharedPreferences("unvrsl_altvos_v040",0);
         spotify=new SpotifySessions(host);media=new MediaShelfPanel(host);
     }
-    void previewStarted(){spotify.enabled(false);media.configure(false,false,false);}
-    void foreground(boolean active){foreground=active;spotify.foreground(active);media.configure(enabled("media"),mediaConsent(),active);}
+    void previewStarted(){spotify.enabled(false);media.configure(false,false,false,false);}
+    void foreground(boolean active){foreground=active;spotify.foreground(active);configureMedia();}
     private boolean mediaConsent(){return prefs.getBoolean("media_consent",false);}
-    private void configureMedia(){media.configure(enabled("media"),mediaConsent(),foreground);}
+    private boolean mediaDesktop(){return host.desktop!=null&&host.desktop.current()==4;}
+    private boolean mediaVisible(){return enabled("media")||mediaDesktop();}
+    private void configureMedia(){boolean active=foreground&&!host.appearancePreviewActive();media.configure(mediaVisible()&&active,mediaConsent(),active,mediaDesktop()&&active);}
+    boolean openMediaWidget(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return false;configureMedia();return media.openSelectedWidget();}
+    String mediaWidgetArtKey(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return "";configureMedia();return media.widgetArtKey();}
+    int[] mediaWidgetArtPixels(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return null;return media.widgetArtPixels();}
+    int mediaDesktopRevision(){configureMedia();return media.desktopRevision();}
+    MediaShelfPanel.DesktopEntry[] mediaDesktopRows(){configureMedia();return media.desktopRows();}
     private SpotifySessions.Snapshot spotifySnapshot(){spotify.enabled(enabled("spotify"));return spotify.snapshot();}
     private static String spotifyStatus(String status){switch(status){
         case "not_installed":return "Не установлен";
@@ -125,6 +156,111 @@ final class DashboardWidgets {
             c.drawBitmap(b,new android.graphics.Rect(x,y,x+side,y+side),new android.graphics.Rect(0,0,128,128),new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
             int[] out=new int[128*128];scaled.getPixels(out,0,128,0,0,128,128);return out;
         }catch(RuntimeException|OutOfMemoryError unavailable){return null;}finally{if(scaled!=null)scaled.recycle();}
+    }
+    private JSONObject firstNews(){
+        JSONArray rows=cached("news").optJSONArray("items");
+        return rows==null?null:rows.optJSONObject(0);
+    }
+    private static String newsKey(int feed,JSONObject item){
+        if(item==null)return "";
+        String link=item.optString("link"),image=DashboardPolicy.newsImage(item.optString("image"),feed);
+        return image.isEmpty()||!DashboardPolicy.allowedNewsLink(link,feed)?"":feed+"|"+link+"|"+image;
+    }
+    private String visibleNewsKey(){
+        if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("news"))return "";
+        return newsKey(source(),firstNews());
+    }
+    String newsArtKey(){
+        NewsArt art=newsArt;
+        return art!=null&&art.key.equals(visibleNewsKey())?art.key:"";
+    }
+    int[] newsArtPixels(String key){
+        NewsArt art=newsArt;
+        return art!=null&&art.key.equals(key)&&key.equals(visibleNewsKey())?art.pixels:null;
+    }
+    private synchronized void ensureNewsArt(int feed,JSONObject item){
+        if(closed||!foreground||host.appearancePreviewActive()||feed!=source())return;
+        String key=newsKey(feed,item);
+        if(key.isEmpty()){newsArt=null;return;}
+        if(newsArt!=null&&newsArt.key.equals(key))return;
+        newsArt=null;
+        long now=System.currentTimeMillis();
+        if(artRunning||key.equals(artAttemptKey)&&now-artAttemptAt<20*MINUTE)return;
+        artAttemptKey=key;artAttemptAt=now;artRunning=true;
+        long generation=newsGeneration;
+        String address=DashboardPolicy.newsImage(item.optString("image"),feed);
+        newsImages.execute(()->{
+            try{
+                int[] cachedPixels=readStoredNewsArt(key);
+                int[] pixels=cachedPixels!=null?cachedPixels:readNewsArt(address,feed);
+                boolean accepted;
+                synchronized(DashboardWidgets.this){
+                    accepted=!closed&&feed==source()&&generation==newsGeneration
+                            &&key.equals(newsKey(feed,firstNews()));
+                    if(accepted)newsArt=new NewsArt(key,pixels);
+                }
+                // Cache only the exact displayed article in private storage.
+                // One atomic file (~82 KiB), no accumulating pictures/history,
+                // read/written only by the background artwork worker.
+                if(accepted&&cachedPixels==null)storeNewsArt(key,pixels);
+            }catch(Exception|OutOfMemoryError unavailable){/* keep authentic text-only card */}
+            finally{synchronized(DashboardWidgets.this){artRunning=false;}}
+        });
+    }
+    private android.util.AtomicFile newsArtFile(){
+        return new android.util.AtomicFile(new java.io.File(host.getFilesDir(),"news-preview-v1.bin"));
+    }
+    private int[] readStoredNewsArt(String key){
+        try(java.io.DataInputStream in=new java.io.DataInputStream(newsArtFile().openRead())){
+            if(in.readInt()!=NEWS_ART_MAGIC||!key.equals(in.readUTF()))return null;
+            int[] out=new int[NEWS_ART_W*NEWS_ART_H];
+            for(int i=0;i<out.length;i++)out[i]=in.readInt();
+            return in.read()==-1?out:null;
+        }catch(IOException|RuntimeException invalid){return null;}
+    }
+    private void storeNewsArt(String key,int[] pixels){
+        if(pixels.length!=NEWS_ART_W*NEWS_ART_H)return;
+        android.util.AtomicFile file=newsArtFile();
+        java.io.FileOutputStream raw=null;
+        try{
+            raw=file.startWrite();
+            java.io.DataOutputStream out=new java.io.DataOutputStream(new java.io.BufferedOutputStream(raw));
+            out.writeInt(NEWS_ART_MAGIC);out.writeUTF(key);
+            for(int pixel:pixels)out.writeInt(pixel);
+            out.flush();file.finishWrite(raw);
+        }catch(IOException|RuntimeException failed){if(raw!=null)file.failWrite(raw);}
+    }
+    private static int[] readNewsArt(String address,int feed)throws Exception{
+        String trusted=DashboardPolicy.newsImage(address,feed);
+        if(trusted.isEmpty())throw new IOException("Untrusted news artwork");
+        byte[] bytes=read(trusted,new URL(trusted).getHost(),1024*1024,true);
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+        options.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        if(options.outWidth<48||options.outHeight<32||options.outWidth>8192||options.outHeight>8192)
+            throw new IOException("Invalid artwork dimensions");
+        options.inJustDecodeBounds=false;
+        options.inPreferredConfig=android.graphics.Bitmap.Config.ARGB_8888;
+        options.inSampleSize=1;
+        while(options.outWidth/options.inSampleSize>512||options.outHeight/options.inSampleSize>512)
+            options.inSampleSize*=2;
+        android.graphics.Bitmap b=null,scaled=null;
+        try{
+            b=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+            if(b==null||b.getWidth()<1||b.getHeight()<1)throw new IOException("Invalid artwork");
+            // Crop to the real article image, never generate substitute artwork.
+            int w=b.getWidth(),h=b.getHeight();
+            int cw=Math.min(w,Math.max(1,h*NEWS_ART_W/NEWS_ART_H));
+            int ch=Math.min(h,Math.max(1,w*NEWS_ART_H/NEWS_ART_W));
+            scaled=android.graphics.Bitmap.createBitmap(NEWS_ART_W,NEWS_ART_H,android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(scaled);
+            canvas.drawColor(android.graphics.Color.BLACK);
+            canvas.drawBitmap(b,new android.graphics.Rect((w-cw)/2,(h-ch)/2,(w-cw)/2+cw,(h-ch)/2+ch),
+                new android.graphics.Rect(0,0,NEWS_ART_W,NEWS_ART_H),new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            int[] out=new int[NEWS_ART_W*NEWS_ART_H];
+            scaled.getPixels(out,0,NEWS_ART_W,0,0,NEWS_ART_W,NEWS_ART_H);
+            return out;
+        }finally{if(scaled!=null)scaled.recycle();if(b!=null)b.recycle();}
     }
     String note() {return prefs.getString("note","");}
     void setNote(String value) {prefs.edit().putString("note",DashboardPolicy.limit(value,2000)).apply();}
@@ -454,7 +590,7 @@ final class DashboardWidgets {
     }
     List<String> visibleIds(){
         int mode=host.desktop.current();
-        if(mode==1||mode==3)return new ArrayList<>();
+        if(mode==1||mode==3||mode==4)return new ArrayList<>();
         if(mode!=2)return DashboardPolicy.visible(order(),enabledIds(),centerWeatherActive());
         List<String> items=DashboardPolicy.active(order(),enabledIds(),false);
         return new ArrayList<>(items.subList(0,Math.min(gridActive()?5:4,items.size())));
@@ -658,7 +794,8 @@ final class DashboardWidgets {
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
                     int newsFormat=contentChoice("news_format",4);
-                    rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),160):"—",SOURCES[source()]+" · последние новости",status(id,d,6*60*MINUTE),newsLines(news,newsFormat),newsFormat,0,0));break;
+                    if(!visualPreview)ensureNewsArt(source(),item);
+                    rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),160):"—",SOURCES[source()]+" · RSS",status(id,d,6*60*MINUTE),newsLines(news,newsFormat),newsFormat,0,0));break;
             }
         }
         return rows.toArray(new Card[0]);
@@ -677,12 +814,12 @@ final class DashboardWidgets {
             JSONObject previous=cached(id);
             if(!forced && !DashboardPolicy.stale(now,previous.optLong("received"),interval))return;
             running[n]=true;lastAttempt[n]=now;
-            String requestCity=city();int feed=source();
+            String requestCity=city();int feed=source();long generation=newsGeneration;
             worker.execute(()->{
                 try{
                     JSONObject result=n==0?weather(requestCity):n==1?rates(previous):news(feed);
                     synchronized(DashboardWidgets.this){
-                        if(n==2&&feed!=source())return;
+                        if(n==2&&(feed!=source()||generation!=newsGeneration))return;
                         if(!closed&&(n!=0||requestCity.equals(city()))) {
                             result.put("received",System.currentTimeMillis());
                             prefs.edit().putString("data_"+id,result.toString()).putBoolean("error_"+id,false).apply();
@@ -690,7 +827,7 @@ final class DashboardWidgets {
                     }
                 }catch(Exception error){
                     synchronized(DashboardWidgets.this){
-                        if(!closed&&(n!=0||requestCity.equals(city()))&&(n!=2||feed==source()))
+                        if(!closed&&(n!=0||requestCity.equals(city()))&&(n!=2||feed==source()&&generation==newsGeneration))
                             prefs.edit().putBoolean("error_"+id,true).apply();
                     }
                 }
@@ -700,6 +837,9 @@ final class DashboardWidgets {
         }
     }
     private static byte[] read(String address,String host) throws Exception {
+        return read(address,host,MAX_RESPONSE,false);
+    }
+    private static byte[] read(String address,String host,int limit,boolean image) throws Exception {
         URL url=new URL(address);
         if(!"https".equals(url.getProtocol())||!host.equalsIgnoreCase(url.getHost())||url.getUserInfo()!=null||(url.getPort()!=-1&&url.getPort()!=443))throw new IOException("Untrusted source");
         HttpsURLConnection cn=(HttpsURLConnection)url.openConnection();
@@ -707,11 +847,16 @@ final class DashboardWidgets {
             cn.setInstanceFollowRedirects(false);cn.setConnectTimeout(7000);cn.setReadTimeout(7000);
             cn.setRequestProperty("User-Agent","UNVRSL-TV/3 dashboard (read-only)");
             cn.setRequestProperty("Accept-Encoding","identity");
-            if(cn.getResponseCode()!=200||cn.getContentLengthLong()>MAX_RESPONSE)throw new IOException("Unavailable");
+            if(cn.getResponseCode()!=200||cn.getContentLengthLong()>limit)throw new IOException("Unavailable");
+            if(image){
+                String type=cn.getContentType();
+                if(type==null||!java.util.Arrays.asList("image/jpeg","image/png","image/webp")
+                        .contains(type.split(";",2)[0].trim().toLowerCase(Locale.ROOT)))throw new IOException("Unsupported artwork");
+            }
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             try(InputStream in=cn.getInputStream()){
                 byte[] buffer=new byte[8192];int count;
-                while((count=in.read(buffer))!=-1){if(out.size()+count>MAX_RESPONSE)throw new IOException("Response limit");out.write(buffer,0,count);}
+                while((count=in.read(buffer))!=-1){if(out.size()+count>limit)throw new IOException("Response limit");out.write(buffer,0,count);}
             }
             return out.toByteArray();
         }finally{cn.disconnect();}
@@ -735,7 +880,7 @@ final class DashboardWidgets {
         // Never allow document declarations, entity expansion or external resources.
         String head=new String(data,StandardCharsets.ISO_8859_1).toUpperCase(Locale.ROOT);
         if(head.contains("<!DOCTYPE")||head.contains("<!ENTITY"))throw new IOException("Unsupported XML declaration");
-        XmlPullParser p=Xml.newPullParser();p.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false);p.setInput(new ByteArrayInputStream(data),null);return p;
+        XmlPullParser p=Xml.newPullParser();if(p.getFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL))p.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false);p.setInput(new ByteArrayInputStream(data),null);return p;
     }
     private static double positive(double d)throws IOException{if(!Double.isFinite(d)||d<=0||d>1e10)throw new IOException("Invalid price");return d;}
     private JSONObject fiat()throws Exception{
@@ -762,12 +907,7 @@ final class DashboardWidgets {
         return DashboardProviderData.rates(fiat,crypto,previous,System.currentTimeMillis(),LocalDate.now(ZoneOffset.UTC));
     }
     private JSONObject news(int feed)throws Exception{
-        XmlPullParser p=xmlParser(read(NEWS[feed],new URL(NEWS[feed]).getHost()));JSONArray items=new JSONArray();JSONObject item=null;
-        for(int event=p.getEventType();event!=XmlPullParser.END_DOCUMENT&&items.length()<6;event=p.next()){
-            if(event==XmlPullParser.START_TAG){String tag=p.getName();if("item".equals(tag))item=new JSONObject();else if(item!=null&&("title".equals(tag)||"link".equals(tag)||"pubDate".equals(tag)))item.put(tag,DashboardPolicy.limit(p.nextText().trim(),tag.equals("link")?500:160));}
-            if(event==XmlPullParser.END_TAG&&"item".equals(p.getName())&&item!=null){if(!item.optString("title").isEmpty()&&DashboardPolicy.allowedNewsLink(item.optString("link"),feed))items.put(item);item=null;}
-        }
-        if(items.length()==0)throw new IOException("No headlines");return new JSONObject().put("items",items).put("source",SOURCES[feed]+" · RSS");
+        return DashboardNewsData.parse(xmlParser(read(NEWS[feed],new URL(NEWS[feed]).getHost())),feed);
     }
     private DeviceSettings.Row row(String title,String value,String action){return new DeviceSettings.Row(title,value,action);}
     DeviceSettings.Row[] rows(String page){
@@ -883,8 +1023,13 @@ final class DashboardWidgets {
                 rows.add(row("*","Устаревшая котировка",""));
                 rows.add(row("Крипто · Kraken",(DashboardPolicy.stale(System.currentTimeMillis(),d.optLong("crypto_received"),60*MINUTE)||d.optString("crypto_source").contains("сохранённые")?"Из кэша · ":"")+time(d.optLong("crypto_received")),""));rows.add(row("Состояние",detailStatus(id,d,36*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:rates"));
             }else if(id.equals("news")){
-                JSONObject d=cached(id);rows.add(row("Формат карточки",DashboardContent.NEWS_FORMATS[contentChoice("news_format",4)],"widget:newsFormat"));JSONArray items=d.optJSONArray("items");if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null)rows.add(row(item.optString("title"),DashboardPolicy.limit(item.optString("pubDate"),25),"widget:news:"+i));}
-                rows.add(row("Источник",SOURCES[source()]+" · RSS","widget:source"));rows.add(row("Обновлено",time(d.optLong("received")),""));rows.add(row("Состояние",detailStatus(id,d,6*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:news"));
+                JSONObject d=cached(id);rows.add(row("Формат карточки",DashboardContent.NEWS_FORMATS[contentChoice("news_format",4)],"widget:newsFormat"));
+                // Keep source choice above dynamic headlines so the remote
+                // selection never jumps to a different article when RSS refreshes.
+                rows.add(row("Источник",SOURCES[source()]+" · RSS","widget:source"));
+                JSONArray items=d.optJSONArray("items");if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null)rows.add(row(item.optString("title"),DashboardPolicy.limit(item.optString("pubDate"),25),"widget:news:"+i));}
+                rows.add(row("Обновлено",time(d.optLong("received")),""));rows.add(row("Состояние",detailStatus(id,d,6*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:news"));
+
             }
         }
         return rows.toArray(new DeviceSettings.Row[0]);
@@ -897,7 +1042,7 @@ final class DashboardWidgets {
         }
         if(action.equals("widget:mediaMode")){configureMedia();return media.changeMode(direction);}
         if(action.equals("widget:mediaConsent")){
-            if(!enabled("media")&&!mediaConsent())return false;
+            if(!mediaVisible()&&!mediaConsent())return false;
             prefs.edit().putBoolean("media_consent",!mediaConsent()).apply();configureMedia();
             if(mediaConsent()&&host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)media.apply("permission");
             else if(mediaConsent())media.refresh(true);
@@ -924,7 +1069,7 @@ final class DashboardWidgets {
         if(action.equals("widget:clockWeather")){host.appearance().put(true,"center_weather",!centerWeather());if(!host.appearancePreviewActive())refresh(false);return true;}
         if(action.equals("widget:weatherFormat")){host.appearance().put(true,"weather_format",DashboardContent.next(contentChoice("weather_format",4),direction,4));return true;}
         if(action.equals("widget:ratesFormat")){host.appearance().put(true,"rates_format",DashboardContent.next(contentChoice("rates_format",3),direction,3));return true;}
-        if(action.equals("widget:source"))return changeSource();
+        if(action.equals("widget:source"))return changeSource(direction);
         if(action.equals("widget:newsFormat")){host.appearance().put(true,"news_format",DashboardContent.next(contentChoice("news_format",4),direction,4));return true;}
         if(action.equals("widget:noteSize")){host.appearance().put(true,"note_size",DashboardContent.next(contentChoice("note_size",3),direction,3));return true;}
         if(action.equals("widget:noteAlign")){host.appearance().put(true,"note_align",DashboardContent.next(contentChoice("note_align",3),direction,3));return true;}
@@ -954,5 +1099,5 @@ final class DashboardWidgets {
         }
         return false;
     }
-    synchronized void close(){closed=true;spotify.enabled(false);spotify.foreground(false);media.close();worker.shutdownNow();}
+    synchronized void close(){closed=true;spotify.enabled(false);spotify.foreground(false);media.close();newsArt=null;newsImages.shutdownNow();worker.shutdownNow();}
 }

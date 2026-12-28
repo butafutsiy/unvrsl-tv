@@ -1,4 +1,6 @@
 import {Dashboard, DashboardCard} from "widgets.slint";
+import {MediaDesktop, MediaEntry} from "media-desktop.slint";
+export {MediaEntry}
 import {Dial} from "dial.slint";
 import {FullClock} from "full-clock.slint";
 export {DashboardCard}
@@ -161,13 +163,33 @@ component Tile inherits Rectangle {
 export component Launcher inherits Window {
     in property <[AppTile]> applications;
     in property <[DashboardCard]> dashboard-cards;
+    in property <[MediaEntry]> media-entries;
+    in-out property <int> media-revision:-1;
+    in-out property <int> media-index:-1;
+    in-out property <int> media-page:0;
+    changed media-index=>{if root.media-index>=0&&root.media-index<12 {root.media-page=floor(root.media-index/6);}}
+    in property <image> media-widget-art;
+    in-out property <string> media-widget-art-key;
+    property <string> media-pressed-action:"";
+    callback media-action(string);
+    property <bool> media-home:desktop-layout==4 && active && !render-library && !expanded && !modal && !moving && panel<0 && quick<0 && setup-page<0 && !opening-menu && !desktop-editing && !preview-session;
+    property <bool> media-navigation:media-home && settings-title=="";
+    changed media-navigation=>{if !root.media-navigation {root.media-index=-1;root.media-pressed-action="";}}
+    pure function media-action-at(i:int)->string {
+        return i==12?"media:settings":i>=0&&i<media-entries.length?(mod(i,3)==0&&media-entries[i].action==""?"media:settings":media-entries[i].action):"";
+    }
+    pure function media-row-slot(row:int,col:int)->int {
+        return media-action-at(row*3+col)!=""?row*3+col:row*3;
+    }
     in property <[image]> widget-glass;
     in property <image> spotify-artwork;
     in-out property <string> spotify-artwork-key;
+    in property <image> news-artwork;
+    in-out property <string> news-artwork-key;
     in property <[bool]> widget-dark-inks;
     in property <bool> widget-row-dark:false;
     in property <int> widget-ink-mode:0;
-    out property <bool> dashboard-glass-visible: dashboard-visible && enable-glass && active && opened==0 && setup-opacity==0;
+    out property <bool> dashboard-glass-visible: dashboard-visible && desktop-layout!=4 && enable-glass && active && opened==0 && setup-opacity==0;
     in property <bool> center-clock:true;
     in property <string> dashboard-date;
     in property <[string]> forecast-strip;
@@ -244,7 +266,7 @@ export component Launcher inherits Window {
     in-out property <int> widget-index:-1;
     callback widget-action(string);
     callback grid-neighbor(int,int,int)->int;
-    property <bool> dashboard-active: (enable-clock && center-clock) || compact-left-clock || dashboard-cards.length>0;
+    property <bool> dashboard-active: desktop-layout==4 || (enable-clock && center-clock) || compact-left-clock || dashboard-cards.length>0;
     property <bool> dashboard-visible: !full-clock-visible && dashboard-active && !render-library && !expanded && !modal && !moving && panel<0 && setup-page<0 && !opening-menu;
     changed library-open => { if library-open { widget-index=-1; } }
 
@@ -311,6 +333,7 @@ export component Launcher inherits Window {
     in property <bool> enable-clock:true;
     in property <bool> enable-youtube:true;
     in property <int> desktop-layout;
+    changed desktop-layout=>{root.media-index=-1;root.media-page=0;root.media-pressed-action="";if root.desktop-layout==4 {root.widget-index=-1;root.clock-selected=false;root.desktop-apps-index=-1;}}
     in property <bool> desktop-dock-title;
 
     in-out property <bool> desktop-editing;
@@ -507,7 +530,7 @@ export component Launcher inherits Window {
         triggered=>{root.open-held-desktop();}
     }
     property <bool> can-open-app-menu: root.active && (root.focused-index>=0 || root.desktop-apps-index>=0)
-        && !root.profile-focused && root.widget-index<0 && root.card<0
+        && !root.profile-focused && root.widget-index<0 && root.media-index<0 && root.card<0
         && !root.moving && !root.modal && root.panel<0 && root.quick<0
         && root.settings-title=="" && !root.expanded && !root.launching;
     callback open-app-menu-if-held();
@@ -618,7 +641,7 @@ export component Launcher inherits Window {
     property <length> end-padding: (dock.width - (max(1,favorite-count) - 1)*step - tile-width) / 2;
     property <length> edge-shift: max(0px,(dock.height - tile-height*dock-zoom) / 2
         + tile-width*(dock-zoom - 1) / 2 - end-padding);
-    property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && ((widget-index<0 && !preview-active) || (preview-active && !preview-widget-mode));
+    property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && media-index<0 && ((widget-index<0 && !preview-active) || (preview-active && !preview-widget-mode));
     property <int> grid-row: floor(max(0, render-index) / columns);
     // Keep shader/preview state non-home even on the first library row.
     out property <int> focused-row: render-library ? max(1,grid-row) : 0;
@@ -733,7 +756,7 @@ export component Launcher inherits Window {
                         root.setting-index=event.text==Key.DownArrow?root.size-choice-count+1:0;
                     } else if root.size-choice-count>0 && root.setting-index==root.size-choice-count+1 && event.text==Key.UpArrow {
                         root.setting-index=1;
-                    } else if root.section=="desktop" && root.setting-index<4 && event.text==Key.DownArrow {root.setting-index=4;}
+                    } else if root.section=="desktop" && root.setting-index<5 && event.text==Key.DownArrow {root.setting-index=5;}
                     else {root.setting-index=clamp(root.setting-index + (event.text==Key.UpArrow ? -1 : 1),0,root.settings-rows.length - 1);}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
                     if root.setting-index>=0 && root.setting-index<root.settings-rows.length && (!event.repeat || root.settings-rows[root.setting-index].action=="volume") {
@@ -741,8 +764,8 @@ export component Launcher inherits Window {
                         root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),1,root.size-choice-count);
                     } else if root.section=="launcher-panel" || root.section=="tv-panel" {
                         root.setting(event.text==Key.LeftArrow?-2:-3,0);
-                    } else if root.section=="desktop" && root.setting-index<4 {
-                        root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),0,3);
+                    } else if root.section=="desktop" && root.setting-index<5 {
+                        root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),0,4);
                     } else {
                         root.setting(root.setting-index,event.text==Key.LeftArrow ? -1 : 1);
                     }
@@ -809,6 +832,7 @@ export component Launcher inherits Window {
                 root.clock-selected=false;
                 if event.text==Key.UpArrow {root.move-focus(0,-1);}
                 else if event.text==Key.DownArrow && root.desktop-layout==3 {root.desktop-apps-index=0;root.desktop-app-focus();}
+                else if event.text==Key.DownArrow && root.desktop-layout==4 {root.media-index=0;}
                 else if event.text==Key.DownArrow && root.dashboard-cards.length>0 {root.widget-index=0;}
                 return accept;
             }
@@ -834,6 +858,22 @@ export component Launcher inherits Window {
                 }
                 return accept;
             }
+            if root.media-navigation && root.media-index>=0 {
+                let index=root.media-index;
+                if event.text!=Key.Return {root.media-pressed-action="";}
+                if event.text==Key.Back || event.text==Key.Escape {root.media-index=-1;return accept;}
+                if event.text==Key.UpArrow {if index==12 {root.media-index=-1;root.move-focus(0,-1);}else {root.media-index=floor(index/3)==0?12:root.media-row-slot(floor(index/3)-1,mod(index,3));}}
+                if event.text==Key.DownArrow {root.media-index=index==12?0:floor(index/3)==3?-1:root.media-row-slot(floor(index/3)+1,mod(index,3));}
+                if index<12 && event.text==Key.LeftArrow && mod(index,3)>0 {root.media-index=index - 1;}
+                if index<12 && event.text==Key.RightArrow && mod(index,3)<2 && root.media-action-at(index+1)!="" {root.media-index=index+1;}
+                if index!=root.media-index {root.navigation-feedback(event.text==Key.LeftArrow?-1:event.text==Key.RightArrow?1:0,event.text==Key.UpArrow?-1:event.text==Key.DownArrow?1:0);}
+                if event.text==Key.Return && !event.repeat {root.media-pressed-action=root.media-action-at(index);}
+                return accept;
+            }
+            if event.text==Key.DownArrow && root.media-navigation && root.profile-focused && root.favorite-count==0 && root.media-entries.length==12 {root.media-index=0;return accept;}
+            if event.text==Key.UpArrow && root.media-navigation && !root.profile-focused && root.media-entries.length==12 {
+                root.media-index=root.media-page*6+3;root.navigation-feedback(0,-1);return accept;
+            }
             if root.dashboard-visible && root.widget-index>=0 {
                 if root.dashboard-grid-preset!=0 && (event.text==Key.LeftArrow||event.text==Key.RightArrow||event.text==Key.UpArrow||event.text==Key.DownArrow) {
                     let dx=event.text==Key.LeftArrow?-1:event.text==Key.RightArrow?1:0;
@@ -854,7 +894,7 @@ export component Launcher inherits Window {
                     return accept;
                 }
             }
-            if event.text==Key.UpArrow && root.dashboard-visible && root.dashboard-cards.length>0 && (!root.profile-focused || root.favorite-count==0) && root.focused-row==0 && !root.moving {
+            if event.text==Key.UpArrow && root.dashboard-visible && root.desktop-layout!=4 && root.dashboard-cards.length>0 && (!root.profile-focused || root.favorite-count==0) && root.focused-row==0 && !root.moving {
                 root.widget-index=0; root.navigation-feedback(0,-1); return accept;
             }
             if event.text==Key.UpArrow && !root.render-library && root.panel<0 && !root.profile-focused && !root.moving {
@@ -894,6 +934,11 @@ export component Launcher inherits Window {
             return reject;
         }
         key-released(event) => {
+            if event.text==Key.Return && root.media-pressed-action!="" {
+                let action=root.media-pressed-action;root.media-pressed-action="";
+                if root.media-navigation && action==root.media-action-at(root.media-index) {root.navigation-feedback(0,0);root.media-action(action);}
+                return accept;
+            }
             if event.text==Key.Return && root.desktop-pressed {
                 root.desktop-pressed=false;
                 if !root.desktop-held && root.desktop-pressed-id!="clock" && root.settings-title=="" {
@@ -1113,11 +1158,11 @@ export component Launcher inherits Window {
         text:"UNVRSL TV";color:#ffffff;font-weight:700;font-size:root.unit*0.29;
         vertical-alignment:center;
     }
-    if root.dashboard-visible: Dashboard {
+    if root.dashboard-visible && root.desktop-layout!=4: Dashboard {
         x:0px;y:root.unit*1.10;width:root.desktop-editing?root.unit*10.15:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
         desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
         fast-motion:root.motion-fast || root.glass-economy;
-        u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
+        u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;news-artwork:root.news-artwork;media-widget-art:root.media-widget-art;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
         forecast-strip:root.forecast-strip;calendar-days:root.calendar-days;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         minutes:root.clock-minutes;date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.desktop-editing?root.editor-card:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
@@ -1134,6 +1179,13 @@ export component Launcher inherits Window {
         x: (root.width - self.width) / 2;
         y: root.render-library || root.favorite-count==0 ? root.height*2
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
+    }
+    if root.media-home: MediaDesktop {
+        x:root.unit*0.75;y:root.unit*0.82;width:root.width - 2*self.x;
+        height:min(root.unit*4.69,max(root.unit*3.8,dock.y - root.unit*0.9 - self.y));
+        u:root.unit;entries:root.media-entries;page:root.media-page;selected:root.media-navigation?root.media-index:-1;
+        clock:root.dashboard-clock;date:root.dashboard-date;tint:root.tint;
+        choose(i)=>{if root.media-navigation && root.media-action-at(i)!="" {root.media-index=i;root.media-action(root.media-action-at(i));}}
     }
     if root.desktop-layout==3 && !root.render-library && !root.expanded && root.panel<0 && root.setup-page<0: Rectangle {
         x:(root.width - self.width)/2;y:root.unit*2.40;
@@ -1204,7 +1256,7 @@ export component Launcher inherits Window {
             : entry.slot==0 ? root.edge-shift
             : entry.slot==root.favorite-count - 1 ? -root.edge-shift : 0px;
         animate x, y { duration: root.moving ? 160ms : 0ms; easing:ease-out; }
-        selected: entry.slot == root.render-index && !root.clock-selected && root.desktop-apps-index<0 && root.card<0 && ((root.widget-index<0 && !root.preview-active) || (root.preview-active && !root.preview-widget-mode));
+        selected: entry.slot == root.render-index && !root.clock-selected && root.desktop-apps-index<0 && root.media-index<0 && root.card<0 && ((root.widget-index<0 && !root.preview-active) || (root.preview-active && !root.preview-widget-mode));
         visible: (!root.full-clock-visible || root.settings-title!="") && !(self.launching && root.captured && !root.preparing-menu)
             && (root.render-library
                 ? floor(entry.slot/root.columns)>=root.page-row && floor(entry.slot/root.columns)<root.page-row+3
@@ -1224,7 +1276,7 @@ export component Launcher inherits Window {
         }
         if root.desktop-dock-title && !root.render-library && !root.moving && root.panel<0
             && entry.slot<root.favorite-count && entry.slot==root.focused-index && root.widget-index<0
-            && root.desktop-apps-index<0 && !root.clock-selected && !root.expanded
+            && root.desktop-apps-index<0 && root.media-index<0 && !root.clock-selected && !root.expanded
             && root.settings-title=="" && root.settings-open==0 && !root.modal && !root.launching: Text {
             x:dock.x - parent.x + root.unit*0.14;
             y:dock.y - parent.y - root.unit*0.89;
@@ -1234,7 +1286,7 @@ export component Launcher inherits Window {
             font-size:root.unit*0.67;font-weight:500;
             vertical-alignment:center;wrap:no-wrap;overflow:elide;
         }
-        TouchArea { clicked => { root.widget-index=-1; root.open-app(entry.slot); } }
+        TouchArea { clicked => { root.widget-index=-1; root.media-index=-1;root.open-app(entry.slot); } }
     }
     if !root.full-clock-visible && (root.render-library ? root.applications.length==0 : root.favorite-count==0): Text {
         y: root.render-library ? root.unit*3.1 : root.grid-top;

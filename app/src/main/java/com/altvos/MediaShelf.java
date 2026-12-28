@@ -25,6 +25,16 @@ import java.util.regex.Pattern;
 final class MediaShelf {
     static final String YOUTUBE = "com.google.android.youtube.tv";
     static final String LAMPA = "top.rootu.lampa";
+    static final String VK = "com.vk.tv";
+    static final String RUTUBE = "ru.rutube.app.tv";
+    static final String[] PACKAGES = {YOUTUBE, LAMPA, VK, RUTUBE};
+    static final String[] NAMES = {"YouTube", "LAMPA", "VK Видео", "RUTUBE"};
+    // Only vendor-published package names: mobile apps are a fallback if the
+    // exact TV package is unavailable on an Android TV sideload installation.
+    private static final String[][] VARIANTS={ {YOUTUBE},{LAMPA},{VK,"com.vk.vkvideo"},{RUTUBE,"ru.rutube.app","rtb.mobile.android"} };
+    static int providerIndex(String pkg){for(int i=0;i<VARIANTS.length;i++)for(String v:VARIANTS[i])if(v.equals(pkg))return i;return -1;}
+    static String installedPackage(Context ctx,int index){for(String pkg:VARIANTS[index])if(installed(ctx,pkg))return pkg;return PACKAGES[index];}
+    static String name(String pkg){int i=providerIndex(pkg);return i<0?"":NAMES[i];}
     static final String PERMISSION = "android.permission.READ_TV_LISTINGS";
 
     enum Status { AVAILABLE, EMPTY, NOT_INSTALLED, PERMISSION_REQUIRED, UNAVAILABLE, CANCELLED }
@@ -36,6 +46,7 @@ final class MediaShelf {
         // Never expose or execute the original publisher-supplied serialized Intent.
         private final Intent target;
         private final String key;
+        String stableKey(){return key;}
         Card(String pkg, String title, String section, String detail,
              String artworkUri, Kind kind, Intent target) {
             this.packageName = pkg;
@@ -67,7 +78,8 @@ final class MediaShelf {
             Pattern.compile("^/(movie|tv)/([0-9]{1,14})(?:-[A-Za-z0-9-]+)?/?$");
     private static final ComponentName LAMPA_MAIN = new ComponentName(LAMPA, LAMPA + ".MainActivity");
 
-    private static boolean allowed(String pkg) { return YOUTUBE.equals(pkg) || LAMPA.equals(pkg); }
+    private static boolean allowed(String pkg) { return providerIndex(pkg)>=0; }
+    static boolean installed(Context ctx,String pkg){return shortcut(ctx,pkg)!=null;}
 
     private static Intent shortcut(Context ctx, String pkg) {
         if (!allowed(pkg)) return null;
@@ -202,8 +214,10 @@ final class MediaShelf {
                 String season = bounded(r.getString(5), 24), episode = bounded(r.getString(6), 24);
                 if (!season.isEmpty()) detail = "Сезон " + season;
                 if (!episode.isEmpty()) detail += (detail.isEmpty() ? "Серия " : " · серия ") + episode;
-                String artwork = artwork(pkg, r.getString(3));
-                if (artwork.isEmpty()) artwork = artwork(pkg, r.getString(4));
+                // Prefer landscape preview artwork to tall movie posters. A URL may only
+                // be used by the bounded desktop loader after explicit consent.
+                String artwork = artwork(ctx,pkg, r.getString(4));
+                if (artwork.isEmpty()) artwork = artwork(ctx,pkg, r.getString(3));
                 Card card = new Card(pkg, title, section, detail, artwork,
                         next ? Kind.CONTINUE : Kind.RECOMMENDATION, safe);
                 if (seen.add(card.key)) out.add(card);
@@ -223,7 +237,7 @@ final class MediaShelf {
             ComponentName component = original.getComponent();
             if (original.getPackage() != null && !pkg.equals(original.getPackage())
                     || component != null && !pkg.equals(component.getPackageName())) return null;
-            Intent safe = YOUTUBE.equals(pkg) ? youtube(original) : lampa(original);
+            Intent safe = YOUTUBE.equals(pkg) ? youtube(original) : LAMPA.equals(pkg) ? lampa(original) : serviceVideo(pkg,original);
             return safe == null ? null : resolved(ctx, pkg, safe);
         } catch (URISyntaxException | RuntimeException invalid) { return null; }
     }
@@ -277,20 +291,46 @@ final class MediaShelf {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
-    // A data-only optional URL; this class does not connect to it. Consumers can
-    // use an app icon instead, or a separately audited image-only HTTPS loader.
-    private static String artwork(String pkg, String value) {
-        if (value == null || value.length() > 2048) return "";
+    /** Public VK and RUTUBE video URL only. Discard arbitrary extras, flags,
+     * query strings, supplied components, private-video access keys, and schemes. */
+    private static Intent serviceVideo(String pkg,Intent source){
+        Uri u=source.getData();
+        if(u==null||!"https".equals(u.getScheme())||u.getUserInfo()!=null||u.getPort()!=-1)return null;
+        String host=u.getHost(),path=u.getPath();
+        if(path==null)return null;
+        if(providerIndex(pkg)==2){
+            if(!("vk.com".equals(host)||"www.vk.com".equals(host)||"vkvideo.ru".equals(host)||"www.vkvideo.ru".equals(host)))return null;
+            if(!path.matches("/video-?[0-9]{1,14}_[0-9]{1,14}/?"))return null;
+            return new Intent(Intent.ACTION_VIEW,Uri.parse("https://"+host+path)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        if(providerIndex(pkg)==3){
+            if(!("rutube.ru".equals(host)||"www.rutube.ru".equals(host))||!path.matches("/video/[0-9a-fA-F]{32}/?"))return null;
+            return new Intent(Intent.ACTION_VIEW,Uri.parse("https://rutube.ru"+path)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return null;
+    }
+
+    /** Allow only the actual provider's image source. No file://, arbitrary
+     * hosts or opaque external intent payloads. Android continues to enforce
+     * permissions on provider-owned content. */
+    static String artwork(Context ctx,String pkg, String value) {
+        if (!allowed(pkg)||value == null || value.length() > 2048) return "";
         try {
             Uri u = Uri.parse(value);
             String host = u.getHost();
-            if (!"https".equals(u.getScheme()) || u.getUserInfo() != null || u.getPort() != -1) return "";
+            if("android.resource".equals(u.getScheme())&&pkg.equals(u.getAuthority()))return value;
+            if("content".equals(u.getScheme())&&u.getAuthority()!=null&&u.getUserInfo()==null){
+                android.content.pm.ProviderInfo p=ctx.getPackageManager().resolveContentProvider(u.getAuthority(),0);
+                if(p!=null&&pkg.equals(p.packageName))return value;
+            }
+            if (!"https".equals(u.getScheme()) || host==null || u.getUserInfo() != null || u.getPort() != -1) return "";
             if (YOUTUBE.equals(pkg) && ("i.ytimg.com".equals(host) || "img.youtube.com".equals(host))
-                    || LAMPA.equals(pkg) && "image.tmdb.org".equals(host)) return value;
+                    || LAMPA.equals(pkg) && "image.tmdb.org".equals(host)
+                    || providerIndex(pkg)==3 && "pic.rutube.ru".equals(host)
+                    || providerIndex(pkg)==2 && (host.endsWith(".userapi.com")||host.endsWith(".vkuser.net")||host.endsWith(".vkuservideo.net"))) return value;
         } catch (RuntimeException invalid) { }
         return "";
     }
-
     private static String bounded(String value, int max) {
         if (value == null) return "";
         String clean = value.replaceAll("[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069]", " ").trim();

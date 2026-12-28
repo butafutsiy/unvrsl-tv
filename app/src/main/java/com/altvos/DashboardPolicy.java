@@ -135,14 +135,66 @@ final class DashboardPolicy {
         if (!Double.isFinite(value) || value < 0) return "—";
         return String.format(Locale.ROOT, "%,." + digits + "f", value).replace(',', ' ').replace('.', ',');
     }
+    static final String[] NEWS_FEEDS = {
+        "https://habr.com/ru/rss/news/?fl=ru", "https://lenta.ru/rss/news",
+        "https://dtf.ru/rss", "https://vc.ru/rss"
+    };
+    static final String[] NEWS_SOURCES = {"Хабр", "Лента.ру", "DTF", "vc.ru"};
+    static int newsSource(int raw) { return raw>=0&&raw<NEWS_FEEDS.length?raw:0; }
+    static int nextNewsSource(int raw,int direction) {
+        return Math.floorMod(newsSource(raw)+(direction<0?-1:1),NEWS_FEEDS.length);
+    }
+    private static URI secureNewsUri(String raw) {
+        if(raw==null||raw.length()>1024)return null;
+        try {
+            URI uri=URI.create(raw);
+            String path=uri.getPath();
+            if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null
+                    ||(uri.getPort()!=-1&&uri.getPort()!=443)||path==null||path.isEmpty()
+                    ||path.indexOf('\\')>=0||path.indexOf('\0')>=0||!path.equals(uri.normalize().getPath()))return null;
+            // URI.normalize cannot remove percent-encoded traversal segments.
+            for(String segment:path.split("/",-1)) if(".".equals(segment)||"..".equals(segment))return null;
+            return uri;
+        }catch(RuntimeException malformed){return null;}
+    }
     static boolean allowedNewsLink(String raw) {return allowedNewsLink(raw,0);}
     static boolean allowedNewsLink(String raw,int source) {
-        try {
-            URI uri = URI.create(raw);
-            return "https".equalsIgnoreCase(uri.getScheme()) && (source==0?"habr.com":source==1?"lenta.ru":"").equalsIgnoreCase(uri.getHost())
-                && uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443)
-                && uri.getPath() != null && uri.normalize().getPath().startsWith(source==0?"/ru/":"/news/");
-        } catch (RuntimeException e) { return false; }
+        URI uri=secureNewsUri(raw);
+        if(uri==null)return false;
+        String host=uri.getHost(),path=uri.getPath();
+        switch(source) {
+            case 0:return "habr.com".equalsIgnoreCase(host)&&path.startsWith("/ru/");
+            case 1:return "lenta.ru".equalsIgnoreCase(host)&&path.startsWith("/news/");
+            case 2:case 3:return (source==2?"dtf.ru":"vc.ru").equalsIgnoreCase(host)
+                &&path.matches("/(?:[A-Za-z0-9_-]+/){1,3}[0-9]+(?:-[^/]+)?/?");
+            default:return false;
+        }
+    }
+    /** Only image origins actually used by each publisher's public RSS feed.
+     * Never follow arbitrary author URLs, third-party tracking hosts or redirects.
+     * The Osnova feed identifies a publisher CDN asset; request its small variant. */
+    static String newsImage(String raw,int source) {
+        URI uri=secureNewsUri(raw);
+        if(uri==null||uri.getRawQuery()!=null||uri.getRawFragment()!=null)return "";
+        String host=uri.getHost(),path=uri.getPath();
+        if(source==0&&"habrastorage.org".equalsIgnoreCase(host)&&!"/".equals(path))return uri.toASCIIString();
+        if(source==1&&"icdn.lenta.ru".equalsIgnoreCase(host)&&path.startsWith("/images/"))return uri.toASCIIString();
+        if((source==2||source==3)&&"leonardo.osnova.io".equalsIgnoreCase(host)
+                &&path.matches("/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?:/-/resize/[0-9]{1,4})?/?")) {
+            return "https://leonardo.osnova.io/"+path.split("/")[1]+"/-/resize/400/";
+        }
+        return "";
+    }
+    private static final java.util.regex.Pattern NEWS_IMG=java.util.regex.Pattern.compile(
+        "(?is)<img\\b[^>]{0,8192}?\\s+src\\s*=\\s*([\"'])([^<>]{1,1024}?)\\1");
+    static String newsDescriptionImage(String html,int source) {
+        if(html==null||html.length()>512*1024)return "";
+        java.util.regex.Matcher m=NEWS_IMG.matcher(html);
+        for(int i=0;i<8&&m.find();i++){
+            String image=newsImage(m.group(2).replace("&amp;","&").trim(),source);
+            if(!image.isEmpty())return image;
+        }
+        return "";
     }
     static int weatherMark(String condition) {
         switch (condition) {

@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 /** Each desktop keeps its own visual settings while the shared Dock and providers stay intact. */
 final class DesktopLayouts {
-    static final String[] NAMES={"Сбалансированный","Часы","Виджеты","Приложения"};
+    static final String[] NAMES={"Сбалансированный","Часы","Виджеты","Приложения","Медиа"};
     static final String[] CLOCK_SIZES={"Маленькие","Средние","Большие","Очень большие"};
     private final LauncherActivity host;
     private final SharedPreferences prefs;
@@ -21,7 +21,7 @@ final class DesktopLayouts {
         this.host=host;
         prefs=host.getSharedPreferences("unvrsl_dashboard_v1",0);
     }
-    int current(){return Math.max(0,Math.min(3,prefs.getInt("desktop_layout",0)));}
+    int current(){return Math.max(0,Math.min(NAMES.length-1,prefs.getInt("desktop_layout",0)));}
     boolean titleEnabled(){return prefs.getBoolean("desktop_dock_title",true);}
     boolean titleToggle(){prefs.edit().putBoolean("desktop_dock_title",!titleEnabled()).apply();return true;}
     String selected(){return selected;}
@@ -47,7 +47,7 @@ final class DesktopLayouts {
         stage.put(true,"show_clock_date",true);
         stage.put(true,"clock_position",target>=2?8:0);
         stage.put(true,"clock_size",target==1?3:target>=2?0:1);
-        stage.put(false,"clock",true);
+        stage.put(false,"clock",target!=4);
         stage.put(true,"grid_preset",target==2?5:0);
         stage.put(true,"grid_cells",target==2?"spotify=16,vpn=2,rates=3,notes=6,weather=7":"");
     }
@@ -81,12 +81,12 @@ final class DesktopLayouts {
     DeviceSettings.Row[] rows(){
         List<DeviceSettings.Row> rows=new ArrayList<>();
         for(int i=0;i<NAMES.length;i++)rows.add(row(NAMES[i],i==current()?"✓":"","desktop:"+i));
-        rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"desktop:clockSize"));
+        rows.add(row(current()==4?"Настройки рекомендаций":"Размер часов",current()==4?"":CLOCK_SIZES[clockSize()],current()==4?"page:widgets-media":"desktop:clockSize"));
         String favorites=host.favoritePackages();
         int pinned=favorites.isEmpty()||favorites.equals("-")?0:favorites.split("\n").length;
         rows.add(row("Избранное",pinned+" / "+CataloguePersistence.CAPACITY,"desktop:favorites"));
         rows.add(row("Название приложения над доком",titleEnabled()?"Вкл.":"Выкл.","desktop:title"));
-        rows.add(row("Редактировать рабочий стол","","editor:begin"));
+        if(current()!=4)rows.add(row("Редактировать рабочий стол","","editor:begin"));
         rows.add(row("Настройки Dock","","page:home"));
         rows.add(row("Макеты и сохранённые копии","","page:widgets-layout"));
         return rows.toArray(new DeviceSettings.Row[0]);
@@ -143,13 +143,13 @@ final class DesktopLayouts {
                 return true;
             }
             if(op.equals("select")){
-                if(current()==1||current()==3){selected="clock";return true;}
+                if(current()==1||current()>=3){selected="clock";return true;}
                 List<String> ids=new ArrayList<>(DashboardPolicy.IDS);
                 ids.add("clock");
                 selected=ids.get(Math.floorMod(ids.indexOf(selected)+(dir<0?-1:1),ids.size()));
                 return true;
             }
-            if(selected.equals("clock")||current()==1||current()==3)return false;
+            if(selected.equals("clock")||current()==1||current()>=3)return false;
             DashboardWidgets widgets=host.dashboard();
             List<String> ids=widgets.visibleIds();
             if(op.equals("toggle")){
