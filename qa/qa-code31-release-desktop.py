@@ -142,15 +142,19 @@ def migration():
     frame("30-before-upgrade")
     baseline_id = identity()
     req("Success" in run("adb", "install", "-r", APK).decode(), "Signed replacement failed")
-    launch()
     req("versionCode=31" in shell("dumpsys", "package", PKG), "Wrong installed candidate version")
-    frame("31-after-upgrade", 3)
     req(identity() == baseline_id, "Package UID or first install time changed")
     for _ in range(15):
         if current_home() == ALIAS:
             break
         time.sleep(1)
     req(current_home() == ALIAS, "Preferred HOME was lost after migration")
+    # Use the same entry point as the TV remote after the package replacement.
+    # Do not set or repair the default HOME after installing the candidate.
+    adb_short("shell","input","keyevent","KEYCODE_HOME",timeout=10)
+    wait_fg(PKG)
+    frame("31-after-upgrade", 3)
+    req(current_home() == ALIAS, "Preferred HOME changed when returning home")
     req(read_prefs(DASH).get("note") == NOTE, "Note lost")
     req(read_prefs(LAUNCHER).get("favorites") == favorites, "Favorites lost")
     req(read_prefs(LAUNCHER).get("wall") == "false", "Explicit wallpaper choice lost")
@@ -306,9 +310,16 @@ def calendar_and_media_smoke():
             im=frame(name,2,(w,h))
             month=months[int(shell("date","+%m"))-1]
             day=str(int(shell("date","+%d")))
-            calendar_text=ocr_img(im.crop(bounds(calendar,w,h,True)),name+"-calendar",psm="6")
+            calendar_crop = im.crop(bounds(calendar,w,h,True))
+            calendar_text = ocr_img(calendar_crop,name+"-calendar",psm="6")
             assert_text(calendar_text,month)
-            req(re.search(r"(?<!\\d)"+day+r"(?!\\d)",calendar_text) is not None,"Current calendar date missing: "+calendar_text)
+            cw,ch = calendar_crop.size
+            day_crop = calendar_crop.crop((0,round(ch*.23),cw,round(ch*.71)))
+            day_path = OUT / (name+"-calendar-day.ocr.png")
+            day_crop.save(day_path)
+            observed_day = run("tesseract",day_path,"stdout","-l","eng","--psm","7",
+                               "-c","tessedit_char_whitelist=0123456789").decode().strip()
+            req(observed_day == day,f"Current calendar date missing: expected {day}, OCR {observed_day!r}")
             media_crop = im.crop(bounds(media,w,h))
             # The brand names are Latin. Mixed OCR may turn LAMPA into Cyrillic.
             brands = ocr_img(media_crop, name+"-media-brands", lang="eng", psm="6")
