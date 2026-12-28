@@ -283,7 +283,7 @@ export component Dashboard inherits Rectangle {
             }
         }
         if card.id!="calendar": WidgetCopy {
-            x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:max(0px,parent.width - 2*parent.card-pad - (parent.transport && !parent.tall || card.id=="vpn" && card.controls==1 && !root.editing-grid ? root.u*0.60 : 0px));height:root.u*0.33*parent.copy-scale;
+            x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:max(0px,parent.width - 2*parent.card-pad - ((parent.transport && !parent.tall) || (card.id=="vpn" && card.controls==1 && !root.editing-grid) ? root.u*0.60 : 0px));height:root.u*0.33*parent.copy-scale;
             copy:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.238:0.26);type-weight:620;
         }
         if self.has-art: Rectangle {
