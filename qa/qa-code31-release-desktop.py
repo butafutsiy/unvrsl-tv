@@ -16,6 +16,30 @@ BASE30 = Path(os.environ["QA_BASE30"])
 SHA30 = "015ed6a1f9d4515a274f5abfdb0c35e9cac0a12b1650d58fb84bf35346882b7f"
 NOTE = "ReleaseUpgradeNote31"
 
+def launch():
+    # Request the activity without blocking on Activity Manager's launch waiter.
+    # Require the launcher to actually resume before taking any screenshots.
+    output = adb_short("shell", "am", "start", "-n", ALIAS, timeout=30).decode()
+    req("Error" not in output and "Exception" not in output, output)
+    for _ in range(35):
+        activities = adb_short("shell", "dumpsys", "activity", "activities", timeout=10).decode()
+        if any(PKG + "/" in line for line in activities.splitlines()
+               if "mResumedActivity:" in line or "topResumedActivity=" in line):
+            return
+        time.sleep(.8)
+    raise RuntimeError("Launcher did not resume after am start: " + output)
+
+def save_failure_diagnostics():
+    commands = {
+        "failure-activities.txt": ("shell", "dumpsys", "activity", "activities"),
+        "failure-logcat.txt": ("logcat", "-d", "-t", "1500"),
+    }
+    for filename, command in commands.items():
+        try:
+            (OUT / filename).write_bytes(adb_short(*command, timeout=8))
+        except (sp.SubprocessError, OSError) as exc:
+            print(f"Could not capture {filename}: {exc}")
+
 def press(symbol, count=1, pause=.32):
     for _ in range(count):
         key(symbol, pause)
@@ -285,10 +309,13 @@ def calendar_and_media_smoke():
             calendar_text=ocr_img(im.crop(bounds(calendar,w,h,True)),name+"-calendar",psm="6")
             assert_text(calendar_text,month)
             req(re.search(r"(?<!\\d)"+day+r"(?!\\d)",calendar_text) is not None,"Current calendar date missing: "+calendar_text)
-            media_text=ocr_img(im.crop(bounds(media,w,h)),name+"-media",psm="6")
-            assert_text(media_text,"youtube")
-            assert_text(media_text,"lampa")
-            assert_text(media_text,"доступ")
+            media_crop = im.crop(bounds(media,w,h))
+            # The brand names are Latin. Mixed OCR may turn LAMPA into Cyrillic.
+            brands = ocr_img(media_crop, name+"-media-brands", lang="eng", psm="6")
+            assert_text(brands,"youtube")
+            assert_text(brands,"lampa")
+            access = ocr_img(media_crop, name+"-media-access", psm="6")
+            assert_text(access,"доступ")
     # Start on the dock after process launch. Verify the actual media
     # destination is reachable with the remote, not just drawn in a screenshot.
     press("DPAD_UP")
@@ -327,4 +354,8 @@ def main():
         "pss_kib":geometry,"home":current_home()}, indent=2))
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        save_failure_diagnostics()
+        raise
