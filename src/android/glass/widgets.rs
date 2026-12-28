@@ -7,6 +7,12 @@ use slint::{BorrowedOpenGLTextureBuilder, Model, ModelRc, VecModel};
 
 pub(super) const SIZE: [i32; 2] = [384, 180];
 
+// Reduce only sampled optical textures; the UI, lettering and focus remain
+// at native screen resolution. No per-frame quality oscillation.
+fn budget_size([w,h]:[i32;2],economy:bool)->[i32;2] {
+    if economy {[(w*2/3).max(1),(h*2/3).max(1)]} else {[w,h]}
+}
+
 /// Do not compile a frost pipeline during startup or while Home is hidden.
 /// A persisted frost preference also waits for its first stationary visible card.
 pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
@@ -19,7 +25,7 @@ pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
 #[derive(Default)]
 pub(super) struct WidgetGlass {
     textures: Vec<(glow::Texture,[i32;2])>,
-    last: Option<(Scene,usize,bool,u16,i32,i32,i32,i32,[i32;5],bool,bool)>,
+    last: Option<(Scene,usize,bool,u16,i32,i32,i32,i32,[i32;5],bool,bool,bool)>,
     failed: bool,
 }
 
@@ -46,7 +52,7 @@ impl WidgetGlass {
         // at rest and use ordinary mask until the first material is ready.
         let count = ui.get_dashboard_cards().row_count();
         let clock = ui.get_enable_clock() && ui.get_center_clock();
-        if !ui.get_active() || !ui.get_enable_glass() || count == 0 || count > 5 {
+        if !ui.get_active() || !ui.get_enable_glass() || count == 0 || count > 5 || scene.size.iter().any(|&v|v<=0) {
             self.clear(gl, ui); return;
         }
         // Hidden Home (CC/settings/library) does not paint these images. Keep
@@ -69,20 +75,21 @@ impl WidgetGlass {
         }
         let editing=ui.get_desktop_editing();
         let widget_desktop=ui.get_desktop_layout()==2;
-        let key=(scene,count,clock,mask,alignment,style,preset,position,slots,editing,widget_desktop);
+        let economy=ui.get_glass_economy();
+        let key=(scene,count,clock,mask,alignment,style,preset,position,slots,editing,widget_desktop,economy);
         if self.last==Some(key) { return; }
         let crops=if preset!=0 {
             crate::widget_geometry::widget_grid_crops_in_workspace(scene.size[0],scene.size[1],&slots[..count],position,ui.get_enable_clock(),editing,widget_desktop)
         }else {crate::widget_geometry::widget_crops_in_workspace(scene.size[0],scene.size[1],count,clock,mask as u8,alignment,editing)};
-        if crops.len()!=count { self.clear(gl,ui); return; }
+        if crops.len()!=count || crops.iter().any(|crop|crop.iter().any(|v|!v.is_finite())||crop[2]<=0.||crop[3]<=0.) { self.clear(gl,ui); return; }
         // Preserve the original texture size by default; wide cards receive
         // enough horizontal samples without exceeding 576×180 per card.
         let sizes=crops.iter().map(|crop|{
-            if preset==0&&mask==0 {return SIZE;}
+            if preset==0&&mask==0 {return budget_size(SIZE,economy);}
             let aspect=(crop[2]*scene.size[0] as f32)/(crop[3]*scene.size[1] as f32);
             let height=if preset==0{180}else{224};
             let width=((aspect*height as f32/32.).round() as i32*32).clamp(192,576);
-            [width,height]
+            budget_size([width,height],economy)
         }).collect::<Vec<_>>();
         let allocate=self.textures.len()!=count||self.textures.iter().zip(&sizes).any(|((_,old),new)|old!=new);
         if allocate { self.clear(gl,ui); }
@@ -118,8 +125,9 @@ const SIDE_SIZE: [i32; 2] = [480, 560];
 #[derive(Default)]
 pub(super) struct TrayGlass {
     texture: Option<glow::Texture>,
-    last: Option<(Scene,bool)>,
+    last: Option<(Scene,bool,bool)>,
     side: bool,
+    economy: bool,
     failed: bool,
 }
 
@@ -149,12 +157,13 @@ impl TrayGlass {
         if !ui.get_active() || !ui.get_enable_glass() || !(side || preview) {
             self.clear(gl,ui);return;
         }
-        if self.side!=side {self.clear(gl,ui);self.side=side;}
+        let economy=ui.get_glass_economy();
+        if self.side!=side || self.economy!=economy {self.clear(gl,ui);self.side=side;self.economy=economy;}
         if scene.entrance != 1. || scene.frame != 0 {self.clear(gl,ui);return;}
         if self.failed { return; }
         scene.top=0.;scene.width=0.;scene.height=0.;
-        if self.last==Some((scene,side)) { return; }
-        let size=if side {SIDE_SIZE}else{TRAY_SIZE};
+        if self.last==Some((scene,side,economy)) { return; }
+        let size=budget_size(if side {SIDE_SIZE}else{TRAY_SIZE},economy);
         let [w,h]=scene.size;
         let crop=if side && w>0 && h>0 {
             let (w,h)=(w as f32,h as f32);
@@ -183,6 +192,6 @@ impl TrayGlass {
                 if side {ui.set_side_glass(image);} else {ui.set_preview_tray_glass(image);}
             }
         }
-        self.last=Some((scene,side));
+        self.last=Some((scene,side,economy));
     }
 }

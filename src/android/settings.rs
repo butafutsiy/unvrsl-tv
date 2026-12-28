@@ -66,6 +66,7 @@ impl Android {
         ui.set_dock_label_mode((motion & 3).min(2));
         ui.set_dock_scale_step(((motion >> 2) & 7).min(4));
         ui.set_motion_fast(motion & 32 != 0);
+        ui.set_glass_economy(motion & (1 << 19) != 0);
         let style=((motion >> 6) & 7).min(6);
         if ui.get_avatar_style()!=style {
             ui.set_avatar_style(style);
@@ -415,7 +416,7 @@ impl State {
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
             || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"
-                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:labels"|"motion:scale"|"motion:mode"|"motion:avatar"|"motion:shape");
+                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:labels"|"motion:scale"|"motion:mode"|"motion:quality"|"motion:avatar"|"motion:shape");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);

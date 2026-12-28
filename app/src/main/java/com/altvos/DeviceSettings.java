@@ -44,6 +44,7 @@ final class DeviceSettings {
     private final LauncherActivity host;
     private final SharedPreferences prefs;
     private final AudioManager audio;
+    private final boolean constrainedGraphics;
     private final ArrayList<Row> rows = new ArrayList<>();
     private static final String VENDOR = "com.slimbox.tv.settings";
     private static final String[] FLAGS = {"shelf", "glass", "zoom", "clock", "youtube"};
@@ -52,6 +53,18 @@ final class DeviceSettings {
         this.host = host;
         prefs = host.getSharedPreferences("unvrsl_altvos_v040", Activity.MODE_PRIVATE);
         audio = host.getSystemService(AudioManager.class);
+        constrainedGraphics = constrainedGraphics(host);
+    }
+
+    // Read once per settings instance, not on the rendering or input path.
+    private static boolean constrainedGraphics(Activity host) {
+        ActivityManager manager=host.getSystemService(ActivityManager.class);
+        if(manager==null)return false;
+        try {
+            ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(memory);
+            return manager.isLowRamDevice() || (memory.totalMem>0 && memory.totalMem<=2500L*1024*1024);
+        }catch(RuntimeException unavailable){return false;}
     }
 
     int flags() {
@@ -69,12 +82,14 @@ final class DeviceSettings {
         return MotionPolicy.snapshot(motionValue(MotionPolicy.LABELS),motionValue(MotionPolicy.ZOOM),
                 motionValue(MotionPolicy.MODE),motionValue(MotionPolicy.AVATAR),motionValue(MotionPolicy.SHAPE))
                 | (motionValue(MotionPolicy.ICONS)<<16)
-                | MotionPolicy.dockFlags(motionValue(MotionPolicy.SIZE),motionValue(MotionPolicy.GAP),motionValue(MotionPolicy.OFFSET));
+                | MotionPolicy.dockFlags(motionValue(MotionPolicy.SIZE),motionValue(MotionPolicy.GAP),motionValue(MotionPolicy.OFFSET))
+                | MotionPolicy.qualityFlags(motionValue(MotionPolicy.QUALITY),constrainedGraphics);
     }
     private void motion(String title,String action){
         String key=MotionPolicy.key(action);
         int value=motionValue(key);
         String label=MotionPolicy.label(key,value);
+        if(key.equals(MotionPolicy.QUALITY))label=value==0?(constrainedGraphics?"Авто · экономия":"Авто · качество"):value==1?"Экономия":"Максимум";
         if(key.equals(MotionPolicy.ZOOM)&&!host.appearance().bool(false,"zoom",true))label="Выкл. · "+label;
         if(key.equals(MotionPolicy.AVATAR)&&value==MotionPolicy.PHONE_AVATAR&&!host.hasPhoneAvatar())label+=" · не загружено";
         add(title,label,action);
@@ -289,6 +304,7 @@ final class DeviceSettings {
                 motion("Масштаб при выборе", "motion:scale");
                 motion("Подписи над плитками", "motion:labels");
                 motion("Режим анимации", "motion:mode");
+                motion("Качество стекла", "motion:quality");
                 motion("Размер плиток Dock","motion:dockSize");
                 motion("Интервал Dock","motion:dockGap");
                 motion("Положение Dock","motion:dockOffset");

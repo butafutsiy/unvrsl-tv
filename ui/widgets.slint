@@ -34,6 +34,7 @@ export component Dashboard inherits Rectangle {
     in property <[image]> glass;
     in property <image> spotify-artwork;
     in property <bool> glass-enabled:true;
+    in property <bool> fast-motion:false;
     in property <bool> adaptive-ink:false;
     in property <bool> auto-ink:true;
     in property <[bool]> dark-inks;
@@ -183,14 +184,14 @@ export component Dashboard inherits Rectangle {
     for card[i] in root.cards: Rectangle {
         property <bool> current:i==root.selected;
         property <float> focus-level:current?1:0;
-        animate focus-level { duration:155ms; easing:ease-out; }
+        animate focus-level { duration:root.fast-motion ? 90ms : 155ms; easing:ease-out; }
         property <length> base-width:root.grid-active?root.grid-cell-width*root.span-x(i)+root.grid-gap*(root.span-x(i)-1):root.card-width*root.weight(i);
         property <length> base-height:root.grid-active?root.grid-cell-height*root.span-y(i)+root.grid-gap*(root.span-y(i)-1):root.card-height;
         property <bool> compact-card:root.grid-active?base-width<root.u*3.0:root.compact(i);
         property <length> card-pad:compact-card?root.u*0.17:root.u*0.23;
         // Keep focus growth smaller than the available gap, even if adjacent
         // wide cards cross-fade focus at the same time.
-        property <float> scale:1 + min(0.045,root.u*0.162/max(1px,max(base-width,base-height)))*focus-level;
+        property <float> scale:1 + min(root.fast-motion?0.022:0.038,root.u*0.162/max(1px,max(base-width,base-height)))*focus-level;
         property <bool> local-dark:root.auto-ink && root.adaptive-ink && i<root.dark-inks.length ? root.dark-inks[i] : root.global-dark;
         property <color> ink:local-dark?#17242d:#ffffffed;
         property <color> secondary:local-dark?#34434c:#ffffffdf;
@@ -238,11 +239,11 @@ export component Dashboard inherits Rectangle {
             border-radius:root.u*(root.grid-active?0.26:0.31);
             border-width:max(1px,root.u*0.006);
             border-color:#ffffff30;
-            background:parent.local-dark?#ffffff32:(root.glass-style==2?#12171f29:#12171f50);
+            background:parent.local-dark?#ffffff36:(root.glass-style==2?#12171f29:#12171f45);
         }
         if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}
         WidgetCopy {
-            x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:parent.width - 2*parent.card-pad;height:root.u*0.33*parent.copy-scale;
+            x:parent.card-pad;y:root.u*0.17*parent.copy-scale;width:max(0px,parent.width - 2*parent.card-pad - (parent.transport && !parent.tall || card.id=="vpn" && card.controls==1 && !root.editing-grid ? root.u*0.60 : 0px));height:root.u*0.33*parent.copy-scale;
             copy:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.238:0.26);type-weight:620;
         }
         if self.has-art: Rectangle {

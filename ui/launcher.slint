@@ -319,6 +319,7 @@ export component Launcher inherits Window {
     in-out property <bool> check-wall:true;
     Timer { running:root.active && root.loading-wall; interval:300ms; triggered()=>{root.check-wall=true;root.frame();} }
     in property <bool> enable-glass:true;
+    in property <bool> glass-economy:false;
     in property <bool> enable-zoom:true;
     in property <int> dock-label-mode:1;
     in property <int> dock-scale-step:2;
@@ -1140,11 +1141,12 @@ export component Launcher inherits Window {
     if root.dashboard-visible: Dashboard {
         x:0px;y:root.unit*1.10;width:root.desktop-editing?root.unit*10.15:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
         desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
+        fast-motion:root.motion-fast || root.glass-economy;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
         forecast-strip:root.forecast-strip;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         minutes:root.clock-minutes;date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.desktop-editing?root.editor-card:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
-        choose(i)=>{if root.settings-title=="" {root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}}
+        choose(i)=>{if root.settings-title=="" && i>=0 && i<root.dashboard-cards.length {root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}}
         playback(action)=>{if root.settings-title=="" {root.spotify-playback(action);}}
     }
     dock := Image {

@@ -6,7 +6,7 @@ public final class MotionPolicyTest {
                 "compatibility: focused labels and gentle zoom");
         check(MotionPolicy.value(MotionPolicy.ZOOM,99)==2&&MotionPolicy.value(MotionPolicy.AVATAR,-1)==0,
                 "invalid saved values bounded");
-        for(String action:new String[]{"motion:icons","motion:dockGap","motion:dockSize","motion:dockOffset","motion:labels","motion:scale","motion:mode","motion:avatar","motion:shape"}){
+        for(String action:new String[]{"motion:icons","motion:dockGap","motion:dockSize","motion:dockOffset","motion:labels","motion:scale","motion:mode","motion:quality","motion:avatar","motion:shape"}){
             String key=MotionPolicy.key(action);
             check(MotionPolicy.actionAllowed(action)&&MotionPolicy.allowed(key),"action/allowlist "+action);
             for (int i=0;i<50;i++){
@@ -24,12 +24,17 @@ public final class MotionPolicyTest {
             int flags=MotionPolicy.dockFlags(size,gap,offset);
             check((flags&1023)==0&&((flags>>10)&3)==size&&((flags>>12)&3)==gap&&((flags>>14)&3)==offset,"dock preferences");
         }
+        check(MotionPolicy.qualityFlags(0,true)==(1<<19)&&MotionPolicy.qualityFlags(0,false)==0,"auto device budget");
+        check(MotionPolicy.qualityFlags(1,false)==(1<<19)&&MotionPolicy.qualityFlags(2,true)==0,"manual graphics overrides");
+        check(MotionPolicy.qualityFlags(99,true)==(1<<19),"invalid quality falls back to auto");
         PreviewValues p=new PreviewValues();p.begin();
+        check(PreviewValues.actionAllowed("motion:quality")&&p.put(false,MotionPolicy.QUALITY,1),"quality preview");
         check(PreviewValues.allowed(false,MotionPolicy.LABELS)&&PreviewValues.actionAllowed("motion:labels"),"transactional motion action");
         check(p.put(false,MotionPolicy.LABELS,2)&&p.put(false,MotionPolicy.AVATAR,4),"transaction stages choices");
         check((int)p.get(false,MotionPolicy.LABELS,1)==2 && (int)p.get(false,MotionPolicy.AVATAR,0)==4,"draft values");
         check(!PreviewValues.actionAllowed("motion:avatarReset")&&!p.put(false,"phone-avatar.jpg",true),"photo delete/import forbidden in preview");
         p.cancel();
+        check((int)p.get(false,MotionPolicy.QUALITY,0)==0,"quality cancel");
         check((int)p.get(false,MotionPolicy.LABELS,1)==1&&(int)p.get(false,MotionPolicy.AVATAR,0)==0&&p.changes(false).isEmpty(),"Cancel preserves photo and labels");
         System.out.println("Motion/labels/avatar snapshot and preview assertions passed");
     }

@@ -17,12 +17,12 @@ component LayoutPreview inherits Rectangle {
         x:(parent.width - self.width)/2;y:root.u*(root.mode==1?0.22:0.13);
         border-radius:self.height/2;background:#ffffffc0;
     }
-    for i in [0,1,2,3,4,5]: Rectangle {
+    for i in [0,1,2,3,4,5,6,7,8,9]: Rectangle {
         visible:root.mode==0?i<4:root.mode==2?i<5:root.mode==3;
-        width:parent.width*(root.mode==2&&i==0?0.29:root.mode==0?0.16:0.17);
+        width:parent.width*(root.mode==2&&i==0?0.34:root.mode==0?0.16:root.mode==3?0.14:0.17);
         height:root.u*(root.mode==2&&i==0?0.24:0.10);
-        x:parent.width*(root.mode==0?0.13+0.185*i:root.mode==2?(i==0?0.10:0.46+0.21*mod(i - 1,2)):0.19+0.22*mod(i,3));
-        y:root.u*(0.23 + (root.mode==2?floor(max(0,i - 1)/2)*0.14:root.mode==3?floor(i/3)*0.13:0.07));
+        x:parent.width*(root.mode==0?0.13+0.185*i:root.mode==2?(i==0?0.10:0.48+0.21*mod(i - 1,2)):0.11+0.16*mod(i,5));
+        y:root.u*(0.23 + (root.mode==2?floor(max(0,i - 1)/2)*0.14:root.mode==3?floor(i/5)*0.13:0.07));
         border-radius:root.u*0.026;background:#ffffff65;
     }
     Rectangle {
@@ -57,7 +57,7 @@ export component Preferences inherits Rectangle {
     property <bool> editor:section=="desktop-editor";
     property <bool> footer:editor && rows.length>=2 && rows[rows.length - 1].action=="editor:cancel";
     property <int> size-count:editor && rows.length>1 && rows[1].action=="editor:size:0"
-        ? (rows[2].action=="editor:size:1" ? (rows[3].action=="editor:size:2" ? 3 : 2) : 1) : 0;
+        ? (rows.length>2 && rows[2].action=="editor:size:1" ? (rows.length>3 && rows[3].action=="editor:size:2" ? 3 : 2) : 1) : 0;
     property <int> compressed:max(0,size-count - 1);
     property <length> size-extra:size-count>0 ? u*0.37 : 0px;
     property <length> footer-height:footer?u*1.14:0px;
@@ -78,7 +78,7 @@ export component Preferences inherits Rectangle {
     border-radius:u*0.23;
     clip:true;
     if root.optical: Image {source:root.glass;width:parent.width;height:parent.height;image-fit:fill;}
-    if root.optical: Rectangle {background:@linear-gradient(165deg,#141b28ad,#0b111989 80%,#0b11199c);}
+    if root.optical: Rectangle {background:@linear-gradient(165deg,#1822319f,#10172279 80%,#10172293);}
     if root.tabs: Rectangle {
         x:root.u*0.18;y:root.u*0.18;width:parent.width - root.u*0.36;height:root.u*0.52;
         border-radius:root.u*0.12;background:#ffffff14;border-color:#ffffff24;border-width:1px;
@@ -97,14 +97,14 @@ export component Preferences inherits Rectangle {
     if root.desktop: Rectangle {
         x:root.u*0.20;y:root.u*0.77;width:parent.width - 2*self.x;height:root.u*0.95;
         for i in [0,1,2,3]: LayoutPreview {
-            mode:i;u:root.u;current:i==root.selected;checked:root.rows[i].value=="✓";
+            mode:i;u:root.u;current:i==root.selected;checked:i<root.rows.length && root.rows[i].value=="✓";
             width:(parent.width - root.u*0.24)/4;height:root.u*0.66;
             x:i*(self.width + root.u*0.08);y:0px;
             TouchArea {clicked=>{root.choose(i);}}
         }
         Text {
             x:0px;y:root.u*0.68;width:parent.width;height:root.u*0.26;
-            text:root.rows[root.selected<4?root.selected:root.active-desktop].label;
+            text:root.rows.length>=4?root.rows[root.selected>=0&&root.selected<4?root.selected:clamp(root.active-desktop,0,3)].label:"";
             font-size:root.u*0.19;color:#ffffffda;horizontal-alignment:center;vertical-alignment:center;
         }
     }
@@ -135,9 +135,9 @@ export component Preferences inherits Rectangle {
             height:root.row-height - root.u*0.04 + (self.size-card ? root.size-extra : 0px);
             property <bool> focused:i==root.selected;
             border-width:focused?max(1px,root.u*0.014):1px;
-            border-color:focused?white:#ffffff1a;
+            border-color:focused?white:#ffffff12;
             border-radius:root.u*0.09;
-            background:focused?(root.pressed?#ffffff44:#ffffff28):#ffffff08;
+            background:focused?(root.pressed?#ffffff42:#ffffff24):#ffffff04;
             property <int> symbol:!root.launcher?-1:row.action=="page:desktop"?0:row.action=="page:widgets"?1
                 :row.action=="page:widgets-clock"?2:row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
             if self.symbol>=0: Path {
@@ -188,7 +188,7 @@ export component Preferences inherits Rectangle {
             y:i*root.row-height;width:parent.width;height:root.row-height - root.u*0.04;
             border-radius:root.u*0.09;border-color:focused?white:#ffffff32;
             border-width:focused?max(1px,root.u*0.014):1px;
-            background:focused?#ffffff38:i==0?#ffffff21:#ffffff0b;
+            background:focused?#ffffff38:i==0?#ffffff1c:#ffffff06;
             Text {text:label;color:white;font-size:root.u*0.235;font-weight:650;
                 horizontal-alignment:center;vertical-alignment:center;}
             TouchArea {clicked=>{root.choose(parent.index);}}
