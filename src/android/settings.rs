@@ -66,12 +66,6 @@ impl Android {
         ui.set_dock_scale_step(((motion >> 2) & 7).min(4));
         ui.set_motion_fast(motion & 32 != 0);
         ui.set_glass_economy(motion & (1 << 19) != 0);
-        let style=((motion >> 6) & 7).min(6);
-        if ui.get_avatar_style()!=style {
-            ui.set_avatar_style(style);
-            self.avatar(ui);
-        }
-        ui.set_avatar_shape((motion >> 9) & 1);
         ui.set_dock_size_step(((motion >> 10) & 3).min(2));
         ui.set_dock_gap_step(((motion >> 12) & 3).min(2));
         ui.set_icon_style(((motion >> 16) & 7).min(4));
@@ -245,7 +239,7 @@ impl State {
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
             || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"|"widget:mediaMode"
-                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:scale"|"motion:mode"|"motion:quality"|"motion:avatar"|"motion:shape");
+                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:scale"|"motion:mode"|"motion:quality");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);
@@ -322,9 +316,6 @@ impl State {
                 if row.action.starts_with("widget:") || row.action.starts_with("desktop:") {
                     self.android.refresh_dashboard(ui);
                     self.sync_focus_inner(ui,true);
-                }
-                if row.action == "toggle:photo" || row.action == "motion:avatarReset" {
-                    self.android.avatar(ui);
                 }
                 self.show_page(ui, index);
             }

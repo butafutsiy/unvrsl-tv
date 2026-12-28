@@ -374,11 +374,6 @@ final class DeviceSettings {
             case "look":
                 page("Обои", "wall");
                 toggle("Стеклянный Dock", "glass");
-                motion("Аватар", "motion:avatar");
-                motion("Форма аватара", "motion:shape");
-                if(host.hasPhoneAvatar()) add("Удалить фото с телефона", "", "motion:avatarReset");
-                add("Фото профиля Android", on(prefs.getBoolean("photo", false)
-                        && host.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED), "toggle:photo");
                 break;
             case "media":
                 Display.Mode mode = host.getWindowManager().getDefaultDisplay().getMode();

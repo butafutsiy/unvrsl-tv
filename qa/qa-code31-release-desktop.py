@@ -168,6 +168,7 @@ def choose_wallpaper():
     press("DPAD_CENTER", pause=1.6)
     flags = read_prefs(LAUNCHER)
     req(flags.get("baikal") == "true" and flags.get("wall") == "true", "Bundled wallpaper not selected")
+    frame("wallpaper-selected-check")
     press("BACK", 2, pause=.5)
     frame("baikal-wallpaper", 3)
 

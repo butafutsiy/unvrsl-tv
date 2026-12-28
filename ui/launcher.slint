@@ -6,7 +6,7 @@ import {SetupScreen} from "setup.slint";
 import {Preferences, SettingRow, SettingsPage} from "settings.slint";
 export {SettingRow, Lens}
 import {AppMenu} from "app-menu.slint";
-import {Controls, Avatar, Lens, Symbol} from "controls.slint";
+import {Controls, Lens, Symbol} from "controls.slint";
 export struct Story {
     section:string,link:string,video:string,title: string, image: image, continuation: bool, detail: string,
     progress: float, left: color, right: color,
@@ -264,7 +264,6 @@ export component Launcher inherits Window {
     in property <bool> profile-focused;
     in property <string> clock;
     in property <string> today;
-    in property <image> avatar;
     in property <bool> parental;
     // Wait until Android can show the first frame. Cold shader compilation
     // and surface creation can take longer than the entire transition.
@@ -309,8 +308,6 @@ export component Launcher inherits Window {
     in property <bool> enable-zoom:true;
     in property <int> dock-scale-step:2;
     in property <bool> motion-fast:false;
-    in property <int> avatar-style:0;
-    in property <int> avatar-shape:0;
     in property <bool> enable-clock:true;
     in property <bool> enable-youtube:true;
     in property <int> desktop-layout;
@@ -425,7 +422,7 @@ export component Launcher inherits Window {
     property <bool> panel-ready: optics-ready || es2-panel-ready;
     out property <float> clock-focus: render-profile && !vpn-top-selected ? 1 : 0;
     animate clock-focus {duration:155ms;easing:ease-out;}
-    // Size steps alter only the clock. Avatar-only pill remains unchanged.
+    // Size steps alter only the clock. The settings button keeps its footprint.
     property <float> status-clock-scale: top-right-clock ? 0.82 + 0.09*clamp(dashboard-clock-size,0,4) : 1;
     out property <float> clock-height: 0.49*status-clock-scale + 0.05*clock-focus;
     out property <float> clock-width: top-right-clock ? max(clock-height*2.62,measure.preferred-width/100px*clock-height + clock-height*1.56) : clock-height;
@@ -1331,10 +1328,11 @@ export component Launcher inherits Window {
             font-size:parent.height*0.43;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.status-tracking*parent.height;
             color:((root.render-profile && !root.vpn-top-selected) || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
         }
-        Avatar {
-            photo:root.avatar;style:root.avatar-style;shape:root.avatar-shape;
-            height:parent.height*0.84;width:self.height;
-            x:parent.width - self.width - parent.height*0.08;y:parent.height*0.08;
+        Symbol {
+            action:18;ink:time.color;
+            width:parent.height*0.57;height:self.width;
+            x:parent.width - self.width - parent.height*0.21;y:(parent.height - self.height)/2;
+            stroke-width:1.75px;stroke-line-cap:round;stroke-line-join:round;
         }
         TouchArea { clicked => { root.widget-index=-1; root.open-profile(); } }
     }
@@ -1417,7 +1415,7 @@ export component Launcher inherits Window {
                 }
                 Controls {
                     width:parent.width;height:parent.height;
-                    masks:root.masks;today:root.today;avatar:root.avatar;parental:root.parental;
+                    masks:root.masks;today:root.today;parental:root.parental;
                     u:root.unit;clock:root.clock;network:root.network;vpn-status:root.vpn-status;
                     selected:root.optics-ready ? root.last-panel : root.sheet-focus;
                     compact:root.optics-ready;optics:root.panel-ready;lenses:root.lenses;tint:root.tint;

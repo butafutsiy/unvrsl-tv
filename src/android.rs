@@ -179,24 +179,6 @@ impl Android {
         })
     }
 
-    fn avatar(&self, ui: &Launcher) {
-        let photo = self.call(|env, a| {
-            let pixels = JIntArray::from(env.call_method(a, "profilePhoto", "()[I", &[])?.l()?);
-            if pixels.is_null() || env.get_array_length(&pixels)? != 96 * 96 {
-                return Ok(Image::default());
-            }
-            let mut data = vec![0; 96 * 96];
-            env.get_int_array_region(&pixels, 0, &mut data)?;
-            let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(96, 96);
-            for (out, pixel) in buffer.make_mut_slice().iter_mut().zip(data) {
-                let [a, r, g, b] = pixel.to_be_bytes();
-                *out = Rgba8Pixel::new(r, g, b, a);
-            }
-            Ok(Image::from_rgba8(buffer))
-        });
-        ui.set_avatar(photo.unwrap_or_default());
-    }
-
     fn entrance(&self, ui: &Launcher) {
         if self
             .call(|env, a| env.call_method(a, "takeEntrance", "()Z", &[])?.z())
@@ -424,19 +406,17 @@ impl State {
         self.android.preferences(ui);
         if self.apps.is_empty() && ui.get_settings_title().is_empty() {
             // Let the first app model and focus reach the event loop before
-            // requesting provider rows and decoding the profile artwork.
+            // requesting provider rows.
             let android = self.android.clone();
             let weak = ui.as_weak();
             slint::Timer::single_shot(std::time::Duration::from_millis(180), move || {
                 if let Some(ui) = weak.upgrade() {
                     if ui.get_active() && ui.get_setup_page() < 0 {
-                        android.avatar(&ui);
                         android.refresh_dashboard(&ui);
                     }
                 }
             });
         } else {
-            self.android.avatar(ui);
             self.android.refresh_dashboard(ui);
         }
         self.show_page(ui, ui.get_setting_index());
@@ -1552,9 +1532,6 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                         if !ok {
                             ui.set_message("Действие недоступно на этом устройстве".into());
                         }
-                        if row.action == "toggle:photo" {
-                            s.android.avatar(&ui);
-                        }
                         s.refresh_quick(&ui);
                     }
                 }
@@ -1684,7 +1661,6 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or(0);
                 if wall == 2 {
                     s.android.preferences(&ui);
-                    s.android.avatar(&ui);
                     s.show_page(&ui, ui.get_setting_index());
                     if !ui.get_preview_session() {s.sync_focus_inner(&ui, true);}
                 } else if wall == 1 {

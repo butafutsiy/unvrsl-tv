@@ -147,20 +147,47 @@ export component Preferences inherits Rectangle {
             background:focused?(root.pressed?#ffffff42:#ffffff24):row.action==""?transparent:#ffffff06;
             property <bool> checked:(row.action=="wall:baikal" && row.value=="Выбрано") || row.value=="✓";
             property <bool> chevron:!self.checked && row.value=="" && row.action!="";
-            property <int> symbol:row.action=="wall:baikal"?3:row.action=="wall:pick"?6:!root.launcher?-1
-                :row.action=="page:desktop"?0:row.action=="page:widgets"?1:row.action=="page:widgets-clock"?2
-                :row.action=="page:wall"?3:row.action=="page:network"?4:row.action=="page:phone"?5:-1;
+            property <int> symbol:
+                row.action=="page:desktop" || row.action=="page:apps" ? 0
+                :row.action=="page:widgets" || row.action=="page:widgets-order" ? 1
+                :row.action=="page:widgets-clock" || row.action=="widget:clock" || row.action=="widget:clockStyle" || row.action=="desktop:clockSize" || row.action=="widget:clockSize" ? 2
+                :row.action=="page:wall" || row.action=="wall:baikal" ? 3
+                :row.action=="page:network" || row.action=="page:widgets-vpn" ? 4
+                :row.action=="page:phone" ? 5
+                :row.action=="wall:pick" ? 6
+                :row.action=="page:desks" || row.action=="page:widgets-calendar" ? 7
+                :row.action=="page:widgets-layout" || row.action=="widget:gridPreset" || row.action=="editor:begin" ? 8
+                :row.action=="page:widgets-weather" || row.action=="widget:clockWeather" ? 9
+                :row.action=="page:widgets-notes" ? 10
+                :row.action=="page:widgets-rates" ? 11
+                :row.action=="page:widgets-news" ? 12
+                :row.action=="page:widgets-spotify" ? 13
+                :row.action=="page:widgets-media" ? 14
+                :row.action=="page:look" || row.action=="page:home" ? 15
+                :row.action=="desktop:favorites" ? 16
+                :-1;
             if self.symbol>=0: Path {
                 x:root.u*0.14;y:(parent.height - self.height)/2;
                 width:root.u*0.25;height:self.width;
-                viewbox-width:24;viewbox-height:24;stroke:#ffffffda;stroke-width:1.45px;fill:transparent;
+                viewbox-width:24;viewbox-height:24;stroke:#ffffffda;stroke-width:1.55px;fill:transparent;
+                stroke-line-cap:round;stroke-line-join:round;
                 commands:parent.symbol==0?"M3 4H10V11H3Z M14 4H21V11H14Z M3 15H10V22H3Z M14 15H21V22H14Z"
                     :parent.symbol==1?"M2 9L12 3L22 9L12 15Z M2 13L12 19L22 13 M2 17L12 23L22 17"
                     :parent.symbol==2?"M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0 -20 M12 6V12L16 15"
                     :parent.symbol==3?"M2 4H22V20H2Z M3 17L9 11L13 15L17 11L22 16 M17 8h1"
                     :parent.symbol==4?"M12 2L21 6V12C21 17 17 21 12 23C7 21 3 17 3 12V6Z M8 12L11 15L16 9"
+                    :parent.symbol==5?"M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14"
                     :parent.symbol==6?"M2 7H9L11 9H22V19H2Z M2 7V5H9L11 7H20V9"
-                    :"M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14";
+                    :parent.symbol==7?"M3 5H21V21H3Z M7 2V8 M17 2V8 M3 10H21 M7 14H9 M12 14H14 M16 14H18 M7 17H9 M12 17H14"
+                    :parent.symbol==8?"M2 4H22V20H2Z M9 4V20 M9 12H22"
+                    :parent.symbol==9?"M9 10a4 4 0 1 1 7 3 M11 2V4 M4 5L6 7 M19 5L17 7 M20 11H22 M6 20a4 4 0 0 1 0 -8a5 5 0 0 1 9 2a3 3 0 1 1 2 6Z"
+                    :parent.symbol==10?"M4 3H20V16L15 21H4Z M15 21V16H20 M8 8H16 M8 12H16"
+                    :parent.symbol==11?"M3 3V20H22 M6 15L11 10L15 13L21 6 M17 6H21V10"
+                    :parent.symbol==12?"M3 4H18V20H3Z M18 8H22V18Q22 20 18 20 M6 8H15 M6 12H15 M6 16H11"
+                    :parent.symbol==13?"M9 17V6L20 3V15 M9 17a3 2 0 1 1 -6 0a3 2 0 1 1 6 0 M20 15a3 2 0 1 1 -6 0a3 2 0 1 1 6 0"
+                    :parent.symbol==14?"M2 4H22V20H2Z M10 8L16 12L10 16Z"
+                    :parent.symbol==15?"M4 6H20 M4 12H20 M4 18H20 M8 4V8 M16 10V14 M10 16V20"
+                    :"M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z";
             }
             property <int> size-option:row.action=="editor:size:0"?0:row.action=="editor:size:1"?1:row.action=="editor:size:2"?2:-1;
             if self.size-option>=0: Rectangle {
