@@ -7,7 +7,7 @@ permissions:
   actions: read
 concurrency:
   group: unvrsl-tv-code33-ota-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   source_tests:
     runs-on: ubuntu-24.04

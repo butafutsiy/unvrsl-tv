@@ -177,6 +177,33 @@ export component Launcher inherits Window {
         && panel<0 && quick<0 && setup-page<0 && !opening-menu && !desktop-editing && !preview-session
         && settings-title=="" && !profile-focused && widget-index<0 && !clock-selected
         && desktop-apps-index<0 && media-index<0 && card<0 && !full-clock-visible;
+    pure function at-page-edge(direction:int)->bool {
+        return can-turn && turn==direction && (direction==1?focused-index>=favorite-count - 1:focused-index<=0);
+    }
+    // Phone navigation remains scoped to the foreground Home surface.
+    // Never open permissions, settings or a hidden dock target from a media tile.
+    public function phone-page-command(command:int)->bool {
+        if (command==1 || command==2) && at-page-edge(command==1?-1:1) {
+            switch-page();
+            return true;
+        }
+        if !media-navigation || profile-focused {return false;}
+        if media-index<0 {
+            if command==3 && media-entries.length==12 {
+                media-index=media-first-card(2);
+                return true;
+            }
+            return false;
+        }
+        if command==1 || command==2 {media-index=media-horizontal(media-index,command==1?-1:1);}
+        if command==3 || command==4 {media-index=media-vertical(media-index,command==3?-1:1);}
+        if command==5 && media-index<12 && mod(media-index,3)!=0 {
+            let item=media-action-at(media-index);
+            if item!="" {media-action(item);}
+        }
+        if command==6 {media-index=-1;}
+        return true;
+    }
     property <bool> media-home:desktop-layout==4 && active && !render-library && !expanded && !modal && !moving && panel<0 && quick<0 && setup-page<0 && !opening-menu && !desktop-editing && !preview-session;
     property <bool> media-navigation:media-home && settings-title=="";
     changed media-navigation=>{if !root.media-navigation {root.media-index=-1;root.media-pressed-action="";}}
@@ -888,8 +915,7 @@ export component Launcher inherits Window {
                 }
                 return accept;
             }
-            if root.can-turn && ((root.turn==1 && event.text==Key.RightArrow && root.focused-index>=root.favorite-count - 1)
-                || (root.turn==-1 && event.text==Key.LeftArrow && root.focused-index<=0)) {
+            if (event.text==Key.RightArrow && root.at-page-edge(1)) || (event.text==Key.LeftArrow && root.at-page-edge(-1)) {
                 if !event.repeat {root.switch-page();}
                 return accept;
             }
@@ -1390,11 +1416,11 @@ export component Launcher inherits Window {
     }
     if root.top-vpn-visible: Rectangle {
         property <bool> selected:root.vpn-top-selected && root.render-profile;
-        property <color> ink:self.selected || (root.custom-wall && root.clock-dark-ink) ? #17242d : #ffffffed;
+        property <color> ink:!self.selected && root.custom-wall && root.clock-dark-ink ? #17242d : #ffffffed;
         x:root.width - root.unit*(root.clock-width + 0.53) - self.width;
         y:root.unit*0.445;
         width:root.unit*2.35; height:root.unit*root.clock-height;
-        border-radius:self.height/2; background:self.selected ? #fffffff2 : transparent;
+        border-radius:self.height/2; background:self.selected ? #243d5499 : transparent;border-width:self.selected?1.5px:0px;border-color:#ffffffce;
         opacity:0.36 + root.entrance*0.64;
         Symbol { action:17; ink:parent.ink; x:parent.height*0.17; y:parent.height*0.19; width:parent.height*0.60; height:self.width; }
         Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Переключение…" ? "VPN · …" : "VPN · "+root.vpn-status;
@@ -1410,9 +1436,10 @@ export component Launcher inherits Window {
         width:root.unit*root.clock-width;
         // Keep a visible native focus pill even if a borrowed optical
         // texture is unavailable or transparent on this GPU.
-        background:root.render-profile && !root.vpn-top-selected ? #fffffff2 : root.optics-ready ? transparent : root.tint.mix(#606563,0.50).transparentize(0.23);
-        border-width:root.optics-ready ? 0px : root.unit*0.009;
-        border-color:#ffffff35;border-radius:self.height/2;
+        property <bool> highlighted:root.render-profile && !root.vpn-top-selected;
+        background:highlighted ? #243d54aa : root.optics-ready ? transparent : root.tint.mix(#606563,0.50).transparentize(0.23);
+        border-width:highlighted?1.5px:root.optics-ready ? 0px : root.unit*0.009;
+        border-color:highlighted?#ffffffce:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
         if root.optics-ready && (!root.render-profile || root.vpn-top-selected): Image {
             source:root.clock-glass;width:parent.width;height:parent.height;image-fit:fill;
@@ -1428,7 +1455,7 @@ export component Launcher inherits Window {
             text:root.top-right-clock && root.dashboard-clock-style!=9 ? root.clock : "";
             horizontal-alignment:center; vertical-alignment:center;
             font-size:parent.height*0.43;font-weight:root.clock-ink-weight;font-family:root.clock-font-family;letter-spacing:root.status-tracking*parent.height;
-            color:((root.render-profile && !root.vpn-top-selected) || (root.optics-ready && root.custom-wall && root.clock-dark-ink)) ? #202425 : #ffffffd9;
+            color:!parent.highlighted && root.optics-ready && root.custom-wall && root.clock-dark-ink ? #202425 : #ffffffed;
         }
         Symbol {
             action:18;ink:time.color;

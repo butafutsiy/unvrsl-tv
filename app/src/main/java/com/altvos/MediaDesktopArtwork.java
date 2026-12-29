@@ -15,8 +15,8 @@ import java.io.InputStream;
 import java.net.URL;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Tiny, ephemeral provider-supplied art, never a video download. No redirects,
- * disk cache, cookies, account tokens, legacy cleartext or arbitrary content URI. */
+/** Private provider art is memory-only. Only fixed public catalogue URLs may
+ * use app cache storage. No redirects, cleartext or arbitrary content URI. */
 final class MediaDesktopArtwork {
     static final int WIDTH=320,HEIGHT=180;
     private static final int LIMIT=512*1024;
@@ -71,6 +71,33 @@ final class MediaDesktopArtwork {
             return read(con.getInputStream(),signal);
         }finally{con.disconnect();}
     }
+    // One bounded file per editorial slot. Never persist TV provider URLs or metadata.
+    private static java.io.File coverFile(Context host,MediaShelf.Card card){
+        if(card.kind!=MediaShelf.Kind.COLLECTION||card.artworkUri.isEmpty())return null;
+        int provider=MediaShelf.providerIndex(card.packageName);
+        if(provider<0)return null;
+        MediaCollections.Pick[] picks=MediaCollections.forProvider(provider);
+        for(int i=0;i<picks.length;i++)if(picks[i].artwork.equals(card.artworkUri))
+            return new java.io.File(host.getCacheDir(),"collection-"+provider+"-"+i+".img");
+        return null;
+    }
+    private static byte[] cached(java.io.File file,String url,CancellationSignal signal){
+        if(file==null||!file.isFile()||file.length()>LIMIT+2048)return null;
+        try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.FileInputStream(file))){
+            if(url.equals(in.readUTF()))return read(in,signal);
+        }catch(java.io.IOException ignored){}
+        return null;
+    }
+    private static void store(java.io.File file,String url,byte[] data){
+        if(file==null)return;
+        java.io.File tmp=new java.io.File(file.getPath()+".part");
+        try{
+            try(java.io.DataOutputStream out=new java.io.DataOutputStream(new java.io.FileOutputStream(tmp))){
+                out.writeUTF(url);out.write(data);
+            }
+            tmp.renameTo(file);
+        }catch(java.io.IOException ignored){}finally{tmp.delete();}
+    }
     private static byte[] trySource(Context host,MediaShelf.Card card,String uri,CancellationSignal signal){
         signal.throwIfCanceled();
         try{return source(host,card,uri,signal);}
@@ -82,7 +109,10 @@ final class MediaDesktopArtwork {
             signal.throwIfCanceled();
             if(card.kind!=MediaShelf.Kind.COLLECTION
                     &&host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return null;
-            byte[] data=trySource(host,card,card.artworkUri,signal);
+            java.io.File file=coverFile(host,card);
+            byte[] data=cached(file,card.artworkUri,signal);
+            boolean fromCache=data!=null;
+            if(!fromCache)data=trySource(host,card,card.artworkUri,signal);
             if(data==null&&!card.artworkUri.equals(card.alternateArtworkUri))
                 data=trySource(host,card,card.alternateArtworkUri,signal);
             if(data==null)return null;
@@ -93,6 +123,7 @@ final class MediaDesktopArtwork {
             opts.inJustDecodeBounds=false;opts.inSampleSize=sample;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
             decoded=BitmapFactory.decodeByteArray(data,0,data.length,opts);if(decoded==null)return null;
             signal.throwIfCanceled();
+            if(!fromCache)store(file,card.artworkUri,data);
             scaled=Bitmap.createBitmap(WIDTH,HEIGHT,Bitmap.Config.ARGB_8888);
             Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
             int w=decoded.getWidth(),h=decoded.getHeight();

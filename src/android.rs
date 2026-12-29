@@ -1787,6 +1787,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             if wake || (ui.get_full_clock_visible() && (1..=7).contains(&command)) {
                 ui.set_clock_screen_dismissed(true);
             } else { match command {
+                1..=7 if ui.invoke_phone_page_command(command) => (),
                 1 => ui.invoke_move_focus(-1, 0),
                 2 => ui.invoke_move_focus(1, 0),
                 // Do not open a privileged permission prompt from a phone command.
