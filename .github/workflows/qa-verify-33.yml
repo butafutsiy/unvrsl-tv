@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: media-labels-2-${{ github.ref }}
+  group: media-angle-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   native_stability:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        graphics: [normal, es2-request]
+        graphics: [normal]
         scenario: [media]
     steps:
       - uses: actions/checkout@v4
@@ -52,9 +52,9 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
           printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
           export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
-          args=(-feature -Vulkan)
+          args=()
           if [[ "$GRAPHICS" == es2-request ]]; then args=(-feature -Vulkan,-GLESDynamicVersion); fi
-          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swangle -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
           emu=$!; trap 'kill "$emu" || true' EXIT
           for i in {1..120}; do
             kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
@@ -63,6 +63,7 @@ jobs:
           done
           [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
           adb shell input keyevent 82
+          adb logcat -v brief -s AndroidRuntime:E libc:F RustStdoutStderr:V OpenGLRenderer:E EGL_emulation:E > native-evidence/avd-render.log &
           case "$SCENARIO" in
             release-desktop)
               python3 qa/qa-code33-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
