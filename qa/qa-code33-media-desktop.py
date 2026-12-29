@@ -112,6 +112,7 @@ def inspect_public_collection():
         (YT,('UP','UP','UP'),'QA DEEP LINK https://www.youtube.com/watch?v=zSWdZVtXT7E'),
         (LAMPA,('UP','UP','RIGHT','UP'),'QA LAMPA movie/693134'),
         (FIXTURE,('UP',),'QA DEEP LINK https://vkvideo.ru/video-20286388_456239940'),
+        (FIXTURE,('UP','RIGHT','RIGHT'),'QA DEEP LINK https://vkvideo.ru/video-229152244_456240308'),
         (RT,('UP','UP','RIGHT','DOWN'),'QA DEEP LINK https://rutube.ru/video/f8543c3e858898d7200773b42269b00e/'),
     ]
     for pkg,keys,expected in cases:open_media_path(pkg,keys,expected)

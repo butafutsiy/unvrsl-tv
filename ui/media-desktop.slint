@@ -84,7 +84,7 @@ export component MediaDesktop inherits Rectangle {
             }
             Text {
                 x:parent.width*0.45;width:parent.width - self.x - root.u*0.13;height:parent.height;
-                text:group.has-cards?"Все ›":root.ready?root.entries[group.first].detail:"Загрузка…";
+                text:group.has-cards?(root.entries[group.first].detail=="Открыть сервис ›" || root.entries[group.first].detail==""?"Все ›":root.entries[group.first].detail+"   Все ›"):root.ready?root.entries[group.first].detail:"Загрузка…";
                 color:#ffffffe1;font-size:root.u*0.185;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
             }
             TouchArea {clicked=>{root.choose(group.first);}}

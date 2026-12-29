@@ -123,6 +123,7 @@ final class DashboardWidgets {
     boolean openMediaWidget(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return false;configureMedia();return media.openSelectedWidget();}
     String mediaWidgetArtKey(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return "";configureMedia();return media.widgetArtKey();}
     int[] mediaWidgetArtPixels(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return null;return media.widgetArtPixels();}
+    boolean scrollMedia(int provider,int step){configureMedia();return media.scroll(provider,step);}
     int mediaDesktopRevision(){configureMedia();return media.desktopRevision();}
     MediaShelfPanel.DesktopEntry[] mediaDesktopRows(){configureMedia();return media.desktopRows();}
     private SpotifySessions.Snapshot spotifySnapshot(){spotify.enabled(enabled("spotify"));return spotify.snapshot();}

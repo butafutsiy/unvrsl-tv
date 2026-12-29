@@ -170,6 +170,13 @@ export component Launcher inherits Window {
     in-out property <string> media-widget-art-key;
     property <string> media-pressed-action:"";
     callback media-action(string);
+    callback scroll-media(int,int)->bool;
+    function move-media(index:int,direction:int) {
+        if index>=0 && index<12 && mod(index,3)==(direction>0?2:1) && scroll-media(floor(index/3),direction) {
+            media-pressed-action="";
+            navigation-feedback(direction,0);
+        } else {media-index=media-horizontal(index,direction);}
+    }
     callback switch-page();
     in property <int> page-direction;
     property <int> turn:desktop-layout==4?0 - page-direction:page-direction;
@@ -195,7 +202,7 @@ export component Launcher inherits Window {
             }
             return false;
         }
-        if command==1 || command==2 {media-index=media-horizontal(media-index,command==1?-1:1);}
+        if command==1 || command==2 {move-media(media-index,command==1?-1:1);}
         if command==3 || command==4 {media-index=media-vertical(media-index,command==3?-1:1);}
         if command==5 && media-index<12 && mod(media-index,3)!=0 {
             let item=media-action-at(media-index);
@@ -390,7 +397,11 @@ export component Launcher inherits Window {
     in property <bool> enable-clock:true;
     in property <bool> enable-youtube:true;
     in property <int> desktop-layout;
-    changed desktop-layout=>{root.media-index=-1;root.media-pressed-action="";if root.desktop-layout==4 {root.widget-index=-1;root.clock-selected=false;root.desktop-apps-index=-1;}}
+    property <bool> arriving:false;
+    property <length> page-offset:arriving?(desktop-layout==4?1:-1)*page-direction*unit*0.42:0px;
+    animate page-offset {duration:arriving?0ms:motion-fast?100ms:180ms;easing:ease-out;}
+    Timer {running:root.arriving;interval:16ms;triggered=>{root.arriving=false;}}
+    changed desktop-layout=>{root.arriving=true;root.media-index=-1;root.media-pressed-action="";if root.desktop-layout==4 {root.widget-index=-1;root.clock-selected=false;root.desktop-apps-index=-1;}}
     in property <bool> desktop-dock-title;
 
     in-out property <bool> desktop-editing;
@@ -928,8 +939,8 @@ export component Launcher inherits Window {
                     if index==12 {root.move-focus(0,-1);}
                 }
                 if event.text==Key.DownArrow {root.media-index=root.media-vertical(index,1);}
-                if event.text==Key.LeftArrow {root.media-index=root.media-horizontal(index,-1);}
-                if event.text==Key.RightArrow {root.media-index=root.media-horizontal(index,1);}
+                if event.text==Key.LeftArrow {root.move-media(index,-1);}
+                if event.text==Key.RightArrow {root.move-media(index,1);}
                 if index!=root.media-index {root.navigation-feedback(event.text==Key.LeftArrow?-1:event.text==Key.RightArrow?1:0,event.text==Key.UpArrow?-1:event.text==Key.DownArrow?1:0);}
                 if event.text==Key.Return && !event.repeat {root.media-pressed-action=root.media-action-at(index);}
                 return accept;
@@ -1223,7 +1234,7 @@ export component Launcher inherits Window {
         vertical-alignment:center;
     }
     if root.dashboard-visible && root.desktop-layout!=4: Dashboard {
-        x:0px;y:root.unit*1.10;width:root.desktop-editing?root.unit*10.15:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
+        x:root.page-offset;y:root.unit*1.10;width:root.desktop-editing?root.unit*10.15:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
         desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
         fast-motion:root.motion-fast || root.glass-economy;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;news-artwork:root.news-artwork;media-widget-art:root.media-widget-art;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
@@ -1257,7 +1268,7 @@ export component Launcher inherits Window {
         }
     }
     if root.media-home: MediaDesktop {
-        x:root.unit*0.75;y:root.unit*0.82;width:root.width - 2*self.x;
+        x:root.unit*0.75+root.page-offset;y:root.unit*0.82;width:root.width - root.unit*1.50;
         height:min(root.unit*4.69,max(root.unit*3.8,dock.y - root.unit*0.9 - self.y));
         u:root.unit;entries:root.media-entries;selected:root.media-navigation?root.media-index:-1;
         clock:root.dashboard-clock;

@@ -1363,6 +1363,20 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_scroll_media({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move |provider, step| {
+            let Some(ui) = weak.upgrade() else { return false };
+            if !ui.get_active() || ui.get_desktop_layout()!=4 || ui.get_preview_session() {return false;}
+            let s=state.borrow();
+            let moved=s.android.call(|env,a| {
+                env.call_method(a,"scrollMedia","(II)Z",&[JValue::Int(provider),JValue::Int(step)])?.z()
+            }).unwrap_or(false);
+            if moved {s.android.refresh_dashboard(&ui);}
+            moved
+        }
+    });
     ui.on_media_action({
         let weak=ui.as_weak();let state=state.clone();
         move |action| {
