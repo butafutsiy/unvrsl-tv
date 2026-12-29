@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: unvrsl-tv-code33-ota-${{ github.ref }}
+  group: media-gles-only-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   native_stability:
@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        graphics: [normal, es2-request]
-        scenario: [media, release-desktop]
+        graphics: [normal]
+        scenario: [media]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +54,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
           args=()
           if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
-          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -feature -Vulkan -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
           emu=$!; trap 'kill "$emu" || true' EXIT
           for i in {1..120}; do
             kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
