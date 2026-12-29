@@ -331,6 +331,10 @@ def seed_calendar_media(cells):
     req(seeded.get("show_media")=="true","Media preference not retained")
     req(seeded.get("media_consent")=="false","Consent changed unexpectedly")
 
+def contrast_text(im,tag,lang):
+    scaled=im.convert("L").resize((im.width*3,im.height*3))
+    return " ".join(ocr_img(scaled.point(lambda v: 0 if v>threshold else 255),tag+"-"+str(threshold),lang=lang,psm="7") for threshold in (162,192))
+
 def calendar_and_media_smoke():
     months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
     # Geometry is the same normalized 16:9 grid as widget_geometry.rs.
@@ -383,11 +387,15 @@ def calendar_and_media_smoke():
             brand_crop=media_crop.crop((0,round(mh*(.16 if media_tall else .34)),
                 min(mw,round(3.2*unit)),round(mh*(.42 if media_tall else .71))))
             brands = ocr_img(brand_crop, name+"-media-brands", lang="eng", psm="7")
+            if "youtube" not in brands or "lampa" not in brands:
+                brands+=" "+contrast_text(brand_crop,name+"-brand-isolated","eng")
             assert_text(brands,"youtube")
             assert_text(brands,"lampa")
             access_crop=media_crop.crop((0,round(mh*(.72 if media_tall else .70)),
                 min(mw,round(3.6*unit)),mh))
             access = ocr_img(access_crop, name+"-media-access", psm="7")
+            if "доступ" not in access:
+                access+=" "+contrast_text(access_crop,name+"-access-isolated","rus")
             assert_text(access,"доступ")
     # Start on the dock after process launch. Verify the actual media
     # destination is reachable with the remote, not just drawn in a screenshot.

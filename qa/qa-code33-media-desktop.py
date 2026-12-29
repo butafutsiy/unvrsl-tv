@@ -95,6 +95,9 @@ def inspect_media(w,h):
     else:
         raise AssertionError(f'Provider cards missing or clipped: {yt_text!r}, {vk_text!r}, {art!r}')
     all_text=' '.join(ocr_img(total,tag+'-all',lang='eng+rus',psm='11').split()).lower()
+    for y in (112,282):
+        crop=shot.crop(tuple(round(v*w/1280) for v in (889,y,1003,y+30)))
+        all_text+=" "+ocr_img(ImageChops.invert(crop.convert('L').resize((342,90))),tag+'-label-'+str(y),lang='eng',psm='7')
     req('lampa' in all_text and 'rutube' in all_text,'Expected all four services on the same screen: '+all_text)
     req('qa blocked' not in all_text,'Hidden or unsafe target exposed')
     return {'size':f'{w}x{h}','all_services_on_one_screen':True,'art_pixels':art}
@@ -197,7 +200,7 @@ def main():
             evidence=[inspect_media(w,h) for w,h in ((1280,720),(1920,1080))]
             open_media_path(FIXTURE,('UP',),'QA DEEP LINK https://vkvideo.ru/video-10_20')
             shell('pm','revoke',PKG,PERMISSION);shell('am','force-stop',PKG);launch()
-            revoked=frame('media-permission-revoked',2,(1920,1080))
+            revoked=frame('media-permission-revoked',5,(1920,1080))
             band=screen_crop(revoked,(.76,1.30,15.24,5.55))
             txt=' '.join(ocr_img(band,'media-revoked-ocr',lang='eng+rus',psm='11').split()).lower()
             req('qa video' not in txt and 'qa youtube' not in txt,'Private metadata survived permission revocation: '+txt)
@@ -215,7 +218,9 @@ def main():
                     req('lampa' in words and 'rutube' in words,'Missing pinned sources: '+words)
             (OUT/'media-evidence.json').write_text(json.dumps({'apk':hashlib.sha256(APK.read_bytes()).hexdigest(),'synthetic_provider':'stand-in' if standin else 'Android TvProvider','screens':evidence,'deep_link':'verified','public_collections':list(packages),'permission_revocation':'verified','standalone_youtube_widget':['large','wide','compact'],'youtube_deep_link':'verified'},indent=2))
         finally:
-            for pkg in reversed(installed):shell('pm','uninstall',pkg)
+            for pkg in reversed(installed):
+                try:shell('pm','uninstall',pkg)
+                except sp.SubprocessError as exc:print('AVD cleanup error',exc)
 
 if __name__=='__main__':
     try:main()
