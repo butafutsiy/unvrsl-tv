@@ -338,7 +338,7 @@ final class DashboardWidgets {
             List<String> visible=visibleIds();
             int[] slots=preset==0?EMPTY_GRID_SLOTS:packedGrid(visible,gridCells());
             return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),style,clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(visible),
-                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4]};
+                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4],host.desktop.pageDirection()};
         }
     }
     // Keep the user's classic layout and custom grid independently.
@@ -564,7 +564,7 @@ final class DashboardWidgets {
     }
     private static final String[] CLOCK_POS_LABELS={"Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже","Во весь экран","Сверху по центру","Слева ниже","Справа ниже"};
     private static final String[] WIDGET_ALIGNMENT={"Слева","По центру","Справа"};
-    private static final String[] GLASS_STYLES={"Прозрачное","Матовое","Мягкое"};
+    private static final String[] GLASS_STYLES={"Стандартный","Выразительный","Мягкий"};
     int clockStyle(){return DashboardPolicy.clockStyle(host.appearance().integer(true,"clock_style",0));}
     int widgetInkMode(){return DashboardPolicy.widgetInkMode(host.appearance().integer(true,"widget_ink_mode",0));}
     private static final String[] WIDGET_INK_MODES={"Авто","Белый","Тёмный"};
@@ -774,7 +774,7 @@ final class DashboardWidgets {
                         value=d.has("USD")?"$ "+DashboardPolicy.number(d.optDouble("USD"),2)+"  ₽":"—";
                         detail=d.has("EUR")?"€ "+DashboardPolicy.number(d.optDouble("EUR"),2)+"  ·  ¥ "+DashboardPolicy.number(d.optDouble("CNY"),2):"Валюта и крипто";
                     }
-                    rows.add(new Card(id,label(id),value,detail,ratesStatus(d,selected),rateLines(d,selected,ratesFormat),ratesFormat,0,0));break;
+                    rows.add(new Card(id,label(id),value,selected.size()>2?ratePrice(d,selected.get(2)):"",ratesStatus(d,selected),rateLines(d,selected,ratesFormat),ratesFormat,0,0));break;
                 case "spotify":
                     if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
                     SpotifySessions.Snapshot now=spotifySnapshot();
@@ -911,6 +911,14 @@ final class DashboardWidgets {
     }
     private DeviceSettings.Row row(String title,String value,String action){return new DeviceSettings.Row(title,value,action);}
     DeviceSettings.Row[] rows(String page){
+        String mediaPrefix = "widgets-media-";
+        if (page.startsWith(mediaPrefix) && page.length() == mediaPrefix.length() + 1) {
+            int provider = page.charAt(mediaPrefix.length()) - '0';
+            if (provider >= 0 && provider < MediaShelf.PACKAGES.length) {
+                configureMedia();
+                return media.collectionRows(provider);
+            }
+        }
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
         if(page.equals("widgets")){
             rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));

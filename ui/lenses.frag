@@ -131,6 +131,6 @@ void main() {
         }
         c += (1.-lip)*bevel*glint*.054;
     }
-    c = mix(c,vec3(0.985),focus*.89);
+    c = mix(c,vec3(.62,.78,.92),focus*.16);
     color = vec4(clamp(c,0.,1.),coverage);
 }

@@ -46,7 +46,7 @@ impl Android {
         // Sizes are aligned to the same authoritative visible-card order.
         if let Ok(values)=self.call(|env,a| {
             let array=JIntArray::from(env.call_method(a,"dashboardAppearance","()[I",&[])?.l()?);
-            let mut values=[0;19];
+            let mut values=[0;20];
             env.get_int_array_region(&array,0,&mut values)?;Ok(values)
         }) {
             ui.set_widget_ink_mode(values[0].clamp(0,2));
@@ -56,6 +56,7 @@ impl Android {
             ui.set_clock_minutes(values[13].clamp(0,719));
             ui.set_saver_mode(values[14].clamp(0,4));
             ui.set_idle_limit(values[15].clamp(1,15)*12);
+            ui.set_page_direction(values[19].clamp(-1,1));
             ui.set_desktop_layout(values[16].clamp(0,4));
             ui.set_desktop_dock_title(values[17]!=0);
             let position=values[4].clamp(0,10);

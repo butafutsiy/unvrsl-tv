@@ -176,6 +176,7 @@ public final class LauncherActivity extends NativeActivity {
     public String desktopEditorTarget(){return desktop.selected();}
     public boolean settingsApply(String action, int direction) {
         phone.cancelLayout();
+        if(action.equals("desktop:pages")||action.equals("desktop:reverse")||action.equals("desktop:nextPage"))return desktop.pageAction(action);
         if(action.equals("desktop:title"))return desktop.titleToggle();
         if(action.equals("desktop:clockSize"))return desktop.clockSize(direction);
         if(action.matches("desktop:[0-4]"))return desktop.switchTo(Integer.parseInt(action.substring(8)));

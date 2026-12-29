@@ -19,9 +19,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Optional metadata-only shelf using the Android TV public provider.
- *  Call query on a background worker, only after the user enables this shelf.
- *  No network, private storage, account, cookie, media playback, or provider writes. */
+/** Read-only Android TV metadata and safe launches for native and editorial cards. */
 final class MediaShelf {
     static final String YOUTUBE = "com.google.android.youtube.tv";
     static final String LAMPA = "top.rootu.lampa";
@@ -46,9 +44,10 @@ final class MediaShelf {
         // Never expose or execute the original publisher-supplied serialized Intent.
         private final Intent target;
         private final String key;
+        private final String publicLink;
         String stableKey(){return key;}
         Card(String pkg, String title, String section, String detail,
-             String artworkUri, String alternateArtworkUri, Kind kind, Intent target) {
+             String artworkUri, String alternateArtworkUri, Kind kind, Intent target, String publicLink) {
             this.packageName = pkg;
             this.title = title;
             this.section = section;
@@ -57,8 +56,21 @@ final class MediaShelf {
             this.alternateArtworkUri = alternateArtworkUri;
             this.kind = kind;
             this.target = target;
-            this.key = target.toUri(Intent.URI_INTENT_SCHEME);
+            this.publicLink = publicLink;
+            this.key = contentKey(pkg, target, publicLink);
         }
+    }
+
+    private static String contentKey(String pkg, Intent target, String publicLink) {
+        if (LAMPA.equals(pkg)) {
+            return target.getStringExtra("source") + "/" + target.getStringExtra("media") + "/" + target.getStringExtra("id");
+        }
+        Uri uri = target == null ? Uri.parse(publicLink) : target.getData();
+        if (YOUTUBE.equals(pkg)) {
+            return uri.isHierarchical() ? uri.getQueryParameter("v") : uri.getSchemeSpecificPart();
+        }
+        String path = uri.getPath();
+        return path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
     }
 
     static final class Result {
@@ -126,39 +138,39 @@ final class MediaShelf {
         // Revocation hides the shelf and stops metadata-based launches.
         if (card.kind != Kind.COLLECTION
                 && ctx.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED) return false;
-        return start(ctx, card.packageName, new Intent(card.target));
+        if (card.target != null && start(ctx, card.packageName, new Intent(card.target))) return true;
+        if (card.publicLink.isEmpty()) return false;
+        // Only built-in public links can use an external handler. LAMPA links
+        // identify catalogue records, so a TMDB webpage is not a playback fallback.
+        try {
+            ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(card.publicLink))
+                    .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException unavailable) {
+            String encoded = Uri.encode(card.title);
+            if (providerIndex(card.packageName) == 2)
+                return start(ctx, card.packageName, view(card.packageName, "vkvideo://vk.com/search?query=" + encoded));
+            if (providerIndex(card.packageName) == 3)
+                return start(ctx, card.packageName, view(card.packageName, "rutube://rutube.ru/search?query=" + encoded));
+            return false;
+        }
     }
 
-    /** Public editorial picks fill gaps in the media desktop. These need no TV listings access. */
     static Result withCollection(Context ctx, String pkg, Result published) {
+        int provider = providerIndex(pkg);
+        if (provider < 0) return published;
         ArrayList<Card> rows = new ArrayList<>();
         if (published != null) java.util.Collections.addAll(rows, published.cards);
-        if (YOUTUBE.equals(pkg)) {
-            addCollectionCard(ctx, rows, pkg, "Интерстеллар", "Трейлер · Warner Bros.",
-                    "https://www.youtube.com/watch?v=zSWdZVtXT7E",
-                    "https://i.ytimg.com/vi/zSWdZVtXT7E/mqdefault.jpg");
-            addCollectionCard(ctx, rows, pkg, "Начало", "Трейлер · Rotten Tomatoes",
-                    "https://www.youtube.com/watch?v=YoHD9XEInc0",
-                    "https://i.ytimg.com/vi/YoHD9XEInc0/mqdefault.jpg");
-        } else if (LAMPA.equals(pkg)) {
-            addCollectionCard(ctx, rows, pkg, "Интерстеллар", "Фильм · 2014",
-                    "https://www.themoviedb.org/movie/157336",
-                    "https://image.tmdb.org/t/p/w500/xJHokMbljvjADYdit5fK5VQsXEG.jpg");
-            addCollectionCard(ctx, rows, pkg, "Начало", "Фильм · 2010",
-                    "https://www.themoviedb.org/movie/27205",
-                    "https://image.tmdb.org/t/p/w500/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg");
+        Set<String> seen = new HashSet<>();
+        for (Card row : rows) seen.add(row.stableKey());
+        for (MediaCollections.Pick pick : MediaCollections.forProvider(provider)) {
+            Intent target = metadataIntent(ctx, pkg, pick.link);
+            if (target == null && provider == 1) continue;
+            Card card = new Card(pkg, pick.title, pick.group, pick.detail, pick.artwork, "",
+                    Kind.COLLECTION, target, provider == 1 ? "" : pick.link);
+            if (seen.add(card.stableKey())) rows.add(card);
         }
-        if (rows.isEmpty()) return published;
-        return new Result(pkg, Status.AVAILABLE, rows);
-    }
-
-    private static void addCollectionCard(Context ctx, ArrayList<Card> rows, String pkg,
-                                          String title, String detail, String link, String art) {
-        Intent target = metadataIntent(ctx, pkg, link);
-        if (target == null) return;
-        Card card = new Card(pkg, title, "Фантастика", detail, art, "", Kind.COLLECTION, target);
-        for (Card row : rows) if (row.stableKey().equals(card.stableKey())) return;
-        rows.add(card);
+        return rows.isEmpty() ? published : new Result(pkg, Status.AVAILABLE, rows);
     }
 
     private static boolean start(Context ctx, String pkg, Intent i) {
@@ -255,7 +267,7 @@ final class MediaShelf {
                 String artwork = artwork(ctx,pkg, r.getString(4));
                 String poster = artwork(ctx,pkg, r.getString(3));
                 Card card = new Card(pkg, title, section, detail, artwork, poster,
-                        next ? Kind.CONTINUE : Kind.RECOMMENDATION, safe);
+                        next ? Kind.CONTINUE : Kind.RECOMMENDATION, safe, "");
                 if (seen.add(card.key)) out.add(card);
             }
             return true;
@@ -280,6 +292,15 @@ final class MediaShelf {
                 String id = safe.getData().getQueryParameter("v");
                 target = resolved(ctx, pkg, new Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:" + id))
                         .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } else if (target == null && providerIndex(pkg) == 2) {
+                String path = safe.getData().getPath();
+                for (String host : new String[]{"vkvideo.ru", "vk.com", "vk.ru"}) {
+                    if (host.equals(safe.getData().getHost())) continue;
+                    target = resolved(ctx, pkg, view(pkg, "https://" + host + path));
+                    if (target != null) break;
+                }
+            } else if (target == null && providerIndex(pkg) == 3) {
+                target = resolved(ctx, pkg, view(pkg, "rutube://rutube.ru" + safe.getData().getPath()));
             }
             return target;
         } catch (URISyntaxException | RuntimeException invalid) { return null; }
@@ -290,14 +311,15 @@ final class MediaShelf {
         if (u == null) return null;
         String id = null;
         String scheme = u.getScheme(), host = u.getHost();
-        if ("https".equals(scheme) && u.getUserInfo() == null && u.getPort() == -1) {
+        if (webScheme(scheme) && u.getUserInfo() == null && u.getPort() == -1) {
             if (("www.youtube.com".equals(host) || "youtube.com".equals(host)
                     || "m.youtube.com".equals(host)) && "/watch".equals(u.getPath()))
                 id = u.getQueryParameter("v");
             else if ("youtu.be".equals(host) && u.getPathSegments().size() == 1)
                 id = u.getLastPathSegment();
-        } else if ("vnd.youtube".equals(scheme) && !u.isHierarchical()) {
-            id = u.getSchemeSpecificPart();
+        } else if ("vnd.youtube".equals(scheme) && u.getUserInfo() == null && u.getPort() == -1) {
+            if (!u.isHierarchical()) id = u.getSchemeSpecificPart();
+            else if (u.getPathSegments().isEmpty()) id = u.getHost();
         }
         if (id == null || !VIDEO_ID.matcher(id).matches()) return null;
         return new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + id))
@@ -334,21 +356,36 @@ final class MediaShelf {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
-    /** Public VK and RUTUBE video URL only. Discard arbitrary extras, flags,
-     * query strings, supplied components, private-video access keys, and schemes. */
-    private static Intent serviceVideo(String pkg,Intent source){
-        Uri u=source.getData();
-        if(u==null||!"https".equals(u.getScheme())||u.getUserInfo()!=null||u.getPort()!=-1)return null;
-        String host=u.getHost(),path=u.getPath();
-        if(path==null)return null;
-        if(providerIndex(pkg)==2){
-            if(!("vk.com".equals(host)||"www.vk.com".equals(host)||"vkvideo.ru".equals(host)||"www.vkvideo.ru".equals(host)))return null;
-            if(!path.matches("/video-?[0-9]{1,14}_[0-9]{1,14}/?"))return null;
-            return new Intent(Intent.ACTION_VIEW,Uri.parse("https://"+host+path)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    private static boolean webScheme(String scheme) {
+        return "https".equals(scheme) || "http".equals(scheme);
+    }
+
+    private static Intent view(String pkg, String url) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** Rebuild public video and playlist links from the service-specific URL format. */
+    private static Intent serviceVideo(String pkg, Intent source) {
+        Uri uri = source.getData();
+        if (uri == null || uri.getUserInfo() != null || uri.getPort() != -1) return null;
+        String host = uri.getHost(), path = uri.getPath(), scheme = uri.getScheme();
+        if (path == null) return null;
+        if (providerIndex(pkg) == 2) {
+            if ("vkvideo".equals(scheme) && "video".equals(host)
+                    && path.matches("/-?[0-9]{1,14}_[0-9]{1,14}/?")) {
+                return view(pkg, "https://vkvideo.ru/video" + path.substring(1));
+            }
+            if (!webScheme(scheme) && !"vkvideo".equals(scheme)) return null;
+            if (!("vk.com".equals(host) || "www.vk.com".equals(host) || "vk.ru".equals(host)
+                    || "vkvideo.ru".equals(host) || "www.vkvideo.ru".equals(host))) return null;
+            if (!path.matches("/video-?[0-9]{1,14}_[0-9]{1,14}/?")) return null;
+            return view(pkg, "https://" + host + path);
         }
-        if(providerIndex(pkg)==3){
-            if(!("rutube.ru".equals(host)||"www.rutube.ru".equals(host))||!path.matches("/video/[0-9a-fA-F]{32}/?"))return null;
-            return new Intent(Intent.ACTION_VIEW,Uri.parse("https://rutube.ru"+path)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (providerIndex(pkg) == 3) {
+            if (!webScheme(scheme) && !"rutube".equals(scheme)) return null;
+            if (!("rutube.ru".equals(host) || "www.rutube.ru".equals(host))
+                    || !path.matches("/(?:video/[0-9a-fA-F]{32}|plst/[0-9]{1,14})/?")) return null;
+            return view(pkg, "https://rutube.ru" + path);
         }
         return null;
     }
@@ -376,7 +413,7 @@ final class MediaShelf {
             }
             if (!"https".equals(u.getScheme()) || host==null || u.getUserInfo() != null || u.getPort() != -1) return "";
             if (YOUTUBE.equals(pkg) && ("i.ytimg.com".equals(host) || "img.youtube.com".equals(host))
-                    || providerIndex(pkg)==3 && "pic.rutube.ru".equals(host)
+                    || providerIndex(pkg)==3 && ("pic.rutube.ru".equals(host) || "pic.rtbcdn.ru".equals(host))
                     || providerIndex(pkg)==2 && (host.endsWith(".userapi.com")||host.endsWith(".vkuser.net")||host.endsWith(".vkuservideo.net"))) return value;
         } catch (RuntimeException invalid) { }
         return "";

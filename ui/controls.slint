@@ -55,21 +55,21 @@ export component Controls inherits Rectangle {
     TouchArea {}
     for id in [4,5,8,10,1,11]: Rectangle {
         property <bool> current:root.selected==id;
-        property <color> ink:current ? #171917 : #ffffffe0;
+        property <color> ink:current ? white : #ffffffe0;
         property <Lens> lens:root.lenses[id];
         property <float> focus-level: current ? 1 : 0;
         animate focus-level {duration:155ms;easing:ease-out;}
-        property <float> scale:1 + 0.045*focus-level;
+        property <float> scale:1 + 0.022*focus-level;
         x:root.width - root.u*5.6 + root.u*lens.x + (root.u*lens.w - self.width)/2;
         y:root.u*lens.y + (root.u*lens.h - self.height)/2;
         width:root.u*lens.w*scale;
         height:root.u*lens.h*scale;
         border-radius:self.height/2;
-        background:current ? #fafaf8f5 : root.optics ? transparent : #42464a.transparentize(0.56);
-        border-width:root.optics || current ? 0px : max(1px,root.u*0.009);
-        border-color:#ffffff75;
+        background:current ? #243d548c : root.optics ? transparent : #42464a.transparentize(0.56);
+        border-width:current ? max(1.5px,root.u*0.019) : root.optics ? 0px : max(1px,root.u*0.009);
+        border-color:current?#ffffffcd:#ffffff75;
         property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : id==11 ? "Настройки телевизора" : "Настройки лаунчера";
-        property <string> status:id==4 ? root.network : id==5 ? (root.vpn-status=="Не обнаружен" ? "Не виден" : root.vpn-status) : "";
+        property <string> status:id==4 ? root.network : id==5 ? root.vpn-status : "";
         Symbol {
             action:id==4 ? 4 : id==5 ? 17 : id==8 ? 14 : id==10 ? 13 : id==11 ? 15 : 18;
             ink:((id==4 && root.network!="Нет сети") || (id==5 && root.vpn-status=="Активен")) && !parent.current ? #00eaff : parent.ink;
@@ -88,7 +88,7 @@ export component Controls inherits Rectangle {
             overflow:elide;
         }
         if self.status!="": Text {
-            text:parent.status;color:parent.current ? #59635e : #ffffffcf;
+            text:parent.status;color:#ffffffde;
             x:root.u*0.63;y:root.u*0.47;
             width:parent.width - self.x - root.u*0.10;height:root.u*0.28;
             vertical-alignment:center;font-size:root.u*0.155;overflow:elide;

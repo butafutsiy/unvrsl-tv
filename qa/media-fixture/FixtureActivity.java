@@ -8,7 +8,7 @@ import android.net.Uri;
 import android.widget.TextView;
 
 /** Test-only app, never packaged with UNVRSL TV. No network. */
-public final class FixtureActivity extends Activity {
+public class FixtureActivity extends Activity {
     static boolean youtube(String pkg){return "com.google.android.youtube.tv".equals(pkg);}
     static String target(String pkg,int n){return youtube(pkg)?"https://www.youtube.com/watch?v="+(n==0?"QATest00001":n==1?"QATest00002":"QATest00003"):"https://vkvideo.ru/video-10_"+(20+n);}
     static String title(String pkg,int n){String prefix=youtube(pkg)?"QA YOUTUBE ":"QA VIDEO ";return n==0?prefix+"ONE":n==1?prefix+"TWO":n==2?"QA BLOCKED BAD TARGET":"QA BLOCKED HIDDEN";}
@@ -17,6 +17,8 @@ public final class FixtureActivity extends Activity {
     @Override public void onCreate(Bundle b){super.onCreate(b);TextView text=new TextView(this);text.setTextColor(-1);text.setTextSize(26);text.setPadding(35,35,35,35);setContentView(text);
         if(getIntent().getBooleanExtra("qaPublish",false)){
             try{publish();text.setText("QA FIXTURE PUBLISHED");}catch(Exception e){text.setText("QA FIXTURE FAILED "+e.getClass().getSimpleName()+" "+e.getMessage());}
+        }else if(getIntent().hasExtra("id")){
+            text.setText("QA LAMPA "+getIntent().getStringExtra("media")+"/"+getIntent().getStringExtra("id"));
         }else text.setText(getIntent().getData()==null?"QA APP OPEN":"QA DEEP LINK "+getIntent().getData());
     }
     void publish(){

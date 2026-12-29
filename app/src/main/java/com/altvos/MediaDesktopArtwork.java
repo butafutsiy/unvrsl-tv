@@ -47,8 +47,10 @@ final class MediaDesktopArtwork {
             return out.toByteArray();
         }
     }
-    private static byte[] source(Context host,String pkg,String uri,CancellationSignal signal)throws Exception{
-        String safe=MediaShelf.artwork(host,pkg,uri);
+    private static byte[] source(Context host,MediaShelf.Card card,String uri,CancellationSignal signal)throws Exception{
+        String safe=MediaShelf.artwork(host,card.packageName,uri);
+        if(safe.isEmpty()&&card.kind==MediaShelf.Kind.COLLECTION&&MediaShelf.providerIndex(card.packageName)==2
+                &&uri.startsWith("https://avatars.mds.yandex.net/get-vthumb/"))safe=uri;
         if(safe.isEmpty())return null;
         Uri u=Uri.parse(safe);
         if("content".equals(u.getScheme())){
@@ -69,9 +71,9 @@ final class MediaDesktopArtwork {
             return read(con.getInputStream(),signal);
         }finally{con.disconnect();}
     }
-    private static byte[] trySource(Context host,String pkg,String uri,CancellationSignal signal){
+    private static byte[] trySource(Context host,MediaShelf.Card card,String uri,CancellationSignal signal){
         signal.throwIfCanceled();
-        try{return source(host,pkg,uri,signal);}
+        try{return source(host,card,uri,signal);}
         catch(Exception unavailable){signal.throwIfCanceled();return null;}
     }
     static int[] thumbnail(Context host,MediaShelf.Card card,CancellationSignal signal){
@@ -80,9 +82,9 @@ final class MediaDesktopArtwork {
             signal.throwIfCanceled();
             if(card.kind!=MediaShelf.Kind.COLLECTION
                     &&host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return null;
-            byte[] data=trySource(host,card.packageName,card.artworkUri,signal);
+            byte[] data=trySource(host,card,card.artworkUri,signal);
             if(data==null&&!card.artworkUri.equals(card.alternateArtworkUri))
-                data=trySource(host,card.packageName,card.alternateArtworkUri,signal);
+                data=trySource(host,card,card.alternateArtworkUri,signal);
             if(data==null)return null;
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
             BitmapFactory.decodeByteArray(data,0,data.length,opts);

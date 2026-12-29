@@ -16,7 +16,7 @@ final class MediaShelfPanel {
     private final LauncherActivity host;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,
         new ArrayBlockingQueue<>(1),new ThreadPoolExecutor.DiscardOldestPolicy());
-    private boolean foreground, optedIn, enabled, desktop, closed, lastGrant;
+    private boolean foreground, optedIn, enabled, desktop, closed, lastGrant, sourcesReady;
     private long checkedAt = -1;
     private int generation, desktopRevision;
     private CancellationSignal running;
@@ -25,7 +25,7 @@ final class MediaShelfPanel {
     private String[] packages=MediaShelf.PACKAGES.clone();
     private int[][] logos=new int[PROVIDERS][];
     private int[][] art=new int[PROVIDERS*CARDS_PER_ROW][];
-    // Only the four built-in covers survive a foreground change.
+    // Only covers from the bounded editorial catalogue survive a foreground change.
     private final java.util.Map<String,int[]> collectionArt=new java.util.HashMap<>();
     private MediaShelf.Card widgetThumb;
     private int[] widgetArt;
@@ -50,12 +50,12 @@ final class MediaShelfPanel {
     }
     private boolean permitted(){return !closed&&foreground&&enabled&&optedIn&&host.checkSelfPermission(MediaShelf.PERMISSION)==PackageManager.PERMISSION_GRANTED;}
     private void clear(){if(running!=null)running.cancel();running=null;worker.getQueue().clear();
-        results=new MediaShelf.Result[PROVIDERS];installed=new boolean[PROVIDERS];packages=MediaShelf.PACKAGES.clone();logos=new int[PROVIDERS][];
+        sourcesReady=false;results=new MediaShelf.Result[PROVIDERS];installed=new boolean[PROVIDERS];packages=MediaShelf.PACKAGES.clone();logos=new int[PROVIDERS][];
         art=new int[PROVIDERS*CARDS_PER_ROW][];widgetThumb=null;widgetArt=null;checkedAt=-1;generation++;desktopRevision++;cachedCard=null;cachedState="";}
     synchronized void refresh(boolean forced) {
         boolean grant=host.checkSelfPermission(MediaShelf.PERMISSION)==PackageManager.PERMISSION_GRANTED;
         if(lastGrant!=grant){lastGrant=grant;clear();}
-        if(closed||!foreground||(!desktop&&!permitted()))return;
+        if(closed||!foreground||!enabled||(!desktop&&mode()==1&&!permitted()))return;
         long now=SystemClock.elapsedRealtime();
         if(running!=null||checkedAt>=0&&now-checkedAt<(forced?3000:REFRESH_MS))return;
         boolean firstLoad=checkedAt<0;
@@ -70,12 +70,12 @@ final class MediaShelfPanel {
                 for(int i=0;i<PROVIDERS&&!signal.isCanceled();i++){
                     String pkg=MediaShelf.installedPackage(host,i);actual[i]=pkg;apps[i]=MediaShelf.installed(host,pkg);
                     if(showArt&&apps[i])icons[i]=MediaDesktopArtwork.icon(host,pkg);
-                    if(showArt&&apps[i])loaded[i]=MediaShelf.withCollection(host,pkg,null);
+                    if(apps[i]&&(showArt||widgetChoice!=1))loaded[i]=MediaShelf.withCollection(host,pkg,null);
                 }
                 if(showArt&&readMetadata&&firstLoad){
                     synchronized(this){
                         if(running!=signal||signal.isCanceled()||!permitted())return;
-                        results=loaded.clone();installed=apps;packages=actual;logos=icons;
+                        results=loaded.clone();installed=apps;packages=actual;logos=icons;sourcesReady=true;
                         for(int p=0;p<PROVIDERS;p++){
                             int[] indices=displayIndices(loaded[p]);
                             for(int j=0;j<CARDS_PER_ROW;j++)if(indices[j]>=0)
@@ -87,14 +87,14 @@ final class MediaShelfPanel {
                 if(readMetadata){
                     for(int i=0;i<PROVIDERS&&!signal.isCanceled();i++){
                         MediaShelf.Result published=MediaShelf.query(host,actual[i],signal);
-                        loaded[i]=showArt&&apps[i]?MediaShelf.withCollection(host,actual[i],published):published;
+                        loaded[i]=apps[i]&&(showArt||widgetChoice!=1)?MediaShelf.withCollection(host,actual[i],published):published;
                     }
                 }
-                ArrayList<MediaShelf.Card> widgetCards=readMetadata&&!showArt?selectionFrom(loaded,widgetChoice):new ArrayList<>();
+                ArrayList<MediaShelf.Card> widgetCards=!showArt?selectionFrom(loaded,widgetChoice):new ArrayList<>();
                 MediaShelf.Card newThumb=widgetCards.isEmpty()?null:widgetCards.get(0);
                 synchronized(this){
                     if(running!=signal||signal.isCanceled()||!foreground||readMetadata&&!permitted())return;
-                    results=loaded;installed=apps;packages=actual;logos=icons;art=new int[PROVIDERS*CARDS_PER_ROW][];
+                    results=loaded;installed=apps;packages=actual;logos=icons;sourcesReady=true;art=new int[PROVIDERS*CARDS_PER_ROW][];
                     widgetThumb=newThumb;widgetArt=newThumb!=null&&previousThumb!=null&&newThumb.stableKey().equals(previousThumb.stableKey())&&sameArtwork(newThumb,previousThumb)?previousWidgetArt:null;
                     if(showArt)for(int p=0;p<PROVIDERS;p++){
                         int[] oldIndices=displayIndices(previous[p]),newIndices=displayIndices(loaded[p]);
@@ -110,11 +110,11 @@ final class MediaShelfPanel {
                     }
                     generation++;desktopRevision++;cachedCard=null;
                 }
-                if(readMetadata&&!showArt&&newThumb!=null){
+                if(!showArt&&newThumb!=null){
                     boolean needed;
-                    synchronized(this){needed=running==signal&&permitted()&&widgetArt==null;}
+                    synchronized(this){needed=running==signal&&canShow(newThumb)&&widgetArt==null;}
                     if(needed){int[] pixels=MediaDesktopArtwork.thumbnail(host,newThumb,signal);
-                        synchronized(this){if(running==signal&&permitted()&&!signal.isCanceled()&&pixels!=null)widgetArt=pixels;}}
+                        synchronized(this){if(running==signal&&canShow(newThumb)&&!signal.isCanceled()&&pixels!=null)widgetArt=pixels;}}
                 }
                 if(showArt){
                     for(int i=0;i<PROVIDERS&&!signal.isCanceled();i++){
@@ -157,14 +157,19 @@ final class MediaShelfPanel {
         return true;
     }
     synchronized String heading(){return MODES[mode()];}
+    private boolean canShow(MediaShelf.Card item){
+        return item!=null&&foreground&&enabled&&!closed&&(item.kind==MediaShelf.Kind.COLLECTION||permitted());
+    }
     private ArrayList<MediaShelf.Card> selection(int choice){
-        return permitted()?selectionFrom(results,choice):new ArrayList<>();
+        ArrayList<MediaShelf.Card> list=selectionFrom(results,choice);
+        list.removeIf(item->!canShow(item));
+        return list;
     }
     private static ArrayList<MediaShelf.Card> selectionFrom(MediaShelf.Result[] loaded,int choice){
         ArrayList<MediaShelf.Card> cards=new ArrayList<>();
         // Provider-specific selection leads with its recommendations. The
         // dedicated Continue mode includes only actually published Watch Next.
-        MediaShelf.Kind[] order=choice>=2?new MediaShelf.Kind[]{MediaShelf.Kind.RECOMMENDATION,MediaShelf.Kind.CONTINUE}:new MediaShelf.Kind[]{MediaShelf.Kind.CONTINUE,MediaShelf.Kind.RECOMMENDATION};
+        MediaShelf.Kind[] order=choice>=2?new MediaShelf.Kind[]{MediaShelf.Kind.RECOMMENDATION,MediaShelf.Kind.CONTINUE,MediaShelf.Kind.COLLECTION}:new MediaShelf.Kind[]{MediaShelf.Kind.CONTINUE,MediaShelf.Kind.RECOMMENDATION,MediaShelf.Kind.COLLECTION};
         for(MediaShelf.Kind kind:order){
             if(choice==1&&kind!=MediaShelf.Kind.CONTINUE)continue;
             for(int index=0;index<12;index++)for(int p=0;p<PROVIDERS;p++){
@@ -182,12 +187,12 @@ final class MediaShelfPanel {
             !allowed?(foreground?"Нужен доступ Android":"Открыть медиа"):
             running!=null&&results[0]==null?"Загрузка…":"";
         if(allowed&&cachedCard!=null&&cachedGeneration==generation&&cachedMode==choice&&cachedState.equals(state))return cachedCard;
-        ArrayList<MediaShelf.Card> cards=allowed?selection(choice):new ArrayList<>();
+        ArrayList<MediaShelf.Card> cards=selection(choice);
         String value=choice>=2?MODES[choice]:"YouTube и LAMPA";
         String detail=state;ArrayList<String> lines=new ArrayList<>();
         if(!cards.isEmpty()){
             MediaShelf.Card first=cards.get(0);value=DashboardPolicy.limit(first.title,120);
-            detail=(first.kind==MediaShelf.Kind.CONTINUE?"Продолжить · ":"")+source(first)+" · OK";
+            detail=(first.kind==MediaShelf.Kind.CONTINUE?"Продолжить · ":first.kind==MediaShelf.Kind.COLLECTION?"Подборка · ":"")+source(first)+" · OK";
             for(int i=1;i<Math.min(3,cards.size());i++){
                 MediaShelf.Card c=cards.get(i);lines.add(source(c)+" · "+DashboardPolicy.limit(c.title,72));
             }
@@ -226,12 +231,12 @@ final class MediaShelfPanel {
         return slots;
     }
     synchronized boolean openSelectedWidget(){
-        if(!permitted()||desktop)return false;
+        if(desktop)return false;
         ArrayList<MediaShelf.Card> cards=selection(mode());
         return !cards.isEmpty()&&MediaShelf.openCard(host,cards.get(0));
     }
-    synchronized String widgetArtKey(){refresh(false);return permitted()&&!desktop&&widgetArt!=null?Integer.toString(System.identityHashCode(widgetArt)):"";}
-    synchronized int[] widgetArtPixels(){return permitted()&&!desktop?widgetArt:null;}
+    synchronized String widgetArtKey(){refresh(false);return canShow(widgetThumb)&&!desktop&&widgetArt!=null?Integer.toString(System.identityHashCode(widgetArt)):"";}
+    synchronized int[] widgetArtPixels(){return canShow(widgetThumb)&&!desktop?widgetArt:null;}
     synchronized int desktopRevision(){refresh(false);return desktopRevision;}
     synchronized DesktopEntry[] desktopRows(){
         refresh(false);
@@ -240,9 +245,10 @@ final class MediaShelfPanel {
         for(int p=0;p<PROVIDERS;p++){
             int offset=p*(CARDS_PER_ROW+1);String pkg=packages[p];
             MediaShelf.Result result=results[p];
-            String status=checkedAt<0||running!=null&&!installed[p]?"Загрузка…":!installed[p]?"Не установлено":
-                desktopLabel(p,result);
-            rows[offset]=new DesktopEntry(MediaShelf.NAMES[p],status,installed[p]?"widget:mediaOpen:"+pkg:"",logos[p]);
+            String status=!sourcesReady?"Загрузка…":!installed[p]?"Не установлено":"Открыть сервис ›";
+            String action=installed[p]&&(result==null||result.cards.length==0)
+                    ?"widget:mediaOpen:"+pkg:"media:collection:"+p;
+            rows[offset]=new DesktopEntry(MediaShelf.NAMES[p],status,action,logos[p]);
             int[] indices=displayIndices(result);
             for(int j=0;j<CARDS_PER_ROW;j++){
                 int index=indices[j];
@@ -256,25 +262,42 @@ final class MediaShelfPanel {
         }
         return rows;
     }
-    private static String desktopLabel(int provider,MediaShelf.Result result){
-        if(result!=null){
-            for(MediaShelf.Card card:result.cards)
-                if(card.kind!=MediaShelf.Kind.COLLECTION)return "Рекомендации";
-            if(result.cards.length>0)return provider==0?"Трейлеры · фантастика":"Фильмы · фантастика";
+    synchronized DeviceSettings.Row[] collectionRows(int provider) {
+        refresh(false);
+        if (!desktop || !foreground || closed) return new DeviceSettings.Row[0];
+        ArrayList<DeviceSettings.Row> rows = new ArrayList<>();
+        String pkg = packages[provider];
+        if (!installed[provider]) {
+            rows.add(new DeviceSettings.Row(MediaShelf.NAMES[provider], sourcesReady ? "Не установлено" : "Загрузка…", ""));
+            return rows.toArray(new DeviceSettings.Row[0]);
         }
-        return "Открыть сервис";
+        rows.add(new DeviceSettings.Row("Открыть " + MediaShelf.NAMES[provider], "", "widget:mediaOpen:" + pkg));
+        MediaShelf.Result result = results[provider];
+        if (result == null) return rows.toArray(new DeviceSettings.Row[0]);
+        boolean privateCards = permitted();
+        for (int i = 0; i < result.cards.length; i++) {
+            MediaShelf.Card card = result.cards[i];
+            if (card.kind != MediaShelf.Kind.COLLECTION && !privateCards) continue;
+            String group = card.kind == MediaShelf.Kind.CONTINUE ? "Продолжить" : card.section;
+            if (!card.detail.isEmpty()) group += " · " + card.detail;
+            rows.add(new DeviceSettings.Row(card.title, group, "widget:mediaCard:" + generation + ":" + pkg + ":" + i));
+        }
+        return rows.toArray(new DeviceSettings.Row[0]);
     }
     synchronized DeviceSettings.Row[] rows(boolean consent) {
         refresh(false);
         boolean granted=host.checkSelfPermission(MediaShelf.PERMISSION)==PackageManager.PERMISSION_GRANTED;
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
         rows.add(new DeviceSettings.Row("Что показывать · источник",MODES[mode()],"widget:mediaMode"));
-        rows.add(new DeviceSettings.Row("Доступ к карточкам Android TV",consent?(granted?"Вкл.":"Нужен доступ"):"Выкл.","widget:mediaConsent"));
-        rows.add(new DeviceSettings.Row("На медиарабочем столе","Встроенная подборка и карточки приложений", ""));
-        rows.add(new DeviceSettings.Row("Персональная лента YouTube недоступна","", ""));
+        rows.add(new DeviceSettings.Row(desktop?"Карточки Android TV":"Доступ к рекомендациям",consent?(granted?"Вкл.":"Нужен доступ"):"Выкл.","widget:mediaConsent"));
+        if (desktop) rows.add(new DeviceSettings.Row("Источники","Подборки UNVRSL и карточки приложений", ""));
+        else rows.add(new DeviceSettings.Row("Персональная лента YouTube","В приложении", ""));
         if(consent&&!granted)rows.add(new DeviceSettings.Row("Разрешить доступ Android","","widget:mediaPermission"));
         if(permitted())rows.add(new DeviceSettings.Row("Обновить",running!=null?"Загрузка…":"","widget:mediaRefresh"));
-        for(int p=0;p<PROVIDERS;p++)append(rows,p,permitted()?results[p]:null);
+        for (int p = 0; p < PROVIDERS; p++) {
+            if (desktop) rows.add(new DeviceSettings.Row(MediaShelf.NAMES[p], "Смотреть все", "page:widgets-media-" + p));
+            else append(rows, p, permitted() ? results[p] : null);
+        }
         return rows.toArray(new DeviceSettings.Row[0]);
     }
     private void append(ArrayList<DeviceSettings.Row> rows,int p,MediaShelf.Result result){

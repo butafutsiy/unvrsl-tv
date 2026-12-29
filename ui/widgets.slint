@@ -248,8 +248,10 @@ export component Dashboard inherits Rectangle {
         if self.optical: Rectangle {
             border-radius:root.u*(root.grid-active?0.26:0.31);
             border-width:max(1px,root.u*0.006);
-            border-color:#ffffff30;
-            background:parent.local-dark?#ffffff36:(root.glass-style==2?#12171f32:#12171f4d);
+            border-color:root.glass-style==2?#ffffff56:root.glass-style==1?#ffffff9a:#ffffff79;
+            property <color> veil:parent.local-dark?#f1f7ff:#102135;
+            property <float> alpha:root.glass-style==2?0.25:root.glass-style==1?0.50:0.38;
+            background:@linear-gradient(155deg,veil.mix(white,0.18).with-alpha(alpha) 0%,veil.with-alpha(alpha) 44%,veil.with-alpha(alpha+0.07) 100%);
         }
         if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}
         // All widget types share the same adaptive material, including
@@ -397,7 +399,7 @@ export component Dashboard inherits Rectangle {
         }
         if card.id!="calendar" && card.id!="media" && !self.compact-note: WidgetCopy {
             x:parent.text-edge;y:parent.footer-y;width:parent.width - self.x - parent.card-pad;height:root.u*0.26*parent.copy-scale;
-            copy:card.id=="spotify" && card.lines!="" ? card.detail+"  ·  "+card.lines
+            copy:card.id=="rates" ? (card.status=="" && parent.compact-rates?card.detail:card.status) : card.id=="spotify" && card.lines!="" ? card.detail+"  ·  "+card.lines
                 :parent.strip ? (card.status==""?card.detail:card.status)
                 :card.status==""?card.detail:parent.compact-card?card.status:card.status+" · "+card.detail;
             ink:parent.secondary;type-size:root.u*0.18*parent.copy-scale;

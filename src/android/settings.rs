@@ -74,7 +74,7 @@ impl Android {
 }
 
 impl State {
-    fn preview_command(&self, action: &str, direction: i32) -> bool {
+    pub(super) fn preview_command(&self, action: &str, direction: i32) -> bool {
         self.android.call(|env,a| {
             let action=env.new_string(action)?;
             env.call_method(a,"settingsApply","(Ljava/lang/String;I)Z",
@@ -164,6 +164,16 @@ impl State {
         self.show_page(ui, 0);
     }
 
+    pub(super) fn open_media_collection(&mut self, ui: &Launcher, source: usize) {
+        let Some(title) = ["YouTube", "LAMPA", "VK Видео", "RUTUBE"].get(source) else { return; };
+        self.settings.stack = vec![Page {
+            id: format!("widgets-media-{source}"),
+            title: (*title).into(),
+            selected: 0,
+        }];
+        self.show_page(ui, 0);
+    }
+
     pub(super) fn show_page(&self, ui: &Launcher, selected: i32) {
         let Some(page) = self.settings.stack.last() else {
             return;
@@ -204,7 +214,7 @@ impl State {
             return;
         }
         if index < 0 {
-            self.settings.stack.pop();
+            let closed = self.settings.stack.pop();
             if let Some(page) = self.settings.stack.last() {
                 self.show_page(ui, page.selected);
             } else {
@@ -212,6 +222,12 @@ impl State {
                 ui.set_settings_rows(ModelRc::default());
                 self.prepare_shelf(ui);
                 self.sync_focus_inner(ui, true);
+                if ui.get_desktop_layout() == 4 {
+                    if let Some(provider) = closed.as_ref().and_then(|page| page.id.strip_prefix("widgets-media-"))
+                        .and_then(|id| id.parse::<i32>().ok()).filter(|id| (0..4).contains(id)) {
+                        ui.set_media_index(provider * 3);
+                    }
+                }
             }
             return;
         }

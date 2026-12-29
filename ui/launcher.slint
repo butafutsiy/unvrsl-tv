@@ -166,20 +166,50 @@ export component Launcher inherits Window {
     in property <[MediaEntry]> media-entries;
     in-out property <int> media-revision:-1;
     in-out property <int> media-index:-1;
-    in-out property <int> media-page:0;
-    changed media-index=>{if root.media-index>=0&&root.media-index<12 {root.media-page=floor(root.media-index/6);}}
     in property <image> media-widget-art;
     in-out property <string> media-widget-art-key;
     property <string> media-pressed-action:"";
     callback media-action(string);
+    callback switch-page();
+    in property <int> page-direction;
+    property <int> turn:desktop-layout==4?0 - page-direction:page-direction;
+    property <bool> can-turn:turn!=0 && active && !render-library && !expanded && !modal && !moving
+        && panel<0 && quick<0 && setup-page<0 && !opening-menu && !desktop-editing && !preview-session
+        && settings-title=="" && !profile-focused && widget-index<0 && !clock-selected
+        && desktop-apps-index<0 && media-index<0 && card<0 && !full-clock-visible;
     property <bool> media-home:desktop-layout==4 && active && !render-library && !expanded && !modal && !moving && panel<0 && quick<0 && setup-page<0 && !opening-menu && !desktop-editing && !preview-session;
     property <bool> media-navigation:media-home && settings-title=="";
     changed media-navigation=>{if !root.media-navigation {root.media-index=-1;root.media-pressed-action="";}}
     pure function media-action-at(i:int)->string {
-        return i==12?"media:settings":i>=0&&i<media-entries.length?(mod(i,3)==0&&media-entries[i].action==""?"media:settings":media-entries[i].action):"";
+        return i==12?"media:settings":i>=0&&i<media-entries.length?media-entries[i].action:"";
     }
-    pure function media-row-slot(row:int,col:int)->int {
-        return media-action-at(row*3+col)!=""?row*3+col:row*3;
+    pure function media-first-card(provider:int)->int {
+        let header=provider*3;
+        return media-action-at(header+1)!=""?header+1:header;
+    }
+    pure function media-vertical(index:int,direction:int)->int {
+        if index==12 {return direction>0?0:-1;}
+        let provider=floor(index/3);
+        let header=provider*3;
+        if direction<0 {
+            if index!=header {return header;}
+            return provider>=2?media-first-card(provider - 2):12;
+        }
+        if index==header && media-action-at(header+1)!="" {return header+1;}
+        return provider<2?(provider+2)*3:-1;
+    }
+    pure function media-horizontal(index:int,direction:int)->int {
+        if index==12 {return index;}
+        let provider=floor(index/3);
+        let offset=mod(index,3);
+        let neighbor=provider+direction;
+        let same-band=neighbor>=0&&neighbor<4&&floor(neighbor/2)==floor(provider/2);
+        if offset==0 {return same-band?neighbor*3:index;}
+        if direction<0 && offset==2 {return index - 1;}
+        if direction>0 && offset==1 && media-action-at(index+1)!="" {return index+1;}
+        if !same-band {return direction<0?provider*3:index;}
+        let other-card=neighbor*3+(direction<0?2:1);
+        return media-action-at(other-card)!=""?other-card:media-first-card(neighbor);
     }
     in property <[image]> widget-glass;
     in property <image> spotify-artwork;
@@ -333,7 +363,7 @@ export component Launcher inherits Window {
     in property <bool> enable-clock:true;
     in property <bool> enable-youtube:true;
     in property <int> desktop-layout;
-    changed desktop-layout=>{root.media-index=-1;root.media-page=0;root.media-pressed-action="";if root.desktop-layout==4 {root.widget-index=-1;root.clock-selected=false;root.desktop-apps-index=-1;}}
+    changed desktop-layout=>{root.media-index=-1;root.media-pressed-action="";if root.desktop-layout==4 {root.widget-index=-1;root.clock-selected=false;root.desktop-apps-index=-1;}}
     in property <bool> desktop-dock-title;
 
     in-out property <bool> desktop-editing;
@@ -858,21 +888,29 @@ export component Launcher inherits Window {
                 }
                 return accept;
             }
+            if root.can-turn && ((root.turn==1 && event.text==Key.RightArrow && root.focused-index>=root.favorite-count - 1)
+                || (root.turn==-1 && event.text==Key.LeftArrow && root.focused-index<=0)) {
+                if !event.repeat {root.switch-page();}
+                return accept;
+            }
             if root.media-navigation && root.media-index>=0 {
                 let index=root.media-index;
                 if event.text!=Key.Return {root.media-pressed-action="";}
                 if event.text==Key.Back || event.text==Key.Escape {root.media-index=-1;return accept;}
-                if event.text==Key.UpArrow {if index==12 {root.media-index=-1;root.move-focus(0,-1);}else {root.media-index=floor(index/3)==0?12:root.media-row-slot(floor(index/3)-1,mod(index,3));}}
-                if event.text==Key.DownArrow {root.media-index=index==12?0:floor(index/3)==3?-1:root.media-row-slot(floor(index/3)+1,mod(index,3));}
-                if index<12 && event.text==Key.LeftArrow && mod(index,3)>0 {root.media-index=index - 1;}
-                if index<12 && event.text==Key.RightArrow && mod(index,3)<2 && root.media-action-at(index+1)!="" {root.media-index=index+1;}
+                if event.text==Key.UpArrow {
+                    root.media-index=root.media-vertical(index,-1);
+                    if index==12 {root.move-focus(0,-1);}
+                }
+                if event.text==Key.DownArrow {root.media-index=root.media-vertical(index,1);}
+                if event.text==Key.LeftArrow {root.media-index=root.media-horizontal(index,-1);}
+                if event.text==Key.RightArrow {root.media-index=root.media-horizontal(index,1);}
                 if index!=root.media-index {root.navigation-feedback(event.text==Key.LeftArrow?-1:event.text==Key.RightArrow?1:0,event.text==Key.UpArrow?-1:event.text==Key.DownArrow?1:0);}
                 if event.text==Key.Return && !event.repeat {root.media-pressed-action=root.media-action-at(index);}
                 return accept;
             }
             if event.text==Key.DownArrow && root.media-navigation && root.profile-focused && root.favorite-count==0 && root.media-entries.length==12 {root.media-index=0;return accept;}
             if event.text==Key.UpArrow && root.media-navigation && !root.profile-focused && root.media-entries.length==12 {
-                root.media-index=root.media-page*6+3;root.navigation-feedback(0,-1);return accept;
+                root.media-index=root.media-first-card(2);root.navigation-feedback(0,-1);return accept;
             }
             if root.dashboard-visible && root.widget-index>=0 {
                 if root.dashboard-grid-preset!=0 && (event.text==Key.LeftArrow||event.text==Key.RightArrow||event.text==Key.UpArrow||event.text==Key.DownArrow) {
@@ -1180,10 +1218,22 @@ export component Launcher inherits Window {
         y: root.render-library || root.favorite-count==0 ? root.height*2
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
     }
+    if root.can-turn: Rectangle {
+        width:root.unit*0.68;height:root.unit*0.21;x:(parent.width - self.width)/2;y:dock.y - root.unit*0.32;
+        background:#0b1b3077;border-radius:self.height/2;
+        for dot in 2: Rectangle {
+            property <bool> current:(root.turn==1)==(dot==0);
+            x:root.unit*(0.14+dot*0.24);y:(parent.height - self.height)/2;
+            width:root.unit*0.16;height:root.unit*0.085;border-radius:self.height/2;
+            background:current?white:#ffffff66;
+            animate background {duration:160ms;}
+            TouchArea {clicked=>{if !parent.current {root.switch-page();}}}
+        }
+    }
     if root.media-home: MediaDesktop {
         x:root.unit*0.75;y:root.unit*0.82;width:root.width - 2*self.x;
         height:min(root.unit*4.69,max(root.unit*3.8,dock.y - root.unit*0.9 - self.y));
-        u:root.unit;entries:root.media-entries;page:root.media-page;selected:root.media-navigation?root.media-index:-1;
+        u:root.unit;entries:root.media-entries;selected:root.media-navigation?root.media-index:-1;
         clock:root.dashboard-clock;
         choose(i)=>{if root.media-navigation && root.media-action-at(i)!="" {root.media-index=i;root.media-action(root.media-action-at(i));}}
     }
@@ -1347,7 +1397,7 @@ export component Launcher inherits Window {
         border-radius:self.height/2; background:self.selected ? #fffffff2 : transparent;
         opacity:0.36 + root.entrance*0.64;
         Symbol { action:17; ink:parent.ink; x:parent.height*0.17; y:parent.height*0.19; width:parent.height*0.60; height:self.width; }
-        Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Переключение…" ? "VPN · …" : root.vpn-status=="Неизвестно" ? "VPN · ?" : "VPN · Не виден";
+        Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Переключение…" ? "VPN · …" : "VPN · "+root.vpn-status;
             x:parent.height*0.90; y:0px; width:parent.width - self.x - parent.height*0.12; height:parent.height;
             color:parent.ink; font-size:root.unit*0.19; font-weight:500; vertical-alignment:center; horizontal-alignment:left; overflow:elide; wrap:no-wrap;
         }
@@ -1413,8 +1463,9 @@ export component Launcher inherits Window {
             visible:i<root.quick-count;
             x:root.width - (5.6 - r.x)*root.unit; y:r.y*root.unit;
             width:r.w*root.unit;height:r.h*root.unit;border-radius:self.height/2;
-            background:current ? #fffffff2 : root.optics-ready ? transparent : root.panel-ready ? #10141b49 : #454951ed;
-            property <color> ink:current ? #14181b : white;
+            border-width:current?max(1.5px,root.unit*0.019):0px;border-color:#ffffffce;
+            background:current ? #243d5499 : root.optics-ready ? transparent : root.panel-ready ? #10141b49 : #454951ed;
+            property <color> ink:white;
             Text {text:root.quick-rows[parent.idx].label; x:root.unit*0.20;
                 width:parent.width - root.unit*0.4 - val.width - parent.icon-space;
                 height:parent.height;vertical-alignment:center;overflow:elide;

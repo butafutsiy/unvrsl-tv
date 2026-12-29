@@ -1349,6 +1349,20 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_switch_page({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut s = state.borrow_mut();
+            if ui.get_active() && !ui.get_preview_session() && !ui.get_desktop_editing()
+                && s.preview_command("desktop:nextPage", 0) {
+                s.android.preferences(&ui);
+                s.android.refresh_dashboard(&ui);
+                s.sync_focus_inner(&ui, true);
+            }
+        }
+    });
     ui.on_media_action({
         let weak=ui.as_weak();let state=state.clone();
         move |action| {
@@ -1356,6 +1370,10 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             if ui.get_desktop_layout()!=4||!ui.get_active()||ui.get_preview_session(){return;}
             if action=="media:settings"{
                 state.borrow_mut().open_dashboard_card(&ui,"media");return;
+            }
+            if let Some(source) = action.as_str().strip_prefix("media:collection:").and_then(|i| i.parse().ok()) {
+                state.borrow_mut().open_media_collection(&ui, source);
+                return;
             }
             if !action.starts_with("widget:mediaOpen:")&&!action.starts_with("widget:mediaCard:"){return;}
             let state=state.borrow();

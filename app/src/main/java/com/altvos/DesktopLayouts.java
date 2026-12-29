@@ -22,6 +22,20 @@ final class DesktopLayouts {
         prefs=host.getSharedPreferences("unvrsl_dashboard_v1",0);
     }
     int current(){return Math.max(0,Math.min(NAMES.length-1,prefs.getInt("desktop_layout",0)));}
+    int pageDirection(){
+        if(!prefs.getBoolean("desktop_pages",true))return 0;
+        return prefs.getBoolean("media_first",false)?-1:1;
+    }
+    boolean pageAction(String action){
+        if(host.appearance().active())return false;
+        if(action.equals("desktop:pages")||action.equals("desktop:reverse")){
+            String key=action.equals("desktop:pages")?"desktop_pages":"media_first";
+            prefs.edit().putBoolean(key,!prefs.getBoolean(key,key.equals("desktop_pages"))).apply();
+            return true;
+        }
+        if(!action.equals("desktop:nextPage")||pageDirection()==0)return false;
+        return switchTo(current()==4?Math.max(0,Math.min(3,prefs.getInt("desktop_home",0))):4);
+    }
     boolean titleEnabled(){return prefs.getBoolean("desktop_dock_title",true);}
     boolean titleToggle(){prefs.edit().putBoolean("desktop_dock_title",!titleEnabled()).apply();return true;}
     String selected(){return selected;}
@@ -65,7 +79,7 @@ final class DesktopLayouts {
                 if(next.isEmpty())defaults(target);
                 else if(!host.dashboard().restoreScene(desktopOnly(new JSONObject(next))))return false;
                 if(!stage.apply())return false;
-                prefs.edit().putString("desktop_snapshot_"+old,snapshot.toString()).putInt("desktop_layout",target).apply();
+                prefs.edit().putInt("desktop_home",target==4?old:target).putString("desktop_snapshot_"+old,snapshot.toString()).putInt("desktop_layout",target).apply();
                 return true;
             }catch(org.json.JSONException malformed){return false;}
             finally{stage.cancel();}
@@ -89,6 +103,8 @@ final class DesktopLayouts {
         if(current()!=4)rows.add(row("Редактировать рабочий стол","","editor:begin"));
         rows.add(row("Настройки Dock","","page:home"));
         rows.add(row("Макеты и сохранённые копии","","page:widgets-layout"));
+        rows.add(row("Листать страницы с края дока",pageDirection()==0?"Выкл.":"Вкл.","desktop:pages"));
+        if(pageDirection()!=0)rows.add(row("Медиатека",pageDirection()==1?"Справа":"Слева","desktop:reverse"));
         return rows.toArray(new DeviceSettings.Row[0]);
     }
     private int clockSize(){return Math.max(0,Math.min(3,host.dashboard().clockSize()));}
@@ -128,6 +144,8 @@ final class DesktopLayouts {
         rows.add(row("Погода у часов",dashboard.centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
         rows.add(row("Сохранить","","editor:save"));
         rows.add(row("Отмена","","editor:cancel"));
+        rows.add(row("Листать страницы с края дока",pageDirection()==0?"Выкл.":"Вкл.","desktop:pages"));
+        if(pageDirection()!=0)rows.add(row("Медиатека",pageDirection()==1?"Справа":"Слева","desktop:reverse"));
         return rows.toArray(new DeviceSettings.Row[0]);
     }
     boolean edit(String op,int dir){
