@@ -143,7 +143,15 @@ def panel():
     press("DPAD_UP", 5, pause=.45)
     press("DPAD_CENTER", pause=1.1)
     tag = "control-center-" + str(time.monotonic_ns())
-    panel_text = snap_ocr(tag)
+    im = frame(tag)
+    panel_text = ocr_img(im,tag)
+    # A busy wallpaper can break whole-screen text segmentation. Read the
+    # two actual destination labels separately, using the same assertions.
+    if not seek_text(panel_text,"wi-fi","vpn","bluetooth","hdmi"):
+        for y in (315,388):
+            region=im.crop(tuple(round(x*im.width/1280) for x in (992,y,1215,y+35)))
+            label=ImageChops.invert(region.convert("L").resize((669,105)))
+            panel_text+=" "+ocr_img(label,tag+str(y),lang="rus",psm="7")
     # ES2 glass can confuse OCR on the four little capsules. The two
     # actual Control Center destination labels unambiguously identify it.
     req(seek_text(panel_text,"wi-fi","vpn","bluetooth","hdmi")
