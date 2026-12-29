@@ -38,22 +38,23 @@ final class MediaShelf {
     static final String PERMISSION = "android.permission.READ_TV_LISTINGS";
 
     enum Status { AVAILABLE, EMPTY, NOT_INSTALLED, PERMISSION_REQUIRED, UNAVAILABLE, CANCELLED }
-    enum Kind { RECOMMENDATION, CONTINUE }
+    enum Kind { RECOMMENDATION, CONTINUE, COLLECTION }
 
     static final class Card {
-        final String packageName, title, section, detail, artworkUri;
+        final String packageName, title, section, detail, artworkUri, alternateArtworkUri;
         final Kind kind;
         // Never expose or execute the original publisher-supplied serialized Intent.
         private final Intent target;
         private final String key;
         String stableKey(){return key;}
         Card(String pkg, String title, String section, String detail,
-             String artworkUri, Kind kind, Intent target) {
+             String artworkUri, String alternateArtworkUri, Kind kind, Intent target) {
             this.packageName = pkg;
             this.title = title;
             this.section = section;
             this.detail = detail;
             this.artworkUri = artworkUri;
+            this.alternateArtworkUri = alternateArtworkUri;
             this.kind = kind;
             this.target = target;
             this.key = target.toUri(Intent.URI_INTENT_SCHEME);
@@ -76,6 +77,8 @@ final class MediaShelf {
     private static final Pattern NUMERIC_ID = Pattern.compile("[0-9]{1,14}");
     private static final Pattern TMDB_PATH =
             Pattern.compile("^/(movie|tv)/([0-9]{1,14})(?:-[A-Za-z0-9-]+)?/?$");
+    private static final Pattern TMDB_ART =
+            Pattern.compile("(?:^|/)t/p/(?:original|w[0-9]{2,4})/([A-Za-z0-9]{20,48}\\.(?:jpg|jpeg|png|webp))$");
     private static final ComponentName LAMPA_MAIN = new ComponentName(LAMPA, LAMPA + ".MainActivity");
 
     private static boolean allowed(String pkg) { return providerIndex(pkg)>=0; }
@@ -121,8 +124,41 @@ final class MediaShelf {
     static boolean openCard(Context ctx, Card card) {
         if (card == null || !allowed(card.packageName)) return false;
         // Revocation hides the shelf and stops metadata-based launches.
-        if (ctx.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED) return false;
+        if (card.kind != Kind.COLLECTION
+                && ctx.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED) return false;
         return start(ctx, card.packageName, new Intent(card.target));
+    }
+
+    /** Public editorial picks fill gaps in the media desktop. These need no TV listings access. */
+    static Result withCollection(Context ctx, String pkg, Result published) {
+        ArrayList<Card> rows = new ArrayList<>();
+        if (published != null) java.util.Collections.addAll(rows, published.cards);
+        if (YOUTUBE.equals(pkg)) {
+            addCollectionCard(ctx, rows, pkg, "Интерстеллар", "Трейлер · Warner Bros.",
+                    "https://www.youtube.com/watch?v=zSWdZVtXT7E",
+                    "https://i.ytimg.com/vi/zSWdZVtXT7E/mqdefault.jpg");
+            addCollectionCard(ctx, rows, pkg, "Начало", "Трейлер · Rotten Tomatoes",
+                    "https://www.youtube.com/watch?v=YoHD9XEInc0",
+                    "https://i.ytimg.com/vi/YoHD9XEInc0/mqdefault.jpg");
+        } else if (LAMPA.equals(pkg)) {
+            addCollectionCard(ctx, rows, pkg, "Интерстеллар", "Фильм · 2014",
+                    "https://www.themoviedb.org/movie/157336",
+                    "https://image.tmdb.org/t/p/w500/xJHokMbljvjADYdit5fK5VQsXEG.jpg");
+            addCollectionCard(ctx, rows, pkg, "Начало", "Фильм · 2010",
+                    "https://www.themoviedb.org/movie/27205",
+                    "https://image.tmdb.org/t/p/w500/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg");
+        }
+        if (rows.isEmpty()) return published;
+        return new Result(pkg, Status.AVAILABLE, rows);
+    }
+
+    private static void addCollectionCard(Context ctx, ArrayList<Card> rows, String pkg,
+                                          String title, String detail, String link, String art) {
+        Intent target = metadataIntent(ctx, pkg, link);
+        if (target == null) return;
+        Card card = new Card(pkg, title, "Фантастика", detail, art, "", Kind.COLLECTION, target);
+        for (Card row : rows) if (row.stableKey().equals(card.stableKey())) return;
+        rows.add(card);
     }
 
     private static boolean start(Context ctx, String pkg, Intent i) {
@@ -217,8 +253,8 @@ final class MediaShelf {
                 // Prefer landscape preview artwork to tall movie posters. A URL may only
                 // be used by the bounded desktop loader after explicit consent.
                 String artwork = artwork(ctx,pkg, r.getString(4));
-                if (artwork.isEmpty()) artwork = artwork(ctx,pkg, r.getString(3));
-                Card card = new Card(pkg, title, section, detail, artwork,
+                String poster = artwork(ctx,pkg, r.getString(3));
+                Card card = new Card(pkg, title, section, detail, artwork, poster,
                         next ? Kind.CONTINUE : Kind.RECOMMENDATION, safe);
                 if (seen.add(card.key)) out.add(card);
             }
@@ -238,7 +274,14 @@ final class MediaShelf {
             if (original.getPackage() != null && !pkg.equals(original.getPackage())
                     || component != null && !pkg.equals(component.getPackageName())) return null;
             Intent safe = YOUTUBE.equals(pkg) ? youtube(original) : LAMPA.equals(pkg) ? lampa(original) : serviceVideo(pkg,original);
-            return safe == null ? null : resolved(ctx, pkg, safe);
+            if (safe == null) return null;
+            Intent target = resolved(ctx, pkg, safe);
+            if (target == null && YOUTUBE.equals(pkg)) {
+                String id = safe.getData().getQueryParameter("v");
+                target = resolved(ctx, pkg, new Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:" + id))
+                        .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+            return target;
         } catch (URISyntaxException | RuntimeException invalid) { return null; }
     }
 
@@ -323,9 +366,16 @@ final class MediaShelf {
                 android.content.pm.ProviderInfo p=ctx.getPackageManager().resolveContentProvider(u.getAuthority(),0);
                 if(p!=null&&pkg.equals(p.packageName))return value;
             }
+            // LAMPA may publish a TMDB image through its configured proxy. Keep only the
+            // public image filename and request a TV-sized copy from the canonical CDN.
+            if(LAMPA.equals(pkg)&&host!=null&&u.getUserInfo()==null
+                    &&("https".equals(u.getScheme())||"http".equals(u.getScheme()))){
+                String path=u.getPath();
+                Matcher match=TMDB_ART.matcher(path==null?"":path);
+                if(match.find())return "https://image.tmdb.org/t/p/w500/"+match.group(1);
+            }
             if (!"https".equals(u.getScheme()) || host==null || u.getUserInfo() != null || u.getPort() != -1) return "";
             if (YOUTUBE.equals(pkg) && ("i.ytimg.com".equals(host) || "img.youtube.com".equals(host))
-                    || LAMPA.equals(pkg) && "image.tmdb.org".equals(host)
                     || providerIndex(pkg)==3 && "pic.rutube.ru".equals(host)
                     || providerIndex(pkg)==2 && (host.endsWith(".userapi.com")||host.endsWith(".vkuser.net")||host.endsWith(".vkuservideo.net"))) return value;
         } catch (RuntimeException invalid) { }

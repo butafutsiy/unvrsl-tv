@@ -58,6 +58,7 @@ final class MediaDesktopArtwork {
             }
         }
         if("android.resource".equals(u.getScheme()))return read(host.getContentResolver().openInputStream(u),signal);
+        // A provider URI may be canonicalized, so use the validated URL rather than the input.
         HttpsURLConnection con=(HttpsURLConnection)new URL(safe).openConnection();
         try{
             con.setInstanceFollowRedirects(false);con.setUseCaches(false);
@@ -68,13 +69,21 @@ final class MediaDesktopArtwork {
             return read(con.getInputStream(),signal);
         }finally{con.disconnect();}
     }
+    private static byte[] trySource(Context host,String pkg,String uri,CancellationSignal signal){
+        signal.throwIfCanceled();
+        try{return source(host,pkg,uri,signal);}
+        catch(Exception unavailable){signal.throwIfCanceled();return null;}
+    }
     static int[] thumbnail(Context host,MediaShelf.Card card,CancellationSignal signal){
         Bitmap decoded=null,scaled=null;
         try{
             signal.throwIfCanceled();
-            if(host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return null;
-            byte[] data=source(host,card.packageName,card.artworkUri,signal);
-            if(data==null||data.length==0)return null;
+            if(card.kind!=MediaShelf.Kind.COLLECTION
+                    &&host.checkSelfPermission(MediaShelf.PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return null;
+            byte[] data=trySource(host,card.packageName,card.artworkUri,signal);
+            if(data==null&&!card.artworkUri.equals(card.alternateArtworkUri))
+                data=trySource(host,card.packageName,card.alternateArtworkUri,signal);
+            if(data==null)return null;
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
             BitmapFactory.decodeByteArray(data,0,data.length,opts);
             if(opts.outWidth<1||opts.outHeight<1||opts.outWidth>4096||opts.outHeight>4096)return null;

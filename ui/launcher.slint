@@ -1184,7 +1184,7 @@ export component Launcher inherits Window {
         x:root.unit*0.75;y:root.unit*0.82;width:root.width - 2*self.x;
         height:min(root.unit*4.69,max(root.unit*3.8,dock.y - root.unit*0.9 - self.y));
         u:root.unit;entries:root.media-entries;page:root.media-page;selected:root.media-navigation?root.media-index:-1;
-        clock:root.dashboard-clock;date:root.dashboard-date;tint:root.tint;
+        clock:root.dashboard-clock;
         choose(i)=>{if root.media-navigation && root.media-action-at(i)!="" {root.media-index=i;root.media-action(root.media-action-at(i));}}
     }
     if root.desktop-layout==3 && !root.render-library && !root.expanded && root.panel<0 && root.setup-page<0: Rectangle {

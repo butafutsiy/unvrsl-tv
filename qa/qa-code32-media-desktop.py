@@ -110,6 +110,22 @@ def inspect_media(w,h):
     second=inspect_media_page(w,h,1,'qa video')
     return [first,second]
 
+def inspect_public_collection():
+    # The installed YouTube fixture handles links without an account or TV listings.
+    launch()
+    for _ in range(10):
+        shot=frame('media-public-collection',1,(1280,720))
+        title=ocr_img(screen_crop(shot,(7.26,1.44,9.62,2.50)),
+                      'media-public-collection-title',lang='rus',psm='6')
+        if 'интерстеллар' in ' '.join(title.split()).lower():break
+    else:
+        raise AssertionError('Expected public collection on first load: '+title)
+    press('DPAD_UP');press('DPAD_UP');press('DPAD_RIGHT');press('DPAD_CENTER',pause=.9);wait_fg(YT)
+    shell('uiautomator','dump','/sdcard/qa-media-public-link.xml')
+    req('QA DEEP LINK https://www.youtube.com/watch?v=zSWdZVtXT7E' in shell('cat','/sdcard/qa-media-public-link.xml'),
+        'Wrong public collection deep link')
+    launch()
+
 def seed_youtube_widget(cell):
     shell('am','force-stop',PKG)
     with fixture_root() as (privileged,read):
@@ -169,6 +185,7 @@ def main():
         if declare_permission:req('Success' in run('adb','install','-r',APK).decode(),'Fixture permission registration failed')
         try:
             if not standin:seed_real_provider();seed_real_provider(YT)
+            inspect_public_collection()
             grant_permission();seed_media_consent(True);launch();time.sleep(3)
             evidence=[item for w,h in ((1280,720),(1920,1080)) for item in inspect_media(w,h)]
             # inspect_media ends on the VK source tile; Right selects its first card.
@@ -180,7 +197,7 @@ def main():
                 revoked=frame(f'media-permission-revoked-{page}',2,(1920,1080))
                 band=revoked.crop((int(revoked.width*.04),int(revoked.height*.11),int(revoked.width*.96),int(revoked.height*.63)))
                 txt=ocr_img(band,f'media-revoked-{page}-ocr',lang='eng+rus',psm='11')
-                req('qa video' not in txt and 'qa youtube' not in txt and max(colors(band))<100,'Private metadata survived permission revocation: '+txt)
+                req('qa video' not in txt and 'qa youtube' not in txt and (page==0 or max(colors(band))<100),'Private metadata survived permission revocation: '+txt)
             grant_permission();inspect_youtube_widget()
             (OUT/'media-evidence.json').write_text(json.dumps({'apk':hashlib.sha256(APK.read_bytes()).hexdigest(),'synthetic_provider':'stand-in' if standin else 'Android TvProvider','screens':evidence,'deep_link':'verified','permission_revocation':'verified','standalone_youtube_widget':['large','wide','compact'],'youtube_deep_link':'verified'},indent=2))
         finally:shell('pm','uninstall',FIXTURE);shell('pm','uninstall',YT)
