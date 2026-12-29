@@ -105,7 +105,7 @@ final class QuickControls {
                 NetworkCapabilities c = cm.getNetworkCapabilities(n);
                 if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "Активен";
             }
-            return "Не обнаружен";
+            return "Не виден";
         } catch (RuntimeException unavailable) { return "Неизвестно"; }
     }
     String vpnStatus() {

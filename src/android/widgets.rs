@@ -1,5 +1,19 @@
 use super::*;
 
+fn media_image(env: &mut JNIEnv<'_>, item: &JObject<'_>, field: &str) -> JniResult<Image> {
+    let pixels=JIntArray::from(env.get_field(item,field,"[I")?.l()?);
+    Ok(if pixels.is_null() || env.get_array_length(&pixels)?!=320*180 {Image::default()}
+    else {
+        let mut data=vec![0;320*180];env.get_int_array_region(&pixels,0,&mut data)?;
+        let mut buffer=SharedPixelBuffer::<Rgba8Pixel>::new(320,180);
+        for (out,pixel) in buffer.make_mut_slice().iter_mut().zip(data){
+            let [alpha,r,g,b]=pixel.to_be_bytes();*out=Rgba8Pixel::new(r,g,b,alpha);
+        }
+        Image::from_rgba8(buffer)
+    })
+}
+
+
 impl Android {
     pub(super) fn refresh_wall_ink(&self,ui:&Launcher) {
         if let Ok(mask)=self.call(|env,a|env.call_method(a,"wallpaperForegroundMask","()I",&[])?.i()) {
@@ -76,11 +90,17 @@ impl Android {
                 ui.set_dashboard_card_sizes(ModelRc::new(VecModel::from(sizes)));
             }
         }
+        let previous=ui.get_dashboard_cards();
         if let Ok(rows) = self.call(|env, a| -> JniResult<Vec<DashboardCard>> {
             let array = JObjectArray::from(env.call_method(a,"dashboardCards","()[Lcom/altvos/DashboardWidgets$Card;",&[])?.l()?);
             (0..env.get_array_length(&array)?).map(|i|env.with_local_frame(12,|env|{
                 let c=env.get_object_array_element(&array,i)?;
+                let provider_key=env.get_field(&c,"providerKey","I")?.i()?;
+                let provider_art=if provider_key==0 {Image::default()}
+                    else if let Some(old)=previous.row_data(i as usize).filter(|r| r.provider_key==provider_key) {old.provider_art}
+                    else {media_image(env,&c,"providerArt")?};
                 Ok(DashboardCard {
+                    provider_key,provider_art,
                     id:string_field(env,&c,"id")?.into(),title:string_field(env,&c,"title")?.into(),
                     value:string_field(env,&c,"value")?.into(),detail:string_field(env,&c,"detail")?.into(),status:string_field(env,&c,"status")?.into(),
                     lines:string_field(env,&c,"lines")?.into(),compact_lines:string_field(env,&c,"compactLines")?.into(),format:env.get_field(&c,"format","I")?.i()?,
@@ -181,6 +201,13 @@ impl Android {
                 ui.set_media_widget_art(image);ui.set_media_widget_art_key(key.into());
             }
         }
+        self.refresh_media(ui);
+        if let Ok(date)=self.caption("dashboardDate") { if ui.get_dashboard_date()!=date.as_str(){ui.set_dashboard_date(date.into());} }
+        if let Ok(clock)=self.caption("dashboardClockText") { if ui.get_dashboard_clock()!=clock.as_str(){ui.set_dashboard_clock(clock.into());} }
+        self.refresh_wall_ink(ui);
+    }
+
+    pub(super) fn refresh_media(&self, ui: &Launcher) {
         // A dedicated desktop model; never keep personal card or thumbnail
         // pixels on another layout, in appearance preview, or after background.
         if ui.get_desktop_layout()==4 && !ui.get_preview_session() {
@@ -196,16 +223,7 @@ impl Android {
                             let artwork=if key==0 {Image::default()}
                             else if let Some(previous)=prior.filter(|r|r.image_key==key){previous.artwork}
                             else {
-                                let pixels=JIntArray::from(env.get_field(&item,"pixels","[I")?.l()?);
-                                if pixels.is_null() || env.get_array_length(&pixels)?!=320*180 {Image::default()}
-                                else {
-                                    let mut data=vec![0;320*180];env.get_int_array_region(&pixels,0,&mut data)?;
-                                    let mut buffer=SharedPixelBuffer::<Rgba8Pixel>::new(320,180);
-                                    for (out,pixel) in buffer.make_mut_slice().iter_mut().zip(data){
-                                        let [alpha,r,g,b]=pixel.to_be_bytes();*out=Rgba8Pixel::new(r,g,b,alpha);
-                                    }
-                                    Image::from_rgba8(buffer)
-                                }
+                                media_image(env,&item,"pixels")?
                             };
                             Ok(MediaEntry{title:string_field(env,&item,"title")?.into(),detail:string_field(env,&item,"detail")?.into(),
                                 action:string_field(env,&item,"action")?.into(),artwork,image_key:key})
@@ -223,9 +241,6 @@ impl Android {
         }else if ui.get_media_revision()!=-1 {
             ui.set_media_entries(ModelRc::default());ui.set_media_revision(-1);ui.set_media_index(-1);
         }
-        if let Ok(date)=self.caption("dashboardDate") { if ui.get_dashboard_date()!=date.as_str(){ui.set_dashboard_date(date.into());} }
-        if let Ok(clock)=self.caption("dashboardClockText") { if ui.get_dashboard_clock()!=clock.as_str(){ui.set_dashboard_clock(clock.into());} }
-        self.refresh_wall_ink(ui);
     }
 }
 
@@ -242,7 +257,12 @@ impl State {
             return;
         }
         if id=="media" && ui.get_desktop_layout()!=4 && self.android.call(|env,a|env.call_method(a,"dashboardMediaWidgetOpen","()Z",&[])?.z()).unwrap_or(false) {return;}
-        if !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar") {return;}
+        let pinned=matches!(id,"youtube"|"lampa"|"vkvideo"|"rutube");
+        if pinned && self.android.call(|env,a|{
+            let provider=env.new_string(id)?;
+            env.call_method(a,"openProviderWidget","(Ljava/lang/String;)Z",&[JValue::Object(&provider)])?.z()
+        }).unwrap_or(false) {return;}
+        if !pinned && !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar") {return;}
         self.open_settings(ui);
         let root_rows=ui.get_settings_rows();
         let Some(widget)=root_rows.iter().position(|r|r.action.as_str()=="page:widgets") else {return;};

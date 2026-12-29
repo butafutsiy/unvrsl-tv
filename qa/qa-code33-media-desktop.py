@@ -100,8 +100,10 @@ def inspect_media(w,h):
     return {'size':f'{w}x{h}','all_services_on_one_screen':True,'art_pixels':art}
 
 def open_media_path(pkg,keys,expected):
-    shell('am','force-stop',PKG);launch();time.sleep(1)
+    shell('am','force-stop',PKG);launch();time.sleep(6)
+    frame('loaded-'+pkg+'-'+str(len(keys)),.1)
     for key in keys:press('DPAD_'+key)
+    frame('selected-'+pkg+'-'+str(len(keys)),.2)
     press('DPAD_CENTER',pause=.9);wait_fg(pkg)
     shell('uiautomator','dump','/sdcard/qa-media-public-link.xml')
     req(expected in shell('cat','/sdcard/qa-media-public-link.xml'),f'Wrong link for {pkg}')
@@ -116,19 +118,25 @@ def inspect_public_collection():
         (RT,('UP','UP','RIGHT','DOWN'),'QA DEEP LINK https://rutube.ru/video/f8543c3e858898d7200773b42269b00e/'),
     ]
     for pkg,keys,expected in cases:open_media_path(pkg,keys,expected)
-    shell('am','force-stop',PKG);launch();time.sleep(1)
+    shell('am','force-stop',PKG);launch();time.sleep(6)
     press('DPAD_UP');press('DPAD_UP');press('DPAD_CENTER')
     collection=frame('media-vk-collection',1,(1280,720))
     words=' '.join(ocr_img(collection,'media-vk-collection-ocr',lang='eng+rus',psm='11').split()).lower()
     req('новогодняя сказка' in words,'Expected a collection larger than the two cover cards: '+words)
     press('BACK')
 
-def seed_youtube_widget(cell):
+def seed_youtube_widget(cell,pinned=False):
     shell('am','force-stop',PKG)
     with fixture_root() as (privileged,read):
         path=f'/data/user/0/{PKG}/shared_prefs/{DASH}.xml';uid=privileged('stat','-c','%u',path);tree=ET.fromstring(read(path))
         values={"desktop_layout":("int","2"),"grid_preset":("int","5"),"grid_cells":("string","media="+str(cell)),"order":("string","media"),"media_widget_mode":("int","2"),"media_consent":("boolean","true"),"vpn_placement":("int","0")}
         for name in ("notes","weather","rates","news","spotify","calendar","media"):values['show_'+name]=('boolean','true' if name=='media' else 'false')
+        if pinned:
+            values.update({"order":("string","youtube,lampa,vkvideo,rutube"),
+                "grid_cells":("string","youtube=8,lampa=10,vkvideo=12,rutube=14"),
+                "show_media":("boolean","false")})
+            for provider in ("youtube","lampa","vkvideo","rutube"):
+                values["show_"+provider]=("boolean","true")
         for name,(tag,val) in values.items():
             for old in list(tree):
                 if old.get('name')==name:tree.remove(old)
@@ -195,6 +203,16 @@ def main():
             req('qa video' not in txt and 'qa youtube' not in txt,'Private metadata survived permission revocation: '+txt)
             req('интерстеллар' in txt,'Public collection missing after permission revocation: '+txt)
             grant_permission();inspect_youtube_widget()
+            seed_youtube_widget(0,True)
+            pinned=frame('four-pinned-widgets',7,(1920,1080))
+            for side in ('left','right'):
+                start=0 if side=='left' else pinned.width//2
+                half=pinned.crop((start,0,start+pinned.width//2,pinned.height))
+                words=ocr_img(half,'pinned-'+side,lang='eng+rus')
+                if side=='left':
+                    req('youtube' in words and 'vk' in words,'Missing pinned sources: '+words)
+                else:
+                    req('lampa' in words and 'rutube' in words,'Missing pinned sources: '+words)
             (OUT/'media-evidence.json').write_text(json.dumps({'apk':hashlib.sha256(APK.read_bytes()).hexdigest(),'synthetic_provider':'stand-in' if standin else 'Android TvProvider','screens':evidence,'deep_link':'verified','public_collections':list(packages),'permission_revocation':'verified','standalone_youtube_widget':['large','wide','compact'],'youtube_deep_link':'verified'},indent=2))
         finally:
             for pkg in reversed(installed):shell('pm','uninstall',pkg)

@@ -1200,8 +1200,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_spotify_artwork(Image::default());
                     ui.set_spotify_artwork_key("".into());
                     let rows=ui.get_dashboard_cards();
-                    if rows.iter().any(|r|matches!(r.id.as_str(),"spotify"|"media")) {
-                        let retained=rows.iter().filter(|r|!matches!(r.id.as_str(),"spotify"|"media")).collect::<Vec<_>>();
+                    if rows.iter().any(|r|matches!(r.id.as_str(),"spotify"|"media"|"youtube"|"lampa"|"vkvideo"|"rutube")) {
+                        let retained=rows.iter().filter(|r|!matches!(r.id.as_str(),"spotify"|"media"|"youtube"|"lampa"|"vkvideo"|"rutube")).collect::<Vec<_>>();
                         ui.set_dashboard_cards(ModelRc::new(VecModel::from(retained)));
                     }
                     ui.invoke_close_menus();
@@ -1363,6 +1363,15 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_poll_media({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        move || {
+            if let Some(ui)=weak.upgrade() {
+                state.borrow().android.refresh_media(&ui);
+            }
+        }
+    });
     ui.on_scroll_media({
         let weak = ui.as_weak();
         let state = state.clone();
@@ -1373,7 +1382,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             let moved=s.android.call(|env,a| {
                 env.call_method(a,"scrollMedia","(II)Z",&[JValue::Int(provider),JValue::Int(step)])?.z()
             }).unwrap_or(false);
-            if moved {s.android.refresh_dashboard(&ui);}
+            if moved {s.android.refresh_media(&ui);}
             moved
         }
     });

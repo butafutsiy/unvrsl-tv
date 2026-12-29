@@ -1,6 +1,6 @@
 import {Dial} from "dial.slint";
 // Reuses the original launcher tile mask and restrained glass highlight.
-export struct DashboardCard { id:string, title:string, value:string, detail:string, status:string, lines:string, compact-lines:string, format:int, note-align:int, note-size:int, line-count:int, controls:int, weather-mark:int }
+export struct DashboardCard { provider-art:image, provider-key:int, id:string, title:string, value:string, detail:string, status:string, lines:string, compact-lines:string, format:int, note-align:int, note-size:int, line-count:int, controls:int, weather-mark:int }
 
 // One glyph pass, no offset duplicates. Every widget uses the same glass
 // material; auto ink follows local wallpaper, explicit ink follows the row.
@@ -185,6 +185,7 @@ export component Dashboard inherits Rectangle {
         }
     }
     for card[i] in root.cards: Rectangle {
+        property <bool> media:card.id=="media"||card.id=="youtube"||card.id=="lampa"||card.id=="vkvideo"||card.id=="rutube";
         property <bool> current:i==root.selected;
         property <float> focus-level:current?1:0;
         animate focus-level { duration:root.fast-motion ? 90ms : 155ms; easing:ease-out; }
@@ -222,7 +223,7 @@ export component Dashboard inherits Rectangle {
         property <bool> compact-note:card.id=="notes" && !self.tall && card.lines!="";
         property <bool> compact-list:self.compact-rates || self.compact-note;
         property <bool> rich:self.tall && card.lines!="" && card.id!="spotify" && card.id!="calendar";
-        property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news" || card.id=="media") && card.format>0));
+        property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news" || self.media) && card.format>0));
         property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
         property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
         property <bool> transport: card.id=="spotify" && card.controls>0 && !root.editing-grid;
@@ -295,14 +296,15 @@ export component Dashboard inherits Rectangle {
                 }
             }
         }
-        if card.id=="media": Rectangle {
+        if self.media: Rectangle {
             x:parent.card-pad;y:root.u*0.09;
             width:parent.width - 2*parent.card-pad;height:parent.height - 2*self.y;
             property <color> ink:parent.ink;
             property <color> secondary:parent.secondary;
             property <bool> roomy:parent.tall;
             property <bool> narrow:parent.base-width<root.u*3.5;
-            property <bool> art-visible:root.media-widget-art.width>0 && (parent.base-width>=root.u*3.9 || parent.tall) && self.height>=root.u*1.1;
+            property <image> cover:card.id=="media"?root.media-widget-art:card.provider-art;
+            property <bool> art-visible:cover.width>0 && (parent.base-width>=root.u*3.9 || parent.tall) && self.height>=root.u*1.1;
             property <length> art-top:self.roomy?root.u*0.45:root.u*0.36;
             property <length> art-height:min(self.height - self.art-top - root.u*0.08,(self.width*0.57)*9/16);
             property <length> art-width:self.art-visible?self.art-height*16/9:0px;
@@ -314,7 +316,7 @@ export component Dashboard inherits Rectangle {
             if self.art-visible: Rectangle {
                 x:0px;y:parent.art-top;width:parent.art-width;height:parent.art-height;
                 border-radius:root.u*0.10;clip:true;background:#111b26aa;
-                Image {source:root.media-widget-art;width:parent.width;height:parent.height;image-fit:contain;}
+                Image {source:card.id=="media"?root.media-widget-art:card.provider-art;width:parent.width;height:parent.height;image-fit:contain;}
             }
             WidgetCopy {
                 x:parent.left;y:parent.art-top;width:parent.width - self.x;
@@ -338,7 +340,7 @@ export component Dashboard inherits Rectangle {
                 copy:card.detail;ink:parent.secondary;type-size:min(root.u*0.24,self.height*0.69);type-weight:520;
             }
         }
-        if card.id!="calendar" && card.id!="media": WidgetCopy {
+        if card.id!="calendar" && !self.media: WidgetCopy {
             x:parent.card-pad;y:root.u*0.11*parent.copy-scale;width:max(0px,parent.width - 2*parent.card-pad - ((parent.transport && !parent.tall) || (card.id=="vpn" && card.controls==1 && !root.editing-grid) ? root.u*0.60 : 0px));height:root.u*0.38*parent.copy-scale;
             copy:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.238:0.26);type-weight:620;
         }
@@ -376,7 +378,7 @@ export component Dashboard inherits Rectangle {
             x:parent.card-pad;y:root.u*0.54*parent.copy-scale;
             width:root.u*0.55*parent.copy-scale;height:self.width;
         }
-        if card.id!="calendar" && card.id!="media" && !self.rich-list && !self.strip && !self.compact-list: WidgetCopy {
+        if card.id!="calendar" && !self.media && !self.rich-list && !self.strip && !self.compact-list: WidgetCopy {
             // The font's line height is larger than its nominal point size.
             // Reserve enough height even on the 720p TV canvas so elision
             // never suppresses a short temperature (e.g. -30°).
@@ -384,20 +386,20 @@ export component Dashboard inherits Rectangle {
             y:root.u*0.53*parent.copy-scale;width:parent.width - self.x - parent.card-pad;
             height:parent.value-height;copy:card.value;ink:parent.ink;
             text-align:card.id=="notes"?card.note-align:0;
-            multiline:(card.id=="news" && (parent.rich || card.format==3 || parent.news-art)) || (parent.compact-card && (card.id=="notes" || card.id=="news" || card.id=="media" || card.id=="spotify")) || (root.wide(i) && (card.id=="news" || card.id=="media" || card.id=="notes") && parent.base-width>=root.u*3.8);
+            multiline:(card.id=="news" && (parent.rich || card.format==3 || parent.news-art)) || (parent.compact-card && (card.id=="notes" || card.id=="news" || card.id=="spotify")) || (root.wide(i) && (card.id=="news" || card.id=="notes") && parent.base-width>=root.u*3.8);
             type-size:root.u*parent.copy-scale*(self.multiline?0.235:card.id=="weather"?0.39:card.id=="rates"?(parent.compact-card?0.29:0.35):parent.compact-card?0.25:0.29)*(card.id=="notes"?parent.note-scale:1);
             type-weight:600;
         }
-        if self.rich && !self.strip && card.id!="media": WidgetCopy {
+        if self.rich && !self.strip && !self.media: WidgetCopy {
             x:parent.text-edge;y:parent.lines-start;width:parent.width - self.x - parent.card-pad;
             height:max(0px,parent.footer-y - self.y - root.u*0.06);copy:card.lines;ink:parent.ink;
-            multiline:card.id=="notes" || card.id=="media";
+            multiline:card.id=="notes";
             text-align:card.id=="notes"?card.note-align:0;top-align:true;
             type-size:card.id=="notes"?root.u*0.26*parent.note-scale:
                 clamp(self.height/max(1,card.line-count)*0.78,root.u*0.15,root.u*0.235);
             type-weight:card.id=="notes"?500:400;
         }
-        if card.id!="calendar" && card.id!="media" && !self.compact-note: WidgetCopy {
+        if card.id!="calendar" && !self.media && !self.compact-note: WidgetCopy {
             x:parent.text-edge;y:parent.footer-y;width:parent.width - self.x - parent.card-pad;height:root.u*0.26*parent.copy-scale;
             copy:card.id=="rates" ? (card.status=="" && parent.compact-rates?card.detail:card.status) : card.id=="spotify" && card.lines!="" ? card.detail+"  ·  "+card.lines
                 :parent.strip ? (card.status==""?card.detail:card.status)

@@ -84,6 +84,8 @@ final class DashboardWidgets {
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
         final String id,title,value,detail,status,lines,compactLines;
+        int[] providerArt;
+        int providerKey;
         final int format,noteAlign,noteSize,lineCount,controls,weatherMark;
         Card(String id,String title,String value,String detail,String status) {
             this(id,title,value,detail,status,"",0,0,0);
@@ -114,12 +116,28 @@ final class DashboardWidgets {
         launcherPrefs=host.getSharedPreferences("unvrsl_altvos_v040",0);
         spotify=new SpotifySessions(host);media=new MediaShelfPanel(host);
     }
-    void previewStarted(){spotify.enabled(false);media.configure(false,false,false,false);}
+    void previewStarted(){spotify.enabled(false);media.configure(false,false,false,false,0);}
     void foreground(boolean active){foreground=active;spotify.foreground(active);configureMedia();}
     private boolean mediaConsent(){return prefs.getBoolean("media_consent",false);}
     private boolean mediaDesktop(){return host.desktop!=null&&host.desktop.current()==4;}
-    private boolean mediaVisible(){return enabled("media")||mediaDesktop();}
-    private void configureMedia(){boolean active=foreground&&!host.appearancePreviewActive();media.configure(mediaVisible()&&active,mediaConsent(),active,mediaDesktop()&&active);}
+    static final List<String> PROVIDER_IDS=java.util.Arrays.asList("youtube","lampa","vkvideo","rutube");
+    private int providerMask(){
+        int mask=0;
+        for(String id:visibleIds()){
+            int p=PROVIDER_IDS.indexOf(id);
+            if(p>=0)mask|=1<<p;
+        }
+        return mask;
+    }
+    private boolean mediaVisible(){return enabled("media")||mediaDesktop()||providerMask()!=0;}
+    boolean openProviderWidget(String id){
+        int p=PROVIDER_IDS.indexOf(id);
+        if(p<0||host.appearancePreviewActive()||!foreground||!visibleIds().contains(id))return false;
+        configureMedia();
+        return media.openProvider(p);
+    }
+    private void configureMedia(){boolean active=foreground&&!host.appearancePreviewActive();int mask=active&&!mediaDesktop()?providerMask():0;
+        media.configure(active&&(mask!=0||enabled("media")||mediaDesktop()),mediaConsent(),active,mediaDesktop()&&active,mask);}
     boolean openMediaWidget(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return false;configureMedia();return media.openSelectedWidget();}
     String mediaWidgetArtKey(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return "";configureMedia();return media.widgetArtKey();}
     int[] mediaWidgetArtPixels(){if(host.appearancePreviewActive()||!foreground||!visibleIds().contains("media"))return null;return media.widgetArtPixels();}
@@ -657,7 +675,7 @@ final class DashboardWidgets {
         return visibleIds().contains(id)?"Вкл.":"Вне первых 4";
     }
     private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
-    static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";case "calendar":return "Календарь";default:return "";}}
+    static String label(String id){int p=PROVIDER_IDS.indexOf(id);if(p>=0)return MediaShelf.NAMES[p];switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";case "calendar":return "Календарь";default:return "";}}
     private final Object cacheLock=new Object();
     private final String[] cacheSource=new String[3];
     private final JSONObject[] cacheParsed=new JSONObject[3];
@@ -785,6 +803,9 @@ final class DashboardWidgets {
                     rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
                 case "calendar":
                     rows.add(calendarCard());break;
+                case "youtube":case "lampa":case "vkvideo":case "rutube":
+                    rows.add(visualPreview?new Card(id,label(id),"Подборка","После применения",""):media.providerCard(id,PROVIDER_IDS.indexOf(id)));
+                    break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(media.snapshot());break;
@@ -986,6 +1007,11 @@ final class DashboardWidgets {
                     rows.add(row("Следующий",now.canNext?"":"Недоступно",now.canNext?"widget:spotify:next":""));
                 } else rows.add(row("Состояние",spotifyStatus(now.status),""));
                 rows.add(row("Открыть Spotify","",enabled(id)&&!now.status.equals("not_installed")?"widget:spotify:open":""));
+                return rows.toArray(new DeviceSettings.Row[0]);
+            }
+            if(PROVIDER_IDS.contains(id)){
+                rows.add(row("Источник",label(id),""));
+                rows.add(row("Подборки и доступ Android TV","","page:widgets-media"));
                 return rows.toArray(new DeviceSettings.Row[0]);
             }
             if(id.equals("media")){

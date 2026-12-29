@@ -2,9 +2,9 @@ package com.altvos;
 
 public final class DashboardPolicyTest {
     public static void main(String[] args) {
-        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media, calendar]");
-        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media,calendar");
-        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media,calendar");
+        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media, calendar, youtube, lampa, vkvideo, rutube]");
+        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube");
+        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube");
         assert DashboardPolicy.limit("A😀B", 2).equals("A😀");
         assert DashboardPolicy.stale(100_000, 0, 1000);
         assert DashboardPolicy.stale(100_000, 50_000, 1000);
@@ -116,7 +116,7 @@ public final class DashboardPolicyTest {
         String raw="notes,weather,rates,news,vpn,spotify,media";
         java.util.List<String> subset=java.util.Arrays.asList("notes","weather","rates","vpn","media");
         assert DashboardPolicy.active(raw,subset,true).toString().equals("[notes, rates, vpn, media]");
-        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media,calendar");
+        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube");
         assert DashboardPolicy.moveActive(raw,subset,true,"weather",1)==null;
         assert DashboardPolicy.moveActive(raw,subset,true,"news",-1)==null;
         assert DashboardPolicy.moveActive(raw,subset,true,"notes",-1)==null;
@@ -154,6 +154,10 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.calendarWeeks(java.time.LocalDate.of(2021,2,1))==4;
         assert DashboardPolicy.calendarWeeks(java.time.LocalDate.of(2024,2,29))==5;
         assert DashboardPolicy.calendarWeeks(java.time.LocalDate.of(2020,8,1))==6;
-        System.out.println("Dashboard policy tests passed (including 8-widget preview order/toggle invariants)");
+        java.util.List<String> services=java.util.Arrays.asList("youtube","lampa","vkvideo","rutube");
+        for(String service:services)assert !DashboardPolicy.defaultEnabled(service)&&DashboardPolicy.canSize(service);
+        assert DashboardPolicy.visible("",services,false).equals(services);
+        assert DashboardGrid.resolve(services,"youtube=8,lampa=10,vkvideo=12,rutube=14").size()==4;
+        System.out.println("Dashboard policy and independent widget checks passed");
     }
 }

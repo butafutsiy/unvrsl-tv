@@ -127,6 +127,7 @@ public final class LauncherActivity extends NativeActivity {
     public boolean dashboardMediaWidgetOpen(){return dashboard().openMediaWidget();}
     public String dashboardMediaWidgetArtKey(){return dashboard().mediaWidgetArtKey();}
     public int[] dashboardMediaWidgetArtPixels(){return dashboard().mediaWidgetArtPixels();}
+    public boolean openProviderWidget(String id){return dashboard().openProviderWidget(id);}
     public boolean scrollMedia(int provider,int step){return dashboard().scrollMedia(provider,step);}
     public int dashboardMediaRevision(){return dashboard().mediaDesktopRevision();}
     public MediaShelfPanel.DesktopEntry[] dashboardMediaRows(){return dashboard().mediaDesktopRows();}

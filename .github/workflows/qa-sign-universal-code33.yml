@@ -230,7 +230,7 @@ jobs:
       fail-fast: false
       matrix:
         graphics: [normal, es2-request]
-        scenario: [release-desktop]
+        scenario: [release-desktop, media]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -276,7 +276,8 @@ jobs:
           adb shell input keyevent 82
           case "$SCENARIO" in
             release-desktop)
-              python3 qa/qa-code33-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence
+              python3 qa/qa-code33-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            media)
               mkdir -p native-evidence/media
               python3 qa/qa-code33-media-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence/media ;;
             *) exit 1 ;;

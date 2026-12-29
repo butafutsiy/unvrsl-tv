@@ -171,6 +171,12 @@ export component Launcher inherits Window {
     property <string> media-pressed-action:"";
     callback media-action(string);
     callback scroll-media(int,int)->bool;
+    callback poll-media();
+    Timer {
+        running:root.media-navigation && root.media-revision>=0 && mod(root.media-revision,2)==1;
+        interval:200ms;
+        triggered=>{root.poll-media();}
+    }
     function move-media(index:int,direction:int) {
         if index>=0 && index<12 && mod(index,3)==(direction>0?2:1) && scroll-media(floor(index/3),direction) {
             media-pressed-action="";

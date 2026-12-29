@@ -144,8 +144,6 @@ final class DesktopLayouts {
         rows.add(row("Погода у часов",dashboard.centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
         rows.add(row("Сохранить","","editor:save"));
         rows.add(row("Отмена","","editor:cancel"));
-        rows.add(row("Листать страницы с края дока",pageDirection()==0?"Выкл.":"Вкл.","desktop:pages"));
-        if(pageDirection()!=0)rows.add(row("Медиатека",pageDirection()==1?"Справа":"Слева","desktop:reverse"));
         return rows.toArray(new DeviceSettings.Row[0]);
     }
     boolean edit(String op,int dir){
