@@ -208,14 +208,11 @@ def main():
             grant_permission();inspect_youtube_widget()
             seed_youtube_widget(0,True)
             pinned=frame('four-pinned-widgets',7,(1920,1080))
-            for side in ('left','right'):
-                start=0 if side=='left' else pinned.width//2
-                half=pinned.crop((start,0,start+pinned.width//2,pinned.height))
-                words=ocr_img(half,'pinned-'+side,lang='eng+rus')
-                if side=='left':
-                    req('youtube' in words and 'vk' in words,'Missing pinned sources: '+words)
-                else:
-                    req('lampa' in words and 'rutube' in words,'Missing pinned sources: '+words)
+            # Inspect each title baseline independently from art and multilingual metadata.
+            for x,y,brand in [(190,169,'youtube'),(990,169,'lampa'),(190,429,'vk'),(990,429,'rutube')]:
+                title=pinned.crop((x,y,x+175,y+38)).convert('L').resize((525,114)).point(lambda v: 0 if v>153 else 255)
+                words=ocr_img(title,'pinned-'+brand,lang='eng',psm='7')
+                req(brand in words,'Missing pinned '+brand+': '+words)
             (OUT/'media-evidence.json').write_text(json.dumps({'apk':hashlib.sha256(APK.read_bytes()).hexdigest(),'synthetic_provider':'stand-in' if standin else 'Android TvProvider','screens':evidence,'deep_link':'verified','public_collections':list(packages),'permission_revocation':'verified','standalone_youtube_widget':['large','wide','compact'],'youtube_deep_link':'verified'},indent=2))
         finally:
             for pkg in reversed(installed):
