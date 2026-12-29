@@ -87,8 +87,15 @@ def inspect_media(w,h):
         youtube=screen_crop(shot,(5.65,1.85,10.43,3.45))
         vk=screen_crop(shot,(5.65,3.95,10.43,5.55))
         total=screen_crop(shot,(.76,1.30,15.24,5.55))
-        yt_text=' '.join(ocr_img(youtube,tag+'-youtube',lang='eng',psm='11').split()).lower()
-        vk_text=' '.join(ocr_img(vk,tag+'-vk',lang='eng',psm='11').split()).lower()
+        def captions(row,suffix):
+            parts=[]
+            for col in (0,1):
+                crop=row.crop((round(row.width*(col*.5+.02)),round(row.height*.76),round(row.width*(col*.5+.48)),round(row.height*.94)))
+                title=crop.convert("L").resize((510,60)).point(lambda v: 0 if v>140 else 255)
+                parts.append(ocr_img(title,tag+suffix+str(col),lang="eng",psm="7"))
+            return " ".join(" ".join(parts).split()).lower()
+        yt_text=captions(youtube,"-youtube")
+        vk_text=captions(vk,"-vk")
         art=[colors(youtube),colors(vk)]
         if all(word in found for found,word in ((yt_text,'qa youtube one'),(yt_text,'qa youtube two'),
                 (vk_text,'qa video one'),(vk_text,'qa video two'))) and min(min(p) for p in art)>100:break
