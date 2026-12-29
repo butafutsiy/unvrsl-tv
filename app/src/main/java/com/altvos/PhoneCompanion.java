@@ -103,6 +103,47 @@ final class PhoneCompanion {
         text(out,code,result);
     }
 
+    // A single short-lived draft bound to this paired listener. Every edit
+    // consumes its revision, so a stale tab cannot commit another tab's work.
+    private volatile Listener editor;
+    private long revision,editUntil;
+    private boolean layoutChanged;
+    synchronized void cancelLayout(){
+        if(editor!=null){
+            editor=null;
+            host.desks.discard();
+            host.appearance().cancel();
+            layoutChanged=true;
+        }
+    }
+    private synchronized String layout(Listener owner,String raw)throws IOException{
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            if(!homeReady||!foregroundReady()||owner!=listener||!owner.state.paired()||!owner.active()
+                    ||catalogue!=null||command.get()!=0)throw new PhoneProtocol.BadRequest(409);
+            if(raw.isEmpty()){
+                if(stage.active()||editor!=null)throw new PhoneProtocol.BadRequest(409);
+                host.desks.discard();
+                stage.begin();
+                editor=owner;
+            }else{
+                if(editor!=owner||!stage.active()||now()>=editUntil||!raw.startsWith(revision+" "))
+                    throw new PhoneProtocol.BadRequest(412);
+                String op=raw.substring(raw.indexOf(' ')+1);
+                if(op.equals("apply")||op.equals("cancel")){
+                    if(op.equals("apply")){if(!host.desks.commit())throw new PhoneProtocol.BadRequest(409);}
+                    else {host.desks.discard();stage.cancel();}
+                    editor=null;
+                    layoutChanged=true;
+                    return "done";
+                }
+                if(raw.length()>64||!host.dashboard().editPhoneLayout(op))throw new PhoneProtocol.BadRequest(400);
+            }
+            layoutChanged=true;
+            editUntil=now()+120000;
+            return host.dashboard().phoneLayout(++revision);
+        }
+    }
     private final Handler ui=new Handler(Looper.getMainLooper());
     private static long now(){ return SystemClock.elapsedRealtime(); }
     PhoneCompanion(LauncherActivity host){this.host=host;}
@@ -116,9 +157,13 @@ final class PhoneCompanion {
         if(!"pair".equals(action))return false;
         host.runOnUiThread(this::startConsent);return true;
     }
-    synchronized void foreground(boolean value){resumed=value;if(!value){homeReady=false;command.set(0);cancelCatalogue();}}
+    synchronized void foreground(boolean value){resumed=value;if(!value){cancelLayout();homeReady=false;command.set(0);cancelCatalogue();}}
     synchronized int takeCommand(boolean home){
         homeReady=home;
+        if(editor!=null&&(!home||editor!=listener||now()>=editUntil||!editor.state.paired()
+                ||editor.state.expired(now())||!foregroundReady()||!host.appearancePreviewActive()))cancelLayout();
+        // Coalesce edits into one render-thread refresh without synthesizing input.
+        if(home&&layoutChanged){layoutChanged=false;return 9;}
         Listener l=listener;
         if(l==null||l.state.expired(now())||!home||!eligibleForeground()){
             command.set(0);cancelCatalogue();
@@ -134,8 +179,9 @@ final class PhoneCompanion {
         }
         return 0;
     }
-    private boolean eligibleForeground(){
-        return resumed && host.hasWindowFocus() && !host.isFinishing() && !host.isDestroyed() && !host.appearancePreviewActive()
+    private boolean eligibleForeground(){return foregroundReady()&&!host.appearancePreviewActive();}
+    private boolean foregroundReady(){
+        return resumed && host.hasWindowFocus() && !host.isFinishing() && !host.isDestroyed()
                 && host.getSystemService(PowerManager.class).isInteractive();
     }
     private void startConsent(){
@@ -174,7 +220,7 @@ final class PhoneCompanion {
                 });
             } finally {
                 if(l!=null)l.close();
-                synchronized(this){if(listener==l){listener=null;opened.set(false);command.set(0);}else if(l==null)opened.set(false);}
+                synchronized(this){if(listener==l){cancelLayout();listener=null;opened.set(false);command.set(0);}else if(l==null)opened.set(false);}
                 final Listener ended=l;
                 host.runOnUiThread(()->{
                     if(listener==null && pairDialog!=null && ended!=null) {
@@ -229,7 +275,7 @@ final class PhoneCompanion {
         return image;
     }
     synchronized void stop(){
-        opened.set(false);command.set(0);cancelCatalogue();
+        opened.set(false);command.set(0);cancelCatalogue();cancelLayout();
         Listener l=listener;listener=null;if(l!=null)l.close();
         if(pairDialog!=null){AlertDialog old=pairDialog;pairDialog=null;old.dismiss();}
     }
@@ -309,6 +355,7 @@ final class PhoneCompanion {
         }
         void close(){
             synchronized(PhoneCompanion.this){
+                if(editor==this)cancelLayout();
                 state.revoke();
                 if(catalogue!=null&&catalogue.owner==this)cancelCatalogue();
             }
@@ -343,7 +390,7 @@ final class PhoneCompanion {
                     if(!state.rate(now()))throw new PhoneProtocol.BadRequest(429);
                     if("/api/status".equals(r.path)){
                         if(r.length!=0)throw new PhoneProtocol.BadRequest(400);
-                        text(out,200,eligibleForeground()?"ready":"wait");return;
+                        text(out,200,foregroundReady()&&(editor==this||!host.appearancePreviewActive())?"ready":"wait");return;
                     }
                     if("/api/close".equals(r.path)){
                         if(r.length!=0)throw new PhoneProtocol.BadRequest(400);
@@ -354,6 +401,11 @@ final class PhoneCompanion {
                         text(out,200,"closed");
                         host.runOnUiThread(()->{if(listener==this)stop();});
                         return;
+                    }
+                    if("/api/layout".equals(r.path)){
+                        if(r.length>64||!isText(r.header("content-type")))throw new PhoneProtocol.BadRequest(400);
+                        String raw=decode(PhoneProtocol.body(in,r.length,64,System.nanoTime()+TimeUnit.SECONDS.toNanos(5)));
+                        text(out,200,layout(this,raw));return;
                     }
                     if(!eligibleForeground())throw new PhoneProtocol.BadRequest(409);
                     final boolean imageUpload=r.path.equals("/api/wallpaper")||r.path.equals("/api/avatar");

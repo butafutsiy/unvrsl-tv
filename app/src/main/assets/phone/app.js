@@ -1,4 +1,5 @@
 "use strict";
+let gridRevision="", selectedId="", gridCards=[], gridFormats=[], symbols=[], enabledSymbols=[];
 const $=id=>document.getElementById(id);
 let token=null, pairToken=null, chosen=null, previewUrl=null, alive=false, busy=false, pairingBusy=false, statusTimer=null, pairTimer=null, lastStatus=null, remoteBusy=false;
 let catalogue=null, draft=null, drag=null;
@@ -6,11 +7,14 @@ const fragment=new URLSearchParams(location.hash.slice(1));
 if(fragment.has("p"))pairToken=fragment.get("p");
 history.replaceState(null,"",location.pathname);
 function status(label,good=false){$("status").classList.toggle("ready",good);$("status").querySelector("span").textContent=label;}
-function end(message){alive=false;token=null;pairToken=null;catalogue=null;draft=null;drag=null;clearInterval(statusTimer);clearInterval(pairTimer);$("connected").hidden=true;$("pairing").hidden=false;$("spinner").hidden=true;$("pairMessage").textContent=message;status("Нет связи");}
+function end(message){closeGrid();alive=false;token=null;pairToken=null;catalogue=null;draft=null;drag=null;clearInterval(statusTimer);clearInterval(pairTimer);$("connected").hidden=true;$("pairing").hidden=false;$("spinner").hidden=true;$("pairMessage").textContent=message;status("Нет связи");}
 async function request(path,data="",type="text/plain;charset=UTF-8",secret=token) {
  if(!secret)throw Error("Сеанс не найден");
  const response=await fetch(path,{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":type},body:data,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
  if(!response.ok){if(response.status===403){end("Сеанс завершён. Откройте QR на телевизоре ещё раз.");throw Error("Сеанс завершён");}
+ if(path==="/api/layout"&&response.status===409)closeGrid();
+ if(path==="/api/layout"&&response.status===412){closeGrid();throw Error("Черновик закрыт или изменён. Откройте редактор снова.");}
+ if(path==="/api/layout"&&response.status===400)throw Error("Для такого размера или положения не хватает места.");
  if(response.status===409)throw Error("Вернитесь на главный экран UNVRSL TV.");if(response.status===412)throw Error("Список изменился на телевизоре. Обновите список перед сохранением.");if(response.status===503)throw Error("Не удалось получить актуальный список TV.");if(response.status===429)throw Error("Подождите немного.");if(response.status===413)throw Error("Файл слишком большой.");
  throw Error("Действие не выполнено. Проверьте формат и повторите.");}
  return response.text();
@@ -31,6 +35,7 @@ async function pollStatus(){
 function notice(text){$("notice").textContent=text;}
 async function act(fn){if(!alive||busy)return;busy=true;try{await fn();}catch(e){notice(e.message||"Не удалось выполнить");}finally{busy=false;}}
 document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>{
+ if(!$("gridEditor").hidden){notice("Примените или отмените макет перед переходом.");return;}
  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("selected",b===button));
  document.querySelectorAll(".panel").forEach(p=>p.hidden=p.id!==button.dataset.panel);notice("");
 }));
@@ -243,3 +248,130 @@ document.querySelectorAll("[data-appearance]").forEach(input=>input.addEventList
 $("disconnect").addEventListener("click",()=>act(async()=>{await request("/api/close");end("Телефон отключён. Для нового подключения откройте QR на телевизоре.");}));
 if(!pairToken||!/^[A-Za-z0-9_-]{32}$/.test(pairToken))end("Откройте настройки UNVRSL TV → Телефон и сканируйте QR-код.");
 else{pollPair();pairTimer=setInterval(pollPair,2000);}
+
+
+const shapes=[[1,1],[2,1],[2,2],[3,2],[4,1]];
+const places=["Центр","Справа вверху","Скрыты","Слева","Справа","Слева вверху","Центр ниже","Во весь экран","Сверху по центру","Слева ниже","Справа ниже"];
+["Основная","Утро","Кино","Ночь","Минимализм","Моя сцена 1","Моя сцена 2","Моя сцена 3"].forEach((text,i)=>$("scenePicker").add(new Option(text,String(i))));
+$("scenePicker").onchange=()=>gridAction("desk:"+$("scenePicker").value);
+places.forEach((text,i)=>$("clockPlace").add(new Option(text,String(i))));
+function closeGrid(){
+ gridRevision="";gridCards=[];selectedId="";$("gridEditor").hidden=true;$("openGrid").hidden=false;
+}
+function gridAction(op){
+ act(async()=>{
+  try{
+   const text=await request("/api/layout",op?gridRevision+" "+op:"");
+   if(text==="done"){closeGrid();notice(op==="apply"?"Макет сохранён":"Изменения отменены");return;}
+   const [header,...lines]=text.split("\n"),[rev,preset,pos,size,slots,scene]=header.split(",");
+   gridRevision=rev;$("scenePicker").value=scene;
+   $("openGrid").hidden=true;$("gridEditor").hidden=false;
+   $("gridName").textContent=["Классика tvOS","Минимализм","Инфопанель","Медиатека","Большие часы","Своя сетка"][preset];
+   $("clockPlace").value=pos;$("clockScale").value=size;
+   $("clockHint").textContent=pos==="2"?"":places[pos];
+   $("clockHint").style.textAlign=[3,5,9].includes(+pos)?"left":[1,4,10].includes(+pos)?"right":"center";
+   drawOptions(lines,+slots);
+   gridCards=lines.filter(line=>!line.startsWith("+")&&!line.startsWith("@")).map(line=>{const [id,v,label]=line.split(",");return {id,label,x:v&3,y:(v>>2)&1,k:v>>3};});
+   if(!gridCards.some(c=>c.id===selectedId))selectedId=gridCards[0]?.id;
+   drawGrid();$("gridStatus").textContent="Предпросмотр на ТВ · отмена через 2 минуты без изменений";
+  }catch(e){if(!gridRevision)throw e;$("gridStatus").textContent=e.message;}
+ });
+}
+function drawOptions(lines,slots){
+ const [,enabled="",all=""]=(lines.find(l=>l.startsWith("@symbols,"))||"").split(",");
+ enabledSymbols=enabled.split(" ").filter(Boolean);
+ symbols=all.split(" ").filter(Boolean);
+ const labels={icons:"Стиль приложений",dockSize:"Плитки Dock",dockGap:"Интервал Dock",dockOffset:"Положение Dock",clockStyle:"Шрифт часов",glassStyle:"Стекло",weatherFormat:"Погода",ratesFormat:"Курсы",newsFormat:"Новости",noteAlign:"Выравнивание",noteSize:"Текст заметки"};
+ gridFormats=lines.filter(line=>/^@(weatherFormat|ratesFormat|newsFormat|noteSize|noteAlign),/.test(line));
+ const list=$("gridOptions"),layouts=$("gridSlots");
+ list.replaceChildren();layouts.replaceChildren();
+ function button(parent,title,op,confirmText){
+  const b=document.createElement("button");b.textContent=title;b.className="soft";
+  b.onclick=()=>{if(!confirmText||confirm(confirmText))gridAction(op);};parent.append(b);
+ }
+ for(const line of lines){
+  const [key,value,name]=line.slice(1).split(",");
+  if(line.startsWith("+"))button(list,name+" · "+["Выкл.","Вкл.","У часов"][value],"toggle:"+key);
+  if(line.startsWith("@")&&labels[key]&&!gridFormats.includes(line))button(list,labels[key]+" · "+value,key);
+ }
+ for(let i=1;i<=3;i++){
+  const saved=slots&(1<<(i-1));
+  if(saved)button(layouts,"Загрузить макет "+i,"loadLayout:"+i);
+  button(layouts,(saved?"Заменить":"Сохранить")+" макет "+i,"saveLayout:"+i,saved?"Заменить макет "+i+" после применения?":"");
+ }
+}
+function placeCard(card,x,y,k){
+ const [w,h]=shapes[k];
+ if(x<0||y<0||x+w>4||y+h>2)return;
+ gridAction(card.id+":"+(x+4*y+8*k));
+}
+function drawGrid(){
+ const cells=$("cells");cells.replaceChildren();$("shapes").replaceChildren();
+ const formats=$("selectedOptions");formats.replaceChildren();
+ for(const line of gridFormats){
+  const [key,value]=line.slice(1).split(",");
+  if(!selectedId||!key.startsWith(selectedId==="notes"?"note":selectedId))continue;
+  const b=document.createElement("button");b.className="soft";
+  b.textContent=(key==="noteSize"?"Текст":key==="noteAlign"?"Выравнивание":"Формат")+" · "+value;
+  b.onclick=()=>gridAction(key);formats.append(b);
+ }
+ if(selectedId==="rates"){
+  const row=document.createElement("div");row.className="symbols";
+  for(const name of [...enabledSymbols,...symbols.filter(s=>!enabledSymbols.includes(s))]){
+   const index=enabledSymbols.indexOf(name);
+   const item=document.createElement("div");
+   for(const action of (index<0?[1]:[1,0,2])){
+    const b=document.createElement("button");b.className="soft";
+    b.textContent=action===1?(index<0?"+ ":"− ")+name:action===0?"↑":"↓";
+    b.setAttribute("aria-label",name+" "+(action===1?(index<0?"добавить":"скрыть"):action===0?"выше":"ниже"));
+    b.disabled=action===1?index>=0&&enabledSymbols.length===1:action===0?index===0:index===enabledSymbols.length-1;
+    b.onclick=()=>gridAction("rate:"+name+":"+action);item.append(b);
+   }
+   row.append(item);
+  }
+  formats.append(row);
+ }
+ for(const card of gridCards){
+  const b=document.createElement("button"),[w,h]=shapes[card.k];
+  b.textContent=card.label;b.style.gridArea=(card.y+1)+" / "+(card.x+1)+" / span "+h+" / span "+w;
+  b.setAttribute("aria-pressed",String(card.id===selectedId));
+  b.onclick=()=>{selectedId=card.id;drawGrid();};
+  dragZone(b,(x,y,dx,dy)=>{
+   const box=cells.getBoundingClientRect();
+   const column=Math.round(4*dx/box.width),row=Math.round(2*dy/box.height);
+   selectedId=card.id;
+   if(column||row)placeCard(card,card.x+column,card.y+row,card.k);
+  });
+  cells.append(b);
+  if(card.id===selectedId)shapes.forEach(([cw,ch],k)=>{
+   const s=document.createElement("button");s.textContent=cw+"×"+ch;
+   s.setAttribute("aria-pressed",String(k===card.k));
+   s.onclick=()=>placeCard(card,Math.min(card.x,4-cw),Math.min(card.y,2-ch),k);
+   $("shapes").append(s);
+  });
+ }
+}
+for(const [id,op] of Object.entries({openGrid:"",prevGrid:"previous",nextGrid:"next",resetGrid:"reset",cancelGrid:"cancel",saveGrid:"apply"}))
+ $(id).onclick=()=>gridAction(op);
+$("clockPlace").onchange=$("clockScale").onchange=()=>gridAction("clock:"+$("clockPlace").value+":"+$("clockScale").value);
+
+function dragZone(node,drop){
+ let origin;
+ node.onpointerdown=e=>{
+  if(!e.isPrimary||busy)return;
+  node.setPointerCapture(e.pointerId);origin=[e.clientX,e.clientY];
+ };
+ node.onpointermove=e=>{
+  if(origin&&e.isPrimary)node.style.transform="translate("+(e.clientX-origin[0])+"px,"+(e.clientY-origin[1])+"px)";
+ };
+ node.onpointercancel=()=>{origin=null;node.style.transform="";};
+ node.onpointerup=e=>{
+  if(!origin||!e.isPrimary)return;
+  const [x,y]=origin;node.onpointercancel();
+  if(Math.abs(x-e.clientX)+Math.abs(y-e.clientY)<6)return;
+  const box=$("tvGrid").getBoundingClientRect();
+  const zone=v=>Math.max(0,Math.min(2,Math.floor(v*3)));
+  drop(zone((e.clientX-box.left)/box.width),zone((e.clientY-box.top)/box.height),e.clientX-x,e.clientY-y);
+ };
+}
+dragZone($("clockHint"),(x,y)=>gridAction("clock:"+[[5,8,1],[3,0,4],[9,6,10]][y][x]+":"+$("clockScale").value));

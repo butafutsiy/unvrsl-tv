@@ -8,15 +8,20 @@ pub(crate) fn widget_crops(w:i32,h:i32,count:usize,clock:bool)->Vec<[f32;4]> {
 /// 0=normal,1=wide,2=compact; invalid 3 is normal. Alignment 0/1/2=left/center/right.
 pub(crate) fn widget_weight(mode:u8)->f32 {match mode {1=>1.5,2=>0.75,_=>1.}}
 pub(crate) fn widget_crops_layout(w:i32,h:i32,count:usize,clock:bool,size_code:u8,alignment:i32)->Vec<[f32;4]> {
+    widget_crops_in_workspace(w,h,count,clock,size_code,alignment,false)
+}
+
+pub(crate) fn widget_crops_in_workspace(w:i32,h:i32,count:usize,clock:bool,size_code:u8,alignment:i32,editing:bool)->Vec<[f32;4]> {
     if w<=0||h<=0||count==0||count>4{return Vec::new();}
     let (w,h)=(w as f32,h as f32);
     let u=(w/16.).min(h/9.);
     let gap=u*0.18;
     let weights=(0..count).map(|i|widget_weight((size_code>>(2*i))&3)).collect::<Vec<f32>>();
     let n=weights.iter().sum::<f32>();
-    let cw=(u*3.48).min((w-u*1.50-gap*(count-1) as f32)/n);
+    let workspace=if editing {u*10.15} else {w};
+    let cw=(u*3.48).min((workspace-u*1.50-gap*(count-1) as f32)/n);
     let row=n*cw+gap*(count-1) as f32;
-    let mut x=match alignment{0=>u*0.75,2=>w-u*0.75-row,_=>(w-row)*0.5};
+    let mut x=match alignment{0=>u*0.75,2=>workspace-u*0.75-row,_=>(workspace-row)*0.5};
     let y=u*(1.10+if clock{2.45}else{1.55});
     weights.into_iter().map(|weight|{
         let width=cw*weight;
@@ -26,7 +31,7 @@ pub(crate) fn widget_crops_layout(w:i32,h:i32,count:usize,clock:bool,size_code:u
 }
 
 // Two-row layout shares the same safe 16:9 design units and bottom bound
-// as Dashboard (6.10u before the Dock). A compact clock reserves its own
+// as Dashboard (5.42u before the Dock). A compact clock reserves its own
 // smaller band; hidden/top-right clock leaves the entire grid available.
 pub(crate) fn grid_shape(code:i32)->Option<(i32,i32,i32,i32)> {
     if code<0||code>=40{return None;}
@@ -37,14 +42,20 @@ pub(crate) fn grid_shape(code:i32)->Option<(i32,i32,i32,i32)> {
 }
 pub(crate) fn grid_top(position:i32,clock:bool)->f32 {
     if !clock||position==2||position==1 {1.28}
-    else if position==5||position==8 {2.65}
+    else if position==5||position==8 {2.42}
     else {3.55}
 }
 pub(crate) fn widget_grid_crops(w:i32,h:i32,slots:&[i32],position:i32,clock:bool)->Vec<[f32;4]> {
-    if w<=0||h<=0||slots.is_empty()||slots.len()>4{return Vec::new();}
+    widget_grid_crops_in_workspace(w,h,slots,position,clock,false,false)
+}
+
+pub(crate) fn widget_grid_crops_in_workspace(w:i32,h:i32,slots:&[i32],position:i32,clock:bool,editing:bool,widget_desktop:bool)->Vec<[f32;4]> {
+    if w<=0||h<=0||slots.is_empty()||slots.len()>5{return Vec::new();}
     let(w,h)=(w as f32,h as f32);let u=(w/16.).min(h/9.);
-    let gap=u*0.18;let top=u*grid_top(position,clock);let bottom=u*6.10;
-    let cw=(w-1.50*u-3.*gap)/4.;let ch=(bottom-top-gap)/2.;
+    let gap=u*0.18;let top=u*grid_top(position,clock);let bottom=u*5.42;
+    let workspace=if editing {u*10.15} else {w};
+    let inset=if widget_desktop && !editing {1.42*u} else {0.75*u};
+    let cw=(workspace-2.*inset-3.*gap)/4.;let ch=(bottom-top-gap)/2.;
     let mut used=0u16;let mut out=Vec::new();
     for &code in slots {
         let Some((x,y,sw,sh))=grid_shape(code) else{return Vec::new();};
@@ -52,7 +63,7 @@ pub(crate) fn widget_grid_crops(w:i32,h:i32,slots:&[i32],position:i32,clock:bool
         for r in y..y+sh {for c in x..x+sw {bits|=1u16<<(4*r+c);}}
         if used&bits!=0{return Vec::new();}
         used|=bits;
-        out.push([(0.75*u+x as f32*(cw+gap))/w,(top+y as f32*(ch+gap))/h,
+        out.push([(inset+x as f32*(cw+gap))/w,(top+y as f32*(ch+gap))/h,
             (sw as f32*cw+(sw-1) as f32*gap)/w,(sh as f32*ch+(sh-1) as f32*gap)/h]);
     }
     out
@@ -81,7 +92,7 @@ pub(crate) fn preview_tray_crop(w:i32,h:i32)->Option<[f32;4]> {
     if w<=0||h<=0 {return None;}
     let (w,h)=(w as f32,h as f32);
     let u=(w/16.).min(h/9.);
-    Some([u*0.42/w,u*0.19/h,u*9.90/w,u*0.84/h])
+    Some([u*0.42/w,u*0.19/h,u*11.90/w,u*0.84/h])
 }
 
 #[cfg(test)]
@@ -100,7 +111,7 @@ mod tests {
                     for(v,w)in p.iter().zip(q.iter()){assert!((v-w).abs()<0.00001);}
                     assert!(p[0]>=0.75/16.-0.00001);
                     assert!(p[0]+p[2]<=1.-0.75/16.+0.00001);
-                    assert!(p[1]+p[3]<=6.10/9.+0.00001);
+                    assert!(p[1]+p[3]<=5.42/9.+0.00001);
                 }
                 assert!(a[0][3]>a[1][3]*2.);
                 assert!(a[0][0]+a[0][2]<a[1][0]);
@@ -116,13 +127,31 @@ mod tests {
         assert_eq!(grid_neighbor(&slots,2,1,0),None);
     }
     #[test]
+    fn editor_grid_reserves_panel_and_dock_title_space() {
+        let slots=[16,2,3,6,7];
+        let normal=widget_grid_crops(1920,1080,&slots,8,true);
+        let editing=widget_grid_crops_in_workspace(1920,1080,&slots,8,true,true,true);
+        let centered=widget_grid_crops_in_workspace(1920,1080,&slots,8,true,false,true);
+        assert!((centered[0][0]*16.0-1.42).abs()<0.00001);
+        assert!((centered[4][0]+centered[4][2]-(1.0-1.42/16.0)).abs()<0.00001);
+        assert_eq!(normal.len(),5);
+        assert_eq!(editing.len(),5);
+        for (main,preview) in normal.iter().zip(editing.iter()) {
+            assert_eq!(main[1],preview[1]);
+            assert_eq!(main[3],preview[3]);
+            assert!(preview[0]+preview[2]<10.15/16.);
+            assert!(main[1]+main[3]<=5.42/9.+0.00001);
+        }
+    }
+
+    #[test]
     fn tray_geometry_matches_native_preview_at_both_resolutions() {
         let a=preview_tray_crop(1280,720).unwrap();
         let b=preview_tray_crop(1920,1080).unwrap();
         for (x,y) in a.iter().zip(b.iter()) {assert!((x-y).abs()<0.000001);}
         assert!((a[0]*16.-0.42).abs()<0.00001);
         assert!((a[1]*9.-0.19).abs()<0.00001);
-        assert!((a[2]*16.-9.90).abs()<0.00001);
+        assert!((a[2]*16.-11.90).abs()<0.00001);
         assert!((a[3]*9.-0.84).abs()<0.00001);
         assert!(preview_tray_crop(0,720).is_none());
     }

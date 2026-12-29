@@ -11,7 +11,7 @@ pub(super) const SIZE: [i32; 2] = [384, 180];
 /// A persisted frost preference also waits for its first stationary visible card.
 pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
     ui.get_active() && ui.get_enable_glass() && ui.get_dashboard_glass_visible()
-        && ui.get_dashboard_glass_style()==1 && (1..=4).contains(&ui.get_dashboard_cards().row_count())
+        && ui.get_dashboard_glass_style()==1 && (1..=5).contains(&ui.get_dashboard_cards().row_count())
         && scene.entrance==1. && scene.frame==0
 }
 
@@ -19,7 +19,7 @@ pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
 #[derive(Default)]
 pub(super) struct WidgetGlass {
     textures: Vec<(glow::Texture,[i32;2])>,
-    last: Option<(Scene,usize,bool,u8,i32,i32,i32,i32,[i32;4])>,
+    last: Option<(Scene,usize,bool,u16,i32,i32,i32,i32,[i32;5],bool,bool)>,
     failed: bool,
 }
 
@@ -46,7 +46,7 @@ impl WidgetGlass {
         // at rest and use ordinary mask until the first material is ready.
         let count = ui.get_dashboard_cards().row_count();
         let clock = ui.get_enable_clock() && ui.get_center_clock();
-        if !ui.get_active() || !ui.get_enable_glass() || count == 0 || count > 4 {
+        if !ui.get_active() || !ui.get_enable_glass() || count == 0 || count > 5 {
             self.clear(gl, ui); return;
         }
         // Hidden Home (CC/settings/library) does not paint these images. Keep
@@ -58,20 +58,22 @@ impl WidgetGlass {
         // Dock position and its focused glint do not change widget crops.
         scene.top=0.;scene.width=0.;scene.height=0.;
         let model=ui.get_dashboard_card_sizes();
-        let mask=(0..count).fold(0u8,|acc,i|{let mode=model.row_data(i).filter(|m|(0..=2).contains(m)).unwrap_or(0) as u8;acc|(mode<<(2*i))});
+        let mask=(0..count).fold(0u16,|acc,i|{let mode=model.row_data(i).filter(|m|(0..=2).contains(m)).unwrap_or(0) as u16;acc|(mode<<(2*i))});
         let alignment=ui.get_dashboard_alignment().clamp(0,2);
         let style=ui.get_dashboard_glass_style().clamp(0,2);
         let preset=ui.get_dashboard_grid_preset();
         let position=ui.get_dashboard_clock_position();
-        let mut slots=[0i32;4];
+        let mut slots=[0i32;5];
         if preset!=0 {
-            for(i,v) in ui.get_dashboard_grid_cells().iter().take(4).enumerate(){slots[i]=v;}
+            for(i,v) in ui.get_dashboard_grid_cells().iter().take(5).enumerate(){slots[i]=v;}
         }
-        let key=(scene,count,clock,mask,alignment,style,preset,position,slots);
+        let editing=ui.get_desktop_editing();
+        let widget_desktop=ui.get_desktop_layout()==2;
+        let key=(scene,count,clock,mask,alignment,style,preset,position,slots,editing,widget_desktop);
         if self.last==Some(key) { return; }
         let crops=if preset!=0 {
-            crate::widget_geometry::widget_grid_crops(scene.size[0],scene.size[1],&slots[..count],position,ui.get_enable_clock())
-        }else {crate::widget_geometry::widget_crops_layout(scene.size[0],scene.size[1],count,clock,mask,alignment)};
+            crate::widget_geometry::widget_grid_crops_in_workspace(scene.size[0],scene.size[1],&slots[..count],position,ui.get_enable_clock(),editing,widget_desktop)
+        }else {crate::widget_geometry::widget_crops_in_workspace(scene.size[0],scene.size[1],count,clock,mask as u8,alignment,editing)};
         if crops.len()!=count { self.clear(gl,ui); return; }
         // Preserve the original texture size by default; wide cards receive
         // enough horizontal samples without exceeding 576×180 per card.
@@ -110,12 +112,14 @@ impl WidgetGlass {
 
 /// Extra preview control surface; independent of the four dashboard textures.
 /// 960×82 is close to its native 11.79:1 layout aspect, < 0.32 MiB RGBA.
-pub(super) const TRAY_SIZE: [i32; 2] = [960, 82];
+const TRAY_SIZE: [i32; 2] = [960, 82];
+const SIDE_SIZE: [i32; 2] = [480, 560];
 
 #[derive(Default)]
 pub(super) struct TrayGlass {
     texture: Option<glow::Texture>,
-    last: Option<Scene>,
+    last: Option<(Scene,bool)>,
+    side: bool,
     failed: bool,
 }
 
@@ -123,6 +127,7 @@ impl TrayGlass {
     pub(super) fn clear(&mut self, gl: &Context, ui: &Launcher) {
         if self.texture.is_some() {
             ui.set_preview_tray_glass(slint::Image::default());
+            ui.set_side_glass(slint::Image::default());
             self.release(gl);
         }
         self.last = None;
@@ -135,26 +140,35 @@ impl TrayGlass {
     }
     pub(super) fn render(
         &mut self, gl: &Context, ui: &Launcher, mut scene: Scene,
-        mut draw: impl FnMut(glow::Texture, [f32;4]) -> Result<(),String>,
+        mut draw: impl FnMut(glow::Texture, [f32;4], [i32;2],f32) -> Result<(),String>,
     ) {
         // Video during transition is not a cacheable surface; the native
         // fallback remains visible until an actual stationary backdrop exists.
-        if !ui.get_active() || !ui.get_enable_glass() || !ui.get_preview_session() {
+        let side=ui.get_side_glass_visible();
+        let preview=ui.get_preview_tray_glass_visible();
+        if !ui.get_active() || !ui.get_enable_glass() || !(side || preview) {
             self.clear(gl,ui);return;
         }
-        if !ui.get_preview_tray_glass_visible() {return;}
+        if self.side!=side {self.clear(gl,ui);self.side=side;}
         if scene.entrance != 1. || scene.frame != 0 {self.clear(gl,ui);return;}
         if self.failed { return; }
         scene.top=0.;scene.width=0.;scene.height=0.;
-        if self.last==Some(scene) { return; }
-        let Some(crop)=crate::widget_geometry::preview_tray_crop(scene.size[0],scene.size[1]) else {
+        if self.last==Some((scene,side)) { return; }
+        let size=if side {SIDE_SIZE}else{TRAY_SIZE};
+        let [w,h]=scene.size;
+        let crop=if side && w>0 && h>0 {
+            let (w,h)=(w as f32,h as f32);
+            let u=(w/16.).min(h/9.);
+            Some([(w-u*5.90)/w,(u*0.30)/h,(u*5.55)/w,(u*5.87)/h])
+        }else{crate::widget_geometry::preview_tray_crop(w,h)};
+        let Some(crop)=crop else {
             self.clear(gl,ui); return;
         };
         let allocate=self.texture.is_none();
         let result=(|| {
-            if allocate {self.texture=Some(rgba_texture(gl,TRAY_SIZE[0],TRAY_SIZE[1],None,glow::RGBA)?);}
+            if allocate {self.texture=Some(rgba_texture(gl,size[0],size[1],None,glow::RGBA)?);}
             let target=self.texture.ok_or_else(||String::from("Missing preview tray texture"))?;
-            draw(target,crop)?;
+            draw(target,crop,size,if side {4.}else{0.})?;
             Ok::<(),String>(())
         })();
         if let Err(e)=result {
@@ -163,11 +177,12 @@ impl TrayGlass {
         }
         if allocate {
             if let Some(target)=self.texture {
-                ui.set_preview_tray_glass(unsafe {
-                    BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(target.0,[TRAY_SIZE[0] as u32,TRAY_SIZE[1] as u32].into()).build()
-                });
+                let image=unsafe {
+                    BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(target.0,[size[0] as u32,size[1] as u32].into()).build()
+                };
+                if side {ui.set_side_glass(image);} else {ui.set_preview_tray_glass(image);}
             }
         }
-        self.last=Some(scene);
+        self.last=Some((scene,side));
     }
 }

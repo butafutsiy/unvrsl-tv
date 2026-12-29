@@ -72,6 +72,10 @@ impl Android {
             self.avatar(ui);
         }
         ui.set_avatar_shape((motion >> 9) & 1);
+        ui.set_dock_size_step(((motion >> 10) & 3).min(2));
+        ui.set_dock_gap_step(((motion >> 12) & 3).min(2));
+        ui.set_icon_style(((motion >> 16) & 7).min(4));
+        ui.set_dock_offset_step(((motion >> 14) & 3).min(2));
     }
 }
 
@@ -232,7 +236,13 @@ impl State {
 
     /// onStop/onDestroy cancels Java staging. Resume must never display a
     /// stale overlay claiming that an inactive transaction is still editable.
-    pub(super) fn reconcile_appearance_preview(&self,ui:&Launcher) {
+    pub(super) fn reconcile_appearance_preview(&mut self,ui:&Launcher) {
+        if ui.get_desktop_editing() && !self.java_preview_active() {
+            ui.set_desktop_editing(false);
+            ui.set_clock_selected(false);
+            ui.set_editor_card(-1);
+            self.setting(ui,-1,0);
+        }
         if ui.get_preview_session() && !self.java_preview_active() {
             ui.set_preview_active(false);
             ui.set_preview_session(false);
@@ -298,10 +308,11 @@ impl State {
     }
 
     pub(super) fn open_settings(&mut self, ui: &Launcher) {
+        if self.library {self.close_library(ui);}
         ui.set_panel(-1);
         self.settings.stack = vec![Page {
-            id: "root".into(),
-            title: "Настройки лаунчера".into(),
+            id: "launcher-panel".into(),
+            title: "Настройки".into(),
             selected: 0,
         }];
         self.show_page(ui, 0);
@@ -334,6 +345,18 @@ impl State {
 
     pub(super) fn setting(&mut self, ui: &Launcher, index: i32, direction: i32) {
         ui.set_message("".into());
+        if index == -2 || index == -3 {
+            if self.settings.stack.len()==1 {
+                let page=&mut self.settings.stack[0];
+                page.id=if index==-2 {"launcher-panel"} else {"tv-panel"}.into();
+                self.show_page(ui,0);
+            }
+            return;
+        }
+        if ui.get_desktop_editing() {
+            self.desktop_editor(ui,index,direction);
+            return;
+        }
         if index < 0 {
             if ui.get_preview_session() {
                 self.appearance_preview(ui,6,0);
@@ -353,6 +376,19 @@ impl State {
         let Some(row) = ui.get_settings_rows().row_data(index as usize) else {
             return;
         };
+        if row.action=="desktop:favorites" {
+            if direction==0 {
+                self.settings.stack.clear();
+                ui.set_settings_title("".into());
+                ui.set_settings_rows(ModelRc::default());
+                self.open_library(ui);
+            }
+            return;
+        }
+        if row.action=="editor:begin" {
+            if direction==0 {self.open_desktop_editor(ui,"");}
+            return;
+        }
         if row.action == "preview:begin" || row.action == "preview:layout" {
             if direction == 0 {
                 self.show_appearance_preview(ui);
@@ -374,12 +410,12 @@ impl State {
         // A horizontal gesture can adjust a control or navigate, never confirm an action.
         let adjustable = matches!(
             row.action.as_str(),
-            "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clock" | "widget:clockStyle" | "widget:clockSize" | "widget:align" | "widget:glassStyle" | "widget:inkMode" | "widget:vpnPlacement"
+            "desktop:clockSize" | "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clock" | "widget:clockStyle" | "widget:clockSize" | "widget:align" | "widget:glassStyle" | "widget:inkMode" | "widget:vpnPlacement"
         ) || row.action.starts_with("widget:move:") || row.action.starts_with("widget:size:")
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
-            || matches!(row.action.as_str(), "widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"
-                |"motion:labels"|"motion:scale"|"motion:mode"|"motion:avatar"|"motion:shape");
+            || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"
+                |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:labels"|"motion:scale"|"motion:mode"|"motion:avatar"|"motion:shape");
         if direction != 0 && !adjustable {
             if direction < 0 {
                 return self.setting(ui, -1, 0);
@@ -443,6 +479,8 @@ impl State {
                 self.setting(ui, -1, 0);
             } else if row.action.starts_with("toggle:")
                 || row.action.starts_with("wall:")
+                || row.action.starts_with("desk:")
+                || row.action.starts_with("desktop:")
                 || row.action.starts_with("motion:")
                 || row.action.starts_with("vpn:select:")
                 || row.action.starts_with("phone:")
@@ -451,12 +489,71 @@ impl State {
                 || (row.action == "volume" && direction != 0)
             {
                 self.android.preferences(ui);
-                if row.action.starts_with("widget:") { self.android.refresh_dashboard(ui); }
+                if row.action.starts_with("widget:") || row.action.starts_with("desktop:") {
+                    self.android.refresh_dashboard(ui);
+                    self.sync_focus_inner(ui,true);
+                }
                 if row.action == "toggle:photo" || row.action == "motion:avatarReset" {
                     self.android.avatar(ui);
                 }
                 self.show_page(ui, index);
             }
         }
+    }
+
+    pub(super) fn open_desktop_editor(&mut self,ui:&Launcher,id:&str) {
+        if ui.get_preview_session() || ui.get_desktop_editing() {return;}
+        if !self.preview_command(&format!("editor:select-start:{id}"),0) {return;}
+        ui.set_widget_index(-1);
+        ui.set_desktop_apps_index(-1);
+        ui.set_clock_selected(false);
+        self.desktop_return=(!id.is_empty()).then(||id.to_owned());
+        ui.set_desktop_editing(true);
+        self.settings.stack.push(Page{id:"desktop-editor".into(),title:"Редактирование".into(),selected:0});
+        self.android.refresh_dashboard(ui);
+        self.show_page(ui,0);
+        self.desktop_editor_target(ui);
+    }
+
+    fn desktop_editor_target(&self,ui:&Launcher) {
+        let id=self.android.caption("desktopEditorTarget").unwrap_or_default();
+        let card=ui.get_dashboard_cards().iter().position(|row|row.id==id.as_str());
+        ui.set_editor_card(card.map_or(-1,|i|i as i32));
+        ui.set_clock_selected(id=="clock");
+    }
+
+    fn desktop_editor(&mut self,ui:&Launcher,index:i32,direction:i32) {
+        let rows=ui.get_settings_rows();
+        let proposal=rows.row_data(0).is_some_and(|row|row.action=="editor:accept");
+        let action=if index<0 {
+            if proposal {"editor:reject".into()} else {"editor:cancel".into()}
+        }else {rows.row_data(index as usize).map(|row|row.action).unwrap_or_default()};
+        if direction!=0 && !matches!(action.as_str(),"editor:select"|"editor:x"|"editor:y"|"desktop:clockSize") {return;}
+        if action=="editor:save" || action=="editor:cancel" {
+            if !self.preview_command(if action=="editor:save" {"preview:apply"} else {"preview:cancel"},0) {return;}
+            ui.set_desktop_editing(false);
+            ui.set_clock_selected(false);
+            ui.set_editor_card(-1);
+            self.android.preferences(ui);
+            self.android.refresh_dashboard(ui);
+            self.setting(ui,-1,0);
+            if let Some(id)=self.desktop_return.take() {
+                ui.set_clock_selected(id=="clock");
+                let next=ui.get_dashboard_cards().iter().position(|row|row.id==id.as_str());
+                ui.set_widget_index(next.map_or(-1,|i|i as i32));
+            }
+            return;
+        }
+        if action.is_empty() {return;}
+        if !self.preview_command(action.as_str(),direction) {
+            ui.set_message("Нет свободного места для карточки".into());
+            return;
+        }
+        self.android.refresh_dashboard(ui);
+        self.show_page(ui,if proposal {0}else{index});
+        if ui.get_settings_rows().row_data(0).is_some_and(|row|row.action=="editor:accept") {
+            ui.set_setting_index(0);
+        }
+        self.desktop_editor_target(ui);
     }
 }

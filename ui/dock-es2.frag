@@ -34,11 +34,14 @@ void main() {
 #ifdef FROST_WIDGET
     const float cardMode=1.0;
     const bool subtle=false;
+    const bool sidePanel=false;
 #else
     float cardMode=step(0.5,widgetMode);
-    bool subtle=widgetMode>2.5;
+    bool subtle=widgetMode>2.5 && widgetMode<3.5;
+    bool sidePanel=widgetMode>3.5;
 #endif
     float r = mix((184.0 * 0.24 + 23.0) / 230.0,0.24,cardMode);
+    if (sidePanel) r=.039;
     float n = mix(2.32,2.54,cardMode);
     vec2 q = max(1.0-side/r, 0.0);
     float d = min(side.x, side.y);
@@ -53,9 +56,11 @@ void main() {
     float coverage = smoothstep(0.0,1.0/194.0,d);
     // Flat clear core, then a curved lip that folds the background back
     // towards the centre. The light moves independently of the refraction.
+    if (sidePanel) d*=4.0;
     float slope = max(0.0, 1.0-max(d,0.0)/0.145);
     float bend = slope*slope;
     vec2 pixel = crop.zw / axis;
+    if (sidePanel) pixel*=.25;
     vec2 p = crop.xy + uv*crop.zw + normal*pixel*(0.183*bend)*(subtle?0.55:1.0);
     vec3 sampleColor=scene(p);
 #ifdef FROST_WIDGET
@@ -66,6 +71,12 @@ void main() {
             scene(p-vec2(0.0,delta.y)))*0.16;
     }
 #endif
+    if (sidePanel) {
+        vec2 delta=pixel*.055;
+        sampleColor=sampleColor*.36+(scene(p+vec2(delta.x,0.))+
+            scene(p-vec2(delta.x,0.))+scene(p+vec2(0.,delta.y))+
+            scene(p-vec2(0.,delta.y)))*.16;
+    }
     vec3 color=sampleColor;
     // The widget surface transmits the same real wallpaper as the Dock.
     color = color*0.945 + vec3(0.029,0.034,0.041);

@@ -36,7 +36,16 @@ final class DashboardWidgets {
     private static final String CBR = "https://www.cbr.ru/scripts/XML_daily.asp";
     private static final String MIRROR = "https://www.cbr-xml-daily.ru/daily_json.js";
     private static final String KRAKEN = "https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD,SOLUSD,USDTUSD";
-    private static final String NEWS = "https://habr.com/ru/rss/news/?fl=ru";
+    private static final String[] NEWS={"https://habr.com/ru/rss/news/?fl=ru","https://lenta.ru/rss/news"};
+    private static final String[] SOURCES={"Хабр","Лента.ру"};
+    private int source(){return prefs.getInt("news_source",0)==1?1:0;}
+    private synchronized boolean changeSource(){
+        if(host.appearancePreviewActive())return false;
+        prefs.edit().putInt("news_source",1-source()).remove("data_news").remove("error_news").apply();
+        lastAttempt[2]=0;
+        refreshOne("news",true);
+        return true;
+    }
     private static final String WEATHER_SEARCH = "https://geocoding-api.open-meteo.com/v1/search?count=5&language=ru&format=json&name=";
     private final LauncherActivity host;
     private final SharedPreferences prefs;
@@ -50,14 +59,29 @@ final class DashboardWidgets {
     private volatile boolean closed;
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
-        final String id,title,value,detail,status,lines;
-        final int format,noteAlign,noteSize,lineCount;
+        final String id,title,value,detail,status,lines,compactLines;
+        final int format,noteAlign,noteSize,lineCount,controls,weatherMark;
         Card(String id,String title,String value,String detail,String status) {
             this(id,title,value,detail,status,"",0,0,0);
         }
         Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize) {
+            this(id,title,value,detail,status,lines,format,noteAlign,noteSize,0);
+        }
+        Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize,int controls) {
+            this(id,title,value,detail,status,lines,format,noteAlign,noteSize,controls,0);
+        }
+        Card(String id,String title,String value,String detail,String status,String lines,int format,int noteAlign,int noteSize,int controls,int weatherMark) {
             this.id=id;this.title=title;this.value=value;this.detail=detail;this.status=status;
-            this.lines=DashboardPolicy.limit(lines,1000);this.format=format;this.noteAlign=noteAlign;this.noteSize=noteSize;this.lineCount=this.lines.isEmpty()?0:this.lines.split("\n",-1).length;
+            this.weatherMark=weatherMark;
+            this.controls=controls;
+            this.lines=DashboardPolicy.limit(lines,1000);
+            this.format=format;this.noteAlign=noteAlign;this.noteSize=noteSize;
+            this.lineCount=this.lines.isEmpty()?0:this.lines.split("\n",-1).length;
+            String compact="rates".equals(id)&&format==0
+                ? (this.lines.isEmpty()?value:value+"\n"+this.lines) : this.lines;
+            int firstBreak=compact.indexOf('\n');
+            int secondBreak=firstBreak<0?-1:compact.indexOf('\n',firstBreak+1);
+            this.compactLines=secondBreak<0?compact:compact.substring(0,secondBreak);
         }
     }
     DashboardWidgets(LauncherActivity host) {
@@ -137,7 +161,7 @@ final class DashboardWidgets {
     boolean gridActive(){return gridPreset()!=0;}
     String gridCells(){return host.appearance().string(true,"grid_cells","");}
     String gridPresetLabel(){return DashboardGrid.PRESETS[gridPreset()];}
-    private int gridCell(String id){
+    int gridCell(String id){
         java.util.Map<String,Integer> cells=DashboardGrid.resolve(visibleIds(),gridCells());
         return cells==null||!cells.containsKey(id)?0:cells.get(id);
     }
@@ -145,19 +169,33 @@ final class DashboardWidgets {
         // Preserve the first eight fields exactly. Extra fields are only a
         // typed geometry model, independent of provider/thread lifetimes.
         synchronized(host.appearance()){
+            int minutes=0;
+            if(clockStyle()==9){
+                java.util.Calendar now=java.util.Calendar.getInstance();
+                minutes=60*now.get(java.util.Calendar.HOUR)+now.get(java.util.Calendar.MINUTE);
+            }
             int preset=gridPreset();
-            int[] slots=preset==0?new int[4]:DashboardGrid.packed(visibleIds(),gridCells());
+            int[] slots=preset==0?new int[5]:DashboardGrid.packed(visibleIds(),gridCells());
             return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),clockStyle(),clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(),
-                preset,slots[0],slots[1],slots[2],slots[3]};
+                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4]};
         }
     }
     // Keep the user's classic layout and custom grid independently.
     // Switching templates previews only a staged overlay; returning to
     // Classic restores the exact former flags/order/clock, not a factory reset.
-    private String layoutSnapshot(){
+    String layoutSnapshot(){
         AppearancePreview stage=host.appearance();
         try{
             JSONObject out=new JSONObject();
+            for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS})
+                out.put(key,stage.integer(false,key,0));
+            out.put("preset",gridPreset()).put("widget_alignment",widgetAlignment());
+            for(String id:DashboardPolicy.IDS)if(DashboardPolicy.canSize(id))out.put("widget_size_"+id,cardSize(id));
+            for(String key:DashboardContent.VISUAL_KEYS){
+                if(key.equals("rates_selection"))out.put(key,String.join(",",ratesSelection()));
+                else out.put(key,contentChoice(key,key.equals("weather_format")||key.equals("news_format")?4:3));
+            }
+            out.put("widget_glass_style",widgetGlassStyle()).put("widget_ink_mode",widgetInkMode());
             out.put("clock",stage.bool(false,"clock",true));
             out.put("center_clock",centerClock());
             out.put("clock_position",stage.integer(true,"clock_position",-1));
@@ -174,6 +212,17 @@ final class DashboardWidgets {
         try{
             JSONObject o=new JSONObject(raw);AppearancePreview stage=host.appearance();
             if(!o.has("clock")||!o.has("order"))return false;
+            if(o.has("widget_alignment"))stage.put(true,"widget_alignment",DashboardPolicy.alignment(o.optInt("widget_alignment")));
+            for(String id:DashboardPolicy.IDS)if(DashboardPolicy.canSize(id)&&o.has("widget_size_"+id))
+                stage.put(true,"widget_size_"+id,DashboardPolicy.widgetSize(o.optInt("widget_size_"+id)));
+            for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS})
+                if(o.has(key))stage.put(false,key,MotionPolicy.value(key,o.optInt(key,0)));
+            for(String key:DashboardContent.VISUAL_KEYS)if(o.has(key)){
+                if(key.equals("rates_selection"))stage.put(true,key,String.join(",",DashboardContent.selection(o.optString(key))));
+                else stage.put(true,key,DashboardContent.choice(o.optInt(key),key.equals("weather_format")||key.equals("news_format")?4:3));
+            }
+            if(o.has("widget_glass_style"))stage.put(true,"widget_glass_style",DashboardPolicy.glassStyle(o.optInt("widget_glass_style")));
+            if(o.has("widget_ink_mode"))stage.put(true,"widget_ink_mode",DashboardPolicy.widgetInkMode(o.optInt("widget_ink_mode")));
             stage.put(false,"clock",o.optBoolean("clock",true));
             stage.put(true,"center_clock",o.optBoolean("center_clock",true));
             int position=o.optInt("clock_position",-1);
@@ -189,11 +238,108 @@ final class DashboardWidgets {
             return true;
         }catch(Exception malformed){return false;}
     }
-    private boolean selectGridPreset(int direction){
+    // Called with the appearance transaction locked. Only visual geometry
+    // and localized labels cross the network, never widget payloads.
+    String phoneLayout(long revision){
+        List<String> ids=visibleIds();
+        java.util.Map<String,Integer> cells=DashboardGrid.resolve(ids,gridCells());
+        StringBuilder out=new StringBuilder().append(revision).append(',').append(gridPreset())
+            .append(',').append(clockPosition()).append(',').append(clockSize());
+        int saved=0;
+        for(int i=1;i<=3;i++)if(!host.appearance().string(true,"grid_slot_"+i,"").isEmpty())saved|=1<<(i-1);
+        out.append(',').append(saved).append(',').append(host.desks.selected());
+        for(String id:ids)out.append("\n").append(id).append(',').append(cells.get(id)).append(',').append(label(id));
+        for(String id:DashboardPolicy.IDS){
+            boolean inline=id.equals("weather")&&centerWeatherActive();
+            out.append("\n+").append(id).append(',').append(inline?2:enabled(id)?1:0).append(',').append(label(id));
+        }
+        appendOptions(out,"weatherFormat",DashboardContent.WEATHER_FORMATS,contentChoice("weather_format",4));
+        out.append("\n@symbols,").append(String.join(" ",ratesSelection())).append(',').append(String.join(" ",DashboardContent.SYMBOLS));
+        appendOptions(out,"ratesFormat",DashboardContent.RATES_FORMATS,contentChoice("rates_format",3));
+        appendOptions(out,"newsFormat",DashboardContent.NEWS_FORMATS,contentChoice("news_format",4));
+        appendOptions(out,"noteSize",DashboardContent.NOTE_SIZES,contentChoice("note_size",3));
+        appendOptions(out,"noteAlign",DashboardContent.NOTE_ALIGNMENTS,contentChoice("note_align",3));
+        appendOptions(out,"glassStyle",GLASS_STYLES,widgetGlassStyle());
+        appendOptions(out,"clockStyle",CLOCK_STYLES,clockStyle());
+        for(String name:new String[]{"icons","dockSize","dockGap","dockOffset"}){
+            String key=MotionPolicy.key("motion:"+name);
+            out.append("\n@").append(name).append(',').append(MotionPolicy.label(key,host.settings().motionValue(key)));
+        }
+        return out.toString();
+    }
+    private static void appendOptions(StringBuilder out,String name,String[] labels,int index){
+        out.append("\n@").append(name).append(',').append(labels[index]);
+    }
+    boolean editPhoneLayout(String op){
+        AppearancePreview stage=host.appearance();
+        if(!stage.active())return false;
+        if(op.equals("next")||op.equals("previous"))return selectGridPreset(op.equals("next")?1:-1);
+        if(op.equals("reset")){host.desks.discard();return stage.reset();}
+        if(op.matches("desk:[0-7]"))return host.desks.preview(Integer.parseInt(op.substring(5)));
+        if(op.matches("(save|load)Layout:[1-3]"))return layoutSlot("widget:"+op);
+        if(op.startsWith("toggle:"))return previewWidgetAction("preview:widgetToggle:"+op.substring(7));
+        if(op.matches("rate:[A-Z]{3,4}:[012]")){
+            String[] fields=op.split(":");
+            return apply("widget:rate:"+fields[1],Integer.parseInt(fields[2])-1);
+        }
+        if(op.matches("icons|dockSize|dockGap|dockOffset"))return host.settings().apply("motion:"+op,1);
+        if(op.matches("weatherFormat|ratesFormat|newsFormat|noteSize|noteAlign|glassStyle|clockStyle"))
+            return apply("widget:"+op,1);
+        if(op.matches("clock:(?:[0-9]|10):[0-4]")){
+            String[] fields=op.split(":");
+            int pos=Integer.parseInt(fields[1]);
+            stage.put(false,"clock",pos!=2);
+            stage.put(true,"center_clock",DashboardPolicy.largeClock(pos));
+            stage.put(true,"clock_position",pos);
+            stage.put(true,"clock_size",Integer.parseInt(fields[2]));
+            return true;
+        }
+        if(!op.matches("[a-z]{3,8}:[0-9]{1,2}"))return false;
+        String[] parts=op.split(":");
+        String next=DashboardGrid.moveTo(visibleIds(),gridCells(),parts[0],Integer.parseInt(parts[1]));
+        if(next==null)return false;
+        if(!gridActive())stage.put(true,"grid_legacy",layoutSnapshot());
+        stage.put(true,"grid_cells",next);
+        stage.put(true,"grid_preset",5);
+        return true;
+    }
+    private boolean layoutSlot(String action){
         AppearancePreview stage=host.appearance();
         synchronized(stage){
             if(!stage.active())return false;
-            int current=gridPreset(),next=DashboardGrid.nextPreset(current,direction);
+            String key="grid_slot_"+action.charAt(action.length()-1);
+            if(action.startsWith("widget:save")){
+                String snapshot=layoutSnapshot();
+                if(snapshot.isEmpty())return false;
+                stage.put(true,key,snapshot);
+                return true;
+            }
+            String saved=stage.string(true,key,"");
+            int preset;
+            try{preset=DashboardGrid.preset(new JSONObject(saved).getInt("preset"));}
+            catch(Exception invalid){return false;}
+            int old=gridPreset();
+            String original=layoutSnapshot();
+            if(!restoreLayoutSnapshot(saved))return false;
+            if(old==0&&preset!=0)stage.put(true,"grid_legacy",original);
+            if(old==5)stage.put(true,"grid_custom",original);
+            stage.put(true,"grid_preset",preset);
+            return true;
+        }
+    }
+    boolean restoreScene(JSONObject o){
+        if(!restoreLayoutSnapshot(o.toString()))return false;
+        host.appearance().put(true,"grid_preset",DashboardGrid.preset(o.optInt("preset",0)));
+        return true;
+    }
+    private boolean selectGridPreset(int direction){
+        return useTemplate(DashboardGrid.nextPreset(gridPreset(),direction));
+    }
+    boolean useTemplate(int next){
+        AppearancePreview stage=host.appearance();
+        synchronized(stage){
+            if(!stage.active())return false;
+            int current=gridPreset();
             if(current==0)stage.put(true,"grid_legacy",layoutSnapshot());
             if(current==5)stage.put(true,"grid_custom",layoutSnapshot());
             stage.put(true,"grid_preset",next);
@@ -254,10 +400,10 @@ final class DashboardWidgets {
     private static final String[] WIDGET_INK_MODES={"Авто","Белый","Тёмный"};
     int clockSize(){return DashboardPolicy.clockSize(host.appearance().integer(true,"clock_size",2));}
     private static final String[] CLOCK_SIZES={"Очень маленький","Маленький","Средний","Большой","Очень большой"};
-    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный","Узкий","Моноширинный","Разреженный","Широкий","Мягкий","Табло"};
+    private static final String[] CLOCK_STYLES={"Классический","Тонкий","Жирный","Узкий","Моноширинный","Разреженный","Широкий","Мягкий","Табло","Стрелочные"};
     boolean showClockDate(){return host.appearance().bool(true,"show_clock_date",true);}
     boolean centerWeather(){return host.appearance().bool(true,"center_weather",true);}
-    private boolean centerWeatherActive(){return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
+    private boolean centerWeatherActive(){if(host.desktop.current()!=0)return centerWeather()&&host.appearance().bool(false,"clock",true);return DashboardPolicy.inlineWeather(host.appearance().bool(false,"clock",true),centerClock(),centerWeather());}
     String centerWeatherCaption(){
         if(!centerWeatherActive())return "";
         JSONObject d=cached("weather");
@@ -272,8 +418,12 @@ final class DashboardWidgets {
         for(String id:DashboardPolicy.IDS) if(enabled(id))selected.add(id);
         return selected;
     }
-    private List<String> visibleIds(){
-        return DashboardPolicy.visible(order(),enabledIds(),centerWeatherActive());
+    List<String> visibleIds(){
+        int mode=host.desktop.current();
+        if(mode==1||mode==3)return new ArrayList<>();
+        if(mode!=2)return DashboardPolicy.visible(order(),enabledIds(),centerWeatherActive());
+        List<String> items=DashboardPolicy.active(order(),enabledIds(),false);
+        return new ArrayList<>(items.subList(0,Math.min(gridActive()?5:4,items.size())));
     }
 
     /** Stable native tray record: label, status, active position/count, visible
@@ -336,7 +486,7 @@ final class DashboardWidgets {
         return visibleIds().contains(id)?"Вкл.":"Вне первых 4";
     }
     private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
-    private static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
+    static String label(String id){switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";default:return "";}}
     private final Object cacheLock=new Object();
     private final String[] cacheSource=new String[3];
     private final JSONObject[] cacheParsed=new JSONObject[3];
@@ -428,7 +578,8 @@ final class DashboardWidgets {
                 case "weather":
                     boolean weather=d.has("temperature") && city().equals(d.optString("query"));
                     int weatherFormat=contentChoice("weather_format",4);
-                    rows.add(new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat),weatherFormat,0,0));break;
+                    rows.add(new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat),weatherFormat,0,0,0,
+                        weather?DashboardPolicy.weatherMark(d.optString("condition")):0));break;
                 case "rates":
                     List<String> selected=ratesSelection();int ratesFormat=contentChoice("rates_format",3);
                     String value=ratePrice(d,selected.get(0));
@@ -442,17 +593,21 @@ final class DashboardWidgets {
                 case "spotify":
                     if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
                     SpotifySessions.Snapshot now=spotifySnapshot();
-                    boolean ready=now.status.equals("ready"),control=ready&&(now.canPrevious||now.canPlayPause||now.canNext);
-                    rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",control?"OK · Управление треком":"",0,0,0));break;
+                    boolean ready=now.status.equals("ready");
+                    int controls=(now.canPlayPause?1:0)|(now.canPrevious?2:0)|(now.canNext?4:0)
+                        |("playing".equals(now.state)?8:0);
+                    rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
                 case "media":
                     if(visualPreview){rows.add(new Card(id,label(id),"YouTube и LAMPA","После применения","Предпросмотр"));break;}
                     rows.add(new Card(id,label(id),media.firstTitle(),media.summary(),""));break;
                 case "vpn":
-                    rows.add(new Card(id,label(id),host.quickControls().vpnStatus(),host.quickControls().vpnActionLabel(),""));break;
+                    String vpnStatus=host.quickControls().vpnStatus(),vpnAction=host.quickControls().vpnActionLabel();
+                    rows.add(new Card(id,label(id),vpnStatus,vpnAction,"","",0,0,0,
+                        "Переключить VPN".equals(vpnAction)?1:0));break;
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
                     int newsFormat=contentChoice("news_format",4);
-                    rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),160):"—","Хабр · последние новости",status(id,d,6*60*MINUTE),newsLines(news,newsFormat),newsFormat,0,0));break;
+                    rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),160):"—",SOURCES[source()]+" · последние новости",status(id,d,6*60*MINUTE),newsLines(news,newsFormat),newsFormat,0,0));break;
             }
         }
         return rows.toArray(new Card[0]);
@@ -471,16 +626,25 @@ final class DashboardWidgets {
             JSONObject previous=cached(id);
             if(!forced && !DashboardPolicy.stale(now,previous.optLong("received"),interval))return;
             running[n]=true;lastAttempt[n]=now;
-            String requestCity=city();
+            String requestCity=city();int feed=source();
             worker.execute(()->{
                 try{
-                    JSONObject result=n==0?weather(requestCity):n==1?rates(previous):news();
-                    if(!closed&&(n!=0||requestCity.equals(city()))) {
-                        result.put("received",System.currentTimeMillis());
-                        prefs.edit().putString("data_"+id,result.toString()).putBoolean("error_"+id,false).apply();
+                    JSONObject result=n==0?weather(requestCity):n==1?rates(previous):news(feed);
+                    synchronized(DashboardWidgets.this){
+                        if(n==2&&feed!=source())return;
+                        if(!closed&&(n!=0||requestCity.equals(city()))) {
+                            result.put("received",System.currentTimeMillis());
+                            prefs.edit().putString("data_"+id,result.toString()).putBoolean("error_"+id,false).apply();
+                        }
                     }
-                }catch(Exception error){if(!closed&&(n!=0||requestCity.equals(city())))prefs.edit().putBoolean("error_"+id,true).apply();}
-                finally{synchronized(this){running[n]=false; if(n==0&&!requestCity.equals(city()))lastAttempt[n]=0;}}
+                }catch(Exception error){
+                    synchronized(DashboardWidgets.this){
+                        if(!closed&&(n!=0||requestCity.equals(city()))&&(n!=2||feed==source()))
+                            prefs.edit().putBoolean("error_"+id,true).apply();
+                    }
+                }
+                finally{synchronized(this){running[n]=false; if(n==0&&!requestCity.equals(city()))lastAttempt[n]=0;
+                    if(n==2&&lastAttempt[n]==0)refreshOne("news",true);}}
             });
         }
     }
@@ -546,13 +710,13 @@ final class DashboardWidgets {
         try{crypto=json(KRAKEN,"api.kraken.com");}catch(Exception unavailable){/* fiat can still refresh */}
         return DashboardProviderData.rates(fiat,crypto,previous,System.currentTimeMillis(),LocalDate.now(ZoneOffset.UTC));
     }
-    private JSONObject news()throws Exception{
-        XmlPullParser p=xmlParser(read(NEWS,"habr.com"));JSONArray items=new JSONArray();JSONObject item=null;
+    private JSONObject news(int feed)throws Exception{
+        XmlPullParser p=xmlParser(read(NEWS[feed],new URL(NEWS[feed]).getHost()));JSONArray items=new JSONArray();JSONObject item=null;
         for(int event=p.getEventType();event!=XmlPullParser.END_DOCUMENT&&items.length()<6;event=p.next()){
             if(event==XmlPullParser.START_TAG){String tag=p.getName();if("item".equals(tag))item=new JSONObject();else if(item!=null&&("title".equals(tag)||"link".equals(tag)||"pubDate".equals(tag)))item.put(tag,DashboardPolicy.limit(p.nextText().trim(),tag.equals("link")?500:160));}
-            if(event==XmlPullParser.END_TAG&&"item".equals(p.getName())&&item!=null){if(!item.optString("title").isEmpty()&&DashboardPolicy.allowedNewsLink(item.optString("link")))items.put(item);item=null;}
+            if(event==XmlPullParser.END_TAG&&"item".equals(p.getName())&&item!=null){if(!item.optString("title").isEmpty()&&DashboardPolicy.allowedNewsLink(item.optString("link"),feed))items.put(item);item=null;}
         }
-        if(items.length()==0)throw new IOException("No headlines");return new JSONObject().put("items",items).put("source","Хабр · RSS");
+        if(items.length()==0)throw new IOException("No headlines");return new JSONObject().put("items",items).put("source",SOURCES[feed]+" · RSS");
     }
     private DeviceSettings.Row row(String title,String value,String action){return new DeviceSettings.Row(title,value,action);}
     DeviceSettings.Row[] rows(String page){
@@ -576,6 +740,20 @@ final class DashboardWidgets {
                 rows.add(row("Сетка 4 × 2","Перемещайте и меняйте размеры",""));
                 for(String id:visibleIds())rows.add(row(label(id),DashboardGrid.label(gridCell(id))+" · "+DashboardGrid.coordinate(gridCell(id)),"page:widgets-"+id));
             }else rows.add(row("Выберите компоновку вне классики", "Для настоящих больших карточек",""));
+            if(host.appearancePreviewActive()){
+                for(int slot=1;slot<=3;slot++){
+                    boolean saved=!host.appearance().string(true,"grid_slot_"+slot,"").isEmpty();
+                    if(saved)rows.add(row("Загрузить макет "+slot,"В предпросмотр","widget:loadLayout:"+slot));
+                    rows.add(row((saved?"Заменить макет ":"Сохранить макет ")+slot,"После применения","widget:saveLayout:"+slot));
+                }
+            }else rows.add(row("Мои макеты","Предпросмотр → Изменить","preview:layout"));
+        }else if(page.equals("widgets-clock")){
+            rows.add(row("Размер часов",DesktopLayouts.CLOCK_SIZES[Math.min(3,clockSize())],"desktop:clockSize"));
+            rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
+            rows.add(row("Дата",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
+            rows.add(row("Погода у часов",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
+            rows.add(row("Город и прогноз","","page:widgets-weather"));
+            rows.add(row("Редактировать рабочий стол","","editor:begin"));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{
@@ -603,6 +781,7 @@ final class DashboardWidgets {
                 if(now.status.equals("ready")){
                     rows.add(row(now.title.isEmpty()?"Трек не указан":now.title,now.artist,""));
                     rows.add(row("Состояние",playback(now.state),""));
+                    if(!now.progress.isEmpty())rows.add(row("Позиция",now.progress,""));
                     rows.add(row("Предыдущий",now.canPrevious?"":"Недоступно",now.canPrevious?"widget:spotify:previous":""));
                     rows.add(row(now.state.equals("playing")?"Пауза":"Воспроизвести",now.canPlayPause?"":"Недоступно",now.canPlayPause?"widget:spotify:toggle":""));
                     rows.add(row("Следующий",now.canNext?"":"Недоступно",now.canNext?"widget:spotify:next":""));
@@ -649,7 +828,7 @@ final class DashboardWidgets {
                 rows.add(row("Крипто · Kraken",(DashboardPolicy.stale(System.currentTimeMillis(),d.optLong("crypto_received"),60*MINUTE)||d.optString("crypto_source").contains("сохранённые")?"Из кэша · ":"")+time(d.optLong("crypto_received")),""));rows.add(row("Состояние",detailStatus(id,d,36*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:rates"));
             }else if(id.equals("news")){
                 JSONObject d=cached(id);rows.add(row("Формат карточки",DashboardContent.NEWS_FORMATS[contentChoice("news_format",4)],"widget:newsFormat"));JSONArray items=d.optJSONArray("items");if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null)rows.add(row(item.optString("title"),DashboardPolicy.limit(item.optString("pubDate"),25),"widget:news:"+i));}
-                rows.add(row("Источник","Хабр · RSS",""));rows.add(row("Обновлено",time(d.optLong("received")),""));rows.add(row("Состояние",detailStatus(id,d,6*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:news"));
+                rows.add(row("Источник",SOURCES[source()]+" · RSS","widget:source"));rows.add(row("Обновлено",time(d.optLong("received")),""));rows.add(row("Состояние",detailStatus(id,d,6*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:news"));
             }
         }
         return rows.toArray(new DeviceSettings.Row[0]);
@@ -671,6 +850,7 @@ final class DashboardWidgets {
         if(action.equals("widget:mediaRefresh")){configureMedia();return media.apply("refresh");}
         if(action.startsWith("widget:mediaOpen:")){configureMedia();return media.apply("open:"+action.substring(17));}
         if(action.startsWith("widget:mediaCard:")){configureMedia();return media.apply("card:"+action.substring(17));}
+        if(action.matches("widget:(save|load)Layout:[1-3]"))return layoutSlot(action);
         if(action.equals("widget:gridPreset")){
             return selectGridPreset(direction);
         }
@@ -687,6 +867,7 @@ final class DashboardWidgets {
         if(action.equals("widget:clockWeather")){host.appearance().put(true,"center_weather",!centerWeather());if(!host.appearancePreviewActive())refresh(false);return true;}
         if(action.equals("widget:weatherFormat")){host.appearance().put(true,"weather_format",DashboardContent.next(contentChoice("weather_format",4),direction,4));return true;}
         if(action.equals("widget:ratesFormat")){host.appearance().put(true,"rates_format",DashboardContent.next(contentChoice("rates_format",3),direction,3));return true;}
+        if(action.equals("widget:source"))return changeSource();
         if(action.equals("widget:newsFormat")){host.appearance().put(true,"news_format",DashboardContent.next(contentChoice("news_format",4),direction,4));return true;}
         if(action.equals("widget:noteSize")){host.appearance().put(true,"note_size",DashboardContent.next(contentChoice("note_size",3),direction,3));return true;}
         if(action.equals("widget:noteAlign")){host.appearance().put(true,"note_align",DashboardContent.next(contentChoice("note_align",3),direction,3));return true;}
@@ -708,9 +889,9 @@ final class DashboardWidgets {
             });return true;
         }
         if(action.startsWith("widget:news:")){
-            try{int i=Integer.parseInt(action.substring(12));JSONObject item=cached("news").getJSONArray("items").getJSONObject(i);String url=item.getString("link"), title=item.optString("title"), date=item.optString("pubDate");if(!DashboardPolicy.allowedNewsLink(url))return false;host.runOnUiThread(()->{
+            try{int i=Integer.parseInt(action.substring(12));JSONObject item=cached("news").getJSONArray("items").getJSONObject(i);String url=item.getString("link"), title=item.optString("title"), date=item.optString("pubDate");int feed=source();if(!DashboardPolicy.allowedNewsLink(url,feed))return false;host.runOnUiThread(()->{
                 if(host.isFinishing()||host.isDestroyed())return;
-                new AlertDialog.Builder(host).setTitle(title).setMessage("Хабр\n"+date)
+                new AlertDialog.Builder(host).setTitle(title).setMessage(SOURCES[feed]+"\n"+date)
                     .setPositiveButton("Открыть источник",(d,w)->{try{host.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(RuntimeException e){new AlertDialog.Builder(host).setMessage("Браузер недоступен").setPositiveButton("OK",null).show();}}).setNegativeButton("Закрыть",null).show();
             });return true;}catch(Exception e){return false;}
         }

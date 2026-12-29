@@ -48,6 +48,22 @@
 </section>
 <section id="settings" class="panel glass" hidden>
 <div class="section-top"><div><div class="eyebrow">Оформление</div><h2>Настройки</h2></div><div class="mini">TV</div></div>
+<button id="openGrid" class="soft">Настроить главный экран</button>
+<section id="gridEditor" hidden>
+<label>Сцена <select id="scenePicker"></select></label>
+<p class="small">При смене сцены черновик сбрасывается. Обои и избранное переключатся после применения.</p>
+<div class="gridActions"><button id="prevGrid" aria-label="Предыдущий макет">‹</button><strong id="gridName"></strong><button id="nextGrid" aria-label="Следующий макет">›</button></div>
+<div id="tvGrid" aria-label="Положение виджетов"><div id="clockHint"></div><div id="cells"></div><div id="dockHint">Dock</div></div>
+<p class="small">Перетащите карточку или выберите её и измените размер. Положение на схеме условное. Проверьте результат на ТВ.</p>
+<div id="shapes" class="gridActions"></div><div id="selectedOptions"></div>
+<label>Часы <select id="clockPlace"></select></label>
+<label>Размер часов <input id="clockScale" type="range" min="0" max="4"></label>
+<details><summary>Карточки и оформление</summary><p class="small">На экране помещаются первые четыре включённые карточки. Нажмите на формат, чтобы сменить его.</p><div id="gridOptions"></div></details>
+<details><summary>Мои макеты</summary><div id="gridSlots"></div></details>
+<p id="gridStatus" class="small" role="status"></p>
+<button id="resetGrid" class="soft">Вернуть исходный вид</button>
+<div class="gridActions"><button id="cancelGrid" class="soft">Отмена</button><button id="saveGrid" class="primary">Применить</button></div>
+</section>
 <button id="loadAppearance" class="soft">Открыть оформление</button><div id="appearance" hidden>
 <label class="switch-row">Стеклянный Dock<input id="glass" type="checkbox" data-appearance="glass"><span class="switch"></span></label>
 <label class="switch-row">Часы на главной<input id="clock" type="checkbox" data-appearance="clock"><span class="switch"></span></label>

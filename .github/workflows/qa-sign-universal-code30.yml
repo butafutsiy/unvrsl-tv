@@ -1,7 +1,7 @@
 name: UNVRSL TV altvOS 0.4.0 code30 source build
 on:
   push:
-    branches: [candidate/universal-tv-altvos-30]
+    branches: [candidate/universal-tv-altvos-30, release/universal-tv-code-30]
 permissions:
   contents: read
   actions: read
@@ -51,6 +51,7 @@ jobs:
           javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/CataloguePersistence.java scripts/CataloguePersistenceTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.CataloguePersistenceTest
           node --check app/src/main/assets/phone/app.js
+          node scripts/PhoneGridTest.js
           rustup toolchain install stable --profile minimal
           cargo +stable test --locked
   build_candidate:
@@ -188,7 +189,7 @@ jobs:
           import hashlib,json
           from pathlib import Path
           p=Path("output/Universal-TV.apk")
-          v={"schema":1,"package":"com.unvrsl.tv.universal","signer":"6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff","versionCode":30,"versionName":"3.5.0","size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"apkUrl":"https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-30/Universal-TV.apk","changelog":"UNVRSL TV — расширенная персонализация, новые настройки рабочего стола и виджетов, плавность интерфейса."}
+          v={"schema":1,"package":"com.unvrsl.tv.universal","signer":"6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff","versionCode":30,"versionName":"3.5.0","size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"apkUrl":"https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-30/Universal-TV.apk","changelog":"UNVRSL TV 3.5.0 — четыре раскладки, крупные названия над доком, стеклянный редактор рабочего стола и обои «Байкал в сумерках»."}
           assert 10*1024 <= v["size"] <= 160*1024*1024
           Path("output/update.json").write_text(json.dumps(v,ensure_ascii=False,indent=2))
           print(json.dumps(v,ensure_ascii=False,indent=2))
@@ -216,7 +217,7 @@ jobs:
       fail-fast: false
       matrix:
         graphics: [normal, es2-request]
-        scenario: [stability-motion, widget-content, grid]
+        scenario: ${{ fromJSON(github.ref_name == 'release/universal-tv-code-30' && '["release-desktop"]' || '["stability-motion","widget-content","grid"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -261,6 +262,8 @@ jobs:
           [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
           adb shell input keyevent 82
           case "$SCENARIO" in
+            release-desktop)
+              python3 qa/qa-code30-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
             stability-motion)
               python3 qa/qa-code30-stability.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence
               # Legacy stability finishes at 1080p. Return to the ordinary

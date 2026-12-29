@@ -22,6 +22,14 @@ public final class DashboardGridTest {
         assert DashboardGrid.preset(-1)==0 && DashboardGrid.preset(6)==0;
         assert DashboardGrid.nextPreset(5,1)==0 && DashboardGrid.nextPreset(0,-1)==5;
         List<String> info=Arrays.asList("weather","rates","news");
+        // Moving news to bottom left forces both other cards to relocate.
+        String reflow=DashboardGrid.moveTo(info,"weather=16,rates=10,news=6,notes=7","news",4);
+        assert reflow!=null;
+        valid(info,DashboardGrid.resolve(info,reflow));
+        assert DashboardGrid.parse(reflow).get("notes")==7;
+        assert DashboardGrid.parse(reflow).get("news")==4;
+        assert DashboardGrid.moveTo(info,reflow,"vpn",1)==null;
+        assert DashboardGrid.moveTo(info,reflow,"news",39)==null;
         String raw=DashboardGrid.presetCells(2);
         Map<String,Integer> initial=DashboardGrid.resolve(info,raw);
         valid(info,initial);
@@ -46,6 +54,17 @@ public final class DashboardGridTest {
         valid(info,DashboardGrid.resolve(info,down));
         String restored=DashboardGrid.edit(info,down,"weather","y",-1);
         assert "weather=1,rates=10,news=14".equals(restored) : restored;
+        // The desktop widget layout fills the two rows with five distinct cards.
+        List<String> desktop=Arrays.asList("spotify","vpn","rates","notes","weather");
+        String desktopCells="spotify=16,vpn=2,rates=3,notes=6,weather=7";
+        assert DashboardGrid.packed(desktop,desktopCells).length==5;
+        Map<String,Integer> layout=DashboardGrid.resolve(desktop,desktopCells);
+        valid(desktop,layout);
+        assert DashboardGrid.kind(layout.get("spotify"))==2;
+        String smaller=DashboardGrid.resize(desktop,desktopCells,"spotify",1);
+        assert smaller!=null;
+        valid(desktop,DashboardGrid.resolve(desktop,smaller));
+        assert DashboardGrid.resize(desktop,desktopCells,"weather",2)==null;
         // A solitary widget can use absolutely every documented shape.
         List<String> only=Arrays.asList("notes");
         String single="";

@@ -47,7 +47,7 @@ final class WallpaperPolicy {
         // Cache restore already recomputes these bounded samples from RGB565.
         int total=0;
         for(int y=0;y<3;y++)for(int x=0;x<13;x++){
-            int px=Math.max(0,Math.min(w-1,Math.round(u*(.42f+9.90f*(.06f+.88f*x/12)))));
+            int px=Math.max(0,Math.min(w-1,Math.round(u*(.42f+11.90f*(.06f+.88f*x/12)))));
             int py=Math.max(0,Math.min(h-1,Math.round(u*(.19f+.84f*(.18f+.64f*y/2)))));
             int rgb=read.rgb(px,py);
             total+=(54*((rgb>>>16)&255)+183*((rgb>>>8)&255)+19*(rgb&255))>>8;
@@ -161,15 +161,20 @@ final class WallpaperPolicy {
         return bright*4>=count*3&&median>=1500;
     }
     static int widgetForegroundMaskGrid(int[] raw,int dim,int count,int position,boolean shown,int code){
-        if(count<1||count>4||raw.length<GRID_BASE+GRID_X*GRID_Y)return 0;
-        float top=!shown||position==2||position==1?1.28f:position==5||position==8?2.65f:3.55f;
-        float cw=(16f-1.50f-3*.18f)/4, ch=(6.10f-top-.18f)/2;
+        return widgetForegroundMaskGrid(raw,dim,count,position,shown,code,false,false);
+    }
+    static int widgetForegroundMaskGrid(int[] raw,int dim,int count,int position,boolean shown,int code,
+            boolean editing,boolean widgetDesktop){
+        if(count<1||count>5||raw.length<GRID_BASE+GRID_X*GRID_Y)return 0;
+        float top=!shown||position==2||position==1?1.28f:position==5||position==8?2.42f:3.55f;
+        float workspace=editing?10.15f:16f, inset=widgetDesktop&&!editing?1.42f:.75f;
+        float cw=(workspace-2*inset-3*.18f)/4, ch=(5.42f-top-.18f)/2;
         int factor=10-Math.max(0,Math.min(5,dim)),mask=0;
         for(int i=0;i<count;i++){
             int slot=(code>>(6*i))&63, x=slot&3,y=(slot>>2)&1,shape=(slot>>3)&7;
             int sw=shape==4?4:shape==3?3:shape==0?1:2,sh=shape==2||shape==3?2:1;
             if(shape>4||x+sw>4||y+sh>2)continue;
-            float left=.75f+x*(cw+.18f),upper=top+y*(ch+.18f),width=sw*cw+(sw-1)*.18f,height=sh*ch+(sh-1)*.18f;
+            float left=inset+x*(cw+.18f),upper=top+y*(ch+.18f),width=sw*cw+(sw-1)*.18f,height=sh*ch+(sh-1)*.18f;
             int sum=0,n=0;
             for(int gy=0;gy<GRID_Y;gy++)for(int gx=0;gx<GRID_X;gx++){
                 float xx=16f*(gx+.5f)/GRID_X,yy=9f*(gy+.5f)/GRID_Y;

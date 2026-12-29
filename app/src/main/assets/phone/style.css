@@ -25,3 +25,25 @@ svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-l
 
 #avatarFile{position:absolute;width:1px;height:1px;opacity:0}#avatarPreview{width:min(180px,100%);aspect-ratio:1/1;margin:0 auto 12px;}
 #avatarPhoto{width:100%;height:100%;object-fit:cover;}
+
+#tvGrid{aspect-ratio:16/9;background:linear-gradient(145deg,#42474d,#17191c);border-radius:16px;display:grid;grid-template-rows:26% 52% 22%;padding:0 4%;color:white}
+#cells{display:grid;grid-template:repeat(2,1fr)/repeat(4,1fr);gap:4px;background:linear-gradient(90deg,#ffffff22 1px,transparent 1px) 0 0/25% 100%,linear-gradient(#ffffff22 1px,transparent 1px) 0 0/100% 50%}
+#cells button,.gridActions button{background:#ffffff21;color:inherit;border:0;border-radius:12px;padding:3px;min-width:0;min-height:0;font:inherit}
+#cells button{touch-action:none;font-size:clamp(10px,2.8vw,15px);overflow:hidden;user-select:none}
+#cells button[aria-pressed=true],#shapes button[aria-pressed=true]{color:#111;background:white}
+.gridActions{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:12px 0}
+.gridActions button{min-height:44px;min-width:44px;flex:1}
+#gridName{flex:3;text-align:center}
+#clockHint,#dockHint{align-self:center;text-align:center}
+#dockHint{background:#ffffff24;border-radius:10px;width:50%;margin:auto;font-size:12px;padding:4px}
+#gridEditor label{display:flex;justify-content:space-between;align-items:center;min-height:48px}
+#gridEditor select{font:inherit;max-width:70%;padding:7px;border-radius:10px}
+#gridEditor{margin-bottom:20px}
+
+#gridEditor summary{padding:14px 0;cursor:pointer}#gridOptions,#gridSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#gridEditor details button{margin:0;min-height:44px;font-size:14px}
+
+#clockHint{touch-action:none;user-select:none;cursor:grab;padding:5px;font-size:13px}
+.symbols{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:5px}
+.symbols>div{display:flex;gap:4px}
+.symbols button{min-width:44px;min-height:44px;margin:0;padding:4px;font-size:14px}
+.symbols button:first-child{flex:1}

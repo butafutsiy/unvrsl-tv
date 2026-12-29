@@ -23,12 +23,12 @@ import java.util.List;
  */
 public final class SpotifySessions {
     public static final class Snapshot {
-        public final String status, title, artist, state;
+        public final String status, title, artist, state, progress;
         public final boolean canPlayPause, canPrevious, canNext;
         public final Bitmap artwork; // Optional in-memory, bounded software bitmap from the session only.
-        Snapshot(String status, String title, String artist, String state,
+        Snapshot(String status, String title, String artist, String state, String progress,
                  boolean canToggle, boolean canPrevious, boolean canNext, Bitmap artwork) {
-            this.status = status; this.title = title; this.artist = artist; this.state = state;
+            this.status = status; this.title = title; this.artist = artist; this.state = state; this.progress = progress;
             this.canPlayPause = canToggle; this.canPrevious = canPrevious; this.canNext = canNext;
             this.artwork = artwork;
         }
@@ -54,7 +54,7 @@ public final class SpotifySessions {
         invalidate();
     }
     private static Snapshot empty(String reason) {
-        return new Snapshot(reason, "", "", "unknown", false, false, false, null);
+        return new Snapshot(reason, "", "", "unknown", "", false, false, false, null);
     }
     private void invalidate() {
         checkedAt = -1;
@@ -143,7 +143,10 @@ public final class SpotifySessions {
         int state = s.state(); long actions = s.actions();
         Bitmap cover = (!title.isEmpty() && title.equals(cached.title) && artist.equals(cached.artist)
                 && cached.artwork != null) ? cached.artwork : artwork(m);
-        return new Snapshot("ready", title, artist, SpotifyPolicy.state(state),
+        String progress=m==null||s.playback==null?"":SpotifyPolicy.progress(
+                s.playback.getPosition(),m.getLong(MediaMetadata.METADATA_KEY_DURATION),state,
+                s.playback.getPlaybackSpeed(),s.playback.getLastPositionUpdateTime(),SystemClock.elapsedRealtime());
+        return new Snapshot("ready", title, artist, SpotifyPolicy.state(state), progress,
                 SpotifyPolicy.command("toggle", state, actions) != SpotifyPolicy.Command.UNSUPPORTED,
                 SpotifyPolicy.command("previous", state, actions) != SpotifyPolicy.Command.UNSUPPORTED,
                 SpotifyPolicy.command("next", state, actions) != SpotifyPolicy.Command.UNSUPPORTED, cover);

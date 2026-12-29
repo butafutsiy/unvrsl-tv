@@ -13,6 +13,11 @@ public final class SpotifyPolicyTest {
         check(!SpotifyPolicy.accepts("com.spotify.tv.android.fake") && !SpotifyPolicy.accepts(null)
                 && !SpotifyPolicy.accepts("com.other.music"), "exact allowlist");
         int playing = PlaybackState.STATE_PLAYING, paused = PlaybackState.STATE_PAUSED;
+        check(SpotifyPolicy.progress(59000,181000,playing,1,1000,3000).equals("1:01 / 3:01"),"elapsed");
+        check(SpotifyPolicy.progress(59000,181000,paused,1,1000,3000).equals("0:59 / 3:01"),"paused");
+        check(SpotifyPolicy.progress(59000,60000,playing,2,1000,3000).equals("1:00 / 1:00"),"bounded");
+        check(SpotifyPolicy.progress(-1,60000,playing,1,0,0).isEmpty(),"unknown position");
+        check(SpotifyPolicy.progress(1,0,playing,1,0,0).isEmpty(),"live");
         long play = PlaybackState.ACTION_PLAY, pause = PlaybackState.ACTION_PAUSE;
         long toggle = PlaybackState.ACTION_PLAY_PAUSE;
         check(SpotifyPolicy.command("toggle", playing, play|pause|toggle) == PAUSE, "pause actual playing");

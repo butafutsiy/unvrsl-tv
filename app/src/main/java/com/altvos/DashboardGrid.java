@@ -8,7 +8,7 @@ import java.util.Map;
 /** Bounded, deterministic TV home geometry. No Android APIs or I/O.
  * Values are per semantic card ID, never row index; disabled providers are
  * retained and unknown/corrupt preferences cannot create overlap.
- * Four columns, two rows. At most four visible glass textures as before.
+ * Four columns, two rows. At most five visible cards.
  */
 final class DashboardGrid {
     static final int COLS=4, ROWS=2;
@@ -99,11 +99,48 @@ final class DashboardGrid {
         for(String id:ids)sorted.put(id,out.get(id));
         return sorted;
     }
+    // Only search if first-fit failed. At most five cards and eight cells.
+    private static boolean fit(List<String> ids,Map<String,Integer> prior,Map<String,Integer> out,int used,int index){
+        if(index==ids.size())return true;
+        String id=ids.get(index);
+        if(out.containsKey(id))return fit(ids,prior,out,used,index+1);
+        int old=prior.get(id);
+        for(int i=-1;i<COLS*ROWS;i++){
+            int candidate=i<0?old:code(i%COLS,i/COLS,kind(old));
+            int bits=occupied(candidate);
+            if(bits==0||(bits&used)!=0||(i>=0&&candidate==old))continue;
+            out.put(id,candidate);
+            if(fit(ids,prior,out,used|bits,index+1))return true;
+            out.remove(id);
+        }
+        return false;
+    }
+    private static Map<String,Integer> place(List<String> ids,Map<String,Integer> prior,String id,int target){
+        if(!valid(target))return null;
+        Map<String,Integer> result=resolve(ids,prior,id,target,true);
+        if(result!=null)return result;
+        result=new LinkedHashMap<>();
+        result.put(id,target);
+        return fit(ids,prior,result,occupied(target),0)?result:null;
+    }
+    static String moveTo(List<String> ids,String raw,String id,int target){
+        if(!ids.contains(id)||ids.size()>5||!valid(target))return null;
+        Map<String,Integer> next=place(ids,resolve(ids,raw),id,target);
+        if(next==null)return null;
+        Map<String,Integer> retained=parse(raw);
+        retained.putAll(next);
+        return encode(retained);
+    }
+    static String resize(List<String> ids,String raw,String id,int shape){
+        Integer old=resolve(ids,raw).get(id);
+        if(old==null||shape<0||shape>2)return null;
+        return moveTo(ids,raw,id,code(Math.min(x(old),COLS-WIDTHS[shape]),Math.min(y(old),ROWS-HEIGHTS[shape]),shape));
+    }
     static String label(int cell){return SHAPES[shape(kind(cell))];}
     static String coordinate(int cell){return (x(cell)+1)+":"+ (y(cell)+1);}
     static int[] packed(List<String> ids,String raw){
         Map<String,Integer> resolved=resolve(ids,raw);
-        int[] out={0,0,0,0};
+        int[] out={0,0,0,0,0};
         if(resolved!=null)for(int i=0;i<ids.size()&&i<out.length;i++)out[i]=resolved.get(ids.get(i));
         return out;
     }
@@ -112,7 +149,7 @@ final class DashboardGrid {
      * Changes persist all resolved slots together, keeping hidden slots intact.
      */
     static String edit(List<String> ids,String raw,String id,String axis,int direction){
-        if(!ids.contains(id)||ids.size()>4)return null;
+        if(!ids.contains(id)||ids.size()>5)return null;
         Map<String,Integer> prior=resolve(ids,raw);
         if(prior==null)return null;
         int v=prior.get(id),step=direction<0?-1:1;
@@ -123,7 +160,7 @@ final class DashboardGrid {
             for(int i=1;i<SHAPES.length;i++){
                 int shape=Math.floorMod(kind(v)+i*step,SHAPES.length);
                 int nx=Math.min(x(v),COLS-WIDTHS[shape]),ny=Math.min(y(v),ROWS-HEIGHTS[shape]);
-                after=resolve(ids,prior,id,code(nx,ny,shape),true);
+                after=place(ids,prior,id,code(nx,ny,shape));
                 if(after!=null)break;
             }
         }else{
@@ -132,7 +169,7 @@ final class DashboardGrid {
             else if("y".equals(axis))ny+=step;
             else return null;
             if(nx<0||nx>=COLS||ny<0||ny>=ROWS)return null;
-            after=resolve(ids,prior,id,code(nx,ny,kind(v)),true);
+            after=place(ids,prior,id,code(nx,ny,kind(v)));
         }
         // Keep a neighboring requested shape unchanged, not merely its area.
         if(after==null)return null;

@@ -1,3 +1,4 @@
+import {Dial} from "dial.slint";
 // A clock-only Home appearance. Type is measured proportional native text;
 // the width limit includes letter spacing, and the height cap protects 16:9
 // canvases and the live preview tray. No images, font substitution or scaling
@@ -7,6 +8,7 @@ export component FullClock inherits Rectangle {
     in property <string> clock;
     in property <string> date;
     in property <int> size-step:2;
+    in property <int> minutes;
     in property <int> style:0;
     in property <bool> dark:false;
     in property <bool> preview:false;
@@ -31,11 +33,16 @@ export component FullClock inherits Rectangle {
     Text {visible:root.date!="";text:root.date;color:root.ink;font-size:root.u*0.36;font-weight:500;
         x:root.u*0.6;y:root.height*0.22;width:root.width - 2*root.u*0.6;height:root.u*0.54;
         horizontal-alignment:center;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
-    Text {text:root.clock;color:root.shadow;font-family:root.family;font-weight:root.weight;
+    if root.style==9: Dial {
+        minutes:root.minutes;ink:root.ink;
+        width:root.u*(3.7+0.37*root.size-step);height:self.width;
+        x:(root.width - self.width)/2;y:root.height*0.59 - self.height/2;
+    }
+    if root.style!=9: Text {text:root.clock;color:root.shadow;font-family:root.family;font-weight:root.weight;
         font-size:root.text-size;letter-spacing:root.tracking*root.text-size;
         x:0px;y:root.time-top+root.u*0.022;width:root.width;height:root.time-height;
         horizontal-alignment:center;vertical-alignment:center;wrap:no-wrap;overflow:elide;}
-    Text {text:root.clock;color:root.ink;font-family:root.family;font-weight:root.weight;
+    if root.style!=9: Text {text:root.clock;color:root.ink;font-family:root.family;font-weight:root.weight;
         font-size:root.text-size;letter-spacing:root.tracking*root.text-size;
         x:0px;y:root.time-top;width:root.width;height:root.time-height;
         horizontal-alignment:center;vertical-alignment:center;wrap:no-wrap;overflow:elide;}

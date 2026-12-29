@@ -4,6 +4,11 @@ package com.altvos;
 final class MotionPolicy {
     static final String LABELS="dock_labels", ZOOM="dock_scale", MODE="motion_mode",
             AVATAR="avatar_style", SHAPE="avatar_shape";
+    static final String ICONS="dock_icons";
+    static final String SIZE="dock_size", GAP="dock_gap", OFFSET="dock_offset";
+    private static final String[] SIZES={"100%","90%","80%"};
+    private static final String[] GAPS={"Обычный","Узкий","Широкий"};
+    private static final String[] OFFSETS={"Обычно","Ниже","Ещё ниже"};
     static final int PHONE_AVATAR=6;
     static final int HIDDEN_AVATAR=5;
     private static final String[] LABEL_OPTIONS={"Скрыты","При выборе","Всегда"};
@@ -13,6 +18,10 @@ final class MotionPolicy {
     private static final String[] SHAPE_OPTIONS={"Круг","Скруглённый квадрат"};
     static String key(String action){
         switch(action){
+            case "motion:icons":return ICONS;
+            case "motion:dockSize":return SIZE;
+            case "motion:dockGap":return GAP;
+            case "motion:dockOffset":return OFFSET;
             case "motion:labels":return LABELS;
             case "motion:scale":return ZOOM;
             case "motion:mode":return MODE;
@@ -25,6 +34,10 @@ final class MotionPolicy {
     static boolean actionAllowed(String action){return allowed(key(action));}
     private static String[] options(String key){
         switch(key){
+            case ICONS:return new String[]{"Баннеры","Квадраты","Круги","Монохром · текст","Стекло"};
+            case SIZE:return SIZES;
+            case GAP:return GAPS;
+            case OFFSET:return OFFSETS;
             case LABELS:return LABEL_OPTIONS;
             case ZOOM:return ZOOM_OPTIONS;
             case MODE:return MODE_OPTIONS;
@@ -45,6 +58,9 @@ final class MotionPolicy {
         return Math.floorMod(value(key,raw)+(direction<0?-1:1),options(key).length);
     }
     // Distinct JNI snapshot; never overload the legacy flag bits or dashboard masks.
+    static int dockFlags(int size,int gap,int offset){
+        return (value(SIZE,size)<<10)|(value(GAP,gap)<<12)|(value(OFFSET,offset)<<14);
+    }
     static int snapshot(int labels,int zoom,int mode,int avatar,int shape){
         return value(LABELS,labels)|(value(ZOOM,zoom)<<2)|(value(MODE,mode)<<5)
                 |(value(AVATAR,avatar)<<6)|(value(SHAPE,shape)<<9);

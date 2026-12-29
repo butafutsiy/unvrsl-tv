@@ -67,7 +67,9 @@ final class DeviceSettings {
     }
     int motionFlags(){
         return MotionPolicy.snapshot(motionValue(MotionPolicy.LABELS),motionValue(MotionPolicy.ZOOM),
-                motionValue(MotionPolicy.MODE),motionValue(MotionPolicy.AVATAR),motionValue(MotionPolicy.SHAPE));
+                motionValue(MotionPolicy.MODE),motionValue(MotionPolicy.AVATAR),motionValue(MotionPolicy.SHAPE))
+                | (motionValue(MotionPolicy.ICONS)<<16)
+                | MotionPolicy.dockFlags(motionValue(MotionPolicy.SIZE),motionValue(MotionPolicy.GAP),motionValue(MotionPolicy.OFFSET));
     }
     private void motion(String title,String action){
         String key=MotionPolicy.key(action);
@@ -253,6 +255,23 @@ final class DeviceSettings {
 
     private void populate(String page) {
         switch (page) {
+            case "launcher-panel":
+                page("Рабочий стол","desktop");
+                page("Виджеты","widgets");
+                page("Часы и погода","widgets-clock");
+                page("Обои","wall");
+                page("Автоматизация VPN","network");
+                page("Подключение телефона по QR","phone");
+                page("Сцены и расписание","desks");
+                page("Оформление","look");
+                break;
+            case "tv-panel":
+                system("Все настройки Android",Settings.ACTION_SETTINGS);
+                page("Сеть и устройства","network");
+                page("Приложения Android","apps");
+                page("Сон и питание","sleep");
+                page("О программе и обновления","system");
+                break;
             case "root":
                 page("Оформление", "look");
                 page("Главный экран и приложения", "home");
@@ -260,6 +279,7 @@ final class DeviceSettings {
                 page("Сеть и устройства", "network");
                 page("Телефон", "phone");
                 page("О программе и обновления", "system");
+                page("Сцены и расписание","desks");
                 break;
             case "home":
                 page("Расположение и размеры виджетов","widgets-layout");
@@ -269,6 +289,10 @@ final class DeviceSettings {
                 motion("Масштаб при выборе", "motion:scale");
                 motion("Подписи над плитками", "motion:labels");
                 motion("Режим анимации", "motion:mode");
+                motion("Размер плиток Dock","motion:dockSize");
+                motion("Интервал Dock","motion:dockGap");
+                motion("Положение Dock","motion:dockOffset");
+                motion("Стиль приложений","motion:icons");
                 toggle("Звуки навигации", "navigationSounds");
                 add("Плитка VPN",host.vpnTileLabel(),"vpn-tile:toggle");
                 page("Приложения Android", "apps");
@@ -324,12 +348,13 @@ final class DeviceSettings {
                 Wallpapers wall = host.walls;
                 add("Обои", on(wall.enabled()), "wall:enabled");
                 toggle("Top Shelf", "shelf");
-                add("Источник", wall.local() ? "Мои фото" : "Wallhaven", "wall:source");
+                add("Источник", wall.baikal() ? "Байкал в сумерках" : wall.local() ? "Мои фото" : "Wallhaven", "wall:source");
+                add("Байкал в сумерках", wall.baikal() && wall.enabled() ? "✓" : "", "wall:baikal");
                 add("Выбрать с диска", wall.value("count") + " / 12", "wall:pick");
                 if (!wall.local()) add("Категория", WallpaperPolicy.CATEGORIES[wall.value("category")], "wall:category");
                 add("Смена обоев", WallpaperPolicy.PERIODS[wall.value("interval")], "wall:interval");
                 add("Затемнение", wall.value("dim") * 10 + " %", "wall:dim");
-                if (!wall.local() || wall.value("count") > 1) add("Следующие обои", "", "wall:next");
+                if (!wall.baikal() && (!wall.local() || wall.value("count") > 1)) add("Следующие обои", "", "wall:next");
                 break;
             case "look":
                 page("Обои", "wall");
@@ -408,7 +433,7 @@ final class DeviceSettings {
                 info("Перезагрузка и сброс", "В меню Android");
                 break;
         }
-        if (!page.equals("root") && !page.equals("interval"))
+        if (!java.util.Arrays.asList("root","interval","launcher-panel","tv-panel").contains(page))
             system("Все настройки Android", Settings.ACTION_SETTINGS);
     }
 
