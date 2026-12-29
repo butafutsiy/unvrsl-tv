@@ -100,8 +100,10 @@ def inspect_media(w,h):
     return {'size':f'{w}x{h}','all_services_on_one_screen':True,'art_pixels':art}
 
 def open_media_path(pkg,keys,expected):
-    shell('am','force-stop',PKG);launch();time.sleep(1)
+    shell('am','force-stop',PKG);launch();time.sleep(6)
+    frame('loaded-'+pkg+'-'+str(len(keys)),.1)
     for key in keys:press('DPAD_'+key)
+    frame('selected-'+pkg+'-'+str(len(keys)),.2)
     press('DPAD_CENTER',pause=.9);wait_fg(pkg)
     shell('uiautomator','dump','/sdcard/qa-media-public-link.xml')
     req(expected in shell('cat','/sdcard/qa-media-public-link.xml'),f'Wrong link for {pkg}')
@@ -116,7 +118,7 @@ def inspect_public_collection():
         (RT,('UP','UP','RIGHT','DOWN'),'QA DEEP LINK https://rutube.ru/video/f8543c3e858898d7200773b42269b00e/'),
     ]
     for pkg,keys,expected in cases:open_media_path(pkg,keys,expected)
-    shell('am','force-stop',PKG);launch();time.sleep(1)
+    shell('am','force-stop',PKG);launch();time.sleep(6)
     press('DPAD_UP');press('DPAD_UP');press('DPAD_CENTER')
     collection=frame('media-vk-collection',1,(1280,720))
     words=' '.join(ocr_img(collection,'media-vk-collection-ocr',lang='eng+rus',psm='11').split()).lower()

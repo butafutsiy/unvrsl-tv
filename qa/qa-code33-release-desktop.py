@@ -277,7 +277,7 @@ def resize_test():
     press("DPAD_RIGHT")
     press("DPAD_CENTER")
     press("DPAD_DOWN", 13, pause=.25)
-    press("DPAD_UP")
+    press("DPAD_UP",3)
     frame("desktop-editor-save-focused")
     press("DPAD_CENTER", pause=.9)
     saved = read_prefs(DASH).get("grid_cells", "")
