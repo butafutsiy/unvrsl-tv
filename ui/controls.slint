@@ -39,6 +39,10 @@ export component Controls inherits Rectangle {
     in property <string> network;
     in property <length> u;
     in property <color> tint;
+    in property <int> material;
+    in property <int> intensity;
+    property <color> veil:material==1?#475568:material==2?#10141b:material==3?#27394a:#132439;
+    property <float> density:(material==1?0.57:material==2?0.67:material==3?0.19:0.40)+(intensity==1?0.10:intensity==2?-0.09:0);
     callback choose(int);
 
     in property <bool> header-dark-ink:false;
@@ -65,9 +69,11 @@ export component Controls inherits Rectangle {
         width:root.u*lens.w*scale;
         height:root.u*lens.h*scale;
         border-radius:self.height/2;
-        background:current ? #243d548c : root.optics ? transparent : #42464a.transparentize(0.56);
-        border-width:current ? max(1.5px,root.u*0.019) : root.optics ? 0px : max(1px,root.u*0.009);
-        border-color:current?#ffffffcd:#ffffff75;
+        property <float> alpha:root.density+(root.optics?0:0.11);
+        background:@linear-gradient(155deg,root.veil.mix(white,0.17).with-alpha(alpha),root.veil.with-alpha(alpha) 46%,root.veil.with-alpha(alpha+0.07));
+        if current: Rectangle {border-radius:parent.border-radius;background:#ffffff0c;}
+        border-width:current ? max(1.5px,root.u*0.019) : max(1px,root.u*0.009);
+        border-color:current?#ffffffcb:#ffffff52;
         property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : id==11 ? "Настройки телевизора" : "Настройки лаунчера";
         property <string> status:id==4 ? root.network : id==5 ? root.vpn-status : "";
         Symbol {

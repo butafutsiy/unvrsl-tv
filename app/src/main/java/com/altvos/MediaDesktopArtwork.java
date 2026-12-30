@@ -52,6 +52,7 @@ final class MediaDesktopArtwork {
         if(safe.isEmpty()&&card.kind==MediaShelf.Kind.COLLECTION&&MediaShelf.providerIndex(card.packageName)==2
                 &&uri.startsWith("https://avatars.mds.yandex.net/get-vthumb/"))safe=uri;
         if(safe.isEmpty())return null;
+        if(MediaShelf.providerIndex(card.packageName)==1&&uri.equals(safe.replace("/w500/","/w342/")))safe=uri;
         Uri u=Uri.parse(safe);
         if("content".equals(u.getScheme())){
             try(AssetFileDescriptor fd=host.getContentResolver().openAssetFileDescriptor(u,"r",signal)){
@@ -65,7 +66,7 @@ final class MediaDesktopArtwork {
         try{
             con.setInstanceFollowRedirects(false);con.setUseCaches(false);
             con.setRequestProperty("Accept","image/*");
-            con.setConnectTimeout(1800);con.setReadTimeout(1800);
+            con.setConnectTimeout(2600);con.setReadTimeout(3000);
             if(con.getResponseCode()!=200||con.getContentLengthLong()>LIMIT)return null;
             String type=con.getContentType();if(type==null||!type.startsWith("image/"))return null;
             return read(con.getInputStream(),signal);
@@ -115,11 +116,24 @@ final class MediaDesktopArtwork {
             if(!fromCache)data=trySource(host,card,card.artworkUri,signal);
             if(data==null&&!card.artworkUri.equals(card.alternateArtworkUri))
                 data=trySource(host,card,card.alternateArtworkUri,signal);
+            if(data==null&&MediaShelf.providerIndex(card.packageName)==0){
+                String id=card.stableKey();
+                if(id!=null&&id.matches("[A-Za-z0-9_-]{11}")){
+                    String cover="https://img.youtube.com/vi/"+id+"/mqdefault.jpg";
+                    if(!cover.equals(card.artworkUri)&&!cover.equals(card.alternateArtworkUri))
+                        data=trySource(host,card,cover,signal);
+                }
+            }
+            if(data==null&&MediaShelf.providerIndex(card.packageName)==1){
+                String original=card.artworkUri.isEmpty()?card.alternateArtworkUri:card.artworkUri;
+                if(original.startsWith("https://image.tmdb.org/t/p/w500/"))
+                    data=trySource(host,card,original.replace("/w500/","/w342/"),signal);
+            }
             if(data==null)return null;
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
             BitmapFactory.decodeByteArray(data,0,data.length,opts);
             if(opts.outWidth<1||opts.outHeight<1||opts.outWidth>4096||opts.outHeight>4096)return null;
-            int sample=1;while(Math.max(opts.outWidth,opts.outHeight)/sample>384)sample*=2;
+            int sample=1;while(Math.max(opts.outWidth,opts.outHeight)/sample>640)sample*=2;
             opts.inJustDecodeBounds=false;opts.inSampleSize=sample;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
             decoded=BitmapFactory.decodeByteArray(data,0,data.length,opts);if(decoded==null)return null;
             signal.throwIfCanceled();

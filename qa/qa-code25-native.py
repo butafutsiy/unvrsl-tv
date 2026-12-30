@@ -40,7 +40,11 @@ def frame(name,wait=1.5,size=None):
     # Android NativeActivity may draw a black initialization frame while Skia
     # creates its GL surface. Wait boundedly for genuine first content.
     for attempt in range(12):
-        raw=run("adb","exec-out","screencap","-p")
+        try:raw=run("adb","exec-out","screencap","-p")
+        except sp.CalledProcessError:
+            if attempt>=2:raise
+            time.sleep(1)
+            continue
         im=Image.open(io.BytesIO(raw)).convert("RGB")
         (OUT/(name+".png")).write_bytes(raw)
         if max(ImageStat.Stat(im).stddev)>10:break

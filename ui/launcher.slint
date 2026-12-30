@@ -274,6 +274,7 @@ export component Launcher inherits Window {
     in property <[int]> dashboard-grid-cells;
     property <[string]> layout-preset-labels:["Классика","Минимум","Сводка","Медиа","Часы XL","Своя сетка"];
     in property <int> dashboard-alignment:1;
+    in property <int> glass-material:0;
     in property <int> dashboard-glass-style:0;
     property <[string]> clock-style-labels:["Классика","Тонкий","Жирный","Узкий","Моно","Разреж.","Широкий","Мягкий","Табло","Стрелки"];
     property <[string]> clock-position-labels:["Центр","Верх справа","Скрыты","Слева","Справа","Верх слева","Ниже","Весь экран","Верх центр","Ниже слева","Ниже справа"];
@@ -1244,7 +1245,7 @@ export component Launcher inherits Window {
         desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
         fast-motion:root.motion-fast || root.glass-economy;
         u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;news-artwork:root.news-artwork;media-widget-art:root.media-widget-art;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
-        forecast-strip:root.forecast-strip;calendar-days:root.calendar-days;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
+        forecast-strip:root.forecast-strip;calendar-days:root.calendar-days;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;material:root.glass-material;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         minutes:root.clock-minutes;date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.desktop-editing?root.editor-card:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
         choose(i)=>{if root.settings-title=="" && i>=0 && i<root.dashboard-cards.length {root.widget-index=i;root.widget-action(root.dashboard-cards[i].id);}}
@@ -1277,7 +1278,7 @@ export component Launcher inherits Window {
         x:root.unit*0.75+root.page-offset;y:root.unit*0.82;width:root.width - root.unit*1.50;
         height:min(root.unit*4.69,max(root.unit*3.8,dock.y - root.unit*0.9 - self.y));
         u:root.unit;entries:root.media-entries;selected:root.media-navigation?root.media-index:-1;
-        clock:root.dashboard-clock;
+        material:root.glass-material;
         choose(i)=>{if root.media-navigation && root.media-action-at(i)!="" {root.media-index=i;root.media-action(root.media-action-at(i));}}
     }
     if root.desktop-layout==3 && !root.render-library && !root.expanded && root.panel<0 && root.setup-page<0: Rectangle {
@@ -1454,7 +1455,7 @@ export component Launcher inherits Window {
         // Keep a visible native focus pill even if a borrowed optical
         // texture is unavailable or transparent on this GPU.
         property <bool> highlighted:root.render-profile && !root.vpn-top-selected;
-        background:highlighted ? #243d54aa : root.optics-ready ? transparent : root.tint.mix(#606563,0.50).transparentize(0.23);
+        background:highlighted ? #243d54aa : root.optics-ready ? transparent : #192737b8;
         border-width:highlighted?1.5px:root.optics-ready ? 0px : root.unit*0.009;
         border-color:highlighted?#ffffffce:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
@@ -1565,7 +1566,7 @@ export component Launcher inherits Window {
                     masks:root.masks;today:root.today;parental:root.parental;
                     u:root.unit;clock:root.clock;network:root.network;vpn-status:root.vpn-status;
                     selected:root.optics-ready ? root.last-panel : root.sheet-focus;
-                    compact:root.optics-ready;optics:root.panel-ready;lenses:root.lenses;tint:root.tint;
+                    material:root.glass-material;intensity:root.dashboard-glass-style;compact:root.optics-ready;optics:root.panel-ready;lenses:root.lenses;tint:root.tint;
                     header-dark-ink:root.custom-wall && root.clock-dark-ink;
                     choose(i)=>{root.control(i);}
                 }

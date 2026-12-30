@@ -60,7 +60,7 @@ impl Android {
         // Sizes are aligned to the same authoritative visible-card order.
         if let Ok(values)=self.call(|env,a| {
             let array=JIntArray::from(env.call_method(a,"dashboardAppearance","()[I",&[])?.l()?);
-            let mut values=[0;20];
+            let mut values=[0;21];
             env.get_int_array_region(&array,0,&mut values)?;Ok(values)
         }) {
             ui.set_widget_ink_mode(values[0].clamp(0,2));
@@ -77,6 +77,7 @@ impl Android {
             ui.set_dashboard_clock_position(position);
             ui.set_center_clock(matches!(position,0|3|4|6|7|9|10));
             ui.set_dashboard_alignment(values[5].clamp(0,2));
+            ui.set_glass_material(values[20].clamp(0,3));
             ui.set_dashboard_glass_style(values[6].clamp(0,2));
             ui.set_dashboard_grid_preset(values[8].clamp(0,5));
             let cells=values[9..13].iter().chain(std::iter::once(&values[18])).map(|&v|v.clamp(0,39)).collect::<Vec<_>>();

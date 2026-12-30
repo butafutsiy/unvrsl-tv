@@ -90,7 +90,7 @@ final class MediaShelf {
     private static final Pattern TMDB_PATH =
             Pattern.compile("^/(movie|tv)/([0-9]{1,14})(?:-[A-Za-z0-9-]+)?/?$");
     private static final Pattern TMDB_ART =
-            Pattern.compile("(?:^|/)t/p/(?:original|w[0-9]{2,4})/([A-Za-z0-9]{20,48}\\.(?:jpg|jpeg|png|webp))$");
+            Pattern.compile("(?:^|/)t/p/(?:original|[wh][0-9]{2,4})/([A-Za-z0-9]{20,48}\\.(?:jpg|jpeg|png|webp))$");
     private static final ComponentName LAMPA_MAIN = new ComponentName(LAMPA, LAMPA + ".MainActivity");
 
     private static boolean allowed(String pkg) { return providerIndex(pkg)>=0; }
@@ -237,6 +237,17 @@ final class MediaShelf {
                 : available ? Status.EMPTY : Status.UNAVAILABLE, out);
     }
 
+    private static Cursor programs(Context ctx,Uri uri,String[] columns,boolean next,CancellationSignal signal){
+        try {
+            return ctx.getContentResolver().query(uri,columns,null,null,
+                    next?"last_engagement_time_utc_millis DESC":"weight DESC",signal);
+        } catch(IllegalArgumentException unsupportedOrder) {
+            // OEM providers may reject sorting. Preserve visibility and package filters.
+            signal.throwIfCanceled();
+            return ctx.getContentResolver().query(uri,columns,null,null,null,signal);
+        }
+    }
+
     private static boolean readRows(Context ctx, String pkg, Uri source, boolean next,
                                     String section, Set<String> seen, ArrayList<Card> out,
                                     CancellationSignal signal) {
@@ -245,8 +256,7 @@ final class MediaShelf {
                 "searchable", "browsable"};
         String[] columns = next ? java.util.Arrays.copyOf(common, common.length + 1) : common;
         if (next) columns[common.length] = "watch_next_type";
-        try (Cursor r = ctx.getContentResolver().query(source, columns,
-                null, null, next ? "last_engagement_time_utc_millis DESC" : "weight DESC", signal)) {
+        try (Cursor r = programs(ctx,source,columns,next,signal)) {
             if (r == null) return false;
             int inspected = 0;
             while (inspected++ < MAX_ROWS && out.size() < MAX_CARDS && r.moveToNext()) {
@@ -315,6 +325,9 @@ final class MediaShelf {
             if (("www.youtube.com".equals(host) || "youtube.com".equals(host)
                     || "m.youtube.com".equals(host)) && "/watch".equals(u.getPath()))
                 id = u.getQueryParameter("v");
+            else if (("www.youtube.com".equals(host)||"youtube.com".equals(host)||"m.youtube.com".equals(host))
+                    &&u.getPathSegments().size()==2&&java.util.Arrays.asList("live","shorts","embed").contains(u.getPathSegments().get(0)))
+                id=u.getLastPathSegment();
             else if ("youtu.be".equals(host) && u.getPathSegments().size() == 1)
                 id = u.getLastPathSegment();
         } else if ("vnd.youtube".equals(scheme) && u.getUserInfo() == null && u.getPort() == -1) {

@@ -250,11 +250,11 @@ impl State {
         // A horizontal gesture can adjust a control or navigate, never confirm an action.
         let adjustable = matches!(
             row.action.as_str(),
-            "desktop:clockSize" | "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clock" | "widget:clockStyle" | "widget:clockSize" | "widget:align" | "widget:glassStyle" | "widget:inkMode" | "widget:vpnPlacement"
+            "desktop:clockSize" | "volume" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "widget:clock" | "widget:clockStyle" | "widget:clockSize" | "widget:align" | "widget:material" | "widget:glassStyle" | "widget:inkMode" | "widget:vpnPlacement"
         ) || row.action.starts_with("widget:move:") || row.action.starts_with("widget:size:")
             || row.action.starts_with("widget:rate:")
             || row.action.starts_with("widget:gridSize:") || row.action.starts_with("widget:gridX:") || row.action.starts_with("widget:gridY:")
-            || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"|"widget:mediaMode"
+            || matches!(row.action.as_str(), "widget:source"|"widget:gridPreset"|"widget:weatherFormat"|"widget:ratesFormat"|"widget:newsFormat"|"widget:noteSize"|"widget:noteAlign"|"widget:mediaSources"|"widget:mediaMode"
                 |"desk:idle"|"desk:delay"|"motion:icons"|"motion:dockSize"|"motion:dockGap"|"motion:dockOffset"|"motion:scale"|"motion:mode"|"motion:quality");
         if direction != 0 && !adjustable {
             if direction < 0 {

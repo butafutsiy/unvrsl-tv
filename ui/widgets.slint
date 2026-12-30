@@ -63,6 +63,7 @@ export component Dashboard inherits Rectangle {
     property <length> grid-cell-width:(self.width - 2*grid-inset - 3*grid-gap)/4;
     property <length> grid-cell-height:(u*4.32 - grid-top - grid-gap)/2;
     in property <int> alignment:1;
+    in property <int> material;
     in property <int> glass-style:0;
     in property <int> desktop-layout;
     in property <bool> clock-selected;
@@ -230,28 +231,14 @@ export component Dashboard inherits Rectangle {
         property <length> footer-y:self.strip ? self.height*0.805 : self.rich ? self.height - root.u*0.39 : root.u*1.20*copy-scale;
         property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0;
-        // The original mask remains behind the optical image as a fail-safe
-        // for drivers that advertise a texture but return transparent pixels.
-        if !root.grid-active: Image {
-            source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
-            colorize:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
-        }
-        // An ordinary-size raster mask stretched across four columns makes
-        // the selected grid card a giant pill. Keep a fixed physical corner
-        // radius at every aspect ratio, retaining the live optical layer.
-        if root.grid-active: Rectangle {
-            width:parent.width;height:parent.height;border-radius:root.u*0.26;
-            background:root.tint.mix(#40443f,0.22).transparentize(root.glass-style==1?0.56:root.glass-style==2?0.80:0.70);
-            border-width:parent.optical?0px:max(1px,root.u*0.009);
-            border-color:#ffffff55;
-        }
+        // A rounded neutral backing remains visible when the optical crop is unavailable.
         if self.optical: Image {source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill;}
-        if self.optical: Rectangle {
+        Rectangle {
             border-radius:root.u*(root.grid-active?0.26:0.31);
             border-width:max(1px,root.u*0.006);
             border-color:root.glass-style==2?#ffffff56:root.glass-style==1?#ffffff9a:#ffffff79;
-            property <color> veil:parent.local-dark?#f1f7ff:#102135;
-            property <float> alpha:root.glass-style==2?0.25:root.glass-style==1?0.50:0.38;
+            property <color> veil:parent.local-dark?#f1f7ff:root.material==1?#475568:root.material==2?#10141b:root.material==3?#27394a:#132439;
+            property <float> alpha:(root.material==1?0.57:root.material==2?0.67:root.material==3?0.19:0.40)+(root.glass-style==1?0.10:root.glass-style==2?-0.09:0)+(parent.optical?0:0.11);
             background:@linear-gradient(155deg,veil.mix(white,0.18).with-alpha(alpha) 0%,veil.with-alpha(alpha) 44%,veil.with-alpha(alpha+0.07) 100%);
         }
         if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}

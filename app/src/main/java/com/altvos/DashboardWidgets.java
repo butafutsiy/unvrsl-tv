@@ -305,6 +305,8 @@ final class DashboardWidgets {
         }
     }
     int widgetAlignment(){return DashboardPolicy.alignment(host.appearance().integer(true,"widget_alignment",1));}
+    private static final String[] MATERIALS={"Как в доке","Матовое","Графит","Кристалл"};
+    int glassMaterial(){return Math.floorMod(host.appearance().integer(true,"glass_material",0),MATERIALS.length);}
     int widgetGlassStyle(){return DashboardPolicy.glassStyle(host.appearance().integer(true,"widget_glass_style",0));}
     int cardSize(String id){
         if(!DashboardPolicy.canSize(id))return 0;
@@ -357,7 +359,7 @@ final class DashboardWidgets {
             List<String> visible=visibleIds();
             int[] slots=preset==0?EMPTY_GRID_SLOTS:packedGrid(visible,gridCells());
             return new int[]{widgetInkMode(),vpnPlacement(),clockSize(),style,clockPosition(),widgetAlignment(),widgetGlassStyle(),sizeCode(visible),
-                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4],host.desktop.pageDirection()};
+                preset,slots[0],slots[1],slots[2],slots[3],minutes,host.desks.saver(),host.desks.delay(),host.desktop.current(),host.desktop.titleEnabled()?1:0,slots[4],host.desktop.pageDirection(),glassMaterial()};
         }
     }
     // Keep the user's classic layout and custom grid independently.
@@ -950,7 +952,8 @@ final class DashboardWidgets {
             for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
             rows.add(row("Порядок карточек",visibleIds().size()+" / 4","page:widgets-order"));
             rows.add(row("Выравнивание виджетов",WIDGET_ALIGNMENT[widgetAlignment()],"widget:align"));
-            rows.add(row("Материал виджетов",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
+            rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
+            rows.add(row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
             rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
             rows.add(row("Дата рядом с часами",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
             rows.add(row("Расположение и размеры виджетов",gridPresetLabel(),"page:widgets-layout"));
@@ -1075,6 +1078,7 @@ final class DashboardWidgets {
             spotify.enabled(enabled("spotify"));String result=spotify.action(action.substring(15));
             return result.equals("sent")||result.equals("ready");
         }
+        if(action.equals("widget:mediaSources")){configureMedia();return media.changeSources(direction);}
         if(action.equals("widget:mediaMode")){configureMedia();return media.changeMode(direction);}
         if(action.equals("widget:mediaConsent")){
             if(!mediaVisible()&&!mediaConsent())return false;
@@ -1095,6 +1099,10 @@ final class DashboardWidgets {
         if(action.equals("widget:vpnPlacement")){host.appearance().put(true,"vpn_placement",DashboardPolicy.nextVpnPlacement(vpnPlacement(),direction));return true;}
         if(action.equals("widget:clock"))return changeClockPosition(direction);
         if(action.equals("widget:align")){host.appearance().put(true,"widget_alignment",DashboardPolicy.nextAlignment(widgetAlignment(),direction));return true;}
+        if(action.equals("widget:material")){
+            host.appearance().put(true,"glass_material",Math.floorMod(glassMaterial()+(direction<0?-1:1),MATERIALS.length));
+            return true;
+        }
         if(action.equals("widget:glassStyle")){host.appearance().put(true,"widget_glass_style",DashboardPolicy.nextGlassStyle(widgetGlassStyle(),direction));return true;}
         if(action.startsWith("widget:size:")){String id=action.substring(12);if(!DashboardPolicy.canSize(id))return false;host.appearance().put(true,"widget_size_"+id,DashboardPolicy.nextWidgetSize(cardSize(id),direction));return true;}
         if(action.equals("widget:clockStyle")){host.appearance().put(true,"clock_style",DashboardPolicy.nextClockStyle(clockStyle(),direction));return true;}
