@@ -21,6 +21,16 @@ def snap_ocr(name,wait=1.5,size=None):
         w,h=im.size
         pane=im.crop((round(w*.668),round(h*.135),round(w*.958),round(h*.69)))
         words+=" "+ocr_img(pane.resize((pane.width*3,pane.height*3)),name+"-labels",lang="rus+eng",psm="11")
+    if name == "desktop-editor":
+        # The full image includes textured Baikal scenery and two different
+        # Spotify labels. Full-frame OCR missegments the initial S even when
+        # the editor and its selected value are visibly correct. Inspect the
+        # exact first row value, still requiring the complete provider name.
+        w,h=im.size
+        selected=im.crop((round(w*1080/1280),round(h*110/720),
+                          round(w*1235/1280),round(h*141/720)))
+        words+=" "+ocr_img(selected.resize((selected.width*4,selected.height*4)),
+                           name+"-selected-value",lang="eng",psm="7")
     if name.startswith("launcher-settings-"):
         w,h=im.size
         for y in (108,214,293):
