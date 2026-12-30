@@ -12,7 +12,7 @@ import time
 import json
 import tempfile
 import xml.etree.ElementTree as ET
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 STYLE_KEYS = ("glass_material", "widget_glass_style")
 ALL_WIDGETS = ("notes","rates","weather","news","spotify","calendar","media","youtube","lampa","vkvideo","rutube")
@@ -98,10 +98,27 @@ def _glass_page(q,tag,res):
     _require(q,"стекл" in text and ("стиль" in text or "интенсивность" in text),
              f"Glass Preferences not visible: {text}")
     if tag.startswith("37-glass-0-0-") or tag.startswith("37-settings-flow-initial") or tag.startswith("37-settings-flow-restarted"):
-        footer=im.crop((round(w*10.25/16),round(h*5.40/9),round(w*15.52/16),round(h*6.05/9)))
-        words=q["ocr_img"](footer.resize((footer.width*3,footer.height*3)),tag+"-help-footer",lang="rus",psm="11")
-        _require(q,"влево" in words and "вправо" in words and "значени" in words,
-                 f"Expected actual readable glass help text (no unavailable glyphs): {words}")
+        # On both SHA-checked native 720p PNGs, multi-line psm11
+        # missegmented the first word despite the correct visible text.
+        # Isolate real fixed line boxes and use psm7 (one line), retaining
+        # every required word and additionally checking the second line.
+        for line,top,bottom,lang,tokens in (
+            ("first",5.60,5.80,"rus",("влево","вправо","изменить","значение")),
+            ("second",5.80,6.00,"rus+eng",("dock","виджеты","настройки","меняются","сразу"))):
+            crop=im.crop((round(w*10.25/16),round(h*top/9),round(w*15.52/16),round(h*bottom/9)))
+            crop=ImageOps.expand(crop.resize((crop.width*4,crop.height*4),Image.Resampling.LANCZOS),
+                                 border=(15,10,15,10),fill=(28,46,66))
+            name=tag+"-help-footer-"+line
+            words=q["ocr_img"](crop,name,lang=lang,psm="7")
+            if not all(token in words for token in tokens):
+                gray=ImageOps.grayscale(crop)
+                for threshold in (150,165):
+                    candidate=gray.point(lambda v:0 if v>=threshold else 255)
+                    attempt=q["ocr_img"](candidate,name+f"-contrast-{threshold}",lang=lang,psm="7")
+                    if all(token in attempt for token in tokens):
+                        words=attempt;break
+            _require(q,all(token in words for token in tokens),
+                     f"Expected fully readable glass help {line} line: {words}")
     return im
 
 def _pct(xs,p):
