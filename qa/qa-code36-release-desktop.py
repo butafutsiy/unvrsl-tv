@@ -539,15 +539,16 @@ def main():
         shell("wm","size",f"{w}x{h}")
         shell("wm","density","160" if w==1280 else "240")
         time.sleep(3)
-        for material in [0,1,2,3,0]:
+        for material,intensity in [(0,0),(1,0),(2,0),(3,0),(3,2),(0,0)]:
             shell("am","force-stop",PKG)
             with fixture_root() as (privileged,read):
                 path=f"/data/user/0/{PKG}/shared_prefs/{DASH}.xml"
                 uid=privileged("stat","-c","%u",path)
                 tree=ET.fromstring(read(path))
                 for node in list(tree):
-                    if node.get("name")=="glass_material":tree.remove(node)
+                    if node.get("name") in ("glass_material","widget_glass_style"):tree.remove(node)
                 ET.SubElement(tree,"int",name="glass_material",value=str(material))
+                ET.SubElement(tree,"int",name="widget_glass_style",value=str(intensity))
                 local=OUT/"material.xml"
                 local.write_bytes(ET.tostring(tree,encoding="utf-8",xml_declaration=True))
                 temp="/data/local/tmp/material.xml"
@@ -559,11 +560,13 @@ def main():
                 privileged("rm",temp)
                 local.unlink()
             launch()
-            frame(f"material-{material}-home-{w}x{h}",6,(w,h))
+            frame(f"material-{material}-intensity-{intensity}-home-{w}x{h}",6,(w,h))
             press("DPAD_UP",5,pause=.45)
             press("DPAD_CENTER",pause=1.5)
-            frame(f"material-{material}-panel-{w}x{h}",1,(w,h))
-            press("BACK",pause=1)
+            frame(f"material-{material}-intensity-{intensity}-panel-{w}x{h}",1,(w,h))
+            press("DPAD_CENTER",pause=1.0)
+            frame(f"material-{material}-intensity-{intensity}-settings-{w}x{h}",1,(w,h))
+            press("BACK",2,pause=.7)
     shell("wm","size","1280x720")
     shell("wm","density","160")
     time.sleep(3)
@@ -571,7 +574,7 @@ def main():
         "Dock":(0.42,0.83,0.58,0.895),
         "Widgets":(0.28,0.41,0.72,0.61),
     }.items():
-        images=[Image.open(OUT/f"material-{i}-home-1280x720.png").convert("RGB") for i in range(4)]
+        images=[Image.open(OUT/f"material-{i}-intensity-0-home-1280x720.png").convert("RGB") for i in range(4)]
         w,h=images[0].size
         box=tuple(round(v*(w if k%2==0 else h)) for k,v in enumerate(region))
         matt,graphite=[images[i].crop(box) for i in (1,2)]

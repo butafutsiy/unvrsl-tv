@@ -199,7 +199,9 @@ export component Dashboard inherits Rectangle {
         // Keep focus growth smaller than the available gap, even if adjacent
         // wide cards cross-fade focus at the same time.
         property <float> scale:1 + min(root.fast-motion?0.022:0.038,root.u*0.162/max(1px,max(base-width,base-height)))*focus-level;
-        property <bool> local-dark:root.auto-ink && root.adaptive-ink && i<root.dark-inks.length ? root.dark-inks[i] : root.global-dark;
+        // Local wallpaper luminance may change ink, not the selected
+        // material. Dense glass always uses light ink in Auto mode.
+        property <bool> local-dark:root.auto-ink?(GlassPalette.density(root.material,root.glass-style)<=0.35 && root.adaptive-ink && i<root.dark-inks.length && root.dark-inks[i]):root.global-dark;
         property <color> ink:local-dark?#17242d:#ffffffed;
         property <color> secondary:local-dark?#34434c:#ffffffdf;
         width:base-width*scale;height:base-height*scale;clip:true;
@@ -239,7 +241,7 @@ export component Dashboard inherits Rectangle {
             border-radius:parent.height*0.24;
             border-width:parent.optical||parent.current?0px:max(1px,root.u*0.008);
             border-color:GlassPalette.rim(root.glass-style);
-            property <color> veil:parent.local-dark?#f1f7ff:GlassPalette.tone(root.material);
+            property <color> veil:!root.auto-ink&&parent.local-dark?#f1f7ff:GlassPalette.tone(root.material);
             property <float> alpha:GlassPalette.density(root.material,root.glass-style)+(parent.optical?0:0.11);
             background:@linear-gradient(155deg,veil.mix(white,0.10).with-alpha(alpha),veil.with-alpha(alpha) 46%,veil.with-alpha(min(0.98,alpha+0.07)));
         }
