@@ -190,7 +190,13 @@ def check_glass_and_news(q):
         month=calendar_month_crop(calendar,(x,y,cw,ch))
         month_text=q["ocr_img"](month,f"glass-calendar-legibility-{w}x{h}",lang="rus",psm="7")
         months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
-        assert_text(month_text,months[int(shell("date","+%m"))-1])
+        expected_month=months[int(shell("date","+%m"))-1]
+        if expected_month not in month_text:
+            gray=month.convert("L")
+            for threshold in (162,192):
+                month_text+=" "+q["ocr_img"](gray.point(lambda v:0 if v>threshold else 255),
+                    f"glass-calendar-legibility-{w}x{h}-isolated-{threshold}",lang="rus",psm="7")
+        assert_text(month_text,expected_month)
 
     # Inspect rendered rows on real native settings pages. Icon crops avoid
     # cell outlines and labels; count a small number of light stroke pixels.

@@ -16,7 +16,9 @@ LAUNCHER = "unvrsl_altvos_v040"
 def snap_ocr(name,wait=1.5,size=None):
     im=frame(name,wait,size)
     words=ocr_img(im,name)
-    panel_tags=("launcher-settings-","desktop-settings-","wallpaper-settings","media-settings-from-remote")
+    panel_tags=("launcher-settings-","desktop-settings-","wallpaper-settings","media-settings-from-remote",
+                "settings-wallpaper-icons","news-source-settings-start","add-widget-editor",
+                "balanced-editor","layout-copies","backup-slot-one","backup-slot-load","desktop-editor")
     if name.startswith(panel_tags):
         w,h=im.size
         pane=im.crop((round(w*.668),round(h*.135),round(w*.958),round(h*.69)))
@@ -667,13 +669,32 @@ def calendar_and_media_smoke():
             day=str(int(shell("date","+%d")))
             calendar_crop = im.crop(bounds(calendar,w,h,True))
             calendar_text = ocr_img(calendar_crop,name+"-calendar",psm="6")
-            assert_text(calendar_text,month)
             cw,ch = calendar_crop.size
+            # The exact month sits in its own bottom line. Independently read
+            # that region against the translucent backdrop if segmentation
+            # of the full lead column fails; the expected month stays exact.
+            if month not in calendar_text:
+                month_crop=calendar_crop.crop((0,round(ch*.70),cw,ch))
+                calendar_text+=" "+ocr_img(month_crop.resize((month_crop.width*3,month_crop.height*3)),
+                    name+"-month-line",lang="rus",psm="7")
+                if month not in calendar_text:
+                    calendar_text+=" "+contrast_text(month_crop,name+"-month-isolated","rus")
+            assert_text(calendar_text,month)
             day_crop = calendar_crop.crop((0,round(ch*.23),cw,round(ch*.71)))
             day_path = OUT / (name+"-calendar-day.ocr.png")
             day_crop.save(day_path)
             observed_day = run("tesseract",day_path,"stdout","-l","eng","--psm","7",
                                "-c","tessedit_char_whitelist=0123456789").decode().strip()
+            if observed_day != day:
+                scaled=day_crop.convert("L").resize((day_crop.width*3,day_crop.height*3))
+                for threshold in (162,192):
+                    candidate=OUT/(name+f"-day-isolated-{threshold}.ocr.png")
+                    scaled.point(lambda v:0 if v>threshold else 255).save(candidate)
+                    value=run("tesseract",candidate,"stdout","-l","eng","--psm","7",
+                              "-c","tessedit_char_whitelist=0123456789").decode().strip()
+                    if value==day:
+                        observed_day=value
+                        break
             req(observed_day == day,f"Current calendar date missing: expected {day}, OCR {observed_day!r}")
             media_crop = im.crop(bounds(media,w,h))
             # Uniform translucent glass leaves real wallpaper detail visible,
@@ -708,17 +729,72 @@ def calendar_and_media_smoke():
 
 def apps_hold_ok(w,h):
     # The Apps desktop has a distinct grid focus path from Dock and Library.
-    before = read_prefs(LAUNCHER).get("favorites")
+    # This AVD has a deterministic two-item Dock (Clock / Settings). From
+    # slot 0, UP selects Apps desktop slot 5: Contacts, immediately after
+    # Chrome (slot 4). Both are real installed apps and neither is pinned.
+    before=read_prefs(LAUNCHER)
     dock()
-    press("DPAD_UP", pause=.6)
-    shell("input", "keyevent", "--longpress", "DPAD_CENTER")
-    tag = f"apps-hold-ok-{w}x{h}"
-    menu = snap_ocr(tag, .85, (w,h))
-    assert_text(menu, "переместить")
-    assert_text(menu, "скрыть")
+    press("DPAD_UP",pause=.6)
+    shell("input","keyevent","--longpress","DPAD_CENTER")
+    tag=f"apps-hold-ok-{w}x{h}"
+    im=frame(tag,.85,(w,h))
+    def row(label,y,lang="rus"):
+        crop=im.crop((round(w*447/1280),round(h*(y-18)/720),
+                      round(w*685/1280),round(h*(y+18)/720)))
+        value=ocr_img(crop.resize((crop.width*3,crop.height*3)),
+                      tag+"-"+label,lang=lang,psm="7")
+        return value
+    # Full-screen OCR of the Apps backdrop dropped the move label in both
+    # graphics modes. These exact row boxes have been verified on the
+    # actual failing image, without allowing partial or alternative words.
+    assert_text(row("heading",242,"eng"),"contacts")
+    assert_text(row("move",352),"переместить")
+    assert_text(row("hide",406),"скрыть")
     press("BACK")
-    req(fg(PKG), "Closing the Apps action menu left the launcher")
-    req(read_prefs(LAUNCHER).get("favorites") == before, "Opening the Apps action menu modified favorites")
+    req(fg(PKG),"Closing the Apps action menu left the launcher")
+    req(read_prefs(LAUNCHER).get("favorites")==before.get("favorites"),"Opening Apps menu modified favorites")
+    req(read_prefs(LAUNCHER).get("order")==before.get("order"),"Opening Apps menu modified order")
+    # Open the same menu and actually move Contacts into the preceding
+    # library cell. Before OK this is a reversible in-memory draft.
+    shell("input","keyevent","--longpress","DPAD_CENTER")
+    time.sleep(.7)
+    press("DPAD_DOWN")
+    press("DPAD_CENTER",pause=.9)
+    press("DPAD_LEFT",pause=.7)
+    frame(tag+"-move-preview")
+    req(read_prefs(LAUNCHER).get("order")==before.get("order"),"App move persisted before confirmation")
+    press("DPAD_CENTER",pause=1.1)
+    moved=read_prefs(LAUNCHER)
+    order=moved.get("order","").splitlines()
+    visible=[x for x in order if not x.startswith("!")]
+    req(len(visible)>5 and visible[4].endswith(".contacts") and visible[5]=="com.android.chrome",
+        f"Apps move did not persist Contacts before Chrome: {visible}")
+    req(moved.get("favorites")==before.get("favorites"),"Unpinned app move modified favorites")
+    frame(tag+"-move-committed")
+    # The selected library tile remains Contacts following commit. Move it
+    # back right, requiring the exact original relative ordering and no
+    # changes to pinned membership or unrelated saved package entries.
+    shell("input","keyevent","--longpress","DPAD_CENTER")
+    time.sleep(.7)
+    press("DPAD_DOWN")
+    press("DPAD_CENTER",pause=.9)
+    press("DPAD_RIGHT",pause=.7)
+    press("DPAD_CENTER",pause=1.1)
+    restored=read_prefs(LAUNCHER)
+    expected=order[:]
+    a,b=expected.index(visible[4]),expected.index(visible[5])
+    expected[a],expected[b]=expected[b],expected[a]
+    req(restored.get("order","").splitlines()==expected,"Reverse Apps move failed to restore exact catalogue")
+    req(restored.get("favorites")==before.get("favorites"),"Reverse Apps move changed favorites")
+    press("BACK",pause=.7)
+    shell("am","force-stop",PKG)
+    launch()
+    req(read_prefs(LAUNCHER).get("order","").splitlines()==expected,"Restored Apps order lost on process restart")
+    req(read_prefs(LAUNCHER).get("favorites")==before.get("favorites"),"Restart modified favorites")
+    frame(tag+"-restored-after-restart",2,(w,h))
+    (OUT/(tag+"-move.json")).write_text(json.dumps({"menuLabelsVerified":True,
+        "previewNotPersisted":True,"movePersisted":True,"reverseExact":True,
+        "restartPreserved":True,"favoritesUnchanged":True},indent=2))
 
 def main():
     req(shell("getprop", "ro.kernel.qemu") == "1", "Disposable emulator required")
@@ -787,8 +863,7 @@ def main():
             frame(f"layout-{index}-{w}x{h}", 1, (w,h))
             if index==0:
                 desktop_page()
-                view=frame(f"balanced-settings-{w}x{h}",1,(w,h))
-                words=ocr_img(view,f"balanced-settings-{w}x{h}")
+                words=snap_ocr(f"desktop-settings-balanced-{w}x{h}",1,(w,h))
                 req(not seek_text(words,"настройки рекомендаций","листать страницы"),"Removed Media desktop options are visible")
                 press("BACK",2,pause=.45)
                 dock()
