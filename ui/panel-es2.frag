@@ -1,10 +1,20 @@
 #version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying mediump vec2 uv;
 uniform sampler2D field;
 uniform vec4 rect;
 uniform vec4 light; // focus centre, slide offset, shape (-1 clear, 0 veil, 1 capsule, 2 power, 3 list capsule)
 const vec2 extent = vec2(5.6,6.4);
+vec3 controlWallpaper(vec2 p) {return texture2D(field,(p*vec2(16.,9.)+vec2(light.z,0.))/extent,0.).rgb;}
+#define HOME_SAMPLE controlWallpaper
+#define material homeMaterial
+#include "home-glass.glsl"
+#undef material
+#undef HOME_SAMPLE
 
 vec4 veil(vec2 pos, vec2 point) {
     float fade = smoothstep(0.,1.62,pos.x)*(1.-smoothstep(4.86,6.38,pos.y));
@@ -22,6 +32,10 @@ void main() {
     }
     if (light.w<0.5) {
         gl_FragColor = veil(pos,point);
+        return;
+    }
+    if (light.w==1. || light.w==3.) {
+        gl_FragColor=homeGlass(uv,rect/vec4(16.,9.,16.,9.),rect.z/rect.w,6.);
         return;
     }
     vec2 halfSize = rect.zw*0.5;

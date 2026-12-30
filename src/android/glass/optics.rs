@@ -15,6 +15,7 @@ pub(super) struct Optics {
     area: glow::UniformLocation,
     shift: glow::UniformLocation,
     material: glow::UniformLocation,
+    home_material: glow::UniformLocation,
     region: glow::UniformLocation,
     card: glow::UniformLocation,
     field: glow::Texture,
@@ -49,6 +50,7 @@ impl Optics {
                 area: uniform(lens, "box")?,
                 shift: uniform(lens, "shift")?,
                 material: uniform(lens, "material")?,
+                home_material: uniform(lens,"homeMaterial")?,
                 region: uniform(bg, "region")?,
                 card: uniform(bg, "card")?,
                 field: target(FIELD)?,
@@ -237,6 +239,7 @@ impl Optics {
                 gl.generate_mipmap(glow::TEXTURE_2D);
             }
             gl.use_program(Some(self.lens));
+            gl.uniform_2_f32_slice(Some(&self.home_material),&scene.material);
             let shift = if progress > 0. {
                 0.8 * (1. - progress)
             } else {

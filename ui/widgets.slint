@@ -237,13 +237,13 @@ export component Dashboard inherits Rectangle {
         // A single native optical outline. The material veil shares the
         // optical silhouette; no second raster mask or hard rim on top.
         if self.optical: Image {source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill;}
-        Rectangle {
-            border-radius:parent.height*0.24;
+        if !self.optical: Rectangle {
+            border-radius:min(parent.height*0.24,root.u*0.40);
             border-width:parent.optical||parent.current?0px:max(1px,root.u*0.008);
             border-color:GlassPalette.rim(root.glass-style);
             property <color> veil:!root.auto-ink&&parent.local-dark?#f1f7ff:GlassPalette.tone(root.material);
             property <float> alpha:GlassPalette.density(root.material,root.glass-style)+(parent.optical?0:0.11);
-            background:@linear-gradient(155deg,veil.mix(white,0.10).with-alpha(alpha),veil.with-alpha(alpha) 46%,veil.with-alpha(min(0.98,alpha+0.07)));
+            background:veil.with-alpha(alpha);
         }
         // All widget types share the same adaptive material, including
         // text-heavy Calendar and Media. Never add a second opaque tint by id.
@@ -399,9 +399,10 @@ export component Dashboard inherits Rectangle {
         // Draw focus immediately. Only the small card movement is animated,
         // keeping a single unambiguous target during rapid D-pad presses.
         if self.current: Rectangle {
-            border-radius:parent.height*0.24;
-            border-width:max(2px,root.u*0.020);
-            border-color:#f8fbff;
+            // Focus is a single luminous tab, not another contour around the glass.
+            width:root.u*0.50;height:root.u*0.035;
+            x:(parent.width-self.width)/2;y:parent.height-root.u*0.055;
+            border-radius:self.height/2;background:#f8fbff;
         }
         TouchArea {clicked => { root.choose(i); }}
         if card.id=="vpn" && card.controls==1 && !root.editing-grid: Rectangle {

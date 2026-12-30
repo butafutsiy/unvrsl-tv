@@ -6,6 +6,7 @@ use std::ffi::c_void;
 
 const VERTEX: &str = include_str!("../../../ui/dock-es2.vert");
 const LENS: &str = include_str!("../../../ui/dock-es2.frag");
+fn lens_source()->String {LENS.replace(r#"#include "home-glass.glsl""#,include_str!("../../../ui/home-glass.glsl"))}
 const ART: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dock-yt.rgba"));
 
 // GLES 2 has no core VAOs. Save Skia's pointer (possibly a client address,
@@ -34,7 +35,7 @@ struct FrostLens {
 }
 impl FrostLens {
     fn new(gl:&Context)->Result<Self,String>{
-        let src=LENS.replacen("#version 100","#version 100
+        let src=lens_source().replacen("#version 100","#version 100
 #define FROST_WIDGET",1);
         let shader=link_program(gl,VERTEX,&src)?;
         let result=(||unsafe {
@@ -75,7 +76,7 @@ pub(super) struct Dock {
 impl Dock {
     pub(super) fn new(gl: &Context) -> Result<Self, String> {
         unsafe {
-            let lens = link_program(gl, VERTEX, LENS)?;
+            let lens = link_program(gl, VERTEX, &lens_source())?;
             let mut buffer = None;
             let mut framebuffer = None;
             let mut textures = Vec::new();
@@ -203,6 +204,7 @@ impl Dock {
                     (f.shader,&f.panel,&f.tint,&f.lower,&f.crop,&f.layer)
                 }else{(self.lens,&self.panel,&self.tint,&self.lower,&self.crop,&self.layer)};
                 gl.use_program(Some(shader));
+                gl.uniform_2_f32_slice(gl.get_uniform_location(shader,"material").as_ref(),&s.material);
                 gl.active_texture(glow::TEXTURE1);gl.bind_texture(glow::TEXTURE_2D,Some(self.art));
                 gl.active_texture(glow::TEXTURE0);gl.bind_texture(glow::TEXTURE_2D,if s.wall>0 {wall.texture} else {Some(self.art)});
                 gl.uniform_4_f32_slice(Some(tint),&s.tint_art);
@@ -242,6 +244,7 @@ impl Dock {
             }
             gl.viewport(0, 0, WIDTH, HEIGHT);
             gl.use_program(Some(self.lens));
+            gl.uniform_2_f32_slice(gl.get_uniform_location(self.lens,"material").as_ref(),&s.material);
             gl.active_texture(glow::TEXTURE1);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.art));
             gl.active_texture(glow::TEXTURE0);

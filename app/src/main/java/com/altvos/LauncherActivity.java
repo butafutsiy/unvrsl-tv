@@ -302,8 +302,12 @@ public final class LauncherActivity extends NativeActivity {
         int height = wide ? size * 9 / 8 : size;
         int width = wide ? height * 5 / 3 : size;
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        int inset = wide ? (width - size * 2) / 2 : 0;
-        icon.setBounds(inset, 0, width - inset, height);
+        int intrinsicW=Math.max(1,icon.getIntrinsicWidth()), intrinsicH=Math.max(1,icon.getIntrinsicHeight());
+        float factor=Math.min((float)width/intrinsicW,(float)height/intrinsicH);
+        int targetW=Math.max(1,Math.min(width,Math.round(intrinsicW*factor)));
+        int targetH=Math.max(1,Math.min(height,Math.round(intrinsicH*factor)));
+        int left=(width-targetW)/2, top=(height-targetH)/2;
+        icon.setBounds(left,top,left+targetW,top+targetH);
         icon.draw(new Canvas(bitmap));
         int[] pixels = new int[width * height];
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height);

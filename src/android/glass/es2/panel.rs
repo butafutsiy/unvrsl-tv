@@ -23,6 +23,7 @@ pub(in crate::android::glass) struct Panel {
     art: glow::Texture,
     rect: glow::UniformLocation,
     light: glow::UniformLocation,
+    home_material: glow::UniformLocation,
     last: Option<(Scene, Option<Image>, Layout)>,
 }
 
@@ -31,7 +32,7 @@ impl Panel {
         unsafe {
             let background = link_program(gl, VERTEX, FIELD)?;
             let lens =
-                link_program(gl, VERTEX, LENSES).inspect_err(|_| gl.delete_program(background))?;
+                link_program(gl, VERTEX, &LENSES.replace(r#"#include "home-glass.glsl""#,include_str!("../../../../ui/home-glass.glsl"))).inspect_err(|_| gl.delete_program(background))?;
             let mut buffer = None;
             let mut framebuffer = None;
             let mut textures = Vec::new();
@@ -66,6 +67,7 @@ impl Panel {
                     art: allocate(512, 288, Some(ART))?,
                     rect: loc(lens, "rect")?,
                     light: loc(lens, "light")?,
+                    home_material:loc(lens,"homeMaterial")?,
                     last: None,
                 })
             })();
@@ -140,7 +142,7 @@ impl Panel {
             if capture {
                 self.capture(wall, scene, poster.as_ref())?;
             }
-            self.draw(gl, ui, &layout)
+            self.draw(gl, ui, &layout,scene.material)
         })?;
         if self.last.is_none() {
             ui.set_panel_glass(unsafe {
@@ -226,7 +228,7 @@ impl Panel {
         Ok(())
     }
 
-    fn draw(&self, gl: &Context, ui: &Launcher, layout: &Layout) -> Result<(), String> {
+    fn draw(&self, gl: &Context, ui: &Launcher, layout: &Layout,material:[f32;2]) -> Result<(), String> {
         let lenses = ui.get_lenses();
         let light = lenses
             .row_data(layout.focus as usize)
@@ -236,6 +238,7 @@ impl Panel {
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.field));
             gl.use_program(Some(self.lens));
+            gl.uniform_2_f32_slice(Some(&self.home_material),&material);
             let draw = |rect: [f32; 4], mode| {
                 let [x, y, w, h] = rect.map(|v| (v * SCALE).round() as i32);
                 gl.viewport(x, y, w, h);

@@ -441,6 +441,7 @@ pub(super) fn install(
 #[derive(Clone, Copy, PartialEq)]
 struct Scene {
     frame: u32,
+    material: [f32;2],
     wall: i32,
     wall_dim: f32,
     size: [i32; 2],
@@ -461,6 +462,7 @@ impl Scene {
         let lower = ui.get_lower_tint();
         Self {
             frame: 0,
+            material:[ui.get_glass_material() as f32,ui.get_dashboard_glass_style() as f32],
             wall: 0,
             wall_dim: 0.,
             size: [size.width as i32, size.height as i32],
@@ -560,6 +562,7 @@ impl Frost {
             gl.uniform_2_f32(Some(&self.layer),s.softness,s.dimming);
             gl.uniform_1_f32(Some(&self.dim),s.wall_dim);
             gl.uniform_4_f32_slice(Some(&self.crop),&crop);
+            gl.uniform_2_f32_slice(gl.get_uniform_location(self.shader,"material").as_ref(),&s.material);
             gl.uniform_4_f32(Some(&self.panel),aspect,0.50,0.,crop[1]);
         }
     }
@@ -580,6 +583,7 @@ struct Glass {
     artwork: Option<Gradient>,
     panel: glow::UniformLocation,
     widget_mode: glow::UniformLocation,
+    material: glow::UniformLocation,
     widgets: widgets::WidgetGlass,
     tray: widgets::TrayGlass,
     crop: glow::UniformLocation,
@@ -597,7 +601,7 @@ struct Glass {
 
 fn program(gl: &Context, fragment: &str) -> Result<glow::Program, String> {
     // Expand once at program creation. No extra texture, pass or per-frame work.
-    let fragment = fragment.replace(
+    let fragment = fragment.replace(r#"#include "home-glass.glsl""#,include_str!("../../ui/home-glass.glsl")).replace(
         r#"#include "liquid-glass.glsl""#,
         include_str!("../../ui/liquid-glass.glsl"),
     );
@@ -719,9 +723,10 @@ impl Glass {
                 program(&gl, src)?
             };
             let cleanup = || gl.delete_program(bg);
-            let (Some(panel), Some(widget_mode), Some(crop), Some(scene), Some(lower), Some(entrance), Some(layer)) = (
+            let (Some(panel), Some(widget_mode), Some(material), Some(crop), Some(scene), Some(lower), Some(entrance), Some(layer)) = (
                 gl.get_uniform_location(bg, "panel"),
                 gl.get_uniform_location(bg, "widgetMode"),
+                gl.get_uniform_location(bg, "material"),
                 gl.get_uniform_location(bg, "crop"),
                 gl.get_uniform_location(bg, "scene"),
                 gl.get_uniform_location(bg, "lower"),
@@ -775,6 +780,7 @@ impl Glass {
                 gl,
                 panel,
                 widget_mode,
+                material,
                 widgets: widgets::WidgetGlass::default(),
                 tray: widgets::TrayGlass::default(),
                 crop,
@@ -989,6 +995,7 @@ impl Glass {
             gl.uniform_3_f32_slice(Some(&self.lower), &scene.lower);
             gl.uniform_4_f32_slice(Some(&self.scene), &scene.tint_art);
             gl.uniform_2_f32(Some(&self.layer), scene.softness, scene.dimming);
+            gl.uniform_2_f32_slice(Some(&self.material),&scene.material);
             // Finish offscreen work before starting the window render pass.
             // Switching targets mid-frame forces a tile store on mobile GPUs.
             if let Some(lenses) = &mut self.optics {

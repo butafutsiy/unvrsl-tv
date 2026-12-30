@@ -9,6 +9,12 @@ uniform float shift;
 uniform vec4 material; // mode: controls backdrop (-1), list backdrop, button, power, clock, tab, list; focus, light x/y (list uses w for bottom)
 #include "liquid-glass.glsl"
 const vec2 extent = vec2(5.6,6.4);
+vec3 controlWallpaper(vec2 p) {return textureLod(field,(p*vec2(16.,9.)+vec2(shift,0.))/extent,0.).rgb;}
+#define HOME_SAMPLE controlWallpaper
+#define material homeMaterial
+#include "home-glass.glsl"
+#undef material
+#undef HOME_SAMPLE
 
 // One soft footprint for the header and the controls. Both the gaps and
 // the refracted button samples use the same falloff in sheet coordinates.
@@ -45,6 +51,10 @@ void main() {
         return;
     }
     float mode = material.x;
+    if (mode == 1. || mode == 5.) {
+        color=homeGlass(uv,box/vec4(16.,9.,16.,9.),box.z/box.w,6.);
+        return;
+    }
     bool clockFace = mode == 3.;
     bool power = mode == 2.;
     vec2 halfSize = box.zw*0.5;
