@@ -218,7 +218,7 @@ export component Launcher inherits Window {
         if command==6 {media-index=-1;}
         return true;
     }
-    property <bool> media-home:desktop-layout==4 && active && !render-library && !expanded && !modal && !moving && panel<0 && quick<0 && setup-page<0 && !opening-menu && !desktop-editing && !preview-session;
+    property <bool> media-home:false;
     property <bool> media-navigation:media-home && settings-title=="";
     changed media-navigation=>{if !root.media-navigation {root.media-index=-1;root.media-pressed-action="";}}
     pure function media-action-at(i:int)->string {
@@ -832,7 +832,7 @@ export component Launcher inherits Window {
                         root.setting-index=event.text==Key.DownArrow?root.size-choice-count+1:0;
                     } else if root.size-choice-count>0 && root.setting-index==root.size-choice-count+1 && event.text==Key.UpArrow {
                         root.setting-index=1;
-                    } else if root.section=="desktop" && root.setting-index<5 && event.text==Key.DownArrow {root.setting-index=5;}
+                    } else if root.section=="desktop" && root.setting-index<4 && event.text==Key.DownArrow {root.setting-index=4;}
                     else {root.setting-index=clamp(root.setting-index + (event.text==Key.UpArrow ? -1 : 1),0,root.settings-rows.length - 1);}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
                     if root.setting-index>=0 && root.setting-index<root.settings-rows.length && (!event.repeat || root.settings-rows[root.setting-index].action=="volume") {
@@ -840,8 +840,8 @@ export component Launcher inherits Window {
                         root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),1,root.size-choice-count);
                     } else if root.section=="launcher-panel" || root.section=="tv-panel" {
                         root.setting(event.text==Key.LeftArrow?-2:-3,0);
-                    } else if root.section=="desktop" && root.setting-index<5 {
-                        root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),0,4);
+                    } else if root.section=="desktop" && root.setting-index<4 {
+                        root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),0,3);
                     } else {
                         root.setting(root.setting-index,event.text==Key.LeftArrow ? -1 : 1);
                     }
@@ -1265,11 +1265,11 @@ export component Launcher inherits Window {
     }
     if dock.visible: Rectangle {
         x:dock.x;y:dock.y;width:dock.width;height:dock.height;
-        border-radius:min(self.height*0.24,root.unit*0.32);
+        border-radius:self.height*0.292;
         property <color> veil:GlassPalette.tone(root.glass-material);
         property <float> density:GlassPalette.density(root.glass-material,root.dashboard-glass-style);
-        background:@linear-gradient(160deg,veil.mix(white,0.10).with-alpha(density*0.68),veil.with-alpha(density*0.83));
-        border-width:1px;border-color:#ffffff30;
+        background:@linear-gradient(160deg,veil.mix(white,0.10).with-alpha(density),veil.with-alpha(min(0.97,density+0.07)));
+        border-width:0px;
     }
     if root.can-turn: Rectangle {
         width:root.unit*0.68;height:root.unit*0.21;x:(parent.width - self.width)/2;y:dock.y - root.unit*0.32;
@@ -1304,7 +1304,7 @@ export component Launcher inherits Window {
             visible:parent.first+j<root.applications.length;
             app:root.applications[parent.first+j];
             masks:root.masks;direct-shadow:root.glass-ready;
-            fast-motion:root.motion-fast;icon-style:4;name-in-tile:!self.app.vpn && !self.app.settings;
+            fast-motion:root.motion-fast;icon-style:0;name-in-tile:false;
             selected:parent.first+j==root.desktop-apps-index && root.settings-title=="";
             x:mod(j,5)*root.unit*2.10;y:floor(j/5)*root.unit*1.55;
             width:root.unit*1.96;height:root.unit*1.41;
@@ -1517,7 +1517,7 @@ export component Launcher inherits Window {
             visible:i<root.quick-count;
             x:root.width - (5.6 - r.x)*root.unit; y:r.y*root.unit;
             width:r.w*root.unit;height:r.h*root.unit;border-radius:self.height/2;
-            border-width:current?max(1.5px,root.unit*0.019):0px;border-color:#ffffffce;
+            border-width:current?max(1.5px,root.unit*0.019):root.panel-ready?0px:1px;border-color:current?#ffffffce:GlassPalette.rim(root.dashboard-glass-style);
             background:GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style)+(root.panel-ready?0:0.11));
             if current: Rectangle {border-radius:parent.border-radius;background:#ffffff14;}
             property <color> ink:white;

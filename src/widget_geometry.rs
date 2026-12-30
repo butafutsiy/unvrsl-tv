@@ -196,6 +196,18 @@ mod tests {
         assert_eq!(widget_crops_layout(1280,720,2,false,3,1),widget_crops(1280,720,2,false));
     }
     #[test]
+    fn balanced_medium_pair_is_centered_and_never_stretches(){
+        for (w,h) in [(1280,720),(1920,1080)] {
+            let pair=widget_crops_layout(w,h,2,true,0,1);
+            assert!((pair[0][2] - 3.48/16.).abs()<0.00001);
+            assert!((pair[1][2] - 3.48/16.).abs()<0.00001);
+            assert!((pair[0][0]+pair[1][0]+pair[1][2]-1.).abs()<0.00001);
+            let wide=widget_crops_layout(w,h,2,true,1,1);
+            let compact=widget_crops_layout(w,h,2,true,2,1);
+            assert!(wide[0][2]>pair[0][2] && compact[0][2]<pair[0][2]);
+        }
+    }
+    #[test]
     fn uniform_resolution_and_centered_cards() {
         for n in 1..=4 {
             let a=widget_crops(1280,720,n,true);

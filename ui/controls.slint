@@ -73,8 +73,8 @@ export component Controls inherits Rectangle {
         property <float> alpha:root.density+(root.optics?0:0.11);
         background:@linear-gradient(155deg,root.veil.mix(white,0.17).with-alpha(alpha),root.veil.with-alpha(alpha) 46%,root.veil.with-alpha(alpha+0.07));
         if current: Rectangle {border-radius:parent.border-radius;background:#ffffff0c;}
-        border-width:current ? max(1.5px,root.u*0.019) : max(1px,root.u*0.009);
-        border-color:current?#ffffffcb:#ffffff52;
+        border-width:current ? max(1.5px,root.u*0.019) : root.optics?0px:max(1px,root.u*0.009);
+        border-color:current?#ffffffcb:GlassPalette.rim(root.intensity);
         property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : id==11 ? "Настройки телевизора" : "Настройки лаунчера";
         property <string> status:id==4 ? root.network : id==5 ? root.vpn-status : "";
         Symbol {

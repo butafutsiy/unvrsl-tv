@@ -2,6 +2,7 @@ export global GlassPalette {
     public pure function tone(style:int) -> color {
         return style==1?#475568:style==2?#10141b:style==3?#27394a:#132439;
     }
+    public pure function rim(intensity:int) -> color {return intensity==1?#ffffff90:intensity==2?#ffffff45:#ffffff66;}
     public pure function density(style:int,intensity:int) -> float {
         return (style==1?0.57:style==2?0.67:style==3?0.19:0.40)+(intensity==1?0.10:intensity==2?-0.09:0);
     }

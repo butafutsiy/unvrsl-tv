@@ -193,7 +193,7 @@ export component Dashboard inherits Rectangle {
         animate focus-level { duration:root.fast-motion ? 90ms : 155ms; easing:ease-out; }
         property <length> base-width:root.grid-active?root.grid-cell-width*root.span-x(i)+root.grid-gap*(root.span-x(i)-1):root.card-width*root.weight(i);
         property <length> base-height:root.grid-active?root.grid-cell-height*root.span-y(i)+root.grid-gap*(root.span-y(i)-1):root.card-height;
-        property <bool> compact-card:root.grid-active?base-width<root.u*3.0:root.compact(i);
+        property <bool> compact-card:root.grid-active?base-width<root.u*3.0:root.compact(i) || base-width<root.u*2.85;
         property <bool> tall:root.grid-active && root.span-y(i)>1;
         property <length> card-pad:compact-card?root.u*0.17:root.u*0.23;
         // Keep focus growth smaller than the available gap, even if adjacent
@@ -218,11 +218,11 @@ export component Dashboard inherits Rectangle {
         property <length> text-edge:has-art ? card-pad+art-size+root.u*0.19*copy-scale : card-pad;
         // Geometry is owned by the layout engine. Select rich presentation
         // only when the actual card has sufficient vertical room.
-        property <bool> strip:card.id=="weather" && card.format>0 && root.grid-active
-            && root.forecast-strip.length>0 && base-width>=root.u*(card.format==1?6.6:card.format==2?5.8:self.tall?4.1:12.0);
-        property <bool> compact-rates:card.id=="rates" && card.format<2 && !self.tall && card.lines!="";
+        property <bool> strip:card.id=="weather" && card.format>0 && !self.compact-card
+            && root.forecast-strip.length>0 && base-width>=root.u*(card.format==1?4.8:card.format==2?4.8:self.tall?4.1:7.0);
+        property <bool> compact-rates:card.id=="rates" && card.format<2 && !self.tall && !self.compact-card && card.lines!="";
         property <bool> compact-weather:card.id=="weather" && card.format==0 && !self.tall && card.weather-mark>0;
-        property <bool> compact-note:card.id=="notes" && !self.tall && card.lines!="";
+        property <bool> compact-note:card.id=="notes" && !self.tall && !self.compact-card && card.lines!="";
         property <bool> compact-list:self.compact-rates || self.compact-note;
         property <bool> rich:self.tall && card.lines!="" && card.id!="spotify" && card.id!="calendar";
         property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || card.id=="weather" || card.id=="news" || self.media) && card.format>0));
@@ -232,22 +232,17 @@ export component Dashboard inherits Rectangle {
         property <length> footer-y:self.strip ? self.height*0.805 : self.rich ? self.height - root.u*0.39 : root.u*1.20*copy-scale;
         property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0;
-        // The original mask remains behind the optical crop on the classic layout.
-        // Never derive this backing from the currently focused app.
-        if !root.grid-active: Image {
-            source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
-            colorize:parent.local-dark?#f1f7ff24:#13243924;
-        }
+        // A single native optical outline. The material veil shares the
+        // optical silhouette; no second raster mask or hard rim on top.
         if self.optical: Image {source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill;}
         Rectangle {
-            border-radius:root.u*(root.grid-active?0.26:0.31);
-            border-width:max(1px,root.u*0.006);
-            border-color:root.glass-style==2?#ffffff56:root.glass-style==1?#ffffff9a:#ffffff79;
+            border-radius:parent.height*0.24;
+            border-width:parent.optical||parent.current?0px:max(1px,root.u*0.008);
+            border-color:GlassPalette.rim(root.glass-style);
             property <color> veil:parent.local-dark?#f1f7ff:GlassPalette.tone(root.material);
             property <float> alpha:GlassPalette.density(root.material,root.glass-style)+(parent.optical?0:0.11);
-            background:@linear-gradient(155deg,veil.mix(white,0.18).with-alpha(alpha) 0%,veil.with-alpha(alpha) 44%,veil.with-alpha(alpha+0.07) 100%);
+            background:@linear-gradient(155deg,veil.mix(white,0.10).with-alpha(alpha),veil.with-alpha(alpha) 46%,veil.with-alpha(min(0.98,alpha+0.07)));
         }
-        if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}
         // All widget types share the same adaptive material, including
         // text-heavy Calendar and Media. Never add a second opaque tint by id.
         if card.id=="calendar": Rectangle {
@@ -392,7 +387,7 @@ export component Dashboard inherits Rectangle {
                 clamp(self.height/max(1,card.line-count)*0.78,root.u*0.15,root.u*0.235);
             type-weight:card.id=="notes"?500:400;
         }
-        if card.id!="calendar" && !self.media && !self.compact-note: WidgetCopy {
+        if card.id!="calendar" && !self.media && !self.compact-note && (!self.compact-card || card.status!=""): WidgetCopy {
             x:parent.text-edge;y:parent.footer-y;width:parent.width - self.x - parent.card-pad;height:root.u*0.26*parent.copy-scale;
             copy:card.id=="rates" ? (card.status=="" && parent.compact-rates?card.detail:card.status) : card.id=="spotify" && card.lines!="" ? card.detail+"  ·  "+card.lines
                 :parent.strip ? (card.status==""?card.detail:card.status)
@@ -402,16 +397,9 @@ export component Dashboard inherits Rectangle {
         // Draw focus immediately. Only the small card movement is animated,
         // keeping a single unambiguous target during rapid D-pad presses.
         if self.current: Rectangle {
-            border-radius:root.grid-active?root.u*0.26:root.u*0.31;
-            border-width:max(2px,root.u*0.018);
+            border-radius:parent.height*0.24;
+            border-width:max(2px,root.u*0.020);
             border-color:#f8fbff;
-            Rectangle {
-                x:max(2px,root.u*0.018);y:self.x;
-                width:parent.width - self.x*2;height:parent.height - self.y*2;
-                border-radius:parent.border-radius - self.x;
-                border-width:max(1px,root.u*0.009);
-                border-color:#182536da;
-            }
         }
         TouchArea {clicked => { root.choose(i); }}
         if card.id=="vpn" && card.controls==1 && !root.editing-grid: Rectangle {

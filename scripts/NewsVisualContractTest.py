@@ -4,10 +4,11 @@ from pathlib import Path
 import re
 root=Path(__file__).resolve().parents[1]
 widgets=(root/"ui/widgets.slint").read_text()
-material=widgets.split("// The original mask remains behind",1)[1].split('if card.id=="calendar":',1)[0]
+material=widgets.split("// A single native optical outline.",1)[1].split('if card.id=="calendar":',1)[0]
 assert "card.id" not in material, "All widgets must use one glass material"
-for layer in ("root.masks[4]", "root.glass[i]", "parent.local-dark", "root.masks[5]"):
+for layer in ("root.glass[i]", "parent.local-dark", "GlassPalette.rim", "parent.optical||parent.current?0px"):
     assert layer in material, "Missing shared material layer "+layer
+assert "root.masks[4]" not in material and "root.masks[5]" not in material, "Duplicate widget outline"
 assert not re.search(r'if card.id=="calendar"\s*\|\|\s*card.id=="media": Rectangle', widgets)
 assert "root.news-artwork.width>0" in widgets
 assert "source:parent.article?root.news-artwork:root.spotify-artwork" in widgets

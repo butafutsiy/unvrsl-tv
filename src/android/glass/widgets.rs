@@ -15,10 +15,10 @@ fn budget_size([w,h]:[i32;2],economy:bool)->[i32;2] {
 
 /// Do not compile a frost pipeline during startup or while Home is hidden.
 /// A persisted frost preference also waits for its first stationary visible card.
-pub(super) fn frost_requested(ui:&Launcher,scene:Scene)->bool {
-    ui.get_active() && ui.get_enable_glass() && ui.get_dashboard_glass_visible()
-        && ui.get_dashboard_glass_style()==1 && (1..=5).contains(&ui.get_dashboard_cards().row_count())
-        && scene.entrance==1. && scene.frame==0
+pub(super) fn frost_requested(_ui:&Launcher,_scene:Scene)->bool {
+    // All Home surfaces now use the same optical transmission. Intensity
+    // comes from the common GlassPalette veil, not a widget-only frost pass.
+    false
 }
 
 
@@ -99,7 +99,7 @@ impl WidgetGlass {
                 // Do not infer a supported storage format from a host version string.
                 for &size in &sizes {self.textures.push((rgba_texture(gl,size[0],size[1],None,glow::RGBA)?,size));}
             }
-            for (&(t,size),crop) in self.textures.iter().zip(crops) { draw(t,crop,size,1.+style as f32)?; }
+            for (&(t,size),crop) in self.textures.iter().zip(crops) { draw(t,crop,size,1.)?; }
             Ok::<(),String>(())
         })();
         if let Err(e)=result {

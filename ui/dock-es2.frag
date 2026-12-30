@@ -71,12 +71,7 @@ void main() {
             scene(p-vec2(0.0,delta.y)))*0.16;
     }
 #endif
-    if (sidePanel) {
-        vec2 delta=pixel*.055;
-        sampleColor=sampleColor*.36+(scene(p+vec2(delta.x,0.))+
-            scene(p-vec2(delta.x,0.))+scene(p+vec2(0.,delta.y))+
-            scene(p-vec2(0.,delta.y)))*.16;
-    }
+
     vec3 color=sampleColor;
     // The widget surface transmits the same real wallpaper as the Dock.
     color = color*0.945 + vec3(0.029,0.034,0.041);

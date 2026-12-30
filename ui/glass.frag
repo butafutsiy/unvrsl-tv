@@ -48,12 +48,7 @@ vec4 dockGlass() {
             backgroundAt(p-vec2(0.,delta.y)))*.16;
     }
 #endif
-    if (sidePanel) {
-        vec2 delta=scale*.055;
-        sampleColor=sampleColor*.36+(backgroundAt(p+vec2(delta.x,0.))+
-            backgroundAt(p-vec2(delta.x,0.))+backgroundAt(p+vec2(0.,delta.y))+
-            backgroundAt(p-vec2(0.,delta.y)))*.16;
-    }
+
     // Widgets use the identical native Dock transmission, refraction and rim.
     // Label ink is adaptive outside the shader; never darken the actual art.
     vec4 result=liquidGlass(sampleColor, normal, materialDepth, slope, coverage,

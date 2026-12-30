@@ -8,8 +8,8 @@ import org.json.JSONObject;
 
 /** Each desktop keeps its own visual settings while the shared Dock and providers stay intact. */
 final class DesktopLayouts {
-    static final String[] NAMES={"Сбалансированный","Часы","Виджеты","Приложения","Медиа"};
-    static final String[] CLOCK_SIZES={"Маленькие","Средние","Большие","Очень большие"};
+    static final String[] NAMES={"Сбалансированный","Часы","Виджеты","Приложения"};
+    static final String[] CLOCK_SIZES={"Очень маленькие","Маленькие","Средние","Большие","Очень большие"};
     private final LauncherActivity host;
     private final SharedPreferences prefs;
     private String selected="notes";
@@ -21,47 +21,71 @@ final class DesktopLayouts {
         this.host=host;
         prefs=host.getSharedPreferences("unvrsl_dashboard_v1",0);
     }
-    int current(){return Math.max(0,Math.min(NAMES.length-1,prefs.getInt("desktop_layout",0)));}
-    int pageDirection(){
-        if(!prefs.getBoolean("desktop_pages",true))return 0;
-        return prefs.getBoolean("media_first",false)?-1:1;
-    }
-    boolean pageAction(String action){
-        if(host.appearance().active())return false;
-        if(action.equals("desktop:pages")||action.equals("desktop:reverse")){
-            String key=action.equals("desktop:pages")?"desktop_pages":"media_first";
-            prefs.edit().putBoolean(key,!prefs.getBoolean(key,key.equals("desktop_pages"))).apply();
-            return true;
-        }
-        if(!action.equals("desktop:nextPage")||pageDirection()==0)return false;
-        return switchTo(current()==4?Math.max(0,Math.min(3,prefs.getInt("desktop_home",0))):4);
-    }
-    boolean titleEnabled(){return prefs.getBoolean("desktop_dock_title",true);}
-    boolean titleToggle(){prefs.edit().putBoolean("desktop_dock_title",!titleEnabled()).apply();return true;}
+    static int validMode(int mode){return DesktopLayoutPolicy.mode(mode);}
+    int current(){return validMode(host.appearance().integer(true,"desktop_layout",0));}
+    int pageDirection(){return 0;}
+    boolean pageAction(String action){return false;}
+    boolean titleEnabled(){return host.appearance().bool(true,"desktop_dock_title",true);}
+    boolean titleToggle(){host.appearance().put(true,"desktop_dock_title",!titleEnabled());return true;}
     String selected(){return selected;}
     void initialize(){
-        // Upgrades keep the existing Home geometry and clock preferences.
         SharedPreferences launcher=host.getSharedPreferences("unvrsl_altvos_v040",0);
-        if(!prefs.getAll().isEmpty()||launcher.contains("favorites")||launcher.contains("clock"))return;
         AppearancePreview stage=host.appearance();
-        stage.begin();
-        defaults(0);
-        stage.apply();
+        int raw=prefs.getInt("desktop_layout",0);
+        // Code35 could leave Media active with its own hide-all geometry.
+        // Restore the last balanced snapshot without touching other saved
+        // desktops, providers, favourites or wallpapers.
+        if(raw!=validMode(raw)){
+            stage.begin();
+            try{
+                String saved=prefs.getString("desktop_snapshot_0","");
+                if(saved.isEmpty()||!host.dashboard().restoreScene(desktopOnly(new JSONObject(saved))))defaults(0);
+                stage.put(true,"desktop_layout",0);
+                stage.apply();
+            }catch(org.json.JSONException bad){stage.cancel();stage.begin();defaults(0);stage.put(true,"desktop_layout",0);stage.apply();}
+            finally{stage.cancel();}
+        }else if(prefs.getAll().isEmpty()&&!launcher.contains("favorites")&&!launcher.contains("clock")){
+            stage.begin();defaults(0);stage.apply();
+        }
+        // Recover the common Code35 editor regression: ordinary two-card
+        // balanced layout was irreversibly converted into a full-width grid.
+        // Preserve the old custom geometry as a separate fallback. Only a
+        // detected one-row pair is migrated; purposeful multi-row grids stay.
+        if(!prefs.getBoolean("compact_row_repaired_v36",false)){
+            if(current()==0&&host.dashboard().gridPreset()==5){
+                List<String> ids=host.dashboard().visibleIds();
+                Map<String,Integer> cells=DashboardGrid.resolve(ids,host.dashboard().gridCells());
+                if(DesktopLayoutPolicy.stretchedPair(current(),host.dashboard().gridPreset(),ids,cells)){
+                    stage.begin();
+                    stage.put(true,"grid_custom",host.dashboard().layoutSnapshot());
+                    compactRow();
+                    stage.apply();
+                }
+            }
+            prefs.edit().putBoolean("compact_row_repaired_v36",true).apply();
+        }
+    }
+    private void compactRow(){
+        AppearancePreview stage=host.appearance();
+        stage.put(true,"grid_preset",0);
+        stage.put(true,"widget_alignment",1);
+        for(String id:DashboardPolicy.IDS)stage.put(true,"widget_size_"+id,0);
     }
     private void defaults(int target){
         AppearancePreview stage=host.appearance();
-        String order=target==0?"vpn,spotify,rates,notes":target==2?"spotify,vpn,rates,notes,weather":"";
+        String order=target==0?"rates,notes":target==2?"spotify,vpn,rates,notes,weather":"";
         stage.put(true,"order",String.join(",",DashboardPolicy.order(order)));
         for(String id:DashboardPolicy.IDS){
             if(!id.equals("vpn"))stage.put(true,"show_"+id,order.contains(id));
         }
-        stage.put(true,"vpn_placement",target==0||target==2?2:0);
+        stage.put(true,"vpn_placement",target==2?2:0);
         stage.put(true,"center_clock",true);
         stage.put(true,"center_weather",target!=2);
         stage.put(true,"show_clock_date",true);
-        stage.put(true,"clock_position",target>=2?8:0);
-        stage.put(true,"clock_size",target==1?3:target>=2?0:1);
-        stage.put(false,"clock",target!=4);
+        stage.put(true,"clock_position",target>=2?8:target==0?6:0);
+        stage.put(true,"clock_size",target==1?4:target>=2?0:3);
+        stage.put(false,"clock",true);
+        if(target==0)compactRow();
         stage.put(true,"grid_preset",target==2?5:0);
         stage.put(true,"grid_cells",target==2?"spotify=16,vpn=2,rates=3,notes=6,weather=7":"");
     }
@@ -78,15 +102,16 @@ final class DesktopLayouts {
                 String next=prefs.getString("desktop_snapshot_"+target,"");
                 if(next.isEmpty())defaults(target);
                 else if(!host.dashboard().restoreScene(desktopOnly(new JSONObject(next))))return false;
+                stage.put(true,"desktop_layout",target);
                 if(!stage.apply())return false;
-                prefs.edit().putInt("desktop_home",target==4?old:target).putString("desktop_snapshot_"+old,snapshot.toString()).putInt("desktop_layout",target).apply();
+                prefs.edit().putInt("desktop_home",target).putString("desktop_snapshot_"+old,snapshot.toString()).apply();
                 return true;
             }catch(org.json.JSONException malformed){return false;}
             finally{stage.cancel();}
         }
     }
     private static JSONObject desktopOnly(JSONObject snapshot){
-        for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS}){
+        for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS,MotionPolicy.LABELS,MotionPolicy.ZOOM,MotionPolicy.MODE,MotionPolicy.QUALITY,"desktop_layout","desktop_dock_title","glass_material","widget_glass_style","widget_ink_mode","glass","dim"}){
             snapshot.remove(key);
         }
         return snapshot;
@@ -95,31 +120,33 @@ final class DesktopLayouts {
     DeviceSettings.Row[] rows(){
         List<DeviceSettings.Row> rows=new ArrayList<>();
         for(int i=0;i<NAMES.length;i++)rows.add(row(NAMES[i],i==current()?"✓":"","desktop:"+i));
-        rows.add(row(current()==4?"Настройки рекомендаций":"Размер часов",current()==4?"":CLOCK_SIZES[clockSize()],current()==4?"page:widgets-media":"desktop:clockSize"));
+        rows.add(row("Редактировать рабочий стол","","editor:begin"));
+        if(current()==0||current()==2)rows.add(row("Добавить виджет","","editor:add"));
+        rows.add(row("Часы и дата",CLOCK_SIZES[clockSize()],"page:widgets-clock"));
+        rows.add(row("Стекло во всём интерфейсе","","page:widgets-glass"));
         String favorites=host.favoritePackages();
         int pinned=favorites.isEmpty()||favorites.equals("-")?0:favorites.split("\n").length;
         rows.add(row("Избранное",pinned+" / "+CataloguePersistence.CAPACITY,"desktop:favorites"));
-        rows.add(row("Название приложения над доком",titleEnabled()?"Вкл.":"Выкл.","desktop:title"));
-        if(current()!=4)rows.add(row("Редактировать рабочий стол","","editor:begin"));
+        rows.add(row("Название над Dock",titleEnabled()?"Вкл.":"Выкл.","desktop:title"));
         rows.add(row("Настройки Dock","","page:home"));
         rows.add(row("Макеты и сохранённые копии","","page:widgets-layout"));
-        rows.add(row("Листать страницы с края дока",pageDirection()==0?"Выкл.":"Вкл.","desktop:pages"));
-        if(pageDirection()!=0)rows.add(row("Медиатека",pageDirection()==1?"Справа":"Слева","desktop:reverse"));
         return rows.toArray(new DeviceSettings.Row[0]);
     }
-    private int clockSize(){return Math.max(0,Math.min(3,host.dashboard().clockSize()));}
+    private int clockSize(){return Math.max(0,Math.min(4,host.dashboard().clockSize()));}
     boolean clockSize(int direction){
-        host.appearance().put(true,"clock_size",Math.floorMod(clockSize()+(direction<0?-1:1),4));
+        host.appearance().put(true,"clock_size",Math.floorMod(clockSize()+(direction<0?-1:1),CLOCK_SIZES.length));
         return true;
     }
 
     private static DeviceSettings.Row row(String title,String value,String action){return new DeviceSettings.Row(title,value,action);}
     void begin(String id){
-        selected=DashboardPolicy.IDS.contains(id)?id:"clock".equals(id)?"clock":host.dashboard().visibleIds().stream().findFirst().orElse("clock");
+        if("add".equals(id)){
+            selected=DashboardPolicy.IDS.stream().filter(x->!host.dashboard().enabled(x)).findFirst().orElse("clock");
+        }else selected=DashboardPolicy.IDS.contains(id)?id:"clock".equals(id)?"clock":host.dashboard().visibleIds().stream().findFirst().orElse("clock");
         previousCells=null;
     }
     private int[] shapes(){
-        if(selected.equals("vpn"))return new int[]{0};
+        if(selected.equals("vpn")&&host.dashboard().gridActive())return new int[]{0};
         return new int[]{0,1,2};
     }
     DeviceSettings.Row[] editRows(){
@@ -127,18 +154,24 @@ final class DesktopLayouts {
             row("Подтвердить перестановку","","editor:accept"),row("Вернуть позиции","","editor:reject")};
         DashboardWidgets dashboard=host.dashboard();
         List<DeviceSettings.Row> rows=new ArrayList<>();
-        rows.add(row("Элемент",selected.equals("clock")?"Часы":dashboard.label(selected),"editor:select"));
+        rows.add(row("Элемент",selected.equals("clock")?"Часы":dashboard.label(selected)+(dashboard.visibleIds().contains(selected)?" · На экране":" · Не добавлен"),"editor:select"));
         boolean widgets=current()==0||current()==2;
         if(!selected.equals("clock")&&widgets){
             List<String> visible=dashboard.visibleIds();
             if(visible.contains(selected)){
-                int shape=DashboardGrid.kind(dashboard.gridCell(selected));
+                boolean grid=dashboard.gridActive();
+                int shape=grid?DashboardGrid.kind(dashboard.gridCell(selected)):rowShape(dashboard.cardSize(selected));
                 for(int size:shapes())rows.add(row("Размер "+SHAPES[size],shape==size?"✓":"","editor:size:"+size));
-                rows.add(row("Столбец",DashboardGrid.coordinate(dashboard.gridCell(selected)),"editor:x"));
-                rows.add(row("Ряд",DashboardGrid.coordinate(dashboard.gridCell(selected)),"editor:y"));
+                if(grid){
+                    rows.add(row("Столбец",DashboardGrid.coordinate(dashboard.gridCell(selected)),"editor:x"));
+                    rows.add(row("Ряд",DashboardGrid.coordinate(dashboard.gridCell(selected)),"editor:y"));
+                }else {
+                    rows.add(row("Позиция в ряду",(visible.indexOf(selected)+1)+" / "+visible.size(),"editor:x"));
+                }
                 rows.add(row("Убрать виджет","","editor:toggle"));
             }else rows.add(row("Добавить виджет","","editor:toggle"));
         }
+        if(current()==0)rows.add(row("Вернуть компактный ряд","M · Центр","editor:compact"));
         rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"desktop:clockSize"));
         rows.add(row("Дата",dashboard.showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
         rows.add(row("Погода у часов",dashboard.centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
@@ -146,6 +179,9 @@ final class DesktopLayouts {
         rows.add(row("Отмена","","editor:cancel"));
         return rows.toArray(new DeviceSettings.Row[0]);
     }
+    // Balanced row uses independent S/M/L widths, not a full-screen grid.
+    static int rowShape(int size){return DesktopLayoutPolicy.rowShape(size);}
+    static int rowSize(int shape){return DesktopLayoutPolicy.rowSize(shape);}
     boolean edit(String op,int dir){
         AppearancePreview stage=host.appearance();
         synchronized(stage){
@@ -165,12 +201,18 @@ final class DesktopLayouts {
                 selected=ids.get(Math.floorMod(ids.indexOf(selected)+(dir<0?-1:1),ids.size()));
                 return true;
             }
+            if(op.equals("compact")&&current()==0){
+                if(host.dashboard().gridActive())stage.put(true,"grid_custom",host.dashboard().layoutSnapshot());
+                compactRow();
+                return true;
+            }
             if(selected.equals("clock")||current()==1||current()>=3)return false;
             DashboardWidgets widgets=host.dashboard();
             List<String> ids=widgets.visibleIds();
             if(op.equals("toggle")){
                 if(!ids.contains(selected)&&ids.size()>=((current()==2)?5:4))return false;
-                if(current()==2&&selected.equals("weather")){
+                if(selected.equals("weather")){
+                    stage.put(true,"center_weather",false);
                     stage.put(true,"show_weather",!ids.contains("weather"));
                     return true;
                 }
@@ -178,6 +220,16 @@ final class DesktopLayouts {
                 return true;
             }
             if(!ids.contains(selected))return false;
+            if(!widgets.gridActive()){
+                if(op.startsWith("size:")){
+                    int size=Integer.parseInt(op.substring(5));
+                    if(size<0||size>2)return false;
+                    stage.put(true,"widget_size_"+selected,rowSize(size));
+                    return true;
+                }
+                if(op.equals("x"))return widgets.previewWidgetAction("preview:widgetMove:"+selected+":"+(dir<0?-1:1));
+                return false;
+            }
             String raw=widgets.gridCells();
             Map<String,Integer> before=DashboardGrid.resolve(ids,raw);
             int old=before.get(selected);

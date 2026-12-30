@@ -210,7 +210,9 @@ def check_glass_and_news(q):
     settled_home("before-settings-desktop")
     q["desktop_page"]()
     im=frame("settings-desktop-icons",1)
-    check_icon(im,1.88,2,"settings-dock-title-icon")
+    # Title row is now after Editor, Add widget, Clock, Glass and Favorites.
+    # Inspect the actual icon of the sixth settings destination.
+    check_icon(im,1.88,5,"settings-dock-title-icon")
     press("BACK",2,pause=.4)
     seed_widget("notes")
     settled_home("before-settings-wallpaper")

@@ -14,7 +14,7 @@ final class PreviewValues {
     boolean reset(){if(!active)return false;launcher.clear();dashboard.clear();return true;}
     static boolean allowed(boolean dash,String key){
         if(!dash) return MotionPolicy.allowed(key)||java.util.Arrays.asList("glass","zoom","clock","shelf","youtube","navigationSounds","dim").contains(key);
-        if(java.util.Arrays.asList("center_clock","clock_position","clock_style","clock_size","widget_alignment","glass_material","widget_glass_style","widget_ink_mode","center_weather","show_clock_date","order","vpn_placement","note_preview","grid_preset","grid_cells","grid_legacy","grid_custom","grid_slot_1","grid_slot_2","grid_slot_3").contains(key))return true;
+        if(java.util.Arrays.asList("desktop_layout","desktop_dock_title","center_clock","clock_position","clock_style","clock_size","widget_alignment","glass_material","widget_glass_style","widget_ink_mode","center_weather","show_clock_date","order","vpn_placement","note_preview","grid_preset","grid_cells","grid_legacy","grid_custom","grid_slot_1","grid_slot_2","grid_slot_3").contains(key))return true;
         if(DashboardContent.VISUAL_KEYS.contains(key))return true;
         if(key.startsWith("widget_size_"))return DashboardPolicy.canSize(key.substring(12));
         if(key.startsWith("wide_"))return DashboardPolicy.canWide(key.substring(5));

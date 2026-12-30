@@ -19,10 +19,10 @@ component LayoutPreview inherits Rectangle {
         border-radius:self.height/2;background:#ffffffc0;
     }
     for i in [0,1,2,3,4,5,6,7,8,9]: Rectangle {
-        visible:root.mode==0?i<4:root.mode==2?i<5:root.mode==4?i<8:root.mode==3;
-        width:parent.width*(root.mode==2&&i==0?0.34:root.mode==0?0.16:root.mode==3?0.14:root.mode==4?0.17:0.17);
+        visible:root.mode==0?i<2:root.mode==2?i<5:root.mode==3;
+        width:parent.width*(root.mode==2&&i==0?0.34:root.mode==0?0.25:root.mode==3?0.14:root.mode==4?0.17:0.17);
         height:root.u*(root.mode==2&&i==0?0.24:0.10);
-        x:parent.width*(root.mode==0?0.13+0.185*i:root.mode==2?(i==0?0.10:0.48+0.21*mod(i - 1,2)):root.mode==4?0.075+0.22*mod(i,4):0.11+0.16*mod(i,5));
+        x:parent.width*(root.mode==0?0.23+0.29*i:root.mode==2?(i==0?0.10:0.48+0.21*mod(i - 1,2)):root.mode==4?0.075+0.22*mod(i,4):0.11+0.16*mod(i,5));
         y:root.u*(0.23 + (root.mode==2?floor(max(0,i - 1)/2)*0.14:root.mode==3?floor(i/5)*0.13:root.mode==4?floor(i/4)*0.13:0.07));
         border-radius:root.u*0.026;background:#ffffff65;
     }
@@ -70,7 +70,7 @@ export component Preferences inherits Rectangle {
     }
     property <int> list-count:rows.length - (footer?2:0) - compressed;
     property <bool> tabs:section=="launcher-panel"||section=="tv-panel";
-    property <int> offset:desktop ? 5 : 0;
+    property <int> offset:desktop ? 4 : 0;
     property <length> row-height:u*0.51;
     property <length> list-top:u*(desktop?1.88:1.04);
     property <int> max-rows:max(1,floor((self.height - list-top - footer-height - previews-height - size-extra - u*0.16)/row-height));
@@ -78,18 +78,18 @@ export component Preferences inherits Rectangle {
     in property <int> material;
     in property <int> intensity;
     property <color> veil: GlassPalette.tone(material);
-    property <float> density:0.80+GlassPalette.density(material,intensity)*0.20;
-    background:#101723;
-    border-width:max(1px,u*0.009);
-    border-color:#ffffff48;
+    property <float> density:GlassPalette.density(material,intensity);
+    background:root.optical?transparent:#101723;
+    border-width:root.optical?0px:max(1px,u*0.009);
+    border-color:GlassPalette.rim(root.intensity);
     border-radius:u*0.23;
     clip:true;
     if root.optical: Image {
-        source:root.glass;width:parent.width;height:parent.height;image-fit:fill;opacity:0.32;
+        source:root.glass;width:parent.width;height:parent.height;image-fit:fill;opacity:1;
     }
     Rectangle {
         width:parent.width;height:parent.height;
-        background:@linear-gradient(165deg,root.veil.with-alpha(root.density),root.veil.darker(0.35).with-alpha(root.density));
+        background:@linear-gradient(165deg,root.veil.with-alpha(root.density),root.veil.with-alpha(min(0.97,root.density+0.08)));
     }
     if root.tabs: Rectangle {
         x:root.u*0.18;y:root.u*0.18;width:parent.width - root.u*0.36;height:root.u*0.52;
@@ -113,15 +113,15 @@ export component Preferences inherits Rectangle {
     }
     if root.desktop: Rectangle {
         x:root.u*0.20;y:root.u*0.77;width:parent.width - 2*self.x;height:root.u*0.95;
-        for i in [0,1,2,3,4]: LayoutPreview {
+        for i in [0,1,2,3]: LayoutPreview {
             mode:i;u:root.u;current:i==root.selected;checked:i<root.rows.length && root.rows[i].value=="✓";
-            width:(parent.width - root.u*0.32)/5;height:root.u*0.66;
+            width:(parent.width - root.u*0.24)/4;height:root.u*0.66;
             x:i*(self.width + root.u*0.08);y:0px;
             TouchArea {clicked=>{root.choose(i);}}
         }
         Text {
             x:0px;y:root.u*0.68;width:parent.width;height:root.u*0.26;
-            text:root.rows.length>=5?root.rows[root.selected>=0&&root.selected<5?root.selected:clamp(root.active-desktop,0,4)].label:"";
+            text:root.rows.length>=4?root.rows[root.selected>=0&&root.selected<4?root.selected:clamp(root.active-desktop,0,3)].label:"";
             font-size:root.u*0.19;color:#ffffffda;horizontal-alignment:center;vertical-alignment:center;
         }
     }
@@ -132,9 +132,9 @@ export component Preferences inherits Rectangle {
         clip:true;
         if root.launcher && root.first==0: Rectangle {
             x:root.u*0.06;y:root.u*0.55;width:parent.width - root.u*0.12;height:root.u*0.70;
-            for i in [0,1,2,3,4]: LayoutPreview {
+            for i in [0,1,2,3]: LayoutPreview {
                 u:root.u;mode:i;current:false;checked:root.active-desktop==i;
-                width:(parent.width - root.u*0.32)/5;height:root.u*0.65;
+                width:(parent.width - root.u*0.24)/4;height:root.u*0.65;
                 x:i*(self.width + root.u*0.08);
                 TouchArea {clicked=>{root.choose(0);}}
             }
@@ -154,7 +154,7 @@ export component Preferences inherits Rectangle {
             border-width:focused?max(1px,root.u*0.014):1px;
             border-color:focused?white:#ffffff12;
             border-radius:root.u*0.09;
-            background:focused?(root.pressed?#ffffff42:#ffffff24):row.action==""?transparent:#ffffff06;
+            background:focused?(root.pressed?#ffffff42:#ffffff30):root.veil.darker(0.42).with-alpha(row.action==""?0.31:0.24);
             property <bool> checked:(row.action=="wall:baikal" && row.value=="Выбрано") || row.value=="✓";
             property <bool> chevron:!self.checked && row.value=="" && row.action!="";
             property <int> symbol:
@@ -166,7 +166,7 @@ export component Preferences inherits Rectangle {
                 :row.action=="page:phone" ? 5
                 :row.action=="wall:pick" ? 6
                 :row.action=="page:desks" || row.action=="page:widgets-calendar" ? 7
-                :row.action=="page:widgets-layout" || row.action=="widget:gridPreset" || row.action=="editor:begin" ? 8
+                :row.action=="page:widgets-layout" || row.action=="widget:gridPreset" || row.action=="editor:begin" || row.action=="editor:add" || row.action=="editor:compact" ? 8
                 :row.action=="page:widgets-weather" || row.action=="widget:clockWeather" ? 9
                 :row.action=="page:widgets-notes" ? 10
                 :row.action=="page:widgets-rates" ? 11

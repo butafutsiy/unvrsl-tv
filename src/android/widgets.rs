@@ -70,8 +70,8 @@ impl Android {
             ui.set_clock_minutes(values[13].clamp(0,719));
             ui.set_saver_mode(values[14].clamp(0,4));
             ui.set_idle_limit(values[15].clamp(1,15)*12);
-            ui.set_page_direction(values[19].clamp(-1,1));
-            ui.set_desktop_layout(values[16].clamp(0,4));
+            ui.set_page_direction(0);
+            ui.set_desktop_layout(if (0..=3).contains(&values[16]) {values[16]} else {0});
             ui.set_desktop_dock_title(values[17]!=0);
             let position=values[4].clamp(0,10);
             ui.set_dashboard_clock_position(position);
