@@ -1,0 +1,67 @@
+name: Extract exact code37 QA evidence (read only)
+on:
+  push:
+    branches: [qa/code37-exact-native-evidence]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extract:
+    strategy:
+      matrix:
+        include:
+          - mode: es2-request
+            id: '18262946958'
+            digest: '2ee6242298a720682b0d633967111a622ffec724bbbb32c105811b33758cf3ed'
+          - mode: normal
+            id: '18262911242'
+            digest: 'c24b95bcc62bdd5d15daf2332208f1858cfd5d36396660cd42189a641f9a29c5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and verify exact original native archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ matrix.id }}
+          DIGEST: ${{ matrix.digest }}
+        run: |
+          set -euo pipefail
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/butafutsiy/unvrsl-tv/actions/artifacts/${ARTIFACT_ID}/zip" -o native.zip
+          echo "$DIGEST  native.zip" | sha256sum --strict -c -
+      - name: Preserve verified raw screenshots and metrics
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile,pathlib,hashlib,json,re,statistics
+          z=zipfile.ZipFile('native.zip'); out=pathlib.Path('compact'); out.mkdir()
+          by={pathlib.PurePosixPath(n).name:n for n in z.namelist() if not n.endswith('/')}
+          req=['evidence.json','37-glass-all-style-intensities.json','37-settings-flow.json','37-banner-pixel-clip.json','exact-copy-roundtrip.json']
+          for n in req: assert n in by, n
+          evidence=json.loads(z.read(by['evidence.json']))
+          assert evidence['apk']=='7da5ecc4c133ff4de70a5ed8c487e1819ddccb3d7d59dde88db954b0da8c42a1',evidence
+          for n in by:
+              chosen=(n.endswith('.json') or re.fullmatch(r'37-glass-[0-3]-[0-2]-1920x1080-settings\.png',n) or
+                      re.fullmatch(r'37-glass-[0-3]-2-1920x1080-home\.png',n) or
+                      re.fullmatch(r'37-banner-(apps-dock|library)-(1280x720|1920x1080)\.png',n) or
+                      n in ('37-baikal-bare-1920x1080.png','37-settings-flow-master-off.png','37-settings-flow-master-restored.png','37-settings-flow-restarted.png','37-settings-flow-editor-back-reenter.png','37-settings-flow-glass-back-reenter.png','copy-after-same-bg-1920x1080.png','layout-3-1920x1080.png','balanced-S-draft.png','36-before-upgrade.png','37-after-upgrade.png'))
+              if chosen:(out/n).write_bytes(z.read(by[n]))
+          for n in [f'37-glass-{i}-{j}-1920x1080-settings.png' for i in range(4) for j in range(3)]+['37-banner-apps-dock-1920x1080.png','37-banner-library-1920x1080.png']:
+              assert (out/n).exists(), n
+          glass=json.loads((out/'37-glass-all-style-intensities.json').read_text())
+          for size,vals in glass.items():
+              assert len(vals)==12,(size,len(vals))
+              r=[region['medianAbsMaxRGB'] for item in vals.values() for region in item['regions'].values()]
+              edge=[p['medianResidualRGB'] for item in vals.values() for profile in item['topEdgeProfiles'].values() for p in profile[2:]]
+              hides=[h for item in vals.values() for k,h in item.get('underlayIsolation',{}).items() if k.startswith('hidden')]
+              print(size, 'max median local RGB residual',max(r),'max cross surface spread',max(i['maxSignedResidualSpreadRGB'] for i in vals.values()),'max predicted rim residual',max(edge),'max hidden UI p99',max(h['p99'] for h in hides))
+          print('PSS',evidence['pss_kib'])
+          print('Settings flow',json.loads((out/'37-settings-flow.json').read_text())['navigationAndRestart'])
+          print('Banner pixel evidence', (out/'37-banner-pixel-clip.json').read_text())
+          print('Copy evidence', (out/'exact-copy-roundtrip.json').read_text())
+          (out/'RAW_SHA256SUMS.txt').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in sorted(out.iterdir())))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: code37-compact-exact-${{ matrix.mode }}
+          path: compact/
+          retention-days: 7
