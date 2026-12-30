@@ -32,4 +32,6 @@ assert dashboard.count('row("Интенсивность стекла",GLASS_STYL
 assert 'row("Стекло интерфейса",host.appearance().bool(false,"glass",true)' in dashboard
 assert 'if let Some(page)=self.settings.stack.last_mut(){page.selected=index;}' in (root/"src/android/settings.rs").read_text()
 assert 'glass-enabled:root.enable-glass' in launcher
+settings=(root/"ui/settings.slint").read_text()
+assert "Влево и вправо: изменить значение" in settings and "← →" not in settings
 print("Shared optical shader, stable physical rim, opacity masking, cached material updates and contained app artwork source contracts passed.")

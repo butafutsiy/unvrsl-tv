@@ -97,6 +97,11 @@ def _glass_page(q,tag,res):
     text=q["ocr_img"](header.resize((header.width*2,header.height*2)),tag+"-labels",lang="rus",psm="11")
     _require(q,"стекл" in text and ("стиль" in text or "интенсивность" in text),
              f"Glass Preferences not visible: {text}")
+    if tag.startswith("37-glass-0-0-") or tag.startswith("37-settings-flow-initial") or tag.startswith("37-settings-flow-restarted"):
+        footer=im.crop((round(w*10.25/16),round(h*5.40/9),round(w*15.52/16),round(h*6.05/9)))
+        words=q["ocr_img"](footer.resize((footer.width*3,footer.height*3)),tag+"-help-footer",lang="rus",psm="11")
+        _require(q,"влево" in words and "вправо" in words and "значени" in words,
+                 f"Expected actual readable glass help text (no unavailable glyphs): {words}")
     return im
 
 def _pct(xs,p):
