@@ -231,7 +231,12 @@ export component Dashboard inherits Rectangle {
         property <length> footer-y:self.strip ? self.height*0.805 : self.rich ? self.height - root.u*0.39 : root.u*1.20*copy-scale;
         property <float> note-scale:card.note-size==1?0.83:card.note-size==2?1.18:1;
         property <bool> optical: root.glass-enabled && i<root.glass.length && root.glass[i].width>0;
-        // A rounded neutral backing remains visible when the optical crop is unavailable.
+        // The original mask remains behind the optical crop on the classic layout.
+        // Never derive this backing from the currently focused app.
+        if !root.grid-active: Image {
+            source:root.masks[4];width:parent.width;height:parent.height;image-fit:fill;
+            colorize:parent.local-dark?#f1f7ff24:#13243924;
+        }
         if self.optical: Image {source:root.glass[i];width:parent.width;height:parent.height;image-fit:fill;}
         Rectangle {
             border-radius:root.u*(root.grid-active?0.26:0.31);
