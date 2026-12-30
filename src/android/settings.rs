@@ -244,7 +244,10 @@ impl State {
             return;
         }
         if row.action=="editor:begin" || row.action=="editor:add" {
-            if direction==0 {self.open_desktop_editor(ui,if row.action=="editor:add" {"add"}else{""});}
+            if direction==0 {
+                if let Some(page)=self.settings.stack.last_mut(){page.selected=index;}
+                self.open_desktop_editor(ui,if row.action=="editor:add" {"add"}else{""});
+            }
             return;
         }
         // A horizontal gesture can adjust a control or navigate, never confirm an action.

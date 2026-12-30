@@ -305,7 +305,7 @@ final class DashboardWidgets {
         }
     }
     int widgetAlignment(){return DashboardPolicy.alignment(host.appearance().integer(true,"widget_alignment",1));}
-    private static final String[] MATERIALS={"Как в доке","Матовое","Графит","Кристалл"};
+    private static final String[] MATERIALS={"Классическое","Матовое","Графит","Кристалл"};
     int glassMaterial(){return Math.floorMod(host.appearance().integer(true,"glass_material",0),MATERIALS.length);}
     int widgetGlassStyle(){return DashboardPolicy.glassStyle(host.appearance().integer(true,"widget_glass_style",0));}
     int cardSize(String id){
@@ -997,6 +997,7 @@ final class DashboardWidgets {
         }else if(page.equals("widgets-glass")){
             rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
             rows.add(row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
+            rows.add(row("Стекло интерфейса",host.appearance().bool(false,"glass",true)?"Вкл.":"Выкл.","toggle:glass"));
         }else if(page.equals("widgets")){
             rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
             rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
@@ -1005,8 +1006,7 @@ final class DashboardWidgets {
             for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
             rows.add(row("Порядок карточек",visibleIds().size()+" / 4","page:widgets-order"));
             rows.add(row("Выравнивание виджетов",WIDGET_ALIGNMENT[widgetAlignment()],"widget:align"));
-            rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
-            rows.add(row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
+            rows.add(row("Стекло во всём интерфейсе","","page:widgets-glass"));
             rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
             rows.add(row("Дата рядом с часами",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
             rows.add(row("Расположение и размеры виджетов",gridPresetLabel(),"page:widgets-layout"));

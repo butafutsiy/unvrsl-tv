@@ -32,6 +32,7 @@ export component Controls inherits Rectangle {
     in property <[image]> masks;
     in property <[Lens]> lenses;
     in property <bool> optics;
+    in property <bool> glass-enabled:true;
     in property <bool> compact;
     in property <int> selected;
     in property <string> clock;
@@ -70,10 +71,10 @@ export component Controls inherits Rectangle {
         width:root.u*lens.w*scale;
         height:root.u*lens.h*scale;
         border-radius:self.height/2;
-        property <float> alpha:root.density+(root.optics?0:0.11);
+        property <float> alpha:root.glass-enabled?root.density+(root.optics?0:0.11):0.94;
         background:root.optics?transparent:root.veil.with-alpha(alpha);
         if current: Rectangle {border-radius:parent.border-radius;background:#ffffff16;}
-        if current && root.optics: Rectangle {width:root.u*0.40;height:root.u*0.028;x:(parent.width-self.width)/2;y:parent.height-root.u*0.055;border-radius:self.height/2;background:#f8fbff;}
+        if current && root.optics: Rectangle {width:root.u*0.40;height:root.u*0.028;x:(parent.width - self.width)/2;y:parent.height - root.u*0.055;border-radius:self.height/2;background:#f8fbff;}
         border-width:root.optics?0px:current?max(1.5px,root.u*0.019):max(1px,root.u*0.009);
         border-color:current?#ffffffcb:GlassPalette.rim(root.intensity);
         property <string> label: id==4 ? "Wi-Fi" : id==5 ? "VPN" : id==8 ? "Bluetooth" : id==10 ? "HDMI" : id==11 ? "Настройки телевизора" : "Настройки лаунчера";

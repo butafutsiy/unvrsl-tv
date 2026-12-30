@@ -175,7 +175,7 @@ def _delta_rect(a,b,rect):
     u=a.height/9
     r=tuple(round(n*u) for n in rect)
     diffs=[max(abs(v-w) for v,w in zip(x,y)) for x,y in zip(a.crop(r).getdata(),b.crop(r).getdata())]
-    return {"p99":_pct(diffs,.99),"countAbove8":sum(x>8 for x in diffs),"max":max(diffs),"pixels":len(diffs)}
+    return {"p99":_pct(diffs,.99),"meanAbsMaxRGB":round(statistics.mean(diffs),3),"countAbove8":sum(x>8 for x in diffs),"max":max(diffs),"pixels":len(diffs)}
 
 def verify_glass(q):
     f=Fixture(q); results={}
@@ -209,11 +209,11 @@ def verify_glass(q):
                     # [11.77,15.25], widget top 3.55, dock top 6.35.
                     # Predesignated unlettered strips >.18u from each edge.
                     # For a widget, use the right half of Rates card (uncovered
-                    # home) and for the pane the empty field below its two rows.
+                    # home) and for the pane the empty field below its rows and above help footer.
                     patches={
                         "dock":_samples(pane,bare,(6.4,6.56,9.6,6.655),material,intensity),
                         "widget":_samples(home,bare,(10.15,3.98,11.31,4.87),material,intensity),
-                        "settings":_samples(pane,bare,(10.55,2.60,15.16,5.85),material,intensity),
+                        "settings":_samples(pane,bare,(10.55,3.10,15.16,5.15),material,intensity),
                     }
                     worst=max(p["medianAbsMaxRGB"] for p in patches.values())
                     med=tuple(p["signedMedianResidualRGB"] for p in patches.values())
@@ -265,6 +265,104 @@ def verify_glass(q):
         (Path(q["OUT"])/"37-glass-all-style-intensities.json").write_text(json.dumps(results,indent=2))
     finally:
         _size(q,1280,720); f.restore()
+
+def verify_settings_flow(q):
+    """Real D-pad appearance changes and exact focus return on Preferences."""
+    f=Fixture(q); results={}; out=Path(q["OUT"])
+    res=(1280,720)
+    try:
+        _size(q,*res)
+        original=ET.fromstring(f.original[f.launcher])
+        favorites=next((x.text for x in original if x.get("name")=="favorites"),"") or ""
+        _require(q,len(favorites.splitlines())==2,"Settings gate expects exact two-item migration Dock")
+        dash,launcher=_profile(favorites=favorites)
+        # Place a short note left of the pane (rates remain on the right).
+        # The unlettered part of this real visible note remains simultaneously
+        # measurable with Dock and settings even while Preferences is open.
+        dash.update({"order":"notes,rates","note":"QA","glass_material":0,"widget_glass_style":0})
+        f.apply(dash=dash,launcher=launcher)
+        bare=Image.open(out/"37-baikal-bare-1280x720.png").convert("RGB")
+        first=_glass_page(q,"37-settings-flow-initial",res)
+        regions={"dock":(6.4,6.56,9.6,6.655),"widget":(9.38,4.05,9.91,4.86),
+                 "settings":(10.55,3.10,15.16,5.15)}
+        def state(style,intensity,enabled):
+            d=q["read_prefs"](q["DASH"]); l=q["read_prefs"](q["LAUNCHER"])
+            actual=(int(d.get("glass_material","0")),int(d.get("widget_glass_style","0")),l.get("glass","true"))
+            expected=(style,intensity,str(enabled).lower())
+            _require(q,actual==expected,f"Unexpected actual preference values: {actual} vs {expected}")
+        def check(tag,style,intensity,prev=None,enabled=True,expect_change=True,compare=True):
+            state(style,intensity,enabled)
+            im=q["frame"]("37-settings-flow-"+tag,1.3,res)
+            evidence={"style":style,"intensity":intensity,"enabled":enabled}
+            if enabled:
+                evidence["regions"]={k:_samples(im,bare,r,style,intensity) for k,r in regions.items()}
+            if prev is not None and compare:
+                evidence["changedPixels"]={k:_delta_rect(prev,im,r) for k,r in regions.items()}
+            results[tag]=evidence
+            (out/"37-settings-flow.json").write_text(json.dumps(results,indent=2))
+            if enabled:
+                _require(q,max(r["medianAbsMaxRGB"] for r in evidence["regions"].values())<=18,
+                         f"{tag}: live material not updated across all 3 surfaces: {evidence}")
+            if prev is not None and compare:
+                for k,v in evidence["changedPixels"].items():
+                    if expect_change:
+                        _require(q,v["countAbove8"]>max(12,v["pixels"]*.035),f"{tag}: stale {k} after native setting change: {v}")
+                    else:
+                        # Intensity may shift dark artwork only a few RGB levels:
+                        # compare actual same-region pixels, not a >8 cutoff.
+                        _require(q,v["meanAbsMaxRGB"]>=1.0,f"{tag}: no visible {k} change after native setting action: {v}")
+            return im
+        state(0,0,True)
+        q["press"]("DPAD_RIGHT")
+        current=check("style-right",1,0,first)
+        q["press"]("DPAD_LEFT")
+        current=check("style-left",0,0,current)
+        q["press"]("DPAD_CENTER")
+        current=check("style-ok",1,0,current)
+        q["press"]("DPAD_DOWN")
+        q["press"]("DPAD_RIGHT")
+        current=check("intensity-right",1,1,current,expect_change=False)
+        q["press"]("DPAD_LEFT")
+        current=check("intensity-left",1,0,current,expect_change=False)
+        q["press"]("DPAD_CENTER")
+        current=check("intensity-ok",1,1,current,expect_change=False)
+        q["press"]("DPAD_DOWN")
+        q["press"]("DPAD_CENTER")
+        off=check("master-off",1,1,current,False,expect_change=False)
+        q["press"]("DPAD_CENTER")
+        current=check("master-restored",1,1,off,True,expect_change=False)
+        # Restore focus when leaving the actual Glass child: OK must re-open
+        # Glass rather than mutating a layout tab or opening a different row.
+        q["press"]("BACK")
+        q["press"]("DPAD_CENTER")
+        text=q["snap_ocr"]("37-settings-flow-glass-back-reenter",1,res)
+        _require(q,"стекл" in text and ("стиль" in text or "интенсивность" in text),
+                 f"Back lost selected Glass parent row: {text}")
+        state(1,1,True)
+        q["press"]("BACK")
+        q["press"]("DPAD_UP",3,pause=.25)
+        q["press"]("DPAD_CENTER")
+        text=q["snap_ocr"]("37-settings-flow-editor-first",1,res)
+        _require(q,"сохранить" in text or "редактирован" in text,f"Editor row inaccessible: {text}")
+        q["press"]("BACK")
+        q["press"]("DPAD_CENTER")
+        text=q["snap_ocr"]("37-settings-flow-editor-back-reenter",1,res)
+        _require(q,"сохранить" in text or "редактирован" in text,f"Back lost selected Editor parent row: {text}")
+        state(1,1,True)
+        _require(q,q["read_prefs"](q["DASH"]).get("desktop_layout")=="0","Back/OK unexpectedly switched desktop")
+        q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
+        state(1,1,True)
+        restarted=_glass_page(q,"37-settings-flow-restarted",res)
+        check("restart-persisted",1,1,compare=False)
+        prefs=q["read_prefs"](q["DASH"]); lp=q["read_prefs"](q["LAUNCHER"])
+        _require(q,prefs.get("note")=="QA" and lp.get("favorites")==favorites and lp.get("baikal")=="true",
+                 "Changing appearance modified unrelated note, favorites or wallpaper")
+        results["navigationAndRestart"]={"glassRowFocusRestored":True,"editorRowFocusRestored":True,
+                                           "styleIntensityPersisted":True,"masterPreserved":True,
+                                           "unrelatedDataPreserved":True}
+        (out/"37-settings-flow.json").write_text(json.dumps(results,indent=2))
+    finally:
+        _size(q,*res);f.restore()
 
 def _mk_fixture(q,folder,package,w,h):
     # Fully synthetic TV banners with a deliberate bright colour in each

@@ -801,8 +801,9 @@ def main():
     req(APK.is_file(), "Missing signed candidate")
     migration()
     choose_wallpaper()
-    from qa_code37_visual import verify_glass, verify_banners
+    from qa_code37_visual import verify_glass, verify_banners, verify_settings_flow
     verify_glass(globals())
+    verify_settings_flow(globals())
     shell("am","force-stop",PKG)
     launch()
     time.sleep(3)

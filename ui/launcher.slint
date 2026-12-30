@@ -127,7 +127,7 @@ component Tile inherits Rectangle {
                 source:root.app.icon;image-fit:contain;
                 width:root.app.banner?parent.width:parent.height*0.56;
                 height:root.app.banner?parent.height:self.width;
-                x:(parent.width-self.width)/2;y:root.app.banner?0px:parent.height*0.10;
+                x:(parent.width - self.width)/2;y:root.app.banner?0px:parent.height*0.10;
             }
         }
         if root.style-id==0 && !root.app.banner && !root.app.settings && !root.app.vpn: Text {
@@ -1252,6 +1252,7 @@ export component Launcher inherits Window {
         source: root.enable-glass && root.glass-ready ? root.glass
             : root.enable-glass && root.es2-dock.width>0 ? root.es2-dock : @image-url("dock.png");
         image-fit: fill;
+        opacity:root.enable-glass?1:0;
         visible:(!root.full-clock-visible || root.settings-title!="") && !root.render-library && root.favorite-count>0;
         width: 340*root.dock-pixel + (max(1,root.favorite-count) - 1)*root.step;
         height: 230 * root.dock-pixel;
@@ -1264,7 +1265,7 @@ export component Launcher inherits Window {
         border-radius:self.height*0.292;
         property <color> veil:GlassPalette.tone(root.glass-material);
         property <float> density:GlassPalette.density(root.glass-material,root.dashboard-glass-style);
-        background:veil.with-alpha(density);
+        background:veil.with-alpha(root.enable-glass?density:0.94);
         border-width:0px;
     }
     if root.can-turn: Rectangle {
@@ -1460,11 +1461,11 @@ export component Launcher inherits Window {
         // Keep a visible native focus pill even if a borrowed optical
         // texture is unavailable or transparent on this GPU.
         property <bool> highlighted:root.render-profile && !root.vpn-top-selected;
-        background:GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style));
-        border-width:highlighted?1.5px:root.optics-ready ? 0px : root.unit*0.009;
+        background:GlassPalette.tone(root.glass-material).with-alpha(root.enable-glass?GlassPalette.density(root.glass-material,root.dashboard-glass-style):0.94);
+        border-width:highlighted?1.5px:root.optics-ready && root.enable-glass ? 0px : root.unit*0.009;
         border-color:highlighted?#ffffffce:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
-        if root.optics-ready && (!root.render-profile || root.vpn-top-selected): Image {
+        if root.enable-glass && root.optics-ready && (!root.render-profile || root.vpn-top-selected): Image {
             source:root.clock-glass;width:parent.width;height:parent.height;image-fit:fill;
         }
         if root.top-right-clock && root.dashboard-clock-style==9: Dial {
@@ -1497,7 +1498,7 @@ export component Launcher inherits Window {
         property <[string]> titles:["","","Профиль","Питание","Wi-Fi","Не беспокоить","Аудио","Таймер сна","Пульты и геймпады","Доступность",root.optics-ready ? "HDMI" : "Защита и ограничения","Поиск"];
         background:root.optics-ready ? transparent : @linear-gradient(90deg, #0002, #0009);
         TouchArea {clicked=>{root.quick=-1;root.dismiss();}}
-        if root.panel-ready: Image {
+        if root.enable-glass && root.panel-ready: Image {
             source:root.panel-glass;x:root.width - self.width;y:0px;
             width:root.unit*5.6;height:root.unit*6.4;image-fit:fill;
         }
@@ -1513,10 +1514,10 @@ export component Launcher inherits Window {
             visible:i<root.quick-count;
             x:root.width - (5.6 - r.x)*root.unit; y:r.y*root.unit;
             width:r.w*root.unit;height:r.h*root.unit;border-radius:self.height/2;
-            border-width:root.panel-ready?0px:current?max(1.5px,root.unit*0.019):1px;border-color:current?#ffffffce:GlassPalette.rim(root.dashboard-glass-style);
-            background:root.panel-ready?transparent:GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style)+0.11);
+            border-width:root.panel-ready&&root.enable-glass?0px:current?max(1.5px,root.unit*0.019):1px;border-color:current?#ffffffce:GlassPalette.rim(root.dashboard-glass-style);
+            background:root.panel-ready&&root.enable-glass?transparent:GlassPalette.tone(root.glass-material).with-alpha(root.enable-glass?GlassPalette.density(root.glass-material,root.dashboard-glass-style)+0.11:0.94);
             if current: Rectangle {border-radius:parent.border-radius;background:#ffffff14;}
-            if current && root.panel-ready: Rectangle {x:root.unit*0.10;y:(parent.height-self.height)/2;width:root.unit*0.028;height:root.unit*0.22;border-radius:self.width/2;background:#f8fbff;}
+            if current && root.panel-ready && root.enable-glass: Rectangle {x:root.unit*0.10;y:(parent.height - self.height)/2;width:root.unit*0.028;height:root.unit*0.22;border-radius:self.width/2;background:#f8fbff;}
             property <color> ink:white;
             Text {text:root.quick-rows[parent.idx].label; x:root.unit*0.20;
                 width:parent.width - root.unit*0.4 - val.width - parent.icon-space;
@@ -1564,7 +1565,7 @@ export component Launcher inherits Window {
                 // allocating a second glass texture during startup.
                 opacity:root.priming ? 1 / 65536 : root.opened;
                 cache-rendering-hint:root.priming || (root.opened>0 && root.opened<1);
-                if root.panel-ready: Image {
+                if root.enable-glass && root.panel-ready: Image {
                     source:root.priming ? root.clock-glass : root.panel-glass;
                     width:parent.width;height:parent.height;image-fit:fill;
                 }
@@ -1573,7 +1574,7 @@ export component Launcher inherits Window {
                     masks:root.masks;today:root.today;parental:root.parental;
                     u:root.unit;clock:root.clock;network:root.network;vpn-status:root.vpn-status;
                     selected:root.optics-ready ? root.last-panel : root.sheet-focus;
-                    material:root.glass-material;intensity:root.dashboard-glass-style;compact:root.optics-ready;optics:root.panel-ready;lenses:root.lenses;tint:root.tint;
+                    material:root.glass-material;intensity:root.dashboard-glass-style;compact:root.optics-ready;optics:root.panel-ready && root.enable-glass;glass-enabled:root.enable-glass;lenses:root.lenses;tint:root.tint;
                     header-dark-ink:root.custom-wall && root.clock-dark-ink;
                     choose(i)=>{root.control(i);}
                 }

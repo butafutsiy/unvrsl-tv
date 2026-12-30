@@ -372,9 +372,8 @@ final class DeviceSettings {
                 if (!wall.baikal() && (!wall.local() || wall.value("count") > 1)) add("Следующие обои", "", "wall:next");
                 break;
             case "look":
-                page("Стекло", "widgets-glass");
+                page("Стекло во всём интерфейсе", "widgets-glass");
                 page("Обои", "wall");
-                toggle("Стеклянный Dock", "glass");
                 break;
             case "media":
                 Display.Mode mode = host.getWindowManager().getDefaultDisplay().getMode();

@@ -248,6 +248,18 @@ export component Preferences inherits Rectangle {
         }
     }
 
+    if root.section=="widgets-glass": Rectangle {
+        x:root.u*0.23;y:parent.height - root.u*0.71;width:parent.width - 2*self.x;height:root.u*0.53;
+        Text {text:"← →  Изменить стиль или интенсивность";width:parent.width;height:root.u*0.26;
+            color:#ffffffdb;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}
+        Text {text:"Dock, виджеты и настройки меняются сразу";y:root.u*0.28;width:parent.width;height:root.u*0.25;
+            color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}
+    }
+    if root.section=="widgets-layout": Text {
+        x:root.u*0.23;y:parent.height - root.u*0.40;width:parent.width - 2*self.x;height:root.u*0.24;
+        text:"Копии меняют оформление, а не содержимое";color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;
+    }
+
     if root.footer: Rectangle {
         x:root.u*0.17;y:parent.height - root.footer-height;
         width:parent.width - root.u*0.34;height:root.footer-height;

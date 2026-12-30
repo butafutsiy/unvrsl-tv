@@ -242,7 +242,7 @@ export component Dashboard inherits Rectangle {
             border-width:parent.optical||parent.current?0px:max(1px,root.u*0.008);
             border-color:GlassPalette.rim(root.glass-style);
             property <color> veil:!root.auto-ink&&parent.local-dark?#f1f7ff:GlassPalette.tone(root.material);
-            property <float> alpha:GlassPalette.density(root.material,root.glass-style)+(parent.optical?0:0.11);
+            property <float> alpha:root.glass-enabled?GlassPalette.density(root.material,root.glass-style)+(parent.optical?0:0.11):0.94;
             background:veil.with-alpha(alpha);
         }
         // All widget types share the same adaptive material, including
@@ -401,7 +401,7 @@ export component Dashboard inherits Rectangle {
         if self.current: Rectangle {
             // Focus is a single luminous tab, not another contour around the glass.
             width:root.u*0.50;height:root.u*0.035;
-            x:(parent.width-self.width)/2;y:parent.height-root.u*0.055;
+            x:(parent.width - self.width)/2;y:parent.height - root.u*0.055;
             border-radius:self.height/2;background:#f8fbff;
         }
         TouchArea {clicked => { root.choose(i); }}

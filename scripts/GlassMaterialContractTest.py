@@ -26,4 +26,10 @@ assert 'root.app.banner ? cover : contain' not in launcher
 java=(root/"app/src/main/java/com/altvos/LauncherActivity.java").read_text()
 assert "Math.min((float)width/intrinsicW,(float)height/intrinsicH)" in java
 assert "width - size * 2" not in java
+dashboard=(root/"app/src/main/java/com/altvos/DashboardWidgets.java").read_text()
+assert dashboard.count('row("Стиль стекла",MATERIALS[glassMaterial()]')==1
+assert dashboard.count('row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()]')==1
+assert 'row("Стекло интерфейса",host.appearance().bool(false,"glass",true)' in dashboard
+assert 'if let Some(page)=self.settings.stack.last_mut(){page.selected=index;}' in (root/"src/android/settings.rs").read_text()
+assert 'glass-enabled:root.enable-glass' in launcher
 print("Shared optical shader, stable physical rim, opacity masking, cached material updates and contained app artwork source contracts passed.")
