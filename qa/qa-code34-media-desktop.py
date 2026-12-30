@@ -94,7 +94,7 @@ def inspect_media(w,h):
                 title=crop.convert("L").resize((510,60)).point(lambda v: 0 if v>140 else 255)
                 parts.append(ocr_img(title,tag+suffix+str(col),lang="eng",psm="7"))
             return " ".join(" ".join(parts).split()).lower()
-        yt_text=captions(youtube,"-youtube")
+        yt_text=re.sub(r"\byou\s+tube\b","youtube",captions(youtube,"-youtube"))
         vk_text=captions(vk,"-vk")
         art=[colors(youtube),colors(vk)]
         if all(word in found for found,word in ((yt_text,'qa youtube one'),(yt_text,'qa youtube two'),
