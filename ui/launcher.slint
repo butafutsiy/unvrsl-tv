@@ -1,3 +1,4 @@
+import {GlassPalette} from "glass-palette.slint";
 import {Dashboard, DashboardCard} from "widgets.slint";
 import {MediaDesktop, MediaEntry} from "media-desktop.slint";
 export {MediaEntry}
@@ -1262,6 +1263,14 @@ export component Launcher inherits Window {
         y: root.render-library || root.favorite-count==0 ? root.height*2
             : root.grid-top + root.lift - (self.height - root.tile-height) / 2;
     }
+    if dock.visible: Rectangle {
+        x:dock.x;y:dock.y;width:dock.width;height:dock.height;
+        border-radius:min(self.height*0.24,root.unit*0.32);
+        property <color> veil:GlassPalette.tone(root.glass-material);
+        property <float> density:GlassPalette.density(root.glass-material,root.dashboard-glass-style);
+        background:@linear-gradient(160deg,veil.mix(white,0.10).with-alpha(density*0.68),veil.with-alpha(density*0.83));
+        border-width:1px;border-color:#ffffff30;
+    }
     if root.can-turn: Rectangle {
         width:root.unit*0.68;height:root.unit*0.21;x:(parent.width - self.width)/2;y:dock.y - root.unit*0.32;
         background:#0b1b3077;border-radius:self.height/2;
@@ -1278,7 +1287,7 @@ export component Launcher inherits Window {
         x:root.unit*0.75+root.page-offset;y:root.unit*0.82;width:root.width - root.unit*1.50;
         height:min(root.unit*4.69,max(root.unit*3.8,dock.y - root.unit*0.9 - self.y));
         u:root.unit;entries:root.media-entries;selected:root.media-navigation?root.media-index:-1;
-        material:root.glass-material;
+        material:root.glass-material;intensity:root.dashboard-glass-style;
         choose(i)=>{if root.media-navigation && root.media-action-at(i)!="" {root.media-index=i;root.media-action(root.media-action-at(i));}}
     }
     if root.desktop-layout==3 && !root.render-library && !root.expanded && root.panel<0 && root.setup-page<0: Rectangle {
@@ -1455,7 +1464,7 @@ export component Launcher inherits Window {
         // Keep a visible native focus pill even if a borrowed optical
         // texture is unavailable or transparent on this GPU.
         property <bool> highlighted:root.render-profile && !root.vpn-top-selected;
-        background:highlighted ? #243d54aa : root.optics-ready ? transparent : #192737b8;
+        background:GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style));
         border-width:highlighted?1.5px:root.optics-ready ? 0px : root.unit*0.009;
         border-color:highlighted?#ffffffce:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
@@ -1509,7 +1518,8 @@ export component Launcher inherits Window {
             x:root.width - (5.6 - r.x)*root.unit; y:r.y*root.unit;
             width:r.w*root.unit;height:r.h*root.unit;border-radius:self.height/2;
             border-width:current?max(1.5px,root.unit*0.019):0px;border-color:#ffffffce;
-            background:current ? #243d5499 : root.optics-ready ? transparent : root.panel-ready ? #10141b49 : #454951ed;
+            background:GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style)+(root.panel-ready?0:0.11));
+            if current: Rectangle {border-radius:parent.border-radius;background:#ffffff14;}
             property <color> ink:white;
             Text {text:root.quick-rows[parent.idx].label; x:root.unit*0.20;
                 width:parent.width - root.unit*0.4 - val.width - parent.icon-space;
@@ -1575,7 +1585,7 @@ export component Launcher inherits Window {
     }
     if root.modal: AppMenu {
         width:root.width;height:root.height;
-        u:root.unit;tint:root.tint;
+        u:root.unit;material:root.glass-material;intensity:root.dashboard-glass-style;
         restoring:root.hidden-index>=0;
         property <int> menu-slot:root.desktop-apps-index>=0 ? root.desktop-apps-index : root.hero;
         heading:self.restoring ? "Скрытые приложения" : root.applications[self.menu-slot].title;
@@ -1598,7 +1608,7 @@ export component Launcher inherits Window {
         title:root.settings-title;section:root.section;pressed:root.setting-pressed;active-desktop:root.desktop-layout;
         rows:root.settings-rows;selected:root.setting-index;
         back:root.going-back;progress:root.page-progress;
-        glass:root.side-glass;optical:root.side-glass.width>0 && root.enable-glass;
+        material:root.glass-material;intensity:root.dashboard-glass-style;glass:root.side-glass;optical:root.side-glass.width>0 && root.enable-glass;
         choose(i)=>{root.setting-index=i;root.setting(i,0);}
         tab(i)=>{root.setting(-2-i,0);}
         navigate(dir)=>{root.setting(root.setting-index,dir);}

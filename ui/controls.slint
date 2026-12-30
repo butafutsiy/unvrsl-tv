@@ -1,3 +1,4 @@
+import {GlassPalette} from "glass-palette.slint";
 export component Symbol inherits Path {
     in property <int> action;
     in property <color> ink;
@@ -41,8 +42,8 @@ export component Controls inherits Rectangle {
     in property <color> tint;
     in property <int> material;
     in property <int> intensity;
-    property <color> veil:material==1?#475568:material==2?#10141b:material==3?#27394a:#132439;
-    property <float> density:(material==1?0.57:material==2?0.67:material==3?0.19:0.40)+(intensity==1?0.10:intensity==2?-0.09:0);
+    property <color> veil:GlassPalette.tone(material);
+    property <float> density:GlassPalette.density(material,intensity);
     callback choose(int);
 
     in property <bool> header-dark-ink:false;

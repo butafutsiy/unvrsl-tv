@@ -1,3 +1,21 @@
+import {GlassPalette} from "glass-palette.slint";
+
+component ServiceMark inherits Rectangle {
+    in property <int> service;
+    property <[color]> colors:[#d52032,#512bb0,#0a66d9,#14569f];
+    background:colors[service];
+    border-radius:self.height*0.27;
+    if root.service==0: Path {
+        x:parent.width*0.31;y:parent.height*0.24;width:parent.width*0.45;height:parent.height*0.52;
+        viewbox-width:14;viewbox-height:16;fill:white;commands:"M0 0 L14 8 L0 16 Z";
+    }
+    if root.service!=0: Text {
+        text:root.service==1?"L":root.service==2?"VK":"R";
+        color:white;font-size:parent.height*(root.service==2?0.48:0.65);font-weight:750;
+        horizontal-alignment:center;vertical-alignment:center;
+    }
+}
+
 export struct MediaEntry { title:string, detail:string, action:string, artwork:image, image-key:int }
 
 export component MediaDesktop inherits Rectangle {
@@ -5,7 +23,8 @@ export component MediaDesktop inherits Rectangle {
     in property <[MediaEntry]> entries;
     in property <int> selected:-1;
     in property <int> material;
-    property <color> surface:material==1?#33485adf:material==2?#10141bf2:material==3?#13243985:#102135bc;
+    in property <int> intensity;
+    property <color> surface:GlassPalette.tone(material).with-alpha(min(0.94,GlassPalette.density(material,intensity)+0.32));
     property <int> provider:floor(feature/3);
     property <[string]> brands:["YouTube","LAMPA","VK Видео","RUTUBE"];
     property <[color]> accents:[#863341,#39546b,#1d5089,#49367a];
@@ -30,14 +49,16 @@ export component MediaDesktop inherits Rectangle {
             width:parent.width;height:parent.height;image-fit:cover;
             source:root.entries[root.feature].artwork;
         }
-        if !root.has-art && root.ready && root.entries[root.provider*3].artwork.width>0:Image {
-            x:root.u*0.10;y:root.u*0.18;width:root.u*1.52;height:root.u*1.28;
-            image-fit:cover;source:root.entries[root.provider*3].artwork;
-        }
         Rectangle {background:@linear-gradient(180deg,#07101c00 12%,#07101c30 32%,#07101ccf 67%,#07101cf5 100%);}
-        Text {x:root.u*0.25;y:parent.height*0.44;width:parent.width - 2*self.x;height:parent.height*0.11;
-            text:root.ready?root.brands[root.provider]:"Загрузка…";
-            font-size:root.u*0.22;color:#e3efff;font-weight:600;vertical-alignment:center;}
+        Rectangle {
+            x:root.u*0.22;y:parent.height*0.37;width:root.u*2.08;height:root.u*0.43;
+            border-radius:root.u*0.12;background:#0a1224de;
+            ServiceMark {service:root.provider;x:root.u*0.07;y:root.u*0.055;width:root.u*0.34;height:root.u*0.32;}
+            Text {
+                x:root.u*0.50;width:parent.width - self.x - root.u*0.08;height:parent.height;
+                text:root.brands[root.provider];font-size:root.u*0.245;color:white;font-weight:700;vertical-alignment:center;
+            }
+        }
         Text {x:root.u*0.25;y:parent.height*0.55;width:parent.width - 2*self.x;height:parent.height*0.28;
             text:root.available?root.entries[root.feature].title:root.ready?root.entries[root.provider*3].detail:"";
             font-size:min(root.u*0.37,parent.height*0.10);color:white;wrap:word-wrap;overflow:elide;font-weight:700;vertical-alignment:center;}
@@ -87,17 +108,15 @@ export component MediaDesktop inherits Rectangle {
             background:focused?#ffffff20:transparent;
             border-width:focused?max(2px,root.u*0.018):1px;
             border-color:focused?white:transparent;
-            if root.ready&&root.entries[group.first].artwork.width>0:Image {
-                x:root.u*0.12;y:(parent.height - self.height)/2;
-                width:root.u*0.33;height:self.width;
-                source:root.entries[group.first].artwork;image-fit:cover;
+            ServiceMark {
+                service:p;x:root.u*0.09;y:root.u*0.05;width:root.u*0.39;height:root.u*0.34;
             }
             Text {
-                x:root.u*0.55;width:parent.width*0.42;height:parent.height;
-                text:service;color:white;font-size:root.u*0.235;font-weight:650;vertical-alignment:center;
+                x:root.u*0.55;width:parent.width*0.45;height:parent.height;
+                text:service;color:white;font-size:root.u*0.26;font-weight:700;vertical-alignment:center;
             }
             Text {
-                x:parent.width*0.45;width:parent.width - self.x - root.u*0.13;height:parent.height;
+                x:parent.width*0.52;width:parent.width - self.x - root.u*0.13;height:parent.height;
                 text:group.has-cards?(root.entries[group.first].detail=="Открыть сервис ›" || root.entries[group.first].detail==""?"Все ›":root.entries[group.first].detail+"  ›"):"";
                 color:#ffffffe1;font-size:root.u*0.185;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
             }
@@ -115,10 +134,6 @@ export component MediaDesktop inherits Rectangle {
             height:group.height - self.y - group.card-gap;
             border-radius:root.u*0.12;clip:true;
             background:@linear-gradient(140deg, group.service-color 0%, #142535 100%);
-            if card.loaded&&root.entries[card.slot].artwork.width==0&&root.entries[group.first].artwork.width>0:Image {
-                x:root.u*0.08;y:root.u*0.07;width:root.u*0.51;height:self.width;
-                image-fit:cover;source:root.entries[group.first].artwork;
-            }
             if card.loaded&&root.entries[card.slot].artwork.width>0:Image {
                 source:root.entries[card.slot].artwork;width:parent.width;height:parent.height;image-fit:cover;
             }
@@ -126,6 +141,7 @@ export component MediaDesktop inherits Rectangle {
                 width:parent.width;height:parent.height;
                 background:@linear-gradient(180deg,#07111c00 22%,#07111c56 43%,#07111cb3 65%,#07111cf6 89%);
             }
+            ServiceMark {service:p;x:root.u*0.07;y:root.u*0.07;width:root.u*0.34;height:root.u*0.30;}
             Text {
                 x:root.u*0.13;y:parent.height*0.48;width:parent.width - 2*self.x;height:parent.height*0.48;
                 text:card.loaded?root.entries[card.slot].title:"";color:white;

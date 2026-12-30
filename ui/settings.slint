@@ -1,3 +1,4 @@
+import {GlassPalette} from "glass-palette.slint";
 export struct SettingRow { label: string, value: string, action: string, signal: int }
 
 export struct SettingsPage { title:string, section:string, rows:[SettingRow], selected:int }
@@ -74,13 +75,17 @@ export component Preferences inherits Rectangle {
     property <length> list-top:u*(desktop?1.88:1.04);
     property <int> max-rows:max(1,floor((self.height - list-top - footer-height - previews-height - size-extra - u*0.16)/row-height));
     property <int> first:max(0,min(max(0,list-count - offset - max-rows),row-number(min(selected,rows.length - (footer?3:1))) - offset - max-rows + 1));
-    background:optical ? #11161e38 : #232b37e8;
+    in property <int> material;
+    in property <int> intensity;
+    property <color> veil: GlassPalette.tone(material);
+    property <float> density:min(0.94,GlassPalette.density(material,intensity)+0.34);
+    background:optical ? transparent : #101823a0;
     border-width:max(1px,u*0.009);
     border-color:#ffffff48;
     border-radius:u*0.23;
     clip:true;
     if root.optical: Image {source:root.glass;width:parent.width;height:parent.height;image-fit:fill;}
-    if root.optical: Rectangle {background:@linear-gradient(165deg,#182231e3,#101722d4 80%,#101722e6);}
+    Rectangle {background:@linear-gradient(165deg,root.veil.mix(white,0.10).with-alpha(root.density),root.veil.with-alpha(root.density));}
     if root.tabs: Rectangle {
         x:root.u*0.18;y:root.u*0.18;width:parent.width - root.u*0.36;height:root.u*0.52;
         border-radius:root.u*0.12;background:#ffffff14;border-color:#ffffff24;border-width:1px;

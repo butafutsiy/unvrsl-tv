@@ -1,3 +1,4 @@
+import {GlassPalette} from "glass-palette.slint";
 import {Dial} from "dial.slint";
 // Reuses the original launcher tile mask and restrained glass highlight.
 export struct DashboardCard { provider-art:image, provider-key:int, id:string, title:string, value:string, detail:string, status:string, lines:string, compact-lines:string, format:int, note-align:int, note-size:int, line-count:int, controls:int, weather-mark:int }
@@ -242,8 +243,8 @@ export component Dashboard inherits Rectangle {
             border-radius:root.u*(root.grid-active?0.26:0.31);
             border-width:max(1px,root.u*0.006);
             border-color:root.glass-style==2?#ffffff56:root.glass-style==1?#ffffff9a:#ffffff79;
-            property <color> veil:parent.local-dark?#f1f7ff:root.material==1?#475568:root.material==2?#10141b:root.material==3?#27394a:#132439;
-            property <float> alpha:(root.material==1?0.57:root.material==2?0.67:root.material==3?0.19:0.40)+(root.glass-style==1?0.10:root.glass-style==2?-0.09:0)+(parent.optical?0:0.11);
+            property <color> veil:parent.local-dark?#f1f7ff:GlassPalette.tone(root.material);
+            property <float> alpha:GlassPalette.density(root.material,root.glass-style)+(parent.optical?0:0.11);
             background:@linear-gradient(155deg,veil.mix(white,0.18).with-alpha(alpha) 0%,veil.with-alpha(alpha) 44%,veil.with-alpha(alpha+0.07) 100%);
         }
         if !root.grid-active && !self.optical: Image {source:root.masks[5];width:parent.width;height:parent.height;image-fit:fill;opacity:0.36;}

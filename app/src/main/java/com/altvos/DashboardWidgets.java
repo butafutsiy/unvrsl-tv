@@ -944,7 +944,10 @@ final class DashboardWidgets {
             }
         }
         ArrayList<DeviceSettings.Row> rows=new ArrayList<>();
-        if(page.equals("widgets")){
+        if(page.equals("widgets-glass")){
+            rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
+            rows.add(row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
+        }else if(page.equals("widgets")){
             rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
             rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
             rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"widget:clockSize"));
