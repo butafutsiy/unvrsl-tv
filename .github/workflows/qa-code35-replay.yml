@@ -1,7 +1,7 @@
 name: UNVRSL TV altvOS 0.4.0 code35 source build
 on:
   push:
-    branches: [qa/code35-verify]
+    branches: [qa/code35-desktop]
 permissions:
   contents: read
   actions: read
