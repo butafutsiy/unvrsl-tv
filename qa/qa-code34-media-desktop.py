@@ -212,7 +212,7 @@ def main():
             txt=' '.join(ocr_img(band,'media-revoked-ocr',lang='eng+rus',psm='11').split()).lower()
             req('qa video' not in txt and 'qa youtube' not in txt,'Private metadata survived permission revocation: '+txt)
             req('интерстеллар' in txt,'Public collection missing after permission revocation: '+txt)
-            grant_permission();inspect_youtube_widget()
+            seed_baseline();grant_permission();inspect_youtube_widget()
             seed_youtube_widget(0,True)
             pinned=frame('four-pinned-widgets',7,(1920,1080))
             # Inspect each title baseline independently from art and multilingual metadata.
