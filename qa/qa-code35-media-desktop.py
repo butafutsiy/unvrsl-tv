@@ -176,7 +176,7 @@ def main():
     req('Success' in run('adb','install','-r',APK).decode(),'Launcher candidate install failed')
     shell('cmd','package','set-home-activity',ALIAS);shell('wm','size','1280x720');shell('wm','density','160')
     # Setup and regular layout are seeded only if prior regression test has not.
-    seed_baseline(True);launch()
+    seed_baseline();launch()
     # Enter the fifth desktop through the actual Control Center / settings.
     # Start on HOME and first select balanced so any previous fixture state is reset.
     if int(read_prefs(DASH).get('desktop_layout','0'))==4:
@@ -186,7 +186,7 @@ def main():
             tree=ET.fromstring(read(path));row=next(x for x in tree if x.get('name')=='desktop_layout');row.set('value','0')
             tmp=OUT/'synthetic-layout.xml';tmp.write_bytes(ET.tostring(tree,encoding='utf-8',xml_declaration=True));run('adb','push',tmp,'/data/local/tmp/qa-layout.xml');privileged('cp','/data/local/tmp/qa-layout.xml',path);privileged('chown',f'{uid}:{uid}',path);privileged('chmod','600',path);privileged('restorecon',path);privileged('rm','/data/local/tmp/qa-layout.xml');tmp.unlink()
         launch()
-    choose_layout(4);seed_media_consent(False);launch()
+    choose_layout(4);seed_baseline(True);seed_media_consent(False);launch()
     initial=frame('media-no-consent',2,(1280,720));assert_text(ocr_img(initial,'media-no-consent-ocr'),'медиатека')
     providers=shell('dumpsys','package','providers');standin=re.search(r'\[android\.media\.tv\]',providers) is None
     # AOSP TvProvider (not the Android framework) defines READ_TV_LISTINGS.

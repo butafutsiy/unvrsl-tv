@@ -13,6 +13,21 @@ q = runpy.run_path(str(Path(__file__).with_name("qa-code25-native.py")))
 globals().update({name: value for name, value in q.items() if not name.startswith("__")})
 DASH = "unvrsl_dashboard_v1"
 LAUNCHER = "unvrsl_altvos_v040"
+def snap_ocr(name,wait=1.5,size=None):
+    im=frame(name,wait,size)
+    words=ocr_img(im,name)
+    panel_tags=("launcher-settings-","desktop-settings-","wallpaper-settings","media-settings-from-remote")
+    if name.startswith(panel_tags):
+        w,h=im.size
+        pane=im.crop((round(w*.668),round(h*.135),round(w*.958),round(h*.69)))
+        words+=" "+ocr_img(pane.resize((pane.width*3,pane.height*3)),name+"-labels",lang="rus+eng",psm="11")
+    if name.startswith("launcher-settings-"):
+        w,h=im.size
+        for y in (108,214,293):
+            row=im.crop(tuple(round(v*w/1280) for v in (848,y,1098,y+28)))
+            words+=" "+ocr_img(row.resize((900,100)),name+"-line-"+str(y),lang="rus",psm="7")
+    return words
+
 BASE32 = Path(os.environ["QA_BASE32"])
 SHA32 = "91907daf776a82a3727cd2c66153c892cd62878f033306b322d56a1a5697b842"
 NOTE = "ReleaseUpgradeNote33"
@@ -445,7 +460,7 @@ def main():
             privileged("rm",temp)
             local.unlink()
         launch()
-        frame(f"material-{material}-home",3)
+        frame(f"material-{material}-home",6)
         press("DPAD_UP",5,pause=.45)
         press("DPAD_CENTER",pause=1.5)
         frame(f"material-{material}-panel",1)
