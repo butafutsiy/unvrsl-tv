@@ -428,7 +428,9 @@ def apps_hold_ok(w,h):
     press("DPAD_UP", pause=.6)
     shell("input", "keyevent", "--longpress", "DPAD_CENTER")
     tag = f"apps-hold-ok-{w}x{h}"
-    menu = snap_ocr(tag, .85, (w,h))
+    shot=frame(tag,.85,(w,h))
+    dialog=shot.crop((round(w*.344),round(h*.38),round(w*.65),round(h*.66)))
+    menu=ocr_img(dialog.resize((dialog.width*2,dialog.height*2)),tag+"-dialog",lang="rus",psm="6")
     assert_text(menu, "переместить")
     assert_text(menu, "скрыть")
     press("BACK")
