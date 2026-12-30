@@ -52,6 +52,7 @@ jobs:
           javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes:$json_jar:$kxml_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardNewsData.java scripts/DashboardNewsDataTest.java
           java -ea -cp "$RUNNER_TEMP/classes:$json_jar:$kxml_jar" com.altvos.DashboardNewsDataTest
           python3 scripts/NewsVisualContractTest.py
+          python3 scripts/LayoutCopyContractTest.py
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneProtocol.java app/src/main/java/io/nayuki/qrcodegen/*.java scripts/PhoneProtocolTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneProtocolTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneCataloguePolicy.java scripts/PhoneCataloguePolicyTest.java

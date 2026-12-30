@@ -365,18 +365,23 @@ final class DashboardWidgets {
     // Keep the user's classic layout and custom grid independently.
     // Switching templates previews only a staged overlay; returning to
     // Classic restores the exact former flags/order/clock, not a factory reset.
+    /** Visual-only saved layouts: never store source photos, note bodies,
+     * installed-app lists or provider/account data. */
+    private static final String[] COPY_MOTION_KEYS={MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,
+        MotionPolicy.ICONS,MotionPolicy.LABELS,MotionPolicy.ZOOM,MotionPolicy.MODE,MotionPolicy.QUALITY,
+        MotionPolicy.AVATAR,MotionPolicy.SHAPE};
+    private static final String[] COPY_FLAGS={"glass","zoom","shelf","youtube"};
     String layoutSnapshot(){
         AppearancePreview stage=host.appearance();
         try{
             JSONObject out=new JSONObject();
-            for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS})
-                out.put(key,stage.integer(false,key,0));
+            for(String key:COPY_MOTION_KEYS)
+                out.put(key,MotionPolicy.value(key,stage.integer(false,key,MotionPolicy.defaultValue(key))));
+            for(String key:COPY_FLAGS)out.put(key,stage.bool(false,key,true));
             out.put("preset",gridPreset()).put("widget_alignment",widgetAlignment());
             out.put("desktop_layout",host.desktop.current()).put("desktop_dock_title",host.desktop.titleEnabled());
-            out.put("glass_material",glassMaterial()).put("glass",stage.bool(false,"glass",true));
+            out.put("glass_material",glassMaterial());
             out.put("dim",stage.integer(false,"dim",0)).put("note_preview",notePreview());
-            for(String key:new String[]{MotionPolicy.LABELS,MotionPolicy.ZOOM,MotionPolicy.MODE,MotionPolicy.QUALITY})
-                out.put(key,stage.integer(false,key,MotionPolicy.defaultValue(key)));
             for(String id:DashboardPolicy.IDS)if(DashboardPolicy.canSize(id))out.put("widget_size_"+id,cardSize(id));
             for(String key:DashboardContent.VISUAL_KEYS){
                 if(key.equals("rates_selection"))out.put(key,String.join(",",ratesSelection()));
@@ -402,16 +407,14 @@ final class DashboardWidgets {
             if(o.has("desktop_layout"))stage.put(true,"desktop_layout",DesktopLayouts.validMode(o.optInt("desktop_layout")));
             if(o.has("desktop_dock_title"))stage.put(true,"desktop_dock_title",o.optBoolean("desktop_dock_title"));
             if(o.has("glass_material"))stage.put(true,"glass_material",Math.max(0,Math.min(MATERIALS.length-1,o.optInt("glass_material"))));
-            if(o.has("glass"))stage.put(false,"glass",o.optBoolean("glass",true));
+            for(String key:COPY_FLAGS)if(o.has(key))stage.put(false,key,o.optBoolean(key,true));
             if(o.has("dim"))stage.put(false,"dim",Math.max(0,Math.min(5,o.optInt("dim"))));
             if(o.has("note_preview"))stage.put(true,"note_preview",o.optBoolean("note_preview"));
-            for(String key:new String[]{MotionPolicy.LABELS,MotionPolicy.ZOOM,MotionPolicy.MODE,MotionPolicy.QUALITY})
+            for(String key:COPY_MOTION_KEYS)
                 if(o.has(key))stage.put(false,key,MotionPolicy.value(key,o.optInt(key,MotionPolicy.defaultValue(key))));
             if(o.has("widget_alignment"))stage.put(true,"widget_alignment",DashboardPolicy.alignment(o.optInt("widget_alignment")));
             for(String id:DashboardPolicy.IDS)if(DashboardPolicy.canSize(id)&&o.has("widget_size_"+id))
                 stage.put(true,"widget_size_"+id,DashboardPolicy.widgetSize(o.optInt("widget_size_"+id)));
-            for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS})
-                if(o.has(key))stage.put(false,key,MotionPolicy.value(key,o.optInt(key,0)));
             for(String key:DashboardContent.VISUAL_KEYS)if(o.has(key)){
                 if(key.equals("rates_selection"))stage.put(true,key,String.join(",",DashboardContent.selection(o.optString(key))));
                 else stage.put(true,key,DashboardContent.choice(o.optInt(key),key.equals("weather_format")||key.equals("news_format")?4:3));
@@ -540,6 +543,11 @@ final class DashboardWidgets {
         host.appearance().put(true,"grid_preset",DashboardGrid.preset(o.optInt("preset",0)));
         return true;
     }
+    private boolean restoreTemplateSnapshot(String raw){
+        if(raw==null||raw.isEmpty()||raw.length()>2048)return false;
+        try{return restoreLayoutSnapshot(DesktopLayouts.desktopOnly(new JSONObject(raw)).toString());}
+        catch(Exception malformed){return false;}
+    }
     private boolean selectGridPreset(int direction){
         return useTemplate(DashboardGrid.nextPreset(gridPreset(),direction));
     }
@@ -553,13 +561,13 @@ final class DashboardWidgets {
             stage.put(true,"grid_preset",next);
             if(next==0){
                 int oldMode=host.desktop.current();
-                restoreLayoutSnapshot(stage.string(true,"grid_legacy",""));
+                restoreTemplateSnapshot(stage.string(true,"grid_legacy",""));
                 stage.put(true,"desktop_layout",oldMode);return true;
             }
             if(next==5){
                 int mode=host.desktop.current();
-                if(!restoreLayoutSnapshot(stage.string(true,"grid_custom","")))
-                    restoreLayoutSnapshot(stage.string(true,"grid_legacy",""));
+                if(!restoreTemplateSnapshot(stage.string(true,"grid_custom","")))
+                    restoreTemplateSnapshot(stage.string(true,"grid_legacy",""));
                 stage.put(true,"desktop_layout",mode);
                 return true;
             }
@@ -979,9 +987,13 @@ final class DashboardWidgets {
             String raw=host.appearance().string(true,"grid_slot_"+slot,"");
             rows.add(row("Копия "+slot,slotSummary(raw),""));
             if(!raw.isEmpty()){
-                rows.add(row("Применить сохранённую копию","Заменит текущий макет","widget:loadLayout:"+slot));
-                rows.add(row("Перезаписать текущим макетом","По OK · без обоев","widget:saveLayout:"+slot));
-            }else rows.add(row("Сохранить текущий макет","Размеры, позиции, стекло, часы","widget:saveLayout:"+slot));
+                rows.add(row("Применить копию","OK","widget:loadLayout:"+slot));
+                rows.add(row("Перезаписать копию","OK","widget:saveLayout:"+slot));
+            }else rows.add(row("Сохранить текущий макет","OK","widget:saveLayout:"+slot));
+            rows.add(row("Размеры, часы, стекло и Dock","",""));
+            rows.add(row("Текст заметок не меняется","",""));
+            rows.add(row("Обои не заменяются","",""));
+            rows.add(row("Избранное не меняется","",""));
         }else if(page.equals("widgets-glass")){
             rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
             rows.add(row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));

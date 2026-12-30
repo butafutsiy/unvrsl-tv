@@ -333,34 +333,215 @@ def balanced_editor_and_copy():
     frame("balanced-medium-restored")
 
 def backup_roundtrip():
-    desktop_page()
-    # Compact mode: 4 previews, then eight rows; copies is last.
-    press("DPAD_DOWN",15,pause=.25)
-    press("DPAD_CENTER",pause=.8)
-    assert_text(snap_ocr("layout-copies"),"копии","макет")
-    press("DPAD_DOWN",2)
-    press("DPAD_CENTER",pause=.8)
-    assert_text(snap_ocr("backup-slot-one"),"копия","сохранить")
-    press("DPAD_DOWN")
-    press("DPAD_CENTER",pause=.9)
-    original=json.loads(read_prefs(DASH).get("grid_slot_1","{}"))
-    req(original.get("desktop_layout")==0 and original.get("preset")==0,"Backup missing mode/compact geometry")
-    req(original.get("widget_size_rates")==0 and original.get("glass_material") is not None,"Backup missing size/material")
-    press("BACK",4,pause=.4)
-    choose_layout(2)
-    desktop_page()
-    press("DPAD_DOWN",15,pause=.25)
-    press("DPAD_CENTER",pause=.8)
-    # Widget desktop includes one extra grid template row.
-    press("DPAD_DOWN",3)
-    press("DPAD_CENTER",pause=.8)
-    press("DPAD_DOWN")
-    press("DPAD_CENTER",pause=.9)
-    restored=read_prefs(DASH)
-    req(restored.get("desktop_layout")=="0" and restored.get("grid_preset")=="0","Backup failed to restore exact desktop mode")
-    req(restored.get("widget_size_rates")=="0" and restored.get("widget_size_notes")=="0","Backup failed to restore medium widgets")
-    frame("backup-restored")
-    press("BACK",4,pause=.4)
+    """Real D-pad save/load, exact persisted visuals, and content/source isolation.
+    Only fixture data is changed directly; user operations are actual settings
+    actions via D-pad. Never run this on a physical or connected user device.
+    """
+    import statistics
+    from glass_news_checks import home_entrance_complete, home_material_delta
+    req(shell("getprop","ro.kernel.qemu")=="1","Disposable emulator required")
+    old_note="QA OLD NOTE"
+    new_note="QA NEW NOTE"
+
+    def snapshot_xml():
+        shell("am","force-stop",PKG)
+        with fixture_root() as (privileged,read):
+            root=f"/data/user/0/{PKG}/shared_prefs"
+            return {name:read(f"{root}/{name}.xml") for name in (DASH,LAUNCHER)}
+
+    def seed_xml(payloads):
+        shell("am","force-stop",PKG)
+        with fixture_root() as (privileged,read):
+            prefix=f"/data/user/0/{PKG}"
+            owner=privileged("stat","-c","%u",prefix)
+            for name,payload in payloads.items():
+                target=f"{prefix}/shared_prefs/{name}.xml"
+                scratch=OUT/"synthetic-copy-fixture.xml"
+                scratch.write_bytes(payload)
+                remote="/data/local/tmp/code36-backup-fixture.xml"
+                run("adb","push",scratch,remote)
+                privileged("cp",remote,target)
+                privileged("chown",f"{owner}:{owner}",target)
+                privileged("chmod","600",target)
+                privileged("restorecon",target)
+                privileged("rm",remote)
+                scratch.unlink()
+        launch()
+
+    def alter(values):
+        raw=snapshot_xml()
+        for name,items in values.items():
+            root=ET.fromstring(raw[name])
+            for field,value in items.items():
+                for previous in list(root):
+                    if previous.get("name")==field:root.remove(previous)
+                if value is None:continue
+                kind="boolean" if isinstance(value,bool) else "int" if isinstance(value,int) else "string"
+                node=ET.SubElement(root,kind,name=field)
+                if kind=="string":node.text=value
+                else:node.set("value",str(value).lower())
+            raw[name]=ET.tostring(root,encoding="utf-8",xml_declaration=True)
+        seed_xml(raw)
+
+    def verify_pref(actual,key,want):
+        expected=str(want).lower() if isinstance(want,bool) else str(want)
+        observed=actual.get(key)
+        if expected=="":observed=observed or ""
+        req(observed==expected,f"Copy field {key}: expected {expected!r}, got {observed!r}")
+
+    def settled_home(tag,size):
+        w,h=size
+        shell("wm","size",f"{w}x{h}")
+        shell("wm","density","160" if w==1280 else "240")
+        time.sleep(3)
+        shell("am","force-stop",PKG)
+        launch()
+        previous=None
+        for attempt in range(10):
+            im=frame(tag+"-probe",1.2,size)
+            if home_entrance_complete(im):
+                if previous is not None and home_material_delta(previous,im)<=3:
+                    (OUT/(tag+"-probe.png")).replace(OUT/(tag+".png"))
+                    return im
+                previous=im
+            else:previous=None
+        raise RuntimeError("Copy screenshot did not settle with same Dock focus: "+tag)
+
+    # Real centered balanced (M,M), Crystal/Soft glass and a deliberately
+    # non-default focus-scale, tile dimensions, gap, offset and quality.
+    dash0={"desktop_layout":0,"grid_preset":0,"grid_cells":"","widget_alignment":1,
+           "order":"rates,notes","widget_size_rates":0,"widget_size_notes":0,
+           "clock_position":6,"clock_style":1,"clock_size":3,"center_clock":True,
+           "center_weather":False,"show_clock_date":True,"vpn_placement":0,
+           "glass_material":3,"widget_glass_style":2,"widget_ink_mode":1,
+           "desktop_dock_title":True,"note_preview":True,"note":old_note,
+           "grid_slot_1":None}
+    for wid in ("notes","rates","weather","news","spotify","calendar","media","youtube","lampa","vkvideo","rutube"):
+        dash0["show_"+wid]=wid in ("notes","rates")
+    launcher0={"clock":True,"glass":True,"zoom":True,"shelf":True,"youtube":False,
+               "dim":1,"dock_size":1,"dock_gap":2,"dock_offset":1,"dock_icons":0,
+               "dock_labels":2,"dock_scale":3,"motion_mode":0,"glass_quality":1,
+               "avatar_style":0,"avatar_shape":1,
+               "wall":True,"baikal":True,"local":False,"phoneWall":False}
+    resolution=((1280,720),(1920,1080))
+    original=snapshot_xml()
+    try:
+        seed_xml(original)
+        before_favorites=read_prefs(LAUNCHER).get("favorites")
+        alter({DASH:dash0,LAUNCHER:launcher0})
+        before={size:settled_home(f"copy-before-{size[0]}x{size[1]}",size) for size in resolution}
+        settled_home("copy-before-save-720",(1280,720))
+
+        # Save via real D-pad page, not by inserting a fabricated slot.
+        desktop_page()
+        press("DPAD_DOWN",15,pause=.25)
+        press("DPAD_CENTER",pause=.8)
+        assert_text(snap_ocr("layout-copies"),"копии","макет")
+        press("DPAD_DOWN",2)
+        press("DPAD_CENTER",pause=.8)
+        assert_text(snap_ocr("backup-slot-one"),"копия","сохранить")
+        press("DPAD_DOWN")
+        press("DPAD_CENTER",pause=.9)
+        saved_raw=read_prefs(DASH).get("grid_slot_1","")
+        req(saved_raw,"The actual Save action did not create slot 1")
+        saved=json.loads(saved_raw)
+        req(saved.get("saved_at",0)>0,"Missing explicit save timestamp")
+        expected_dash={k:v for k,v in dash0.items() if k not in ("note","grid_slot_1","order")}
+        expected_launcher={k:v for k,v in launcher0.items() if k not in ("wall","baikal","local","phoneWall")}
+        for key,want in expected_dash.items():
+            saved_key="preset" if key=="grid_preset" else key
+            req(saved.get(saved_key)==want,f"Copy omitted or changed {saved_key}: {saved.get(saved_key)!r}")
+        for key,want in expected_launcher.items():
+            req(saved.get(key)==want,f"Copy omitted or changed {key}: {saved.get(key)!r}")
+        for key in ("note","wall","baikal","local","phoneWall","favorites"):
+            req(key not in saved,f"Copy must not contain protected/non-layout field {key}")
+        press("BACK",4,pause=.4)
+
+        # Change layout, glass, every tested Dock setting, zoom switch,
+        # note body and wallpaper source while preserving the original slot.
+        altered_dash={"desktop_layout":2,"grid_preset":5,"grid_cells":"rates=8,notes=10",
+                      "widget_alignment":0,"widget_size_rates":1,"widget_size_notes":2,
+                      "clock_position":8,"clock_style":2,"clock_size":1,"center_clock":False,
+                      "center_weather":True,"show_clock_date":False,
+                      "glass_material":1,"widget_glass_style":1,"widget_ink_mode":0,
+                      "desktop_dock_title":False,"note_preview":False,"note":new_note}
+        altered_launcher={"glass":False,"zoom":False,"shelf":False,"youtube":True,
+                          "dim":4,"dock_size":2,"dock_gap":0,"dock_offset":2,"dock_icons":1,
+                          "dock_labels":0,"dock_scale":1,"motion_mode":1,"glass_quality":2,
+                          "avatar_style":1,"avatar_shape":0,
+                          "wall":False,"baikal":False,"local":False,"phoneWall":False}
+        alter({DASH:altered_dash,LAUNCHER:altered_launcher})
+        req(read_prefs(DASH).get("grid_slot_1")==saved_raw,"Fixture mutation modified saved slot")
+        frame("copy-altered-before-restore",3)
+
+        desktop_page()
+        press("DPAD_DOWN",15,pause=.25)
+        press("DPAD_CENTER",pause=.8)
+        # Widget mode has the additional grid-template row.
+        press("DPAD_DOWN",3)
+        press("DPAD_CENTER",pause=.8)
+        assert_text(snap_ocr("backup-slot-load"),"копия","применить")
+        press("DPAD_DOWN")
+        press("DPAD_CENTER",pause=.9)
+
+        def verify_restored():
+            dash=read_prefs(DASH)
+            launcher=read_prefs(LAUNCHER)
+            for key,want in expected_dash.items():verify_pref(dash,key,want)
+            verify_pref(dash,"order",saved["order"])
+            for key,want in expected_launcher.items():verify_pref(launcher,key,want)
+            verify_pref(dash,"note",new_note)
+            for key in ("wall","baikal","local","phoneWall"):verify_pref(launcher,key,False)
+            req(launcher.get("favorites")==before_favorites,"Applying layout altered pinned apps")
+            req(dash.get("grid_slot_1")==saved_raw,"Applying layout modified the saved slot")
+            return dash,launcher
+
+        verify_restored()
+        press("BACK",4,pause=.4)
+        shell("am","force-stop",PKG)
+        launch()
+        verify_restored()
+        frame("copy-restored-new-wallpaper-and-note",4)
+        # Having proved the newer wallpaper survived, deliberately set the
+        # exact original Baikal source again on the disposable fixture only.
+        # This allows a meaningful apples-to-apples screenshot comparison,
+        # while note text remains the newer string in both restored captures.
+        alter({LAUNCHER:{"wall":True,"baikal":True,"local":False,"phoneWall":False}})
+        comparisons={}
+        for size in resolution:
+            w,h=size;u=min(w/16,h/9)
+            restored=settled_home(f"copy-after-same-bg-{w}x{h}",size)
+            baseline=before[size]
+            outside=home_material_delta(baseline,restored)
+            # Actual 3.48u cards with 0.18u gap, centered in a 16u canvas.
+            # Sample only both border/interior bands, not the updated note,
+            # clock, weather or asynchronously refreshed provider text.
+            left=(w-(2*3.48+.18)*u)/2
+            top=3.55*u;bottom=top+1.62*u
+            samples=[]
+            for x0 in (left,left+3.66*u):
+                for i in range(5,25):
+                    x=round(x0+3.48*u*i/30)
+                    for edge in (top,bottom):
+                        for off in (-.035,-.015,.010,.030):
+                            y=round(edge+off*u)
+                            a=baseline.getpixel((x,y));b=restored.getpixel((x,y))
+                            samples.append(max(abs(m-n) for m,n in zip(a,b)))
+            border=statistics.median(samples)
+            req(outside<=4,f"Same-wallpaper Dock/background changed after copy: {w} {outside}")
+            req(border<=8,f"Balanced widget optical border changed after copy: {w} {border}")
+            comparisons[f"{w}x{h}"]={"outsideMedianMaxRgbDelta":outside,"widgetEdgeMedianMaxRgbDelta":border,
+                                    "edgeSamples":len(samples),"cardWidthU":3.48,"cardHeightU":1.62}
+        (OUT/"exact-copy-roundtrip.json").write_text(json.dumps({
+            "modeAndVisualFieldsRestored":True,"zoomEnableRestored":True,"slotUnchanged":True,
+            "noteBodyPreserved":True,"wallpaperSourcePreserved":True,"favoritesPreserved":True,
+            "afterProcessRestart":True,"sameBackdropComparisons":comparisons},indent=2))
+    finally:
+        # Keep later QA independent; all changes were synthetic fixtures on
+        # this disposable emulator. The evidence files above remain intact.
+        shell("wm","size","1280x720")
+        shell("wm","density","160")
+        seed_xml(original)
 
 def resize_test():
     choose_layout(2)

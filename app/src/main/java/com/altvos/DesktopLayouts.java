@@ -110,8 +110,8 @@ final class DesktopLayouts {
             finally{stage.cancel();}
         }
     }
-    private static JSONObject desktopOnly(JSONObject snapshot){
-        for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS,MotionPolicy.LABELS,MotionPolicy.ZOOM,MotionPolicy.MODE,MotionPolicy.QUALITY,"desktop_layout","desktop_dock_title","glass_material","widget_glass_style","widget_ink_mode","glass","dim"}){
+    static JSONObject desktopOnly(JSONObject snapshot){
+        for(String key:new String[]{MotionPolicy.SIZE,MotionPolicy.GAP,MotionPolicy.OFFSET,MotionPolicy.ICONS,MotionPolicy.LABELS,MotionPolicy.ZOOM,MotionPolicy.MODE,MotionPolicy.QUALITY,MotionPolicy.AVATAR,MotionPolicy.SHAPE,"desktop_layout","desktop_dock_title","glass_material","widget_glass_style","widget_ink_mode","glass","zoom","shelf","youtube","dim"}){
             snapshot.remove(key);
         }
         return snapshot;
