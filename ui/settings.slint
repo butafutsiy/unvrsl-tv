@@ -78,14 +78,19 @@ export component Preferences inherits Rectangle {
     in property <int> material;
     in property <int> intensity;
     property <color> veil: GlassPalette.tone(material);
-    property <float> density:min(0.94,GlassPalette.density(material,intensity)+0.34);
-    background:optical ? transparent : #101823a0;
+    property <float> density:0.80+GlassPalette.density(material,intensity)*0.20;
+    background:#101723;
     border-width:max(1px,u*0.009);
     border-color:#ffffff48;
     border-radius:u*0.23;
     clip:true;
-    if root.optical: Image {source:root.glass;width:parent.width;height:parent.height;image-fit:fill;}
-    Rectangle {background:@linear-gradient(165deg,root.veil.mix(white,0.10).with-alpha(root.density),root.veil.with-alpha(root.density));}
+    if root.optical: Image {
+        source:root.glass;width:parent.width;height:parent.height;image-fit:fill;opacity:0.32;
+    }
+    Rectangle {
+        width:parent.width;height:parent.height;
+        background:@linear-gradient(165deg,root.veil.with-alpha(root.density),root.veil.darker(0.35).with-alpha(root.density));
+    }
     if root.tabs: Rectangle {
         x:root.u*0.18;y:root.u*0.18;width:parent.width - root.u*0.36;height:root.u*0.52;
         border-radius:root.u*0.12;background:#ffffff14;border-color:#ffffff24;border-width:1px;
