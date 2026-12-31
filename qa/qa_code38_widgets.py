@@ -283,7 +283,7 @@ def verify_widgets(q):
                     # Independent date hero and month summary OCR, in the actual
                     # left-side or full S tile, not a fixture preference alone.
                     cw,ch=crop.size
-                    lead=crop.crop((0,0,int(cw*(.38 if name!="S-extra" else 1)),ch))
+                    lead=crop.crop((0,0,int(cw*(.42 if name=="M-extra" else .38 if name!="S-extra" else 1)),ch))
                     lead_text=words(lead,tag+"-date-summary")
                     # A single numeral on a distinct line was missegmented
                     # as an English word by mixed-language block OCR on the

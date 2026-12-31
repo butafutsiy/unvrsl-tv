@@ -222,6 +222,19 @@ def _row_readability(im):
                        "valueContrast":round((value+.05)/(bg+.05),2)})
     return result
 
+def _settled_glass_home(q,tag,res):
+    from glass_news_checks import home_entrance_complete, home_material_delta
+    previous=None
+    for attempt in range(12):
+        im=q["frame"](tag+"-settling",1.5,res)
+        if home_entrance_complete(im):
+            if previous is not None and home_material_delta(previous,im)<=3:
+                (Path(q["OUT"])/(tag+"-settling.png")).replace(Path(q["OUT"])/(tag+".png"))
+                return im
+            previous=im
+        else:previous=None
+    raise RuntimeError("Glass home did not complete entrance and settle: "+tag)
+
 def verify_glass(q):
     f=Fixture(q); results={}
     try:
@@ -248,7 +261,7 @@ def verify_glass(q):
                     tag=f"37-glass-{material}-{intensity}-{w}x{h}"
                     d={**dash,"glass_material":material,"widget_glass_style":intensity}
                     f.apply(dash=d,launcher=launcher)
-                    home=q["frame"](tag+"-home",4,res)
+                    home=_settled_glass_home(q,tag+"-home",res)
                     pane=_glass_page(q,tag+"-settings",res)
                     # Screen units: compact cards [8.11,11.59] and
                     # [11.77,15.25], widget top 3.55, dock top 6.35.
@@ -286,11 +299,11 @@ def verify_glass(q):
                         # (checks underlying outline/shape leakage, not just text).
                         changed={**d,"note":"WWWWWWW MMMMMMM"}
                         f.apply(dash=changed,launcher=launcher)
-                        changed_home=q["frame"](tag+"-changed-note-home",4,res)
+                        changed_home=_settled_glass_home(q,tag+"-changed-note-home",res)
                         changed_pane=_glass_page(q,tag+"-changed-note-settings",res)
                         no_card={**d,**{"show_"+wid:False for wid in ALL_WIDGETS}}
                         f.apply(dash=no_card,launcher=launcher)
-                        removed_home=q["frame"](tag+"-removed-underlays-home",4,res)
+                        removed_home=_settled_glass_home(q,tag+"-removed-underlays-home",res)
                         removed_pane=_glass_page(q,tag+"-removed-underlays-settings",res)
                         changed_visible=_delta_rect(home,changed_home,(11.85,3.70,15.15,5.07))
                         removed_visible=_delta_rect(home,removed_home,(11.85,3.70,15.15,5.07))

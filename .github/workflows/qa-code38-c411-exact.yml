@@ -1,0 +1,87 @@
+name: UNVRSL TV c411 exact signed QA-only continuation
+on:
+  push:
+    branches: [qa/code38-c411-exact]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: code38-c411-exact-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native_stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: [normal, es2-request]
+        scenario: [widgets, release-desktop]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact tested signed APK and source evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/18307156742/zip" > candidate.zip
+          echo "25caee606851ca0c52b115d029d48a666eae10e9e35f2f32a228abbfb1f6d780  candidate.zip" | sha256sum -c -
+          mkdir candidate
+          unzip -q candidate.zip -d candidate
+          echo "0a6eb9c28503688347d9a0ce6849cc225083930d4fe06fd90e5ba07df9b381e8  candidate/output/Universal-TV.apk" | sha256sum -c -
+          grep -Fx "source=c411627f5b8a35fe3fb651438461fe353f166893" candidate/evidence/build-source.txt
+          git fetch --no-tags origin c411627f5b8a35fe3fb651438461fe353f166893
+          test -z "$(git diff --name-only c411627f5b8a35fe3fb651438461fe353f166893 HEAD | grep -vE '^qa/|^\.github/workflows/qa-code38-c411-exact.yml$' || true)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          grep -Fx "source=c411627f5b8a35fe3fb651438461fe353f166893" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_BASE32="$RUNNER_TEMP/base32.apk"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-37/Universal-TV.apk -o "$QA_BASE32"
+          echo "9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977  $QA_BASE32" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code38-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          gpu=swiftshader_indirect
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu "$gpu" -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          export QA_EXACT_SHA=0a6eb9c28503688347d9a0ce6849cc225083930d4fe06fd90e5ba07df9b381e8
+          apksigner="$(find "$ANDROID_HOME/build-tools" -path '*/apksigner'|sort -V|tail -1)"
+          "$apksigner" verify --print-certs candidate/output/Universal-TV.apk | tee native-evidence/signer.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' native-evidence/signer.txt
+          case "$SCENARIO" in
+            release-desktop) python3 qa/qa-code38-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            widgets) python3 qa/qa-code38-exact-focused.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code38-${{ matrix.scenario }}-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7
+
