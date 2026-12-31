@@ -351,16 +351,20 @@ export component Dashboard inherits Rectangle {
             property <length> art-top:self.roomy?root.u*0.45:root.u*0.36;
             property <length> art-height:min(self.height - self.art-top - root.u*0.08,(self.width*0.57)*9/16);
             property <length> art-width:self.art-visible?self.art-height*16/9:0px;
-            property <length> left:self.art-visible?self.art-width+root.u*0.16:self.provider-mark?root.u*0.59:0px;
+            property <length> mark-size:root.u*(self.roomy?0.58:0.44);
+            // Provider-specific identity accent, not invented artwork.
+            // Keep the glass itself unchanged; use a high-contrast white glyph.
+            property <color> mark-color:card.id=="youtube"?#ba3046:card.id=="lampa"?#4f7183:card.id=="vkvideo"?#2868c4:#7048aa;
+            property <length> left:self.art-visible?self.art-width+root.u*0.16:self.provider-mark?self.mark-size+root.u*0.15:0px;
             WidgetCopy {
                 x:0px;y:0px;width:parent.width;height:parent.roomy?root.u*0.42:parent.height*0.27;
                 copy:card.title;ink:parent.secondary;type-size:min(root.u*0.27,self.height*0.69);type-weight:620;
             }
             if self.provider-mark: Rectangle {
-                x:0px;y:parent.art-top;width:root.u*0.44;height:self.width;border-radius:self.width*0.25;
-                background:#82d9ff38;
-                Path {viewbox-width:24;viewbox-height:24;width:parent.width*0.56;height:self.width;
-                    x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;fill:#e8f8ff;
+                x:0px;y:parent.art-top;width:parent.mark-size;height:self.width;border-radius:self.width*0.25;
+                background:parent.mark-color;
+                Path {viewbox-width:24;viewbox-height:24;width:parent.width*0.58;height:self.width;
+                    x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;fill:#ffffff;
                     commands:"M7 4L21 12L7 20Z";}
             }
             if self.art-visible: Rectangle {

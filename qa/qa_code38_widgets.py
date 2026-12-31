@@ -192,6 +192,7 @@ def verify_widgets(q):
             "M-no-glass":{"weather":8,"rates":10,"notes":12},
             "S-extra":{"calendar":0,"vpn":1,"spotify":2,"youtube":3},
             "M-extra":{"calendar":8,"news":10,"vpn":12,"spotify":14},
+            "M-provider-marks":{"youtube":8,"lampa":10,"vkvideo":12,"rutube":14},
             "L-extra":{"calendar":16,"news":18},
             "L-note":{"notes":16},
             "L-private":{"notes":16},
@@ -339,6 +340,17 @@ def verify_widgets(q):
                         header=crop.crop((0,0,crop.width,round(crop.height*.29)))
                         label=line_ocr(header,tag+"-"+app+"-latin","eng")
                         req(app in label.lower(),"Real service identity missing: "+tag+" "+app+" "+label)
+                if name=="M-provider-marks":
+                    provider_marks={"youtube":(186,48,70),"lampa":(79,113,131),"vkvideo":(40,104,196),"rutube":(112,72,170)}
+                    for app,rgb in provider_marks.items():
+                        crop=card_crop(im,cells[app])
+                        u=min(w/16,h/9)
+                        # Only the small fallback badge should contain this
+                        # identity color. The common material is untouched.
+                        icon=crop.crop((0,round(u*.27),round(u*.82),round(u*.98)))
+                        count=glyph_pixels(icon,rgb,tolerance=13)
+                        req(count>=round(u*u*.025),"Missing distinct fallback badge: "+tag+" "+app+" "+str(count))
+                        visual.setdefault(tag,{})[app+"_badge_pixels"]=count
                 if "news" in row:
                     txt=row["news"].replace(" ","")
                     req("primaryheadline" in txt,"Actual headline not visible: "+tag+" "+txt)
