@@ -365,6 +365,25 @@ impl State {
     fn desktop_editor(&mut self,ui:&Launcher,index:i32,direction:i32) {
         let rows=ui.get_settings_rows();
         let proposal=rows.row_data(0).is_some_and(|row|row.action=="editor:accept");
+        let moving=rows.row_data(0).is_some_and(|row|row.action=="editor:moveDone");
+        if moving {
+            let action=match index {
+                -4=>"editor:moveX", -5=>"editor:moveY", -1=>"editor:moveCancel", 0=>"editor:moveDone", _=>return,
+            };
+            if !self.preview_command(action,direction) {
+                ui.set_message("Нет свободного места".into());
+                return;
+            }
+            self.android.refresh_dashboard(ui);
+            self.show_page(ui,0);
+            if index==-1 || index==0 {
+                if let Some(i)=ui.get_settings_rows().iter().position(|row|row.action=="editor:moveStart"){
+                    ui.set_setting_index(i as i32);
+                }
+            }
+            self.desktop_editor_target(ui);
+            return;
+        }
         let action=if index<0 {
             if proposal {"editor:reject".into()} else {"editor:cancel".into()}
         }else {rows.row_data(index as usize).map(|row|row.action).unwrap_or_default()};
@@ -391,7 +410,7 @@ impl State {
         }
         self.android.refresh_dashboard(ui);
         self.show_page(ui,if proposal {0}else{index});
-        if ui.get_settings_rows().row_data(0).is_some_and(|row|row.action=="editor:accept") {
+        if ui.get_settings_rows().row_data(0).is_some_and(|row|row.action=="editor:accept"||row.action=="editor:moveDone") {
             ui.set_setting_index(0);
         }
         self.desktop_editor_target(ui);

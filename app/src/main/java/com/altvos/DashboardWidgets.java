@@ -522,6 +522,11 @@ final class DashboardWidgets {
             try{
                 JSONObject saved=new JSONObject(snapshot);
                 saved.put("saved_at",System.currentTimeMillis());
+                String prior=stage.string(true,key,"");
+                if(!prior.isEmpty())try {
+                    String name=DashboardGrid.copyName(new JSONObject(prior).optString("name",""));
+                    if(!name.isEmpty())saved.put("name",name);
+                }catch(org.json.JSONException ignored){}
                 stage.put(true,key,saved.toString());
                 return true;
             }catch(Exception invalid){return false;}
@@ -611,6 +616,54 @@ final class DashboardWidgets {
         rows.add(row("Размер в сетке",DashboardGrid.label(cell),"widget:gridSize:"+id));
         rows.add(row("Столбец",(DashboardGrid.x(cell)+1)+" / 4","widget:gridX:"+id));
         rows.add(row("Ряд",(DashboardGrid.y(cell)+1)+" / 2","widget:gridY:"+id));
+    }
+    private static String slotName(String raw,int slot){
+        try{
+            String name=DashboardGrid.copyName(new JSONObject(raw).optString("name",""));
+            if(!name.isEmpty())return name;
+        }catch(org.json.JSONException ignored){}
+        return "Копия "+slot;
+    }
+    /** Rename an existing snapshot without applying or modifying its visual state. */
+    private boolean renameSlot(int slot){
+        AppearancePreview stage=host.appearance();
+        final String key="grid_slot_"+slot;
+        final String raw=stage.string(true,key,"");
+        if(stage.active()||raw.isEmpty())return false;
+        host.runOnUiThread(()->{
+            if(host.isFinishing()||host.isDestroyed())return;
+            android.widget.EditText name=new android.widget.EditText(host);
+            name.setSingleLine(true);
+            name.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+            name.setText(slotName(raw,slot));
+            name.selectAll();
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host)
+                .setTitle("Название макета").setView(name)
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить",(d,w)->{
+                    synchronized(stage){
+                        if(stage.active()||!raw.equals(stage.string(true,key,"")))return;
+                        try{
+                            JSONObject copy=new JSONObject(raw);
+                            String label=DashboardGrid.copyName(name.getText().toString());
+                            if(label.isEmpty())copy.remove("name");else copy.put("name",label);
+                            stage.begin();
+                            stage.put(true,key,copy.toString());
+                            stage.apply();
+                        }catch(org.json.JSONException ignored){}
+                        finally{if(stage.active())stage.cancel();}
+                    }
+                }).create();
+            dialog.setOnShowListener(d->{
+                name.requestFocus();
+                name.selectAll();
+                if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            });
+            dialog.show();
+        });
+        return true;
     }
     private static String slotSummary(String raw){
         if(raw.isEmpty())return "Пусто";
@@ -985,10 +1038,11 @@ final class DashboardWidgets {
         if(page.matches("widgets-slot[1-3]")){
             int slot=Integer.parseInt(page.substring(page.length()-1));
             String raw=host.appearance().string(true,"grid_slot_"+slot,"");
-            rows.add(row("Копия "+slot,slotSummary(raw),""));
+            rows.add(row(slotName(raw,slot),slotSummary(raw),""));
             if(!raw.isEmpty()){
                 rows.add(row("Применить копию","OK","widget:loadLayout:"+slot));
                 rows.add(row("Перезаписать копию","OK","widget:saveLayout:"+slot));
+                rows.add(row("Переименовать макет","OK","widget:renameLayout:"+slot));
             }else rows.add(row("Сохранить текущий макет","OK","widget:saveLayout:"+slot));
             rows.add(row("Размеры, часы, стекло и Dock","",""));
             rows.add(row("Текст заметок не меняется","",""));
@@ -1016,7 +1070,7 @@ final class DashboardWidgets {
             if(host.desktop.current()==2)rows.add(row("Компоновка сетки",gridPresetLabel(),"widget:gridPreset"));
             for(int slot=1;slot<=3;slot++){
                 String saved=host.appearance().string(true,"grid_slot_"+slot,"");
-                rows.add(row("Сохранённая копия "+slot,slotSummary(saved),"page:widgets-slot"+slot));
+                rows.add(row(slotName(saved,slot),slotSummary(saved),"page:widgets-slot"+slot));
             }
         }else if(page.equals("widgets-clock")){
             rows.add(row("Размер часов",DesktopLayouts.CLOCK_SIZES[Math.min(4,clockSize())],"desktop:clockSize"));
@@ -1140,6 +1194,7 @@ final class DashboardWidgets {
         if(action.equals("widget:mediaRefresh")){configureMedia();return media.apply("refresh");}
         if(action.startsWith("widget:mediaOpen:")){configureMedia();return media.apply("open:"+action.substring(17));}
         if(action.startsWith("widget:mediaCard:")){configureMedia();return media.apply("card:"+action.substring(17));}
+        if(action.matches("widget:renameLayout:[1-3]"))return renameSlot(Integer.parseInt(action.substring(action.length()-1)));
         if(action.matches("widget:(save|load)Layout:[1-3]"))return layoutSlot(action);
         if(action.equals("widget:gridPreset")){
             return selectGridPreset(direction);

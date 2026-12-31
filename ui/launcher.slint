@@ -422,6 +422,7 @@ export component Launcher inherits Window {
     in property <[SettingRow]> settings-rows;
     in-out property <int> setting-index:0;
     callback setting(int,int);
+    property <bool> editor-moving:desktop-editing && settings-rows.length>0 && settings-rows[0].action=="editor:moveDone";
     property <int> size-choice-count:desktop-editing && settings-rows.length>1 && settings-rows[1].action=="editor:size:0"
         ? (settings-rows[2].action=="editor:size:1" ? (settings-rows[3].action=="editor:size:2"?3:2) : 1) : 0;
     property <SettingsPage> outgoing;
@@ -815,6 +816,13 @@ export component Launcher inherits Window {
                 return accept;
             }
             if root.settings-title!="" {
+                if root.editor-moving {
+                    if event.text==Key.Back || event.text==Key.Escape {root.setting(-1,0);}
+                    else if event.text==Key.LeftArrow || event.text==Key.RightArrow {if !event.repeat {root.setting(-4,event.text==Key.LeftArrow?-1:1);}}
+                    else if event.text==Key.UpArrow || event.text==Key.DownArrow {if !event.repeat {root.setting(-5,event.text==Key.UpArrow?-1:1);}}
+                    else if event.text==Key.Return && !event.repeat {root.setting-pressed=true;}
+                    return accept;
+                }
                 if event.text!=Key.Return { root.setting-pressed=false; }
                 if event.text==Key.Back || event.text==Key.Escape {
                     root.setting(-1,0);
