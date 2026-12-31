@@ -1,6 +1,7 @@
 """Code38 actual appearance selector and D-pad responsiveness evidence."""
 from pathlib import Path
 import json, time
+from PIL import ImageOps
 
 def verify_appearance(q):
     from qa_code38_visual import Fixture,_profile,_size,_require
@@ -14,8 +15,22 @@ def verify_appearance(q):
             # Root: 工作 desktop, widgets, clocks. D-pad action uses production path.
             q["press"]("DPAD_DOWN",2,pause=.25)
             q["press"]("DPAD_CENTER",pause=.8)
-            text=q["snap_ocr"](f"38-clock-picker-{w}x{h}",1,res)
-            _require(q,"стиль часов" in text and "размер часов" in text,f"Clock page not visible: {text}")
+            im=q["frame"](f"38-clock-picker-{w}x{h}",1,res)
+            # Hyphenated rounded outline and wallpaper cause page OCR to split
+            # the first row. Each actual label has a dedicated line box.
+            def label(img, idx, label, tag):
+                x0,y0,x1,y1=(10.81,1.34+idx*.51,13.55,1.81+idx*.51)
+                crop=img.crop((round(w*x0/16),round(h*y0/9),round(w*x1/16),round(h*y1/9)))
+                crop=ImageOps.expand(crop.resize((crop.width*4,crop.height*4)),border=12,fill=(25,43,65))
+                result=q["ocr_img"](crop,tag,lang="rus",psm="7")
+                if not all(t in result for t in label.split()):
+                    for threshold in (145,165,185):
+                        gray=ImageOps.grayscale(crop).point(lambda v:0 if v>=threshold else 255)
+                        result=q["ocr_img"](gray,tag+str(threshold),lang="rus",psm="7")
+                        if all(t in result for t in label.split()):break
+                _require(q,all(t in result for t in label.split()),f"Missing actual clock label {label}: {result}")
+            label(im,0,"размер часов",f"38-clock-size-{w}x{h}")
+            label(im,1,"стиль часов",f"38-clock-style-label-{w}x{h}")
             q["press"]("DPAD_DOWN")
             for style in (1,2,3):
                 q["press"]("DPAD_RIGHT",pause=.35)
@@ -25,7 +40,8 @@ def verify_appearance(q):
             _require(q,int(q["read_prefs"](q["DASH"]).get("clock_style","0"))==2,"Clock predecessor failed")
             q["press"]("BACK")
             q["press"]("DPAD_CENTER",pause=.8)
-            _require(q,"стиль часов" in q["snap_ocr"](f"38-clock-retained-focus-{w}x{h}",.5,res),"Back did not retain Clock shortcut")
+            again=q["frame"](f"38-clock-retained-focus-{w}x{h}",.5,res)
+            label(again,1,"стиль часов",f"38-clock-retained-style-{w}x{h}")
             q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
             _require(q,int(q["read_prefs"](q["DASH"]).get("clock_style","0"))==2,"Clock selection lost on restart")
             # Observe PSS and raw frame stats without pretending emulator GPU

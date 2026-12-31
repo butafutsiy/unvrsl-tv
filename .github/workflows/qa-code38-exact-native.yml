@@ -1,0 +1,199 @@
+name: UNVRSL TV code38 exact signed native continuation
+on:
+  push:
+    branches: [qa/code38-exact-native]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: code38-exact-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify_prior_native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - graphics: normal
+            id: 18298049576
+            digest: f5814e2e46672897af06af9580263e1b388b4104087db3a29402946568cc97b9
+          - graphics: es2-request
+            id: 18298851962
+            digest: bf958917c55eb893e8d1a4feea9f59142a6fe2e82a202d6a607448cf9fbf0286
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify prior exact native artifacts, clock OCR line and collect raw evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ matrix.id }}
+          DIGEST: ${{ matrix.digest }}
+        run: |
+          set -euo pipefail
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > original.zip
+          echo "$DIGEST  original.zip" | sha256sum -c -
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          mkdir compact
+          python3 - <<'PY'
+          import zipfile, re, hashlib, json, subprocess
+          from PIL import Image, ImageOps
+          from pathlib import Path
+          archive=zipfile.ZipFile("original.zip")
+          names=archive.namelist()
+          actual=[name for name in names if name.endswith("38-clock-picker-1280x720.png")]
+          assert len(actual)==1,actual
+          p=Path("compact/38-clock-picker-1280x720.png");p.write_bytes(archive.read(actual[0]))
+          im=Image.open(p).convert("RGB");w,h=im.size
+          assert (w,h)==(1280,720)
+          output={}
+          for i,label in enumerate(("размер часов","стиль часов")):
+              x0,y0,x1,y1=(10.81,1.34+i*.51,13.55,1.81+i*.51)
+              crop=im.crop(tuple(round(v) for v in (w*x0/16,h*y0/9,w*x1/16,h*y1/9)))
+              crop=ImageOps.expand(crop.resize((crop.width*4,crop.height*4)),border=12,fill=(25,43,65))
+              attempt=crop
+              for threshold in (None,145,165,185):
+                  if threshold is not None:attempt=ImageOps.grayscale(crop).point(lambda v:0 if v>=threshold else 255)
+                  path=Path(f"compact/clock-original-{i}-{threshold}.png");attempt.save(path)
+                  words=subprocess.check_output(["tesseract",str(path),"stdout","-l","rus","--psm","7"],stderr=subprocess.DEVNULL).decode().lower()
+                  print(i,threshold,repr(words))
+                  if all(t in words for t in label.split()):break
+              assert all(t in words for t in label.split()),(i,label,words)
+              output[label]=words
+          # Include the raw glass samples and prior gate JSON files without
+          # re-encoding. This preserves the exact native regression evidence.
+          for n in names:
+              b=n.rsplit("/",1)[-1]
+              if b.endswith(".json") or (b.endswith(".png") and (re.match(r"37-glass-[0-3]-2-1920x1080-settings",b) or re.match(r"37-banner-apps-dock-1920x1080",b) or b in ("layout-0-1920x1080.png","layout-3-1920x1080.png"))):
+                  if n.endswith("/"):continue
+                  target=Path("compact")/b
+                  if not target.exists():target.write_bytes(archive.read(n))
+          (Path("compact")/"original-evidence-sha256.json").write_text(json.dumps({file.name:hashlib.sha256(file.read_bytes()).hexdigest() for file in Path("compact").iterdir() if file.is_file()},indent=2))
+          (Path("compact")/"clock-original-ocr.json").write_text(json.dumps(output,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code38-prior-native-${{ matrix.graphics }}
+          path: compact/
+          retention-days: 14
+
+  native_stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: [normal, es2-request]
+        scenario: [appearance, widgets, editor-720, editor-1080, apps]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact tested signed APK and source evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/18295818428/zip" > candidate.zip
+          echo "443f6cfdd073fe36d9dd389a21e1185101dbe0aac11c405e97cd8cbaf7cb1a33  candidate.zip" | sha256sum -c -
+          mkdir candidate
+          unzip -q candidate.zip -d candidate
+          echo "c8dc9e614cd055f53a14d42a4e63b7a6c97c63bf1de1c94b33a3e1a3f4104cf0  candidate/output/Universal-TV.apk" | sha256sum -c -
+          grep -Fx "source=a605c2c818ce948abdd23312ce8fad6fc7d5bb95" candidate/evidence/build-source.txt
+          git fetch --no-tags origin a605c2c818ce948abdd23312ce8fad6fc7d5bb95
+          test -z "$(git diff --name-only a605c2c818ce948abdd23312ce8fad6fc7d5bb95 HEAD | grep -vE '^qa/|^\.github/workflows/qa-code38-exact-native.yml      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          grep -Fx "source=a605c2c818ce948abdd23312ce8fad6fc7d5bb95" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_BASE32="$RUNNER_TEMP/base32.apk"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-37/Universal-TV.apk -o "$QA_BASE32"
+          echo "9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977  $QA_BASE32" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code38-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          gpu=swiftshader_indirect
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu "$gpu" -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          python3 qa/qa-code38-exact-focused.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code38-${{ matrix.scenario }}-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7
+
+ || true)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          grep -Fx "source=$GITHUB_SHA" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_BASE32="$RUNNER_TEMP/base32.apk"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-37/Universal-TV.apk -o "$QA_BASE32"
+          echo "9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977  $QA_BASE32" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code38-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          gpu=swiftshader_indirect
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu "$gpu" -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          case "$SCENARIO" in
+            release-desktop)
+              python3 qa/qa-code38-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code38-${{ matrix.scenario }}-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7
+
