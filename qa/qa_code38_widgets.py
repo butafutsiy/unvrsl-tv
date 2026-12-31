@@ -349,8 +349,9 @@ def verify_widgets(q):
                         if kind=="L-extra":
                             # No fake event data and no hidden ellipsis: both
                             # real lines must be readable in the tall summary.
-                            event1=crop.crop((0,int(ch*.75),int(cw*.34),int(ch*.865)))
-                            event2=crop.crop((0,int(ch*.865),int(cw*.34),ch))
+                            left=round(min(w/16,h/9)*.07)
+                            event1=crop.crop((left,int(ch*.75),int(cw*.34),int(ch*.865)))
+                            event2=crop.crop((left,int(ch*.865),int(cw*.34),int(ch*.95)))
                             status1=line_ocr(event1,tag+"-calendar-events-title","rus").lower()
                             status2=line_ocr(event2,tag+"-calendar-events-state","rus").lower()
                             req(status1=="события" and re.sub(r"\s+","",status2)=="неподключены",
