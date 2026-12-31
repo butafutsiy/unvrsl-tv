@@ -34,10 +34,25 @@ def verify_editor(q):
                 scratch.unlink()
         q["launch"]()
     try:
-        restore(original)
-        q["choose_layout"](0)
-        # Restore the known centered M pair through the existing regression
-        # setup. The editor itself must convert it by a genuine D-pad action.
+        payload=dict(original)
+        xml=ET.fromstring(payload[dash])
+        seed={"desktop_layout":0,"desktop_home":0,"grid_preset":0,"grid_cells":"",
+              "widget_alignment":1,"order":"rates,notes","widget_size_rates":0,"widget_size_notes":0,
+              "vpn_placement":0,"center_clock":True,"clock_position":6,"clock_size":3,
+              "center_weather":False,"compact_row_repaired_v36":True,"grid_slot_3":None}
+        for id in ("notes","rates","weather","news","spotify","calendar","media","youtube","lampa","vkvideo","rutube"):
+            seed["show_"+id]=id in ("notes","rates")
+        for name,value in seed.items():
+            for child in list(xml):
+                if child.get("name")==name:xml.remove(child)
+            if value is None:continue
+            kind="boolean" if isinstance(value,bool) else "int" if isinstance(value,int) else "string"
+            field=ET.SubElement(xml,kind,name=name)
+            if kind=="string":field.text=value
+            else:field.set("value",str(value).lower())
+        payload[dash]=ET.tostring(xml,encoding="utf-8",xml_declaration=True)
+        restore(payload)
+        # Real D-pad interactions start from a deterministic balanced M pair.
         q["desktop_page"]();press("DPAD_DOWN");press("DPAD_CENTER",pause=.8)
         assert_text(snap_ocr("balanced-editor-code38"),"редактирован")
         before=get_state()
