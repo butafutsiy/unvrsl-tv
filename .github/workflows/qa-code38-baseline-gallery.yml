@@ -15,8 +15,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/18305381119/zip" > original.zip
-          echo "5ae28a103724f4ce30e0c6f57b1e08655774268adf133099b12627c41a8e25dd  original.zip" | sha256sum -c -
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/18308992756/zip" > original.zip
+          echo "d81bebb885029b0d7685de9c9741fcf3e5be07590bad3a31198a5a89e2de32ff  original.zip" | sha256sum -c -
           mkdir evidence
           python3 - <<'PY'
           import zipfile, pathlib, re, hashlib
@@ -26,8 +26,8 @@ jobs:
             wanted=[]
             for name in names:
               base=pathlib.PurePosixPath(name).name
-              if base.endswith('.png') and '.ocr.' not in base and re.search(r'calendar-media-|home-(?:clean|initial)|news-',base,re.I) and ('1920x1080' in base or '1280x720' in base or 'news-' in base):
-                if not re.search(r'(crop|focus|contrast|pixel|diff)',base,re.I):
+              if base.endswith('.png') and re.search(r'calendar-media-',base,re.I) and ('1920x1080' in base or '1280x720' in base or 'news-' in base):
+                if not re.search(r'(pixel|diff)',base,re.I):
                   wanted.append(name)
               if base.endswith('.json'):
                 wanted.append(name)
@@ -40,6 +40,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: code38-baseline-native-gallery
+          name: code38-c411-release-calendar-diagnostic
           path: evidence/
           retention-days: 7
