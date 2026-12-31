@@ -8,6 +8,26 @@ import java.util.List;
 final class VpnTilePolicy {
     static final String KEY="com.unvrsl.tv.universal.vpn_tile";
     static final int CAPACITY=6;
+    enum Observation {ACTIVE, ABSENT, UNKNOWN}
+    static final String ACTIVE="Активен", INACTIVE="Не активен", UNCONFIGURED="Не настроен",
+        UNKNOWN="Неизвестно", SWITCHING="Переключение…";
+
+    // "Не настроен" describes the launcher's routing choice, never inferred
+    // credentials, subscription validity or unobservable Android profiles.
+    static boolean configuredRoute(String selected,boolean selectedAvailable,boolean happApk,boolean happPlay){
+        if("@android".equals(selected))return true;
+        if(selected!=null&&!selected.isEmpty())return selectedAvailable;
+        return happApk!=happPlay;
+    }
+    static String status(Observation observed,boolean configured){
+        if(observed==Observation.ACTIVE)return ACTIVE;
+        if(observed!=Observation.ABSENT)return UNKNOWN;
+        return configured?INACTIVE:UNCONFIGURED;
+    }
+    static boolean switching(Observation observed,Observation before,long now,long until){
+        return until>now&&observed==before;
+    }
+
 
     static final class Change {
         final boolean enabled;

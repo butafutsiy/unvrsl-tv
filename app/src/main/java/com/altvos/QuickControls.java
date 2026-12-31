@@ -90,31 +90,58 @@ final class QuickControls {
     private static final String HAPP_GITHUB="su.happ.proxyutility", HAPP_PLAY="com.happproxy";
     private static final String HAPP_TOGGLE="happ://toggle_without_ui", ANDROID_VPN="@android";
     private long lastHappToggle=-10_000, pendingUntil;
-    private String pendingBefore="";
+    private VpnTilePolicy.Observation pendingBefore=VpnTilePolicy.Observation.UNKNOWN;
     private static boolean isHapp(String pkg){return HAPP_GITHUB.equals(pkg)||HAPP_PLAY.equals(pkg);}
-    private String actualVpnStatus() {
+    private VpnTilePolicy.Observation actualVpnObservation() {
         try {
-            ConnectivityManager cm = host.getSystemService(ConnectivityManager.class);
-            if (cm == null) return "Неизвестно";
-            Network active = cm.getActiveNetwork();
-            if (active != null) {
-                NetworkCapabilities c = cm.getNetworkCapabilities(active);
-                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "Активен";
+            ConnectivityManager cm=host.getSystemService(ConnectivityManager.class);
+            if(cm==null)return VpnTilePolicy.Observation.UNKNOWN;
+            boolean known=false,incomplete=false;
+            Network active=cm.getActiveNetwork();
+            if(active!=null){
+                NetworkCapabilities c=cm.getNetworkCapabilities(active);
+                if(c==null)incomplete=true;
+                else{known=true;if(c.hasTransport(NetworkCapabilities.TRANSPORT_VPN))return VpnTilePolicy.Observation.ACTIVE;}
             }
-            for (Network n : cm.getAllNetworks()) {
-                NetworkCapabilities c = cm.getNetworkCapabilities(n);
-                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "Активен";
+            Network[] networks=cm.getAllNetworks();
+            if(networks==null)return VpnTilePolicy.Observation.UNKNOWN;
+            for(Network n:networks){
+                NetworkCapabilities c=cm.getNetworkCapabilities(n);
+                if(c==null){incomplete=true;continue;}
+                known=true;
+                if(c.hasTransport(NetworkCapabilities.TRANSPORT_VPN))return VpnTilePolicy.Observation.ACTIVE;
             }
-            return "Не виден";
-        } catch (RuntimeException unavailable) { return "Неизвестно"; }
+            // A successful, complete visible network scan can report inactive;
+            // no capability information or an interrupted scan is unknown.
+            return known&&!incomplete?VpnTilePolicy.Observation.ABSENT:VpnTilePolicy.Observation.UNKNOWN;
+        }catch(RuntimeException unavailable){return VpnTilePolicy.Observation.UNKNOWN;}
+    }
+    private boolean clientInstalled(String pkg){
+        if(pkg==null||pkg.isEmpty())return false;
+        try{
+            // Selection was validated against real launchable VPN clients.
+            // A disabled/deleted client is no longer a configured route.
+            PackageManager pm=host.getPackageManager();
+            return pm.getApplicationInfo(pkg,0).enabled
+                && (pm.getLeanbackLaunchIntentForPackage(pkg)!=null||pm.getLaunchIntentForPackage(pkg)!=null);
+        }catch(PackageManager.NameNotFoundException missing){return false;}
+    }
+    private boolean configuredVpnRoute(){
+        String selected=selectedVpn();
+        if(ANDROID_VPN.equals(selected))return true;
+        if(!selected.isEmpty())return VpnTilePolicy.configuredRoute(selected,clientInstalled(selected),false,false);
+        return VpnTilePolicy.configuredRoute(selected,false,clientInstalled(HAPP_GITHUB),clientInstalled(HAPP_PLAY));
     }
     String vpnStatus() {
-        String observed=actualVpnStatus();
+        VpnTilePolicy.Observation observed=actualVpnObservation();
         synchronized(this){
-            if(pendingUntil>android.os.SystemClock.elapsedRealtime()&&observed.equals(pendingBefore))return "Переключение…";
-            pendingUntil=0;pendingBefore="";
+            if(VpnTilePolicy.switching(observed,pendingBefore,android.os.SystemClock.elapsedRealtime(),pendingUntil))
+                return VpnTilePolicy.SWITCHING;
+            pendingUntil=0;pendingBefore=VpnTilePolicy.Observation.UNKNOWN;
         }
-        return observed;
+        if(observed!=VpnTilePolicy.Observation.ABSENT)return VpnTilePolicy.status(observed,false);
+        try{return VpnTilePolicy.status(observed,configuredVpnRoute());}
+        catch(RuntimeException unavailable){return VpnTilePolicy.UNKNOWN;}
     }
     private SharedPreferences vpnPrefs() {
         return host.getSharedPreferences("unvrsl_altvos_v040", Activity.MODE_PRIVATE);
@@ -209,7 +236,7 @@ final class QuickControls {
         long now=android.os.SystemClock.elapsedRealtime();
         // One explicit remote press, one toggle. A fast repeat must not undo it.
         if(now-lastHappToggle<2500)return true;
-        String before=actualVpnStatus();
+        VpnTilePolicy.Observation before=actualVpnObservation();
         try{
             host.startActivity(intent);
             lastHappToggle=now;pendingUntil=now+4000;pendingBefore=before;

@@ -48,6 +48,9 @@ export component Dashboard inherits Rectangle {
     in property <[bool]> dark-inks;
     in property <bool> global-dark:false;
     in property <[DashboardCard]> cards;
+    // All VPN visuals share the single Launcher status snapshot, never their
+    // own fallback label or independently sampled state.
+    in property <string> vpn-status:"Неизвестно";
     in property <[int]> sizes;
     in property <[string]> forecast-strip;
     in property <[string]> calendar-days;
@@ -233,7 +236,7 @@ export component Dashboard inherits Rectangle {
         property <bool> hourly-view:weather-auto && medium-slot && !week-view && card.adaptive-hourly.length>0;
         property <bool> auto-forecast:week-view || hourly-view;
         property <bool> weather-polished:card.id=="weather" && (self.weather-auto || card.format==0);
-        property <color> accent:card.id=="vpn" && card.value=="Активен"?(local-dark?#16844c:#60dfa8):card.id=="notes"?(local-dark?#8d6200:#ffd46e):card.id=="rates"?(local-dark?#0c6797:#8bd8ff):(local-dark?#3e6e8e:#b5dfff);
+        property <color> accent:card.id=="vpn" && root.vpn-status=="Активен"?(local-dark?#16844c:#60dfa8):card.id=="notes"?(local-dark?#8d6200:#ffd46e):card.id=="rates"?(local-dark?#0c6797:#8bd8ff):(local-dark?#3e6e8e:#b5dfff);
         property <bool> expanded-vpn:card.id=="vpn" && large-slot && base-height>=root.u*2.05;
         property <bool> rates-auto:card.id=="rates" && card.format==3 && card.adaptive-rates.length>0;
         property <int> rate-column-count:large-slot && base-width>=root.u*7.8 ? 3 : large-slot && base-width>=root.u*4.85 ? 2 : 1;
@@ -591,7 +594,7 @@ export component Dashboard inherits Rectangle {
             property <color> ink:parent.ink;
             property <color> faint:parent.secondary;
             property <color> accent:parent.accent;
-            property <bool> active:card.value=="Активен";
+            property <bool> active:root.vpn-status=="Активен";
             property <float> density:parent.copy-scale;
             x:parent.card-pad;y:root.u*0.09*density;width:parent.width - 2*self.x;height:parent.height - 2*self.y;
             Rectangle {
@@ -600,12 +603,12 @@ export component Dashboard inherits Rectangle {
                 property <color> accent:parent.active?parent.accent:parent.faint;
                 Path {viewbox-width:24;viewbox-height:24;width:parent.width*0.62;height:self.width;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
                     fill:transparent;stroke:parent.accent;stroke-width:2px;
-                    commands:card.value=="Активен"?"M12 2L21 6V12Q21 18 12 23Q3 18 3 12V6Z M8 12L11 15L16 9":"M12 2L21 6V12Q21 18 12 23Q3 18 3 12V6Z";}
+                    commands:root.vpn-status=="Активен"?"M12 2L21 6V12Q21 18 12 23Q3 18 3 12V6Z M8 12L11 15L16 9":"M12 2L21 6V12Q21 18 12 23Q3 18 3 12V6Z";}
             }
             WidgetCopy {x:root.u*0.46*parent.density;y:0px;width:parent.width - self.x - root.u*0.75; height:root.u*0.35*parent.density;
                 copy:"VPN";ink:parent.faint;type-size:root.u*0.23*parent.density;type-weight:620;}
             WidgetCopy {x:0px;y:root.u*0.45*parent.density;width:parent.width;height:root.u*0.63*parent.density;
-                copy:card.value=="Не виден"?"Не обнаружен":card.value;ink:parent.ink;type-size:root.u*0.36*parent.density;type-weight:640;}
+                copy:root.vpn-status;ink:parent.ink;type-size:root.u*0.36*parent.density;type-weight:640;}
         }
         if self.compact-list: WidgetCopy {
             x:parent.card-pad;y:root.u*0.49*parent.copy-scale;
@@ -665,10 +668,10 @@ export component Dashboard inherits Rectangle {
         if card.id=="vpn" && card.controls==1 && !root.editing-grid: Rectangle {
             x:parent.width - self.width - parent.card-pad;y:root.u*0.19;
             width:root.u*(parent.large-slot?0.64:0.46);height:root.u*(parent.large-slot?0.30:0.24);border-radius:self.height/2;
-            background:card.value=="Активен"?#37936e:#7b8087;
+            background:root.vpn-status=="Активен"?#37936e:#7b8087;
             Rectangle {
                 height:parent.height*0.74;width:self.height;
-                x:card.value=="Активен"?parent.width - self.width - root.u*0.03:root.u*0.03;
+                x:root.vpn-status=="Активен"?parent.width - self.width - root.u*0.03:root.u*0.03;
                 y:(parent.height - self.height)/2;border-radius:self.height/2;background:white;
             }
         }
