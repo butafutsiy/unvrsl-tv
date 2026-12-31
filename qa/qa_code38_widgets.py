@@ -359,7 +359,7 @@ def verify_widgets(q):
                         apps=read_vpn_tile(tile,tag+"-apps",expected)
                         req(apps.lower()==vpn_evidence[tag]["dock"].lower(),"Apps/Dock VPN mismatch: "+tag)
                         vpn_evidence[tag]["apps"]=apps
-                req(q["read_prefs"](q["LAUNCHER"]).get("vpnClient","")==route,"Unexpected actual route change")
+                req((q["read_prefs"](q["LAUNCHER"]).get("vpnClient") or "")==route,"Unexpected actual route change")
         (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual,"vpn_consistency":vpn_evidence},ensure_ascii=False,indent=2))
     finally:
         write(original,original_launcher)
