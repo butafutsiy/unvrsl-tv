@@ -14,26 +14,31 @@ def verify_widgets(q):
     out=q["OUT"]
     pkg=q["PKG"]
     pref="/data/user/0/"+pkg+"/shared_prefs/"+q["DASH"]+".xml"
+    launcher_pref="/data/user/0/"+pkg+"/shared_prefs/"+q["LAUNCHER"]+".xml"
     req(shell("getprop","ro.kernel.qemu")=="1","Disposable AVD required")
     shell("am","force-stop",pkg)
     with q["fixture_root"]() as (_,read):
         original=read(pref)
+        original_launcher=read(launcher_pref)
 
-    def write(payload):
+    def write(payload,launcher_payload=None):
         shell("am","force-stop",pkg)
-        dest=out/"code38-widget-fixture.xml"
-        dest.write_bytes(payload)
-        remote="/data/local/tmp/code38-widget-fixture.xml"
-        run("adb","push",dest,remote)
-        with q["fixture_root"]() as (privileged,read):
-            owner=privileged("stat","-c","%u","/data/user/0/"+pkg)
-            privileged("cp",remote,pref)
-            privileged("chown",owner+":"+owner,pref)
-            privileged("chmod","600",pref)
-            privileged("restorecon",pref)
-            req(read(pref)==payload,"Synthetic fixture was not installed exactly")
-            privileged("rm",remote)
-        dest.unlink()
+        files=[(pref,payload)]
+        if launcher_payload is not None:files.append((launcher_pref,launcher_payload))
+        for j,(target,blob) in enumerate(files):
+            dest=out/f"code38-widget-fixture-{j}.xml"
+            dest.write_bytes(blob)
+            remote=f"/data/local/tmp/code38-widget-fixture-{j}.xml"
+            run("adb","push",dest,remote)
+            with q["fixture_root"]() as (privileged,read):
+                owner=privileged("stat","-c","%u","/data/user/0/"+pkg)
+                privileged("cp",remote,target)
+                privileged("chown",owner+":"+owner,target)
+                privileged("chmod","600",target)
+                privileged("restorecon",target)
+                req(read(target)==blob,"Synthetic fixture was not installed exactly")
+                privileged("rm",remote)
+            dest.unlink()
         q["launch"]()
         time.sleep(2)
 
@@ -52,25 +57,31 @@ def verify_widgets(q):
     note="FIRSTMARK\nSECONDMARK\nTHIRDMARK"
     all_ids=("weather","rates","notes","news","spotify","media","calendar","youtube","lampa","vkvideo","rutube")
 
-    def seed(cells,manual=False,private=False,missing=False):
+    def seed(cells,manual=False,private=False,missing=False,glass=True):
         tree=ET.fromstring(original)
         values={"desktop_layout":2,"grid_preset":5,"grid_cells":",".join(f"{k}={v}" for k,v in cells.items()),
-            "clock_position":8,"center_clock":False,"center_weather":False,"vpn_placement":0,
+            "clock_position":8,"center_clock":False,"center_weather":False,"vpn_placement":2 if "vpn" in cells else 0,
             "order":",".join(cells),"widget_alignment":1,"widget_ink_mode":1,
             "note":note,"note_preview":not private,"note_size":0,"note_align":0,
             "rates_selection":",".join(symbols),"data_weather":json.dumps(weather if not missing else {**weather,"hourly":[],"daily":[]},ensure_ascii=False),
-            "data_rates":json.dumps(rates,ensure_ascii=False),"error_weather":False,"error_rates":False}
+            "data_rates":json.dumps(rates,ensure_ascii=False),"error_weather":False,"error_rates":False,
+            "data_news":json.dumps({"received":now,"items":[{"title":"PRIMARYHEADLINE","link":"https://habr.com/ru/news/12345/","pubDate":days[0]},{"title":"SECONDHEADLINE","link":"https://habr.com/ru/news/12346/","pubDate":days[0]},{"title":"THIRDHEADLINE","link":"https://habr.com/ru/news/12347/","pubDate":days[0]}]}),"error_news":False,"news_source":0}
         values.update({"show_"+i:i in cells for i in all_ids})
         # Test actual unset defaults for adaptive format, not a fabricated UI flag.
         # Fixed code37 choices are written in the legacy case to prove migration preserves them.
         for item in list(tree):
-            if item.get("name") in values or item.get("name") in ("weather_format","rates_format"):tree.remove(item)
+            if item.get("name") in values or item.get("name") in ("weather_format","rates_format","news_format"):tree.remove(item)
         if manual:values.update({"weather_format":0,"rates_format":0})
         for k,v in values.items():
             if isinstance(v,bool):ET.SubElement(tree,"boolean",name=k,value=str(v).lower())
             elif isinstance(v,int):ET.SubElement(tree,"int",name=k,value=str(v))
             else:ET.SubElement(tree,"string",name=k).text=str(v)
-        write(ET.tostring(tree,encoding="utf-8",xml_declaration=True))
+        launch_tree=ET.fromstring(original_launcher)
+        for item in list(launch_tree):
+            if item.get("name") in ("glass","clock"):launch_tree.remove(item)
+        ET.SubElement(launch_tree,"boolean",name="glass",value=str(glass).lower())
+        ET.SubElement(launch_tree,"boolean",name="clock",value="true")
+        write(ET.tostring(tree,encoding="utf-8",xml_declaration=True),ET.tostring(launch_tree,encoding="utf-8",xml_declaration=True))
 
     def card_crop(im,code):
         w,h=im.size
@@ -99,12 +110,30 @@ def verify_widgets(q):
         return sum(1 for p in crop.convert("RGB").getdata()
                    if sum(abs(a-b) for a,b in zip(p,rgb))<=tolerance)
 
+    def observed_glyph_height(crop,tag,accept):
+        # Tesseract bounding boxes are measured from 3x pixels, not estimated
+        # from a font declaration. Retain the original screenshot in evidence.
+        source=out/(tag+"-pixel-glyphs.png")
+        crop.resize((crop.width*3,crop.height*3)).save(source)
+        tsv=run("tesseract",source,"stdout","-l","eng","--psm","11","tsv").decode("utf8","replace")
+        heights=[]
+        for line in tsv.splitlines()[1:]:
+            cells=line.split("\t",11)
+            if len(cells)==12 and cells[0]=="5" and accept(cells[11]):
+                try:heights.append(int(cells[9])/3)
+                except ValueError:pass
+        return max(heights,default=0)
+
     results={}; visual={}
     try:
         layouts={
             "S":{"weather":0,"rates":1,"notes":2},
             "M":{"weather":8,"rates":10,"notes":12},
             "L":{"weather":16,"rates":18},
+            "M-no-glass":{"weather":8,"rates":10,"notes":12},
+            "S-extra":{"calendar":0,"vpn":1,"spotify":2,"youtube":3},
+            "M-extra":{"calendar":8,"news":10,"vpn":12,"spotify":14},
+            "L-extra":{"calendar":16,"news":18},
             "L-note":{"notes":16},
             "L-private":{"notes":16},
             "L-missing":{"weather":16},
@@ -112,7 +141,8 @@ def verify_widgets(q):
         }
         dates=[d[8:10]+"."+d[5:7] for d in days]
         for name,cells in layouts.items():
-            seed(cells,manual=name=="L-legacy",private=name=="L-private",missing=name=="L-missing")
+            seed(cells,manual=name=="L-legacy",private=name=="L-private",missing=name=="L-missing",glass=name!="M-no-glass")
+            tier="M" if name=="M-no-glass" else name
             for w,h in ((1280,720),(1920,1080)):
                 shell("wm","size",f"{w}x{h}")
                 shell("wm","density","160" if w==1280 else "240")
@@ -133,7 +163,7 @@ def verify_widgets(q):
                         warm=glyph_pixels(icon,(255,209,107))
                         req(warm>=max(8,round(pixel_unit*.10)),"Current sunny glyph absent: "+tag+" "+str(warm))
                         visual[tag]={"sun_pixels":warm}
-                    elif name=="M":
+                    elif tier=="M":
                         body=weather_crop.crop((int(ww*.28),int(hh*.19),ww,int(hh*.86)))
                         warm=glyph_pixels(body,(255,209,107))
                         rain=glyph_pixels(body,(131,213,255))
@@ -147,10 +177,18 @@ def verify_widgets(q):
                         active=[glyph_pixels(b,(139,216,255),tolerance=14) for b in bands]
                         req(sum(n>=8 for n in active)>=3,"Weekly measured range bars absent: "+tag+" "+str(active))
                         visual[tag]={"range_pixels_by_row":active}
+                    if tier in ("S","M","L"):
+                        hero=observed_glyph_height(weather_crop,tag,lambda t:re.sub(r"[^0-9]","",t)=="17")
+                        req(hero>=pixel_unit*.23,"Current temperature glyph too small or absent: "+tag+" "+str(hero))
+                        visual[tag]["current_temperature_actual_px"]=hero
+                        if tier=="M":
+                            hour=observed_glyph_height(body,tag+"-hour",lambda t:re.sub(r"[^0-9:]","",t) in ("04:00","08:00","12:00","16:00"))
+                            req(hour>=pixel_unit*.105,"Actual hourly numerals too small: "+tag+" "+str(hour))
+                            visual[tag]["hourly_label_actual_px"]=hour
                     if name in ("S","L-legacy","L-missing"):
                         req("17" in weather_text and "почасов" not in weather_text and "недел" not in weather_text,
                             "Current weather not visible/incorrect forecast: "+tag+" "+weather_text)
-                    elif name=="M":
+                    elif tier=="M":
                         normalized=re.sub(r"\s*[:.]\s*",":",weather_text)
                         req("17" in weather_text and "почасов" in weather_text and sum(i in normalized for i in ("04:00","08:00","12:00","16:00"))>=2,
                             "Hourly data missing: "+tag+" "+weather_text)
@@ -164,7 +202,7 @@ def verify_widgets(q):
                     # USD may be confused with '$' in legacy compact style;
                     # the legacy small/large selection itself remains explicit.
                     if name=="S":req("USD" in quoted and len(quoted)==1 and re.search(r"81[., ]*90",rate_text),"Compact quote not isolated: "+tag+" "+rate_text)
-                    elif name=="M":req("USD" in quoted and "EUR" in quoted and "BTC" not in quoted,"Medium rates list missing: "+tag+" "+rate_text)
+                    elif tier=="M":req("USD" in quoted and "EUR" in quoted and "BTC" not in quoted,"Medium rates list missing: "+tag+" "+rate_text)
                     elif name=="L":req(len(quoted)>=6,"Expanded rates missing: "+tag+" "+rate_text)
                     elif name=="L-legacy":
                         req(set(quoted)=={"USD","EUR","CNY"} and "ещё" in rate_text.replace("еще","ещё"),
@@ -173,11 +211,39 @@ def verify_widgets(q):
                     txt=row["notes"].replace(" ","")
                     if name=="L-private":req(not any(t in txt for t in ("firstmark","secondmark","thirdmark")),"Private note leaked")
                     elif name=="L-note":req(all(t in txt for t in ("firstmark","secondmark","thirdmark")),"Large note missing real lines: "+tag+" "+txt)
-                    elif name=="M":req("firstmark" in txt and "secondmark" in txt and "thirdmark" not in txt,"Medium note not condensed: "+tag+" "+txt)
+                    elif tier=="M":req("firstmark" in txt and "secondmark" in txt and "thirdmark" not in txt,"Medium note not condensed: "+tag+" "+txt)
                     else:req("firstmark" in txt and "thirdmark" not in txt,"Compact note not condensed: "+tag+" "+txt)
+                if "calendar" in row:
+                    crop=card_crop(im,cells["calendar"])
+                    text=row["calendar"]
+                    current_day=str(int(shell("date","+%d")))
+                    months=("январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь")
+                    month=months[int(shell("date","+%m"))-1]
+                    # Independent date hero and month summary OCR, in the actual
+                    # left-side or full S tile, not a fixture preference alone.
+                    cw,ch=crop.size
+                    lead=crop.crop((0,0,int(cw*(.38 if name!="S-extra" else 1)),ch))
+                    lead_text=words(lead,tag+"-date-summary")+" "+words(lead.crop((0,int(lead.height*.70),lead.width,lead.height)),tag+"-month-isolated")
+                    req(re.search(r"\b"+re.escape(current_day)+r"\b",lead_text) and month in lead_text,
+                        "Current local date or month not visible: "+tag+" "+lead_text)
+                    if name!="S-extra":
+                        grid=crop.crop((int(cw*.40),0,cw,ch))
+                        grid_text=words(grid,tag+"-month-grid")
+                        seen=set(re.findall(r"\b(?:[1-9]|[12][0-9]|3[01])\b",grid_text))
+                        today_circle=glyph_pixels(grid,(201,78,88),tolerance=18)
+                        req(len(seen)>=8 and today_circle>=15,"Month grid or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
+                        visual[tag]={"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle}
+                for app in ("vpn","spotify","youtube"):
+                    if app in row:req(app in row[app],"Real service identity missing: "+tag+" "+app+" "+row[app])
+                if "news" in row:
+                    txt=row["news"].replace(" ","")
+                    req("primaryheadline" in txt,"Actual headline not visible: "+tag+" "+txt)
+                    if name=="L-extra":req("secondheadline" in txt or "thirdheadline" in txt,"Actual expanded news not visible: "+tag+" "+txt)
+                if name=="M-no-glass":
+                    req(q["read_prefs"](q["LAUNCHER"]).get("glass")=="false","Glass-off fixture did not reach real launcher")
                 results[tag]=row
         p=q["read_prefs"](q["DASH"])
         req(p.get("weather_format")=="0" and p.get("rates_format")=="0","Legacy formats changed on restart")
         (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual},ensure_ascii=False,indent=2))
     finally:
-        write(original)
+        write(original,original_launcher)

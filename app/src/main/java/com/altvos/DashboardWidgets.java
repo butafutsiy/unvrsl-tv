@@ -455,7 +455,7 @@ final class DashboardWidgets {
         appendOptions(out,"weatherFormat",DashboardContent.WEATHER_FORMATS,contentChoice("weather_format",DashboardContent.WEATHER_FORMATS.length));
         out.append("\n@symbols,").append(String.join(" ",ratesSelection())).append(',').append(String.join(" ",DashboardContent.SYMBOLS));
         appendOptions(out,"ratesFormat",DashboardContent.RATES_FORMATS,contentChoice("rates_format",DashboardContent.RATES_FORMATS.length));
-        appendOptions(out,"newsFormat",DashboardContent.NEWS_FORMATS,contentChoice("news_format",4));
+        appendOptions(out,"newsFormat",DashboardContent.NEWS_FORMATS,contentChoice("news_format",DashboardContent.NEWS_FORMATS.length));
         appendOptions(out,"noteSize",DashboardContent.NOTE_SIZES,contentChoice("note_size",3));
         appendOptions(out,"noteAlign",DashboardContent.NOTE_ALIGNMENTS,contentChoice("note_align",3));
         appendOptions(out,"glassStyle",GLASS_STYLES,widgetGlassStyle());
@@ -856,9 +856,9 @@ final class DashboardWidgets {
         return String.join("\n",out);
     }
     private String newsLines(JSONArray items,int format){
-        if(format!=1&&format!=2)return "";
+        if(format!=1&&format!=2&&format!=DashboardContent.NEWS_AUTO)return "";
         ArrayList<String> out=new ArrayList<>();int limit=format==1?3:5;
-        if(items!=null)for(int i=0;i<Math.min(limit,items.length());i++){JSONObject r=items.optJSONObject(i);if(r!=null)out.add("• "+DashboardPolicy.limit(r.optString("title"),130));}
+        if(items!=null)for(int i=format==DashboardContent.NEWS_AUTO?1:0;i<Math.min(limit,items.length());i++){JSONObject r=items.optJSONObject(i);if(r!=null)out.add("• "+DashboardPolicy.limit(r.optString("title"),130));}
         return String.join("\n",out);
     }
     private LocalDate calendarCacheDate;
@@ -931,7 +931,7 @@ final class DashboardWidgets {
                         "Переключить VPN".equals(vpnAction)?1:0));break;
                 case "news":
                     JSONArray news=d.optJSONArray("items");JSONObject item=news!=null&&news.length()>0?news.optJSONObject(0):null;
-                    int newsFormat=contentChoice("news_format",4);
+                    int newsFormat=contentChoice("news_format",DashboardContent.NEWS_FORMATS.length);
                     if(!visualPreview)ensureNewsArt(source(),item);
                     rows.add(new Card(id,label(id),item!=null?DashboardPolicy.limit(item.optString("title"),160):"—",SOURCES[source()]+" · RSS",status(id,d,6*60*MINUTE),newsLines(news,newsFormat),newsFormat,0,0));break;
             }
@@ -1187,7 +1187,7 @@ final class DashboardWidgets {
                 rows.add(row("*","Устаревшая котировка",""));
                 rows.add(row("Крипто · Kraken",(DashboardPolicy.stale(System.currentTimeMillis(),d.optLong("crypto_received"),60*MINUTE)||d.optString("crypto_source").contains("сохранённые")?"Из кэша · ":"")+time(d.optLong("crypto_received")),""));rows.add(row("Состояние",detailStatus(id,d,36*60*MINUTE),""));rows.add(row("Обновить","","widget:refresh:rates"));
             }else if(id.equals("news")){
-                JSONObject d=cached(id);rows.add(row("Формат карточки",DashboardContent.NEWS_FORMATS[contentChoice("news_format",4)],"widget:newsFormat"));
+                JSONObject d=cached(id);rows.add(row("Формат карточки",DashboardContent.NEWS_FORMATS[contentChoice("news_format",DashboardContent.NEWS_FORMATS.length)],"widget:newsFormat"));
                 // Keep source choice above dynamic headlines so the remote
                 // selection never jumps to a different article when RSS refreshes.
                 rows.add(row("Источник",SOURCES[source()]+" · RSS","widget:source"));
@@ -1240,7 +1240,7 @@ final class DashboardWidgets {
         if(action.equals("widget:weatherFormat")){host.appearance().put(true,"weather_format",DashboardContent.next(contentChoice("weather_format",DashboardContent.WEATHER_FORMATS.length),direction,DashboardContent.WEATHER_FORMATS.length));return true;}
         if(action.equals("widget:ratesFormat")){host.appearance().put(true,"rates_format",DashboardContent.next(contentChoice("rates_format",DashboardContent.RATES_FORMATS.length),direction,DashboardContent.RATES_FORMATS.length));return true;}
         if(action.equals("widget:source"))return changeSource(direction);
-        if(action.equals("widget:newsFormat")){host.appearance().put(true,"news_format",DashboardContent.next(contentChoice("news_format",4),direction,4));return true;}
+        if(action.equals("widget:newsFormat")){host.appearance().put(true,"news_format",DashboardContent.next(contentChoice("news_format",DashboardContent.NEWS_FORMATS.length),direction,DashboardContent.NEWS_FORMATS.length));return true;}
         if(action.equals("widget:noteSize")){host.appearance().put(true,"note_size",DashboardContent.next(contentChoice("note_size",3),direction,3));return true;}
         if(action.equals("widget:noteAlign")){host.appearance().put(true,"note_align",DashboardContent.next(contentChoice("note_align",3),direction,3));return true;}
         if(action.startsWith("widget:rate:")){
