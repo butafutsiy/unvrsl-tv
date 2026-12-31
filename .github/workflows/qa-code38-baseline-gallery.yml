@@ -26,12 +26,12 @@ jobs:
             wanted=[]
             for name in names:
               base=pathlib.PurePosixPath(name).name
-              if base.endswith('.png') and '.ocr.' not in base and re.search(r'calendar-media-|home-(?:clean|initial)|news-|material|glass',base,re.I) and ('1920x1080' in base or '1280x720' in base or 'news-' in base):
+              if base.endswith('.png') and '.ocr.' not in base and re.search(r'calendar-media-|home-(?:clean|initial)|news-',base,re.I) and ('1920x1080' in base or '1280x720' in base or 'news-' in base):
                 if not re.search(r'(crop|focus|contrast|pixel|diff)',base,re.I):
                   wanted.append(name)
               if base.endswith('.json'):
                 wanted.append(name)
-            if len(wanted)>60: wanted=wanted[:60]
+            assert len(wanted)<80, len(wanted)
             for name in wanted:
               dest=pathlib.Path('evidence')/pathlib.PurePosixPath(name).name
               dest.write_bytes(z.read(name))
