@@ -11,8 +11,8 @@ export component LibraryHeader inherits Rectangle {
     callback choose(int);
     property <[string]> labels:["Все","Избранное","Медиа","Игры","Утилиты","Другие","Поиск","Скрытые"];
     height:root.u*1.43;
-    Text {x:0px;y:0px;width:parent.width*0.42;height:root.u*0.53;
-        text:"Приложения";font-size:root.u*0.46;font-weight:650;color:white;vertical-alignment:center;overflow:elide;}
+    Text {x:0px;y:0px;width:parent.width*0.42;height:root.u*0.56;
+        text:"Приложения";font-size:root.u*0.36;font-weight:650;color:white;horizontal-alignment:left;vertical-alignment:center;wrap:no-wrap;}
     Text {
         x:parent.width*0.44;width:parent.width*0.56;
         y:root.u*0.03;height:root.u*0.45;
