@@ -772,10 +772,11 @@ impl State {
                     model.set_row_data(app.id, app.tile(app.id));
                 }
             }
+            let app_count=self.apps.len();
             for slot in self
                 .window
                 .iter().copied()
-                .filter(|i| *i >= COLUMNS && *i<self.apps.len() && !next.contains(i))
+                .filter(|i| *i >= COLUMNS && *i<app_count && !next.contains(i))
             {
                 let app = &mut self.apps[slot];
                 app.icon = Image::default();

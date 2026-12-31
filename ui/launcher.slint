@@ -337,7 +337,7 @@ export component Launcher inherits Window {
     callback grid-neighbor(int,int,int)->int;
     property <bool> dashboard-active: desktop-layout==4 || (enable-clock && center-clock) || compact-left-clock || dashboard-cards.length>0;
     property <bool> dashboard-visible: !full-clock-visible && dashboard-active && !render-library && !expanded && !modal && !moving && panel<0 && setup-page<0 && !opening-menu;
-    changed library-open => { if library-open { widget-index=-1; } }
+    changed library-open => { if library-open { widget-index=-1; } else { library-control-pressed=false; } }
 
     in-out property <bool> library-open:false;
     in-out property <int> library-filter:0;
