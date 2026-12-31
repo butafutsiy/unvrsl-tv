@@ -64,7 +64,9 @@ export component AppMenu inherits Rectangle {
             }
             if root.restoring && current: Text {
                 text:"Вернуть";
-                color:#454e62;
+                color:#ffffffe8;
+                y:0px;height:parent.height;
+                font-weight:600;
                 x:parent.width - self.width - root.u*0.16;
                 width:self.preferred-width;
                 font-size:root.u*0.21;

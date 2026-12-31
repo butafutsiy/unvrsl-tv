@@ -846,6 +846,9 @@ final class DashboardWidgets {
     private String rateLines(JSONObject d,List<String> selected,int format){
         ArrayList<String> out=new ArrayList<>();
         for(int i=0;i<selected.size();i++){
+            // Manual compact format never paints a partially clipped list;
+            // additional quotes remain available in the full provider screen.
+            if(format==0&&i>2)break;
             String symbol=selected.get(i);
             if(format==2)out.add(symbol+"  "+DashboardContent.sparkline(weekValues(d,symbol)));
             else if(format==1||i>0)out.add(ratePrice(d,symbol));
@@ -902,7 +905,9 @@ final class DashboardWidgets {
                         value=d.has("USD")?"$ "+DashboardPolicy.number(d.optDouble("USD"),2)+"  ₽":"—";
                         detail=d.has("EUR")?"€ "+DashboardPolicy.number(d.optDouble("EUR"),2)+"  ·  ¥ "+DashboardPolicy.number(d.optDouble("CNY"),2):"Валюта и крипто";
                     }
-                    Card ratesCard=new Card(id,label(id),value,selected.size()>2?ratePrice(d,selected.get(2)):"",ratesStatus(d,selected),rateLines(d,selected,ratesFormat==DashboardContent.RATES_AUTO?1:ratesFormat),ratesFormat,0,0);
+                    String rateStatus=ratesStatus(d,selected);
+                    if(ratesFormat==0&&rateStatus.isEmpty()&&selected.size()>3)rateStatus="Ещё "+(selected.size()-3)+" · OK";
+                    Card ratesCard=new Card(id,label(id),value,selected.size()>2?ratePrice(d,selected.get(2)):"",rateStatus,rateLines(d,selected,ratesFormat==DashboardContent.RATES_AUTO?1:ratesFormat),ratesFormat,0,0);
                     if(ratesFormat==DashboardContent.RATES_AUTO)ratesCard.adaptiveRates=rateLines(d,selected,1).replace('\n','|');
                     rows.add(ratesCard);break;
                 case "spotify":

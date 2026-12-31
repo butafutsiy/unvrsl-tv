@@ -29,7 +29,18 @@ def verify_apps(q):
             for res in ((1280,720),(1920,1080)):
                 w,h=res; tag=f"{w}x{h}"
                 _size(q,w,h);f.apply(dash=dash,launcher=launcher)
-                q["frame"]("38-library-home-"+tag,3,res)
+                home=q["frame"]("38-library-home-"+tag,6,res)
+                # Cold Apps layout must load actual logos for the second row
+                # without requiring the user to move focus first.
+                # Fixture order leaves four ordinary Android icons (Clock,
+                # Contacts, Drive, Files) at second-row columns 1..4.
+                icon_pixels=[]
+                for col in range(1,5):
+                    x=(16-10.36)/2+col*2.10;y=2.40+1.55
+                    box=(round(w*(x+.55)/16),round(h*(y+.09)/9),round(w*(x+1.41)/16),round(h*(y+.74)/9))
+                    crop=home.crop(box).convert("RGB")
+                    icon_pixels.append(sum(max(p)>=220 and max(p)-min(p)<85 for p in crop.getdata()))
+                require(min(icon_pixels)>=max(12,round(20*(h/720)**2)),f"Cold Apps desktop icons not resident: {icon_pixels}")
                 initial=prefs()
                 press("DPAD_DOWN");opened=snap("all-"+tag,res)
                 head=opened.crop((round(w*.025),round(h*.01),round(w*.35),round(h*.075)))
@@ -67,7 +78,13 @@ def verify_apps(q):
                 hidden=prefs()
                 require("!"+packages[0] in hidden.get("order","").splitlines(),"Hide did not persist")
                 press("DPAD_UP");press("DPAD_RIGHT");press("DPAD_CENTER")
-                snap("hidden-"+tag,res);press("DPAD_CENTER")
+                hidden_screen=snap("hidden-"+tag,res)
+                # Validate the newly legible selected-row action in its real
+                # screenshot before actually restoring with the remote.
+                restore_crop=hidden_screen.crop((round(w*9.75/16),round(h*4.43/9),round(w*10.93/16),round(h*5.05/9)))
+                restore_words=q["ocr_img"](restore_crop.resize((restore_crop.width*4,restore_crop.height*4)),"38-library-restore-action-"+tag,lang="rus",psm="7")
+                require("вернуть" in restore_words,f"Hidden-app restore action is not readable: {restore_words}")
+                press("DPAD_CENTER")
                 restored=prefs()
                 require(packages[0] in restored.get("order","").splitlines()
                         and "!"+packages[0] not in restored.get("order","").splitlines(),
@@ -76,7 +93,7 @@ def verify_apps(q):
                 q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
                 require(prefs().get("order")==restored.get("order"),"Restore did not survive process restart")
                 results[tag]={"categoryProjection":True,"searchEmpty":True,"searchQA":True,"menuHide":True,
-                              "directRestore":True,"restartPreserved":True,"filterDidNotMutateCatalogue":True}
+                              "directRestore":True,"restartPreserved":True,"filterDidNotMutateCatalogue":True,"coldDesktopIconPixels":icon_pixels}
                 (Path(q["OUT"])/"38-library-verification.json").write_text(json.dumps(results,indent=2))
     finally:
         for p in packages:

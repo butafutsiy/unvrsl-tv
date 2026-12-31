@@ -275,13 +275,13 @@ final class DeviceSettings {
                 page("Виджеты","widgets");
                 page("Часы и погода","widgets-clock");
                 page("Обои","wall");
+                // Frequent appearance controls stay above occasional system setup.
+                page("Стекло во всём интерфейсе","widgets-glass");
+                page("Редактор и макеты","widgets-layout");
+                page("Dock и приложения","home");
                 page("Автоматизация VPN","network");
                 page("Подключение телефона по QR","phone");
                 page("Сцены и расписание","desks");
-                // Direct shortcuts avoid navigating through nested widget pages.
-                page("Стекло во всём интерфейсе","widgets-glass");
-                page("Редактор и сохранённые макеты","widgets-layout");
-                page("Dock и приложения","home");
                 break;
             case "tv-panel":
                 system("Все настройки Android",Settings.ACTION_SETTINGS);

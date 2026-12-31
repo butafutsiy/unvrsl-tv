@@ -307,6 +307,10 @@ export component Preferences inherits Rectangle {
         Text {text:"Dock, виджеты и настройки меняются сразу";y:root.u*0.28;width:parent.width;height:root.u*0.25;
             color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}
     }
+    if root.launcher && root.first+root.max-rows<root.list-count: Text {
+        x:root.u*0.23;y:parent.height - root.u*0.36;width:parent.width - 2*self.x;height:root.u*0.24;
+        text:"Остальные настройки ниже";color:#ffffffb5;font-size:root.u*0.17;vertical-alignment:center;overflow:elide;
+    }
     if root.section=="widgets-layout": Text {
         x:root.u*0.23;y:parent.height - root.u*0.40;width:parent.width - 2*self.x;height:root.u*0.24;
         text:"Копии меняют оформление, а не содержимое";color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;

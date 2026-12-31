@@ -136,6 +136,9 @@ def verify_widgets(q):
                     if name=="S":req("USD" in quoted and len(quoted)==1,"Compact quote not isolated: "+tag+" "+rate_text)
                     elif name=="M":req("USD" in quoted and "EUR" in quoted and "BTC" not in quoted,"Medium rates list missing: "+tag+" "+rate_text)
                     elif name=="L":req(len(quoted)>=6,"Expanded rates missing: "+tag+" "+rate_text)
+                    elif name=="L-legacy":
+                        req(set(quoted)=={"USD","EUR","CNY"} and "ещё" in rate_text.replace("еще","ещё"),
+                            "Legacy compact must show exactly three complete quotes and more hint: "+tag+" "+rate_text)
                 if "notes" in row:
                     txt=row["notes"].replace(" ","")
                     if name=="L-private":req(not any(t in txt for t in ("firstmark","secondmark","thirdmark")),"Private note leaked")

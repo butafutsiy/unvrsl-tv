@@ -416,6 +416,10 @@ impl State {
                 if let Some(ui) = weak.upgrade() {
                     if ui.get_active() && ui.get_setup_page() < 0 {
                         android.refresh_dashboard(&ui);
+                        // A cold startup's first icon window was still the
+                        // compact Dock when deferred prefs reveal Apps mode.
+                        // Retarget the loader to the visible ten-tile desktop.
+                        if ui.get_desktop_layout()==3 {ui.invoke_desktop_app_focus();}
                     }
                 }
             });
