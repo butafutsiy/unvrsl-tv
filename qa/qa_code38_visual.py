@@ -199,6 +199,29 @@ def _delta_rect(a,b,rect):
     diffs=[max(abs(v-w) for v,w in zip(x,y)) for x,y in zip(a.crop(r).getdata(),b.crop(r).getdata())]
     return {"p99":_pct(diffs,.99),"meanAbsMaxRGB":round(statistics.mean(diffs),3),"countAbove8":sum(x>8 for x in diffs),"max":max(diffs),"pixels":len(diffs)}
 
+def _row_readability(im):
+    """Measure actual rendered label/value ink against the local row gutter.
+    Keep optical sheet and edges tested independently on unlettered regions.
+    Geometry is the real glass settings 3-row control list at size 16×9."""
+    u=im.height/9
+    def linear(v):
+        v=v/255
+        return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
+    def lum(p):
+        return .2126*linear(p[0])+.7152*linear(p[1])+.0722*linear(p[2])
+    def sample(rect,quantile):
+        vals=[lum(p) for p in im.crop(tuple(round(x*u) for x in rect)).convert("RGB").getdata()]
+        return sorted(vals)[min(len(vals)-1,round((len(vals)-1)*quantile))]
+    result=[]
+    for i in range(3):
+        y=1.34+i*.51
+        bg=sample((13.45,y+.09,13.75,y+.39),.95)
+        ink=sample((10.80,y+.09,13.28,y+.39),.98)
+        value=sample((14.03,y+.09,15.35,y+.39),.99)
+        result.append({"row":i,"backdropP95":round(bg,4),"labelContrast":round((ink+.05)/(bg+.05),2),
+                       "valueContrast":round((value+.05)/(bg+.05),2)})
+    return result
+
 def verify_glass(q):
     f=Fixture(q); results={}
     try:
@@ -245,11 +268,15 @@ def verify_glass(q):
                         "widget":_edge_profile(home,bare,9.2,10.7,3.55,material,intensity),
                         "settings":_edge_profile(pane,bare,11.1,14.7,.30,material,intensity),
                     }
-                    evidence[f"{material}/{intensity}"]={"regions":patches,"maxSignedResidualSpreadRGB":round(spread_delta,2),"topEdgeProfiles":edge_profiles}
+                    evidence[f"{material}/{intensity}"]={"regions":patches,"maxSignedResidualSpreadRGB":round(spread_delta,2),"topEdgeProfiles":edge_profiles,
+                                                   "settingsRowReadability":_row_readability(pane)}
                     # Write all measured values before failing for diagnosis.
                     (Path(q["OUT"])/f"37-optical-metrics-{w}x{h}.json").write_text(json.dumps(evidence,indent=2))
                     _require(q,worst<=18,f"{tag}: native material not predicted by local wallpaper; {patches}")
                     _require(q,spread_delta<=18,f"{tag}: surface material residual mismatch {spread_delta:.1f}: {patches}")
+                    for row in evidence[f"{material}/{intensity}"]["settingsRowReadability"]:
+                        _require(q,row["labelContrast"]>=7.0 and row["valueContrast"]>=4.5,
+                                 f"{tag}: distant-reading control contrast insufficient {row}")
                     for name,profile in edge_profiles.items():
                         _require(q,max(p["medianResidualRGB"] for p in profile[2:])<=24,
                                  f"{tag}: unexpected second/offset edge highlight in {name}: {profile}")
