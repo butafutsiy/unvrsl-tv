@@ -105,6 +105,7 @@ def verify_editor(q):
         if not old_slot:press("DPAD_DOWN",2)
         else:press("DPAD_DOWN")
         press("DPAD_CENTER",pause=1)
+        shell("input","keyevent","KEYCODE_MOVE_END",*(["KEYCODE_DEL"]*24))
         shell("input","text","Evening2027")
         time.sleep(.3)
         # UIAutomator verifies native dialog. Tab to the actual focused OK
