@@ -41,10 +41,11 @@ def home_entrance_complete(im):
 
 def calendar_month_crop(im,rect):
     x,y,cw,ch=rect;w,h=im.size;u=min(w/16,h/9)
-    # Isolate the actual month (not the day number or week dots), preserve
-    # a margin before the first letter, then upscale native TV glyphs 3x.
-    # Verified: both exact failed-run images read full "ДЕКАБРЬ" with rus/psm7.
-    crop=im.crop(tuple(map(round,(x+.12*u,y+ch*.70,x+cw*.34,y+ch*.96))))
+    # Actual M calendar now places the month in the top-right of its
+    # 38%-wide left summary. The original raw 720 image has the complete
+    # month at x251..315, y207..219; the old bottom crop read event status.
+    # Preserve the exact Cyrillic month requirement and exclude the grid.
+    crop=im.crop(tuple(map(round,(x+cw*.24,y+ch*.035,x+cw*.42,y+ch*.27))))
     from PIL import Image
     return crop.resize((crop.width*3,crop.height*3),Image.Resampling.LANCZOS)
 
