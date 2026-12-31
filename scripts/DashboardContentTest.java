@@ -25,6 +25,12 @@ public final class DashboardContentTest {
         check(DashboardContent.noteText("one\ntwo\nthree",false).equals("one two three"),"legacy compact note");
         check(DashboardContent.noteText("one\ntwo\nthree",true).equals("one\ntwo\nthree"),"large note retains lines");
         check(DashboardContent.choice(-1,4)==0&&DashboardContent.next(0,-1,4)==3,"valid weather format cycle");
+        check(DashboardContent.defaultFormat("weather_format")==4&&DashboardContent.defaultFormat("rates_format")==3,"unset format adapts");
+        check(DashboardContent.formatCount("weather_format")==5&&DashboardContent.formatCount("rates_format")==4,"auto choice appended, existing IDs unchanged");
+        check(DashboardContent.next(DashboardContent.WEATHER_AUTO,1,DashboardContent.WEATHER_FORMATS.length)==0&&DashboardContent.next(0,-1,DashboardContent.RATES_FORMATS.length)==DashboardContent.RATES_AUTO,"auto participates in cycle");
+        check(DashboardContent.forecastCell("04:00",-24,Double.NaN,false).equals("04:00\n-24°"),"actual hourly sample");
+        check(DashboardContent.forecastCell("31.12",-30,-22,true).equals("31.12\n-30° / -22°"),"actual low and high");
+        check(DashboardContent.forecastCell("",-30,-22,true).isEmpty()&&DashboardContent.forecastCell("00:00",Double.NaN,Double.NaN,false).isEmpty(),"missing values not fabricated");
         PreviewValues p=new PreviewValues();p.begin();
         check(p.put(true,"weather_format",3)&&p.put(true,"rates_selection","BTC,TRY")&&p.put(true,"note_align",2),"content choices staged");
         check(PreviewValues.actionAllowed("widget:rate:BTC")&&!PreviewValues.actionAllowed("widget:rate:unknown")&&!PreviewValues.actionAllowed("widget:note"),"visual not private-data actions");

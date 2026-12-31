@@ -13,6 +13,13 @@ fn media_image(env: &mut JNIEnv<'_>, item: &JObject<'_>, field: &str) -> JniResu
     })
 }
 
+fn adaptive_model(raw: String, previous: Option<ModelRc<slint::SharedString>>, cap: usize) -> ModelRc<slint::SharedString> {
+    let cells=raw.split('|').filter(|v|!v.is_empty()).take(cap);
+    if let Some(old)=previous {
+        if old.iter().map(|v|v.to_string()).eq(cells.clone()) {return old;}
+    }
+    ModelRc::new(VecModel::from(cells.map(slint::SharedString::from).collect::<Vec<_>>()))
+}
 
 impl Android {
     pub(super) fn refresh_wall_ink(&self,ui:&Launcher) {
@@ -94,15 +101,21 @@ impl Android {
         let previous=ui.get_dashboard_cards();
         if let Ok(rows) = self.call(|env, a| -> JniResult<Vec<DashboardCard>> {
             let array = JObjectArray::from(env.call_method(a,"dashboardCards","()[Lcom/altvos/DashboardWidgets$Card;",&[])?.l()?);
-            (0..env.get_array_length(&array)?).map(|i|env.with_local_frame(12,|env|{
+            (0..env.get_array_length(&array)?).map(|i|env.with_local_frame(20,|env|{
                 let c=env.get_object_array_element(&array,i)?;
+                let id=string_field(env,&c,"id")?;
+                let prior=previous.iter().find(|r|r.id==id.as_str());
+                let adaptive_hourly=adaptive_model(string_field(env,&c,"adaptiveHourly")?,prior.as_ref().map(|r|r.adaptive_hourly.clone()),4);
+                let adaptive_weekly=adaptive_model(string_field(env,&c,"adaptiveWeekly")?,prior.as_ref().map(|r|r.adaptive_weekly.clone()),7);
+                let adaptive_rates=adaptive_model(string_field(env,&c,"adaptiveRates")?,prior.as_ref().map(|r|r.adaptive_rates.clone()),9);
                 let provider_key=env.get_field(&c,"providerKey","I")?.i()?;
                 let provider_art=if provider_key==0 {Image::default()}
                     else if let Some(old)=previous.row_data(i as usize).filter(|r| r.provider_key==provider_key) {old.provider_art}
                     else {media_image(env,&c,"providerArt")?};
                 Ok(DashboardCard {
                     provider_key,provider_art,
-                    id:string_field(env,&c,"id")?.into(),title:string_field(env,&c,"title")?.into(),
+                    adaptive_hourly,adaptive_weekly,adaptive_rates,
+                    id:id.into(),title:string_field(env,&c,"title")?.into(),
                     value:string_field(env,&c,"value")?.into(),detail:string_field(env,&c,"detail")?.into(),status:string_field(env,&c,"status")?.into(),
                     lines:string_field(env,&c,"lines")?.into(),compact_lines:string_field(env,&c,"compactLines")?.into(),format:env.get_field(&c,"format","I")?.i()?,
                     note_align:env.get_field(&c,"noteAlign","I")?.i()?,note_size:env.get_field(&c,"noteSize","I")?.i()?,
@@ -114,7 +127,7 @@ impl Android {
         }) {
             // The one weather provider already supplies localized, dated lines.
             // Reuse the model on unchanged ticks, including forecast gaps.
-            let forecast=rows.iter().find(|r|r.id=="weather" && r.format>0)
+            let forecast=rows.iter().find(|r|r.id=="weather" && (1..=3).contains(&r.format))
                 .map(|r|r.lines.as_str()).unwrap_or("");
             let old_forecast=ui.get_forecast_strip();
             let samples=forecast.lines().filter_map(|line|{

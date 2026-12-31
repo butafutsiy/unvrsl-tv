@@ -15,6 +15,9 @@ final class DesktopLayouts {
     private String selected="notes";
     private String previousCells;
     private int previousPreset;
+    private boolean moving;
+    private String moveCells,moveOrder;
+    private int movePreset;
     private static final String[] SHAPES={"S","M","L"};
 
     DesktopLayouts(LauncherActivity host) {
@@ -144,12 +147,17 @@ final class DesktopLayouts {
             selected=DashboardPolicy.IDS.stream().filter(x->!host.dashboard().enabled(x)).findFirst().orElse("clock");
         }else selected=DashboardPolicy.IDS.contains(id)?id:"clock".equals(id)?"clock":host.dashboard().visibleIds().stream().findFirst().orElse("clock");
         previousCells=null;
+        moving=false;
     }
     private int[] shapes(){
         if(selected.equals("vpn")&&host.dashboard().gridActive())return new int[]{0};
         return new int[]{0,1,2};
     }
     DeviceSettings.Row[] editRows(){
+        if(moving)return new DeviceSettings.Row[]{
+            row("Готово",host.dashboard().label(selected),"editor:moveDone"),
+            row(host.dashboard().gridActive()?"Стрелки перемещают карточку":"Влево и вправо: перемещение","",""),
+            row("Назад отменяет перемещение","","")};
         if(previousCells!=null)return new DeviceSettings.Row[]{
             row("Подтвердить перестановку","","editor:accept"),row("Вернуть позиции","","editor:reject")};
         DashboardWidgets dashboard=host.dashboard();
@@ -168,10 +176,14 @@ final class DesktopLayouts {
                 }else {
                     rows.add(row("Позиция в ряду",(visible.indexOf(selected)+1)+" / "+visible.size(),"editor:x"));
                 }
+                rows.add(row("Переместить стрелками","OK","editor:moveStart"));
                 rows.add(row("Убрать виджет","","editor:toggle"));
             }else rows.add(row("Добавить виджет","","editor:toggle"));
         }
-        if(current()==0)rows.add(row("Вернуть компактный ряд","M · Центр","editor:compact"));
+        if(current()==0){
+            if(!dashboard.gridActive()&&!dashboard.visibleIds().isEmpty())rows.add(row("Свободная сетка","4 столбца · 2 ряда","editor:grid"));
+            rows.add(row("Вернуть компактный ряд","M · Центр","editor:compact"));
+        }
         rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"desktop:clockSize"));
         rows.add(row("Дата",dashboard.showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
         rows.add(row("Погода у часов",dashboard.centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
@@ -186,6 +198,26 @@ final class DesktopLayouts {
         AppearancePreview stage=host.appearance();
         synchronized(stage){
             if(!stage.active())return false;
+            if(moving){
+                if(op.equals("moveCancel")){
+                    stage.put(true,"grid_cells",moveCells);
+                    stage.put(true,"grid_preset",movePreset);
+                    stage.put(true,"order",moveOrder);
+                    moving=false;
+                    return true;
+                }
+                if(op.equals("moveDone")){moving=false;return true;}
+                DashboardWidgets dashboard=host.dashboard();
+                if(!op.equals("moveX")&&!op.equals("moveY"))return false;
+                if(!dashboard.gridActive()){
+                    return op.equals("moveX")&&dashboard.previewWidgetAction("preview:widgetMove:"+selected+":"+(dir<0?-1:1));
+                }
+                String next=DashboardGrid.edit(dashboard.visibleIds(),dashboard.gridCells(),selected,op.equals("moveX")?"x":"y",dir);
+                if(next==null)return false;
+                stage.put(true,"grid_cells",next);
+                stage.put(true,"grid_preset",5);
+                return true;
+            }
             if(previousCells!=null){
                 if(op.equals("reject")){
                     stage.put(true,"grid_cells",previousCells);
@@ -206,9 +238,19 @@ final class DesktopLayouts {
                 compactRow();
                 return true;
             }
-            if(selected.equals("clock")||current()==1||current()>=3)return false;
             DashboardWidgets widgets=host.dashboard();
             List<String> ids=widgets.visibleIds();
+            if(op.equals("grid")&&current()==0&&!widgets.gridActive()&&!ids.isEmpty()){
+                stage.put(true,"grid_legacy",widgets.layoutSnapshot());
+                java.util.Map<String,Integer> shapes=new java.util.LinkedHashMap<>();
+                for(String id:ids)shapes.put(id,id.equals("vpn")?0:rowShape(widgets.cardSize(id)));
+                java.util.Map<String,Integer> retained=DashboardGrid.parse(widgets.gridCells());
+                retained.putAll(DashboardGrid.parse(DashboardGrid.fromRow(ids,shapes)));
+                stage.put(true,"grid_cells",DashboardGrid.encode(retained));
+                stage.put(true,"grid_preset",5);
+                return true;
+            }
+            if(selected.equals("clock")||current()==1||current()>=3)return false;
             if(op.equals("toggle")){
                 if(!ids.contains(selected)&&ids.size()>=((current()==2)?5:4))return false;
                 if(selected.equals("weather")){
@@ -220,6 +262,13 @@ final class DesktopLayouts {
                 return true;
             }
             if(!ids.contains(selected))return false;
+            if(op.equals("moveStart")){
+                moveCells=widgets.gridCells();
+                movePreset=widgets.gridPreset();
+                moveOrder=stage.string(true,"order","notes,weather,rates,news");
+                moving=true;
+                return true;
+            }
             if(!widgets.gridActive()){
                 if(op.startsWith("size:")){
                     int size=Integer.parseInt(op.substring(5));

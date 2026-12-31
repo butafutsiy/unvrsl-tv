@@ -22,7 +22,7 @@ mod setup;
 mod widgets;
 
 mod loader;
-use crate::window::{COLUMNS, priority};
+use crate::window::COLUMNS;
 use loader::{Job, Loader, Output, Pixels, Poster};
 const ICON_SIZE: u32 = 160;
 const VPN_TILE: &str = "com.unvrsl.tv.universal.vpn_tile";
@@ -61,6 +61,7 @@ struct App {
     package: String,
     activity: String,
     category: String,
+    library_category: i32,
     title: String,
     icon: Image,
     loaded: bool,
@@ -119,6 +120,7 @@ impl Android {
                         package: string_field(env, &entry, "packageName")?,
                         activity: string_field(env, &entry, "activityName")?,
                         category: string_field(env, &entry, "category")?,
+                        library_category: env.get_field(&entry,"libraryCategory","I")?.i()?,
                         title: string_field(env, &entry, "title")?,
                         icon: Image::default(),
                         loaded: false,
@@ -377,7 +379,8 @@ struct State {
     catalogue: u64,
     settings: settings::Settings,
     shelf_epoch: u64,
-    window: Range<usize>,
+    window: Vec<usize>,
+    library_slots: Vec<usize>,
     focus: Focus,
     apps: Vec<App>,
     favorite_count: usize,
@@ -483,13 +486,14 @@ impl State {
     fn rebuild(&mut self, ui: &Launcher) {
         // Old image jobs refer to the previous model's row IDs.
         self.catalogue += 1;
-        self.window = 0..0;
+        self.window.clear();
+        self.refresh_library_projection(ui);
         self.selected = self.selected.min(self.apps.len().saturating_sub(1));
         let row = match self.focus {
             Focus::App(i) => i / COLUMNS,
             _ => 0,
         };
-        let keep = crate::grid::catalogue_window(self.library,row,self.apps.len(),self.favorite_count,COLUMNS);
+        let keep = self.desired_window(ui,row);
         let tiles: Vec<_> = self
             .apps
             .iter_mut()
@@ -596,8 +600,9 @@ impl State {
         if self.loader.busy || !self.visible {
             return;
         }
-        let entries: Vec<_> = priority(self.window.clone(), self.selected)
-            .chain(0..self.window.start.min(COLUMNS))
+        let entries: Vec<_> = std::iter::once(self.selected).filter(|i|self.window.contains(i))
+            .chain(self.window.iter().copied().filter(|i|*i!=self.selected))
+            .chain((0..self.apps.len().min(COLUMNS)).filter(|i|!self.window.contains(i)))
             .map(|slot| &self.apps[slot])
             .filter(|app| !app.loaded && real_application(&app.package))
             .take(3)
@@ -623,8 +628,8 @@ impl State {
                     // Dragging can move an app between submission and completion.
                     let Some(slot) = self
                         .window
-                        .clone()
-                        .chain(0..self.window.start.min(COLUMNS))
+                        .iter().copied()
+                        .chain(0..self.apps.len().min(COLUMNS))
                         .find(|&i| self.apps[i].id == id)
                     else {
                         continue;
@@ -719,16 +724,42 @@ impl State {
         Some(start.min(self.apps.len())..(start+10).min(self.apps.len()))
     }
 
+    fn refresh_library_projection(&mut self,ui:&Launcher) {
+        if !self.library {return;}
+        let slots=crate::app_library::slots(ui.get_library_filter(),ui.get_library_query().as_str(),self.favorite_count,
+            self.apps.iter().map(|a|(a.title.as_str(),a.package.as_str(),crate::app_library::classify(&a.package,a.library_category))));
+        if slots!=self.library_slots || ui.get_library_positions().row_count()!=self.apps.len() {
+            let mut pos=vec![-1;self.apps.len()];
+            for (i,&slot) in slots.iter().enumerate(){pos[slot]=i as i32;}
+            ui.set_library_positions(ModelRc::new(VecModel::from(pos)));
+            ui.set_library_result_count(slots.len() as i32);
+            self.library_slots=slots;
+        }
+        if !matches!(self.focus,Focus::App(i) if self.library_slots.contains(&i)) {
+            self.focus=self.library_slots.first().copied().map(Focus::App).unwrap_or(Focus::None);
+        }
+    }
+
+    fn desired_window(&self,ui:&Launcher,row:usize)->Vec<usize>{
+        if !self.visible {return Vec::new();}
+        if self.library {
+            // Same bounded resident window as the original grid; project it
+            // onto stable catalogue indices without sorting or rewriting storage.
+            let visual_row=match self.focus {Focus::App(i)=>self.library_slots.iter().position(|&v|v==i).unwrap_or(0)/COLUMNS,_=>0};
+            crate::grid::catalogue_window(true,visual_row,self.library_slots.len(),self.favorite_count,COLUMNS)
+                .map(|p|self.library_slots[p]).collect()
+        } else {
+            self.desktop_window(ui).unwrap_or_else(||crate::grid::catalogue_window(false,row,self.apps.len(),self.favorite_count,COLUMNS)).collect()
+        }
+    }
+
     fn sync_focus_inner(&mut self, ui: &Launcher, resumed: bool) {
+        self.refresh_library_projection(ui);
         let row = match self.focus {
             Focus::App(i) => i / COLUMNS,
             _ => 0,
         };
-        let next = if self.visible {
-            self.desktop_window(ui).unwrap_or_else(||crate::grid::catalogue_window(self.library,row,self.apps.len(),self.favorite_count,COLUMNS))
-        } else {
-            0..0
-        };
+        let next = self.desired_window(ui,row);
         let window_changed = next != self.window;
         if window_changed {
             invalidate_grid(ui);
@@ -742,10 +773,11 @@ impl State {
                     model.set_row_data(app.id, app.tile(app.id));
                 }
             }
+            let app_count=self.apps.len();
             for slot in self
                 .window
-                .clone()
-                .filter(|i| *i >= COLUMNS && !next.contains(i))
+                .iter().copied()
+                .filter(|i| *i >= COLUMNS && *i<app_count && !next.contains(i))
             {
                 let app = &mut self.apps[slot];
                 app.icon = Image::default();
@@ -988,6 +1020,10 @@ impl State {
             || ui.get_action_index() >= 0 || ui.get_hidden_index() >= 0
         { return; }
         self.library = true;
+        ui.set_library_filter(0);
+        ui.set_library_query("".into());
+        ui.set_library_header(-1);
+        ui.set_library_search_open(false);
         ui.set_card(-1);
         ui.invoke_close_menus();
         self.focus = if self.apps.is_empty() { Focus::None } else {
@@ -1000,6 +1036,8 @@ impl State {
     fn close_library(&mut self, ui: &Launcher) {
         if self.origin.is_some() { self.cancel(ui); }
         self.library = false;
+        ui.set_library_header(-1);
+        ui.set_library_search_open(false);
         ui.invoke_close_menus();
         self.selected = self.apps.iter().take(self.favorite_count)
             .position(|a| a.package == self.home_package).unwrap_or(0);
@@ -1138,7 +1176,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         catalogue: 0,
         settings: settings::Settings::default(),
         shelf_epoch: 0,
-        window: 0..0,
+        window: Vec::new(),
+        library_slots: Vec::new(),
         focus: Focus::None,
         apps: Vec::new(),
         favorite_count: 0,
@@ -1423,16 +1462,23 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     }
                     return;
                 }
-                if state.library && dy < 0 && state.origin.is_none()
-                    && matches!(state.focus, Focus::App(i) if i < COLUMNS)
-                {
-                    state.close_library(&ui);
-                    state.android.navigation_sound(dx, dy);
-                    return;
-                }
-                if state.library && dy < 0 && state.focus == Focus::None {
-                    state.close_library(&ui);
-                    state.android.navigation_sound(dx, dy);
+                if state.library && state.origin.is_none() {
+                    let slots=&state.library_slots;
+                    let visual=match state.focus {Focus::App(i)=>slots.iter().position(|&v|v==i),_=>None};
+                    if dy<0 && visual.is_none_or(|p|p<COLUMNS) {
+                        ui.set_library_header(if ui.get_library_query().is_empty(){ui.get_library_filter().clamp(0,5)}else{6});
+                        state.android.navigation_sound(dx,dy); return;
+                    }
+                    if let Some(p)=visual {
+                        if let Focus::App(next)=Focus::App(p).move_by(dx,dy,COLUMNS,slots.len(),false) {
+                            let actual=slots[next];
+                            if state.focus!=Focus::App(actual) {
+                                state.focus=Focus::App(actual);
+                                state.sync_focus(&ui);
+                                state.android.navigation_sound(dx,dy);
+                            }
+                        }
+                    }
                     return;
                 }
                 if !state.library && dy > 0 && state.origin.is_none()
@@ -1494,6 +1540,41 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         let state = state.clone();
         move || { if let Some(ui) = weak.upgrade() { state.borrow_mut().close_library(&ui); } }
     });
+    ui.on_library_type({
+        let weak=ui.as_weak();
+        move |key| {
+            if let Some(ui)=weak.upgrade() {
+                let mut draft=ui.get_library_draft().to_string();
+                match key {
+                    0..=35 => {
+                        let keys=if ui.get_library_cyrillic() {
+                            "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ.-_"
+                        } else {"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"};
+                        if draft.chars().count()<48 {
+                            if let Some(c)=keys.chars().nth(key as usize){draft.push(c);}
+                        }
+                    }
+                    37 => {if draft.chars().count()<48{draft.push(' ');}}
+                    38 => {draft.pop();}
+                    39 => draft.clear(),
+                    _=>()
+                }
+                ui.set_library_draft(draft.into());
+            }
+        }
+    });
+    ui.on_library_apply({
+        let weak=ui.as_weak();
+        let state=state.clone();
+        move || {
+            if let Some(ui)=weak.upgrade() {
+                let mut s=state.borrow_mut();
+                if !s.library || s.origin.is_some(){return;}
+                s.focus=Focus::None;
+                s.sync_focus(&ui);
+            }
+        }
+    });
     ui.on_toggle_favorite({
         let weak = ui.as_weak();
         let state = state.clone();
@@ -1527,6 +1608,12 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 let mut s = state.borrow_mut();
                 if begin {
                     if let Focus::App(i) = s.focus {
+                        // Manual ordering belongs to All: the filtered view
+                        // never reorders apps invisible to the user.
+                        if s.library {
+                            ui.set_library_filter(0); ui.set_library_query("".into());
+                            s.sync_focus(&ui);
+                        }
                         s.origin = Some(i);
                         ui.set_moving(true);
                     }
@@ -1684,6 +1771,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 if ui.get_launching() || state.origin.is_some() || index < 0 || index as usize >= count {
                     return;
                 }
+                if state.library && !state.library_slots.contains(&(index as usize)){return;}
+                if state.library {ui.set_library_header(-1);}
                 state.focus = Focus::App(index as usize);
                 state.sync_focus(&ui);
                 state.activate(&ui);

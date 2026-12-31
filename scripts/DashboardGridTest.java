@@ -103,6 +103,30 @@ public final class DashboardGridTest {
                 }
             }
         }
+        // The compact editor can open a true grid without dropping providers.
+        List<String> pair=Arrays.asList("notes","rates");
+        Map<String,Integer> mediumPair=Map.of("notes",1,"rates",1);
+        String converted=DashboardGrid.fromRow(pair,mediumPair);
+        Map<String,Integer> convertedPair=DashboardGrid.resolve(pair,converted);
+        valid(pair,convertedPair);
+        assert DashboardGrid.kind(convertedPair.get("notes"))==1;
+        assert DashboardGrid.kind(convertedPair.get("rates"))==1;
+        assert DashboardGrid.x(convertedPair.get("rates"))==2;
+        String pairMoved=DashboardGrid.edit(pair,converted,"notes","y",1);
+        assert pairMoved!=null;
+        assert DashboardGrid.y(DashboardGrid.parse(pairMoved).get("notes"))==1;
+        List<String> crowded=Arrays.asList("notes","rates","weather","vpn","news");
+        for(int mask=0;mask<243;mask++){
+            Map<String,Integer> desired=new java.util.LinkedHashMap<>();
+            int value=mask;
+            for(String id:crowded){desired.put(id,value%3);value/=3;}
+            String grid=DashboardGrid.fromRow(crowded,desired);
+            valid(crowded,DashboardGrid.resolve(crowded,grid));
+        }
+        assert DashboardGrid.copyName("  Утро   2027 🚀 ").equals("Утро 2027");
+        assert DashboardGrid.copyName("\nДом-1").equals("Дом-1");
+        assert DashboardGrid.copyName("123456789012345678901234567890").length()==24;
+        assert DashboardGrid.copyName(null).isEmpty();
         // Hidden card position is retained when the actual visible set changes.
         String withHidden=small+",notes=3";
         String changed=DashboardGrid.edit(info,withHidden,"weather","x",1);

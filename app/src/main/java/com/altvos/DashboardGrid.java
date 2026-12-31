@@ -177,6 +177,34 @@ final class DashboardGrid {
         retained.putAll(after);
         return encode(retained);
     }
+    /** Convert a compact row into a deterministic editable grid. Preserve
+     * S/M/L shape whenever it fits while reserving one cell for each remaining
+     * visible provider; this is a preview and can be rolled back transactionally. */
+    static String fromRow(List<String> ids,Map<String,Integer> shapes){
+        if(ids.size()>5)throw new IllegalArgumentException("too many cards");
+        Map<String,Integer> cells=new LinkedHashMap<>();
+        int used=0;
+        for(String id:ids){
+            int shape=Math.max(0,Math.min(2,shapes.getOrDefault(id,0)));
+            int cell=first(shape,used), remaining=ids.size()-cells.size()-1;
+            if(cell<0||8-Integer.bitCount(used|occupied(cell))<remaining)cell=first(0,used);
+            if(cell<0)throw new IllegalArgumentException("grid is full");
+            cells.put(id,cell);used|=occupied(cell);
+        }
+        return encode(cells);
+    }
+    static String copyName(String raw){
+        if(raw==null)return "";
+        StringBuilder out=new StringBuilder();
+        for(int i=0;i<raw.length()&&out.length()<24;i++){
+            char c=raw.charAt(i);
+            if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||
+               (c>='А'&&c<='я')||c=='Ё'||c=='ё'||c=='-'||c=='.'||c==' '){
+                if(c!=' '||(out.length()>0&&out.charAt(out.length()-1)!=' '))out.append(c);
+            }
+        }
+        return out.toString().trim();
+    }
     static String presetCells(int preset){
         Map<String,Integer> out=new LinkedHashMap<>();
         if(preset==2){

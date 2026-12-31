@@ -9,6 +9,7 @@ import {SetupScreen} from "setup.slint";
 import {Preferences, SettingRow, SettingsPage} from "settings.slint";
 export {SettingRow, Lens}
 import {AppMenu} from "app-menu.slint";
+import {LibraryHeader, LibraryKeyboard} from "app-library.slint";
 import {Controls, Lens, Symbol} from "controls.slint";
 export struct Story {
     section:string,link:string,video:string,title: string, image: image, continuation: bool, detail: string,
@@ -31,7 +32,7 @@ component Tile inherits Rectangle {
     in property <bool> direct-shadow;
     in property <bool> fast-motion:false;
     in property <bool> show-focus-ring:true;
-    property <duration> motion-time: fast-motion ? 65ms : 125ms;
+    property <duration> motion-time: fast-motion ? 65ms : 110ms;
     property <float> shadow-alpha: selected ? 0.36 : 0.24;
     animate shadow-alpha { duration:root.motion-time; easing:ease-out; }
     in property <AppTile> app;
@@ -336,9 +337,47 @@ export component Launcher inherits Window {
     callback grid-neighbor(int,int,int)->int;
     property <bool> dashboard-active: desktop-layout==4 || (enable-clock && center-clock) || compact-left-clock || dashboard-cards.length>0;
     property <bool> dashboard-visible: !full-clock-visible && dashboard-active && !render-library && !expanded && !modal && !moving && panel<0 && setup-page<0 && !opening-menu;
-    changed library-open => { if library-open { widget-index=-1; } }
+    changed library-open => { if library-open { widget-index=-1; } else { library-control-pressed=false; } }
 
     in-out property <bool> library-open:false;
+    in-out property <int> library-filter:0;
+    in-out property <string> library-query:"";
+    in property <[int]> library-positions;
+    in property <int> library-result-count;
+    in-out property <int> library-header:-1;
+    in-out property <bool> library-search-open:false;
+    in-out property <bool> library-cyrillic:false;
+    in-out property <string> library-draft:"";
+    property <int> library-key:0;
+    property <bool> library-control-pressed:false;
+    callback library-apply();
+    callback library-type(int);
+    function library-position(slot:int)->int {
+        return slot>=0 && slot<root.library-positions.length ? root.library-positions[slot] : -1;
+    }
+    function library-choose(i:int) {
+        root.library-header=i;
+        if i==6 {
+            root.library-draft=root.library-query;
+            root.library-key=0;root.library-search-open=true;
+        } else if i==7 {
+            root.hidden-index=0;
+        } else {
+            root.library-filter=i;root.library-query="";
+            root.library-apply();
+            if root.library-result-count>0 {root.library-header=-1;}
+        }
+    }
+    function library-key-choose(i:int) {
+        root.library-key=i;
+        if i==36 {root.library-cyrillic=!root.library-cyrillic;root.library-key=0;}
+        else if i==40 {
+            root.library-query=root.library-draft;
+            root.library-filter=0;root.library-search-open=false;
+            root.library-apply();
+            if root.library-result-count>0 {root.library-header=-1;}
+        } else {root.library-type(i);}
+    }
     in property <int> favorite-count:0;
     callback open-library();
     callback close-library();
@@ -422,13 +461,14 @@ export component Launcher inherits Window {
     in property <[SettingRow]> settings-rows;
     in-out property <int> setting-index:0;
     callback setting(int,int);
+    property <bool> editor-moving:desktop-editing && settings-rows.length>0 && settings-rows[0].action=="editor:moveDone";
     property <int> size-choice-count:desktop-editing && settings-rows.length>1 && settings-rows[1].action=="editor:size:0"
         ? (settings-rows[2].action=="editor:size:1" ? (settings-rows[3].action=="editor:size:2"?3:2) : 1) : 0;
     property <SettingsPage> outgoing;
     property <bool> going-back;
     property <duration> transition-start;
     property <float> page-progress: outgoing.title=="" ? 1 :
-        clamp((animation-tick() - transition-start)/(motion-fast ? 150ms : 240ms),0,1);
+        clamp((animation-tick() - transition-start)/(motion-fast || glass-economy ? 95ms : 160ms),0,1);
     public function begin-page-change(back:bool) {
         root.outgoing = {title:settings-title, section:section, rows:settings-rows, selected:setting-index};
         root.going-back = back;
@@ -604,6 +644,7 @@ export component Launcher inherits Window {
     property <bool> can-open-app-menu: root.active && (root.focused-index>=0 || root.desktop-apps-index>=0)
         && !root.profile-focused && root.widget-index<0 && root.media-index<0 && root.card<0
         && !root.moving && !root.modal && root.panel<0 && root.quick<0
+        && root.library-header<0 && !root.library-search-open
         && root.settings-title=="" && !root.expanded && !root.launching;
     callback open-app-menu-if-held();
     open-app-menu-if-held() => {
@@ -714,7 +755,7 @@ export component Launcher inherits Window {
     property <length> edge-shift: max(0px,(dock.height - tile-height*dock-zoom) / 2
         + tile-width*(dock-zoom - 1) / 2 - end-padding);
     property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && media-index<0 && ((widget-index<0 && !preview-active) || (preview-active && !preview-widget-mode));
-    property <int> grid-row: floor(max(0, render-index) / columns);
+    property <int> grid-row: floor(max(0, render-library ? library-position(render-index) : render-index) / columns);
     // Keep shader/preview state non-home even on the first library row.
     out property <int> focused-row: render-library ? max(1,grid-row) : 0;
     property <int> page-row: floor(grid-row / 3) * 3;
@@ -815,6 +856,13 @@ export component Launcher inherits Window {
                 return accept;
             }
             if root.settings-title!="" {
+                if root.editor-moving {
+                    if event.text==Key.Back || event.text==Key.Escape {root.setting(-1,0);}
+                    else if event.text==Key.LeftArrow || event.text==Key.RightArrow {if !event.repeat {root.setting(-4,event.text==Key.LeftArrow?-1:1);}}
+                    else if event.text==Key.UpArrow || event.text==Key.DownArrow {if !event.repeat {root.setting(-5,event.text==Key.UpArrow?-1:1);}}
+                    else if event.text==Key.Return && !event.repeat {root.setting-pressed=true;}
+                    return accept;
+                }
                 if event.text!=Key.Return { root.setting-pressed=false; }
                 if event.text==Key.Back || event.text==Key.Escape {
                     root.setting(-1,0);
@@ -875,8 +923,47 @@ export component Launcher inherits Window {
             if (event.text==Key.Back || event.text==Key.Escape) && root.moving {
                 root.edit(false);return accept;
             }
+            if root.library-open && root.library-search-open {
+                if event.text==Key.Back || event.text==Key.Escape {
+                    root.library-search-open=false;root.library-control-pressed=false;return accept;
+                }
+                if event.text==Key.Return {
+                    if !event.repeat {root.library-control-pressed=true;}
+                    return accept;
+                }
+                if event.text==Key.LeftArrow || event.text==Key.RightArrow {
+                    let start=root.library-key;
+                    let d=event.text==Key.LeftArrow?-1:1;
+                    if start>=36 {root.library-key=clamp(start+d,36,40);}
+                    else {let base=floor(start/9)*9;root.library-key=clamp(start+d,base,base+8);}
+                    if start!=root.library-key {root.navigation-feedback(d,0);}
+                } else if event.text==Key.UpArrow || event.text==Key.DownArrow {
+                    let start=root.library-key;
+                    let d=event.text==Key.UpArrow?-1:1;
+                    if d<0 {
+                        if start>=36 {root.library-key=27+min(8,(start-36)*2);}
+                        else {root.library-key=max(0,start-9);}
+                    } else {
+                        if start<27 {root.library-key=start+9;}
+                        else if start<36 {root.library-key=36+min(4,floor((start-27)/2));}
+                    }
+                    if start!=root.library-key {root.navigation-feedback(0,d);}
+                }
+                return accept;
+            }
             if root.library-open && (event.text==Key.Back || event.text==Key.Escape) {
                 root.close-library(); return accept;
+            }
+            if root.library-open && root.library-header>=0 {
+                if event.text==Key.Return {
+                    if !event.repeat {root.library-control-pressed=true;}
+                } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
+                    let next=clamp(root.library-header+(event.text==Key.LeftArrow?-1:1),0,7);
+                    if next!=root.library-header {root.navigation-feedback(next-root.library-header,0);root.library-header=next;}
+                } else if event.text==Key.DownArrow && root.library-result-count>0 {
+                    root.library-header=-1;root.navigation-feedback(0,1);
+                }
+                return accept;
             }
             // The compact status sits immediately left of the existing profile.
             // Focus remains in the top row: LEFT VPN, RIGHT profile, DOWN dock.
@@ -1013,6 +1100,15 @@ export component Launcher inherits Window {
             return reject;
         }
         key-released(event) => {
+            if event.text==Key.Return && root.library-control-pressed {
+                root.library-control-pressed=false;
+                if root.library-open && root.library-search-open {
+                    root.navigation-feedback(0,0);root.library-key-choose(root.library-key);
+                } else if root.library-open && root.library-header>=0 {
+                    root.navigation-feedback(0,0);root.library-choose(root.library-header);
+                }
+                return accept;
+            }
             if event.text==Key.Return && root.media-pressed-action!="" {
                 let action=root.media-pressed-action;root.media-pressed-action="";
                 if root.media-navigation && action==root.media-action-at(root.media-index) {root.navigation-feedback(0,0);root.media-action(action);}
@@ -1301,7 +1397,7 @@ export component Launcher inherits Window {
             visible:parent.first+j<root.applications.length;
             app:root.applications[parent.first+j];
             masks:root.masks;direct-shadow:root.glass-ready;
-            fast-motion:root.motion-fast;icon-style:0;name-in-tile:false;
+            fast-motion:root.motion-fast || root.glass-economy;icon-style:0;name-in-tile:false;
             selected:parent.first+j==root.desktop-apps-index && root.settings-title=="";
             x:mod(j,5)*root.unit*2.10;y:floor(j/5)*root.unit*1.55;
             width:root.unit*1.96;height:self.width*0.60;
@@ -1309,31 +1405,22 @@ export component Launcher inherits Window {
             TouchArea {clicked=>{if root.settings-title=="" {root.desktop-launch(parent.catalogue-slot);}}}
         }
     }
-    if root.render-library: Rectangle {
-        x:root.unit*0.52; y:root.unit*0.45;
-        width:root.width - 2*self.x; height:root.unit*0.87;
-        Text {
-            text:"Приложения";
-            font-size:root.unit*0.46;font-weight:650;color:white;
-            x:0px;y:0px;
-        }
-        Text {
-            text:"Назад: главная   ·   Удерживайте OK: избранное и порядок";
-            color:#ffffffb8;font-size:root.unit*0.20;
-            y:root.unit*0.57;x:0px;width:parent.width*0.75;overflow:elide;
-        }
-        Text {
-            text:root.applications.length + "  ·  " + (floor(root.grid-row/3)+1) + "/" + max(1,ceil(root.applications.length/(root.columns*3)));
-            horizontal-alignment:right; color:#ffffffbb;font-size:root.unit*0.26;
-            width:parent.width*0.30;x:parent.width - self.width;y:root.unit*0.12;
-        }
+    if root.render-library: LibraryHeader {
+        x:root.unit*0.52; y:root.unit*0.15;
+        width:root.width-2*self.x;u:root.unit;
+        active-filter:root.library-filter;focus-index:root.library-header;
+        query:root.library-query;count:root.library-result-count;
+        page:floor(root.grid-row/3)+1;
+        pages:max(1,ceil(root.library-result-count/(root.columns*3)));
+        choose(i)=>{root.library-choose(i);}
     }
     for entry[index] in root.applications: Tile {
+        property <int> visual-slot:root.render-library?root.library-position(entry.slot):entry.slot;
         icon-style:root.render-library ? 0 : root.icon-style;
         direct-shadow: root.glass-ready;
         x: (root.width - root.step * (root.render-library ? root.columns : max(1,root.favorite-count)) + root.step - self.width) / 2
-            + mod(entry.slot, root.columns) * root.step;
-        y: root.grid-top + root.lift + floor(entry.slot / root.columns) * root.pitch;
+            + mod(self.visual-slot, root.columns) * root.step;
+        y: root.grid-top + root.lift + floor(self.visual-slot / root.columns) * root.pitch;
         width: root.tile-width;
         height: root.tile-height;
         app: entry;
@@ -1347,7 +1434,7 @@ export component Launcher inherits Window {
             root.captured = true;
         }
         masks:root.masks;
-        fast-motion:root.motion-fast;
+        fast-motion:root.motion-fast || root.glass-economy;
         show-focus-ring:root.settings-title=="" || root.preview-active;
         magnification: root.render-library ? min(root.dock-zoom,1.08) : root.dock-zoom;
         // Only the focused end tile needs the inset. Neighbours keep their anchors.
@@ -1356,10 +1443,10 @@ export component Launcher inherits Window {
             : entry.slot==0 ? root.edge-shift
             : entry.slot==root.favorite-count - 1 ? -root.edge-shift : 0px;
         animate x, y { duration: root.moving ? 160ms : 0ms; easing:ease-out; }
-        selected: entry.slot == root.render-index && !root.clock-selected && root.desktop-apps-index<0 && root.media-index<0 && root.card<0 && ((root.widget-index<0 && !root.preview-active) || (root.preview-active && !root.preview-widget-mode));
+        selected: entry.slot == root.render-index && root.library-header<0 && !root.library-search-open && !root.clock-selected && root.desktop-apps-index<0 && root.media-index<0 && root.card<0 && ((root.widget-index<0 && !root.preview-active) || (root.preview-active && !root.preview-widget-mode));
         visible: (!root.full-clock-visible || root.settings-title!="") && !(self.launching && root.captured && !root.preparing-menu)
             && (root.render-library
-                ? floor(entry.slot/root.columns)>=root.page-row && floor(entry.slot/root.columns)<root.page-row+3
+                ? self.visual-slot>=0 && floor(self.visual-slot/root.columns)>=root.page-row && floor(self.visual-slot/root.columns)<root.page-row+3
                 : entry.slot<root.favorite-count);
         if root.render-library && entry.slot<root.favorite-count: Rectangle {
             x:parent.width*0.04;y:parent.height*0.05;
@@ -1388,11 +1475,11 @@ export component Launcher inherits Window {
         }
         TouchArea { clicked => { root.widget-index=-1; root.media-index=-1;root.open-app(entry.slot); } }
     }
-    if !root.full-clock-visible && (root.render-library ? root.applications.length==0 : root.favorite-count==0): Text {
+    if !root.full-clock-visible && (root.render-library ? root.library-result-count==0 : root.favorite-count==0): Text {
         y: root.render-library ? root.unit*3.1 : root.grid-top;
         height: root.tile-height;
         text: root.render-library
-            ? root.hidden-names.length>0 ? "Все приложения скрыты · верните их через настройки" : "Нет приложений для запуска"
+            ? root.library-query!="" ? "Ничего не найдено · измените запрос" : root.library-filter>0 ? "В этой категории нет приложений" : root.hidden-names.length>0 ? "Все приложения скрыты · откройте «Скрытые»" : "Нет приложений для запуска"
             : "Dock пуст · откройте приложения, чтобы закрепить избранное";
         color: white;
         font-size: root.text-unit * 0.30;
@@ -1581,6 +1668,11 @@ export component Launcher inherits Window {
             }
         }
     }
+    if root.render-library && root.library-search-open: LibraryKeyboard {
+        width:root.width;height:root.height;u:root.unit;
+        cyrillic:root.library-cyrillic;selection:root.library-key;draft:root.library-draft;
+        choose(i)=>{root.library-key-choose(i);}
+    }
     if root.modal: AppMenu {
         width:root.width;height:root.height;
         u:root.unit;material:root.glass-material;intensity:root.dashboard-glass-style;
@@ -1597,13 +1689,14 @@ export component Launcher inherits Window {
     }
 
     property <float> settings-open: settings-title!="" && !preview-active ? 1 : 0;
-    animate settings-open {duration:root.motion-fast ? 100ms : 225ms;easing:ease-out;}
+    animate settings-open {duration:root.motion-fast || root.glass-economy ? 110ms : 175ms;easing:ease-out;}
     out property <bool> side-glass-visible:root.settings-open>0 && root.enable-glass && root.active;
     in property <image> side-glass;
     if root.settings-open>0: Preferences {
         x:root.width - root.unit*5.90 + root.unit*5.94*(1 - root.settings-open);
         y:root.unit*0.30;width:root.unit*5.55;height:root.unit*5.87;u:root.unit;
         title:root.settings-title;section:root.section;pressed:root.setting-pressed;active-desktop:root.desktop-layout;
+        actual-clock-style:root.dashboard-clock-style;actual-clock:root.dashboard-clock;actual-minutes:root.clock-minutes;
         rows:root.settings-rows;selected:root.setting-index;
         back:root.going-back;progress:root.page-progress;
         material:root.glass-material;intensity:root.dashboard-glass-style;glass:root.side-glass;optical:root.side-glass.width>0 && root.enable-glass;

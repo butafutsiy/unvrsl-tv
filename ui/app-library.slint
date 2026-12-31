@@ -1,0 +1,79 @@
+// D-pad-first library controls; grid remains in Launcher so tile clipping and
+// launch capture are exactly the same as the Dock.
+export component LibraryHeader inherits Rectangle {
+    in property <length> u;
+    in property <int> active-filter;
+    in property <int> focus-index;
+    in property <string> query;
+    in property <int> count;
+    in property <int> page;
+    in property <int> pages;
+    callback choose(int);
+    property <[string]> labels:["Все","Избранное","Медиа","Игры","Утилиты","Другие","Поиск","Скрытые"];
+    height:root.u*1.43;
+    Text {text:"Приложения";font-size:root.u*0.46;font-weight:650;color:white;}
+    Text {
+        x:parent.width*0.44;width:parent.width*0.56;
+        y:root.u*0.03;height:root.u*0.45;
+        text:root.query!="" ? "Поиск: "+root.query+"   ·   "+root.count :
+            root.count+"   ·   "+root.page+"/"+root.pages;
+        color:#ffffffcc;font-size:root.u*0.25;overflow:elide;horizontal-alignment:right;
+    }
+    for title[i] in root.labels: Rectangle {
+        x:i*(parent.width/8);y:root.u*0.62;
+        width:parent.width/8-root.u*0.07;height:root.u*0.50;
+        border-radius:root.u*0.25;
+        border-width:root.focus-index==i ? 2px : 1px;
+        border-color:root.focus-index==i ? white : #ffffff35;
+        background:root.focus-index==i ? #f5f7fa :
+            (root.query!="" && i==6) || (root.query=="" && root.active-filter==i) ? #ffffff45 : #15203380;
+        Text {text:title;font-size:root.u*0.19;font-weight:600;
+            color:root.focus-index==i ? #203048 : white;
+            vertical-alignment:center;horizontal-alignment:center;}
+        TouchArea {clicked=>{root.choose(i);}}
+    }
+    Text {y:root.u*1.18; font-size:root.u*0.17;color:#ffffffb7;
+        text:"OK: открыть  ·  удерживайте OK: действия  ·  Назад: главная";}
+}
+export component LibraryKeyboard inherits Rectangle {
+    in property <length> u;
+    in property <bool> cyrillic;
+    in property <int> selection;
+    in property <string> draft;
+    callback choose(int);
+    background:#0d1522de;
+    property <[string]> keys: root.cyrillic ?
+      ["А","Б","В","Г","Д","Е","Ё","Ж","З","И","Й","К","Л","М","Н","О","П","Р",
+       "С","Т","У","Ф","Х","Ц","Ч","Ш","Щ","Ъ","Ы","Ь","Э","Ю","Я",".","-","_"] :
+      ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R",
+       "S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9"];
+    property <[string]> actions:[root.cyrillic?"ABC":"АБВ","Пробел","Удалить","Очистить","Готово"];
+    TouchArea {}
+    panel := Rectangle {
+        x:(parent.width-self.width)/2;y:(parent.height-self.height)/2;
+        width:root.u*11.8;height:root.u*5.52;border-radius:root.u*0.27;
+        background:#253348;border-width:1px;border-color:#ffffff40;
+        Text {x:root.u*0.35;y:root.u*0.24;text:"Поиск приложений";font-size:root.u*0.36;font-weight:650;color:white;}
+        Rectangle {
+            x:root.u*0.35;y:root.u*0.87;width:parent.width-root.u*0.70;height:root.u*0.61;
+            background:#101827;border-radius:root.u*0.13;
+            Text {x:root.u*0.16;width:parent.width-root.u*0.32;text:root.draft==""?"Введите название":root.draft;
+                color:root.draft==""?#ffffff80:white;vertical-alignment:center;font-size:root.u*0.26;overflow:elide;}
+        }
+        for letter[i] in root.keys: Rectangle {
+            x:root.u*0.35+mod(i,9)*root.u*1.24;y:root.u*1.68+floor(i/9)*root.u*0.695;
+            width:root.u*1.13;height:root.u*0.59;border-radius:root.u*0.10;
+            background:root.selection==i?#f5f7fa:#3a4a61;
+            Text {text:letter;font-size:root.u*0.25;color:root.selection==i?#132238:white;
+                  font-weight:600;vertical-alignment:center;horizontal-alignment:center;}
+            TouchArea {clicked=>{root.choose(i);}}
+        }
+        for title[i] in root.actions: Rectangle {
+            x:root.u*0.35+i*root.u*2.23;y:root.u*4.59;width:root.u*2.11;height:root.u*0.62;
+            border-radius:root.u*0.13;background:root.selection==36+i?#f5f7fa:#3a4a61;
+            Text {text:title;font-size:root.u*0.21;color:root.selection==36+i?#132238:white;
+                  font-weight:600;vertical-alignment:center;horizontal-alignment:center;}
+            TouchArea {clicked=>{root.choose(36+i);}}
+        }
+    }
+}

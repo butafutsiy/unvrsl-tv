@@ -218,6 +218,7 @@ public final class LauncherActivity extends NativeActivity {
         final String packageName;
         final String activityName;
         final String category;
+        final int libraryCategory;
         final String title;
         final ActivityInfo info;
         final long revision;
@@ -226,6 +227,7 @@ public final class LauncherActivity extends NativeActivity {
             packageName = "com.unvrsl.tv.universal.settings";
             title = "Настройки лаунчера";
             activityName = category = "";
+            libraryCategory=-1;
             info = null;
             revision = 0;
         }
@@ -237,6 +239,7 @@ public final class LauncherActivity extends NativeActivity {
             packageName=key;
             title="VPN";
             activityName=category="";
+            libraryCategory=-1;
             info=null;revision=0;
         }
 
@@ -244,6 +247,7 @@ public final class LauncherActivity extends NativeActivity {
             packageName = activity.packageName;
             activityName = activity.name;
             this.category = category;
+            this.libraryCategory = activity.applicationInfo.category;
             this.title = title;
             this.info = activity;
             revision = new java.io.File(activity.applicationInfo.sourceDir).lastModified();

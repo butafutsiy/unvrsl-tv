@@ -134,7 +134,13 @@ final class DeskBackup {
                         for(String key:SLOTS)if(doc.has(key)){
                             // Normalize through the visual allowlist. Never persist arbitrary JSON fields.
                             if(!host.dashboard().restoreScene(doc.getJSONObject(key)))throw new IOException();
-                            stage.put(true,key,host.dashboard().layoutSnapshot());
+                            JSONObject slot=new JSONObject(host.dashboard().layoutSnapshot());
+                            JSONObject source=doc.getJSONObject(key);
+                            String label=DashboardGrid.copyName(source.optString("name",""));
+                            if(!label.isEmpty())slot.put("name",label);
+                            long saved=source.optLong("saved_at",0L);
+                            if(saved>0)slot.put("saved_at",saved);
+                            stage.put(true,key,slot.toString());
                         }
                         if(!host.dashboard().restoreScene(doc.getJSONObject("layout")))throw new IOException();
                         stage.put(false,"dim",doc.getInt("dim"));
