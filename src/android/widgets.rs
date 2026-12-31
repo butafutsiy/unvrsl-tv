@@ -133,6 +133,7 @@ impl Android {
                 let id=string_field(env,&c,"id")?;
                 let prior=previous.iter().find(|r|r.id==id.as_str());
                 let adaptive_hourly=forecast_model(string_field(env,&c,"adaptiveHourly")?,prior.as_ref().map(|r|r.adaptive_hourly.clone()),4);
+                let hourly_timeline=forecast_model(string_field(env,&c,"hourlyTimeline")?,prior.as_ref().map(|r|r.hourly_timeline.clone()),8);
                 let adaptive_weekly=forecast_model(string_field(env,&c,"adaptiveWeekly")?,prior.as_ref().map(|r|r.adaptive_weekly.clone()),7);
                 let adaptive_rates=quote_model(string_field(env,&c,"adaptiveRates")?,prior.as_ref().map(|r|r.adaptive_rates.clone()));
                 let provider_key=env.get_field(&c,"providerKey","I")?.i()?;
@@ -141,7 +142,10 @@ impl Android {
                     else {media_image(env,&c,"providerArt")?};
                 Ok(DashboardCard {
                     provider_key,provider_art,
-                    adaptive_hourly,adaptive_weekly,adaptive_rates,
+                    adaptive_hourly,hourly_timeline,adaptive_weekly,adaptive_rates,
+                    rate_trend:string_field(env,&c,"rateTrend")?.into(),
+                    playback_fraction:env.get_field(&c,"playbackFraction","F")?.f()?,
+                    next_track:string_field(env,&c,"nextTrack")?.into(),
                     id:id.into(),title:string_field(env,&c,"title")?.into(),
                     value:string_field(env,&c,"value")?.into(),detail:string_field(env,&c,"detail")?.into(),status:string_field(env,&c,"status")?.into(),
                     lines:string_field(env,&c,"lines")?.into(),compact_lines:string_field(env,&c,"compactLines")?.into(),format:env.get_field(&c,"format","I")?.i()?,
@@ -309,7 +313,7 @@ impl State {
             let provider=env.new_string(id)?;
             env.call_method(a,"openProviderWidget","(Ljava/lang/String;)Z",&[JValue::Object(&provider)])?.z()
         }).unwrap_or(false) {return;}
-        if !pinned && !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar") {return;}
+        if !pinned && !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar"|"worldclock") {return;}
         self.open_settings(ui);
         let root_rows=ui.get_settings_rows();
         let Some(widget)=root_rows.iter().position(|r|r.action.as_str()=="page:widgets") else {return;};

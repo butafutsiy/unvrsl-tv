@@ -2,9 +2,10 @@ package com.altvos;
 
 public final class DashboardPolicyTest {
     public static void main(String[] args) {
-        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media, calendar, youtube, lampa, vkvideo, rutube]");
-        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube");
-        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube");
+        assert DashboardPolicy.order("rates,rates,missing,notes").toString().equals("[rates, notes, weather, news, vpn, spotify, media, calendar, youtube, lampa, vkvideo, rutube, worldclock]");
+        assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube,worldclock");
+        assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube,worldclock");
+        assert !DashboardPolicy.defaultEnabled("worldclock");
         assert DashboardPolicy.limit("A😀B", 2).equals("A😀");
         assert DashboardPolicy.stale(100_000, 0, 1000);
         assert DashboardPolicy.stale(100_000, 50_000, 1000);
@@ -116,7 +117,7 @@ public final class DashboardPolicyTest {
         String raw="notes,weather,rates,news,vpn,spotify,media";
         java.util.List<String> subset=java.util.Arrays.asList("notes","weather","rates","vpn","media");
         assert DashboardPolicy.active(raw,subset,true).toString().equals("[notes, rates, vpn, media]");
-        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube");
+        assert DashboardPolicy.moveActive(raw,subset,true,"notes",1).equals("rates,weather,notes,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube,worldclock");
         assert DashboardPolicy.moveActive(raw,subset,true,"weather",1)==null;
         assert DashboardPolicy.moveActive(raw,subset,true,"news",-1)==null;
         assert DashboardPolicy.moveActive(raw,subset,true,"notes",-1)==null;
