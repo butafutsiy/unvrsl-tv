@@ -435,16 +435,8 @@ export component Dashboard inherits Rectangle {
             }
         }
         if !self.clock-card && !self.player && card.id!="calendar" && card.id!="vpn" && !self.media && !self.weather-polished && !self.rates-auto: WidgetCopy {
-            x:parent.card-pad+((card.id=="notes"||card.id=="vpn"||card.id=="news"||(card.id=="spotify"&&!parent.has-art))?root.u*0.30*parent.copy-scale:0px);y:root.u*0.11*parent.copy-scale;width:max(0px,parent.width - self.x - parent.card-pad - ((parent.transport && !parent.tall) || (card.id=="vpn" && card.controls==1 && !root.editing-grid) ? root.u*(parent.large-slot?0.77:0.60) : 0px));height:root.u*0.38*parent.copy-scale;
+            x:parent.card-pad;y:root.u*0.11*parent.copy-scale;width:max(0px,parent.width - self.x - parent.card-pad - ((parent.transport && !parent.tall) || (card.id=="vpn" && card.controls==1 && !root.editing-grid) ? root.u*(parent.large-slot?0.77:0.60) : 0px));height:root.u*0.38*parent.copy-scale;
             copy:parent.week-view?"Неделя · "+card.value:parent.hourly-view?"Почасовой · "+card.value:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.238:0.26);type-weight:620;
-        }
-        if card.id=="notes" || card.id=="news" || (card.id=="spotify" && !self.has-art && !self.player): Path {
-            x:parent.card-pad;y:root.u*0.18*parent.copy-scale;
-            width:root.u*0.20*parent.copy-scale;height:self.width;
-            viewbox-width:24;viewbox-height:24;
-            fill:transparent;stroke:parent.accent;stroke-width:2px;
-            commands:card.id=="spotify"?"M9 5V18M9 5L21 2V15M9 18a3 3 0 1 1 -6 0a3 3 0 1 1 6 0M21 15a3 3 0 1 1 -6 0a3 3 0 1 1 6 0"
-                :card.id=="notes"?"M5 2H19V22H5Z M8 7H16M8 11H16M8 15H14":"M3 4H21V20H3Z M6 7H10V12H6Z M13 7H18M13 10H18M6 15H18";
         }
         if self.has-art: Rectangle {
             property <bool> article:parent.news-art;

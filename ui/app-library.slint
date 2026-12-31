@@ -2,17 +2,16 @@
 // launch capture are exactly the same as the Dock.
 export component LibraryHeader inherits Rectangle {
     in property <length> u;
-    in property <int> active-filter;
     in property <int> focus-index;
     in property <string> query;
     in property <int> count;
     in property <int> page;
     in property <int> pages;
     callback choose(int);
-    property <[string]> labels:["Все","Избранное","Медиа","Игры","Утилиты","Другие","Поиск","Скрытые"];
+    property <[string]> labels:["Поиск","Скрытые"];
     height:root.u*1.43;
     Text {x:0px;y:0px;width:parent.width*0.42;height:root.u*0.56;
-        text:"Приложения";font-size:root.u*0.36;font-weight:650;color:white;horizontal-alignment:left;vertical-alignment:center;wrap:no-wrap;}
+        text:"Все приложения";font-size:root.u*0.36;font-weight:650;color:white;horizontal-alignment:left;vertical-alignment:center;wrap:no-wrap;}
     Text {
         x:parent.width*0.44;width:parent.width*0.56;
         y:root.u*0.03;height:root.u*0.45;
@@ -21,13 +20,13 @@ export component LibraryHeader inherits Rectangle {
         color:#ffffffcc;font-size:root.u*0.25;overflow:elide;horizontal-alignment:right;
     }
     for title[i] in root.labels: Rectangle {
-        x:i*(parent.width/8);y:root.u*0.62;
-        width:parent.width/8-root.u*0.07;height:root.u*0.50;
+        x:i*root.u*1.77;y:root.u*0.62;
+        width:root.u*1.68;height:root.u*0.50;
         border-radius:root.u*0.25;
         border-width:root.focus-index==i ? 2px : 1px;
         border-color:root.focus-index==i ? white : #ffffff35;
         background:root.focus-index==i ? #f5f7fa :
-            (root.query!="" && i==6) || (root.query=="" && root.active-filter==i) ? #ffffff45 : #15203380;
+            root.query!="" && i==0 ? #ffffff45 : #152033;
         Text {text:title;font-size:root.u*0.19;font-weight:600;
             color:root.focus-index==i ? #203048 : white;
             vertical-alignment:center;horizontal-alignment:center;}

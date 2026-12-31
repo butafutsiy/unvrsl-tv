@@ -61,7 +61,6 @@ struct App {
     package: String,
     activity: String,
     category: String,
-    library_category: i32,
     title: String,
     icon: Image,
     loaded: bool,
@@ -120,7 +119,6 @@ impl Android {
                         package: string_field(env, &entry, "packageName")?,
                         activity: string_field(env, &entry, "activityName")?,
                         category: string_field(env, &entry, "category")?,
-                        library_category: env.get_field(&entry,"libraryCategory","I")?.i()?,
                         title: string_field(env, &entry, "title")?,
                         icon: Image::default(),
                         loaded: false,
@@ -730,8 +728,8 @@ impl State {
 
     fn refresh_library_projection(&mut self,ui:&Launcher) {
         if !self.library {return;}
-        let slots=crate::app_library::slots(ui.get_library_filter(),ui.get_library_query().as_str(),self.favorite_count,
-            self.apps.iter().map(|a|(a.title.as_str(),a.package.as_str(),crate::app_library::classify(&a.package,a.library_category))));
+        let slots=crate::app_library::slots(ui.get_library_query().as_str(),
+            self.apps.iter().map(|a|(a.title.as_str(),a.package.as_str())));
         if slots!=self.library_slots || ui.get_library_positions().row_count()!=self.apps.len() {
             let mut pos=vec![-1;self.apps.len()];
             for (i,&slot) in slots.iter().enumerate(){pos[slot]=i as i32;}
@@ -1024,7 +1022,6 @@ impl State {
             || ui.get_action_index() >= 0 || ui.get_hidden_index() >= 0
         { return; }
         self.library = true;
-        ui.set_library_filter(0);
         ui.set_library_query("".into());
         ui.set_library_header(-1);
         ui.set_library_search_open(false);
@@ -1470,7 +1467,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     let slots=&state.library_slots;
                     let visual=match state.focus {Focus::App(i)=>slots.iter().position(|&v|v==i),_=>None};
                     if dy<0 && visual.is_none_or(|p|p<COLUMNS) {
-                        ui.set_library_header(if ui.get_library_query().is_empty(){ui.get_library_filter().clamp(0,5)}else{6});
+                        ui.set_library_header(0);
                         state.android.navigation_sound(dx,dy); return;
                     }
                     if let Some(p)=visual {
@@ -1615,7 +1612,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                         // Manual ordering belongs to All: the filtered view
                         // never reorders apps invisible to the user.
                         if s.library {
-                            ui.set_library_filter(0); ui.set_library_query("".into());
+                            ui.set_library_query("".into());
                             s.sync_focus(&ui);
                         }
                         s.origin = Some(i);

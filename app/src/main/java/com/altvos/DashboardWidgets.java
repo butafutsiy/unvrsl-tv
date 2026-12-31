@@ -1099,25 +1099,20 @@ final class DashboardWidgets {
             rows.add(row("Обои не заменяются","",""));
             rows.add(row("Избранное не меняется","",""));
         }else if(page.equals("widgets-glass")){
-            rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
-            rows.add(row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
-            rows.add(row("Стекло интерфейса",host.appearance().bool(false,"glass",true)?"Вкл.":"Выкл.","toggle:glass"));
+            boolean glass=host.appearance().bool(false,"glass",true);
+            rows.add(row("Поверхности",glass?"Стекло":"Без стекла","toggle:glass"));
+            if(glass){
+                rows.add(row("Стиль стекла",MATERIALS[glassMaterial()],"widget:material"));
+                rows.add(row("Интенсивность",GLASS_STYLES[widgetGlassStyle()],"widget:glassStyle"));
+                rows.add(row("Качество стекла",MotionPolicy.label(MotionPolicy.QUALITY,host.settings().motionValue(MotionPolicy.QUALITY)),"motion:quality"));
+            }
         }else if(page.equals("widgets")){
-            rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
-            rows.add(row("Стиль часов",CLOCK_STYLES[clockStyle()],"widget:clockStyle"));
-            rows.add(row("Размер часов",CLOCK_SIZES[clockSize()],"widget:clockSize"));
-            rows.add(row("Погода рядом с часами",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
-            for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
+            if(host.desktop.current()==0||host.desktop.current()==2)rows.add(row("Добавить виджет","","editor:add"));
             rows.add(row("Порядок карточек",visibleIds().size()+" / 4","page:widgets-order"));
-            rows.add(row("Выравнивание виджетов",WIDGET_ALIGNMENT[widgetAlignment()],"widget:align"));
-            rows.add(row("Стекло во всём интерфейсе","","page:widgets-glass"));
-            rows.add(row("Цвет текста виджетов",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
-            rows.add(row("Дата рядом с часами",showClockDate()?"Вкл.":"Выкл.","widget:clockDate"));
-            rows.add(row("Расположение и размеры виджетов",gridPresetLabel(),"page:widgets-layout"));
+            if(!gridActive())rows.add(row("Выравнивание",WIDGET_ALIGNMENT[widgetAlignment()],"widget:align"));
+            rows.add(row("Цвет текста",WIDGET_INK_MODES[widgetInkMode()],"widget:inkMode"));
+            for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),widgetState(id),"page:widgets-"+id));
         }else if(page.equals("widgets-layout")){
-            rows.add(row("Текущий макет",DesktopLayouts.NAMES[host.desktop.current()],""));
-            rows.add(row("Редактировать рабочий стол","","editor:begin"));
-            if(host.desktop.current()==2)rows.add(row("Компоновка сетки",gridPresetLabel(),"widget:gridPreset"));
             for(int slot=1;slot<=3;slot++){
                 String saved=host.appearance().string(true,"grid_slot_"+slot,"");
                 rows.add(row(slotName(saved,slot),slotSummary(saved),"page:widgets-slot"+slot));
@@ -1129,7 +1124,6 @@ final class DashboardWidgets {
             rows.add(row("Погода у часов",centerWeather()?"Вкл.":"Выкл.","widget:clockWeather"));
             rows.add(row("Положение часов",CLOCK_POS_LABELS[clockPosition()],"widget:clock"));
             rows.add(row("Город и прогноз","","page:widgets-weather"));
-            rows.add(row("Редактировать рабочий стол","","editor:begin"));
         }else if(page.equals("widgets-order")){
             int index=0;rows.add(row("На главном — первые 4 включённых", "", ""));for(String id:DashboardPolicy.order(order()))rows.add(row(label(id),String.valueOf(++index)+" · "+widgetState(id),"widget:move:"+id));
         }else{

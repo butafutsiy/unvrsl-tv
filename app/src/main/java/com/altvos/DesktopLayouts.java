@@ -122,17 +122,22 @@ final class DesktopLayouts {
 
     DeviceSettings.Row[] rows(){
         List<DeviceSettings.Row> rows=new ArrayList<>();
-        for(int i=0;i<NAMES.length;i++)rows.add(row(NAMES[i],i==current()?"✓":"","desktop:"+i));
         rows.add(row("Редактировать рабочий стол","","editor:begin"));
-        if(current()==0||current()==2)rows.add(row("Добавить виджет","","editor:add"));
-        rows.add(row("Часы и дата",CLOCK_SIZES[clockSize()],"page:widgets-clock"));
-        rows.add(row("Стекло во всём интерфейсе","","page:widgets-glass"));
-        String favorites=host.favoritePackages();
-        int pinned=favorites.isEmpty()||favorites.equals("-")?0:favorites.split("\n").length;
-        rows.add(row("Избранное",pinned+" / "+CataloguePersistence.CAPACITY,"desktop:favorites"));
-        rows.add(row("Название над Dock",titleEnabled()?"Вкл.":"Выкл.","desktop:title"));
-        rows.add(row("Настройки Dock","","page:home"));
-        rows.add(row("Макеты и сохранённые копии","","page:widgets-layout"));
+        rows.add(row("Макет",NAMES[current()],"page:desktop-layouts"));
+        rows.add(row("Оформление",host.appearance().bool(false,"glass",true)?"Стекло":"Без стекла","page:widgets-glass"));
+        rows.add(row("Обои","","page:wall"));
+        rows.add(row("Виджеты","","page:widgets"));
+        rows.add(row("Часы и дата","","page:widgets-clock"));
+        rows.add(row("Dock","","page:home"));
+        rows.add(row("Сохранённые копии","","page:widgets-layout"));
+        rows.add(row("Сцены и расписание","","page:desks"));
+        return rows.toArray(new DeviceSettings.Row[0]);
+    }
+
+    DeviceSettings.Row[] layoutRows(){
+        List<DeviceSettings.Row> rows=new ArrayList<>();
+        for(int i=0;i<NAMES.length;i++)rows.add(row(NAMES[i],i==current()?"✓":"","desktop:"+i));
+        if(current()==2)rows.add(row("Компоновка сетки",host.dashboard().gridPresetLabel(),"widget:gridPreset"));
         return rows.toArray(new DeviceSettings.Row[0]);
     }
     private int clockSize(){return Math.max(0,Math.min(4,host.dashboard().clockSize()));}

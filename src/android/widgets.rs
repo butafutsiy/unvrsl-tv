@@ -322,9 +322,11 @@ impl State {
         }).unwrap_or(false) {return;}
         if !pinned && !matches!(id,"notes"|"weather"|"rates"|"news"|"spotify"|"media"|"calendar"|"worldclock") {return;}
         self.open_settings(ui);
-        let root_rows=ui.get_settings_rows();
-        let Some(widget)=root_rows.iter().position(|r|r.action.as_str()=="page:widgets") else {return;};
-        self.setting(ui,widget as i32,0);
+        for section in ["page:desktop","page:widgets"] {
+            let rows=ui.get_settings_rows();
+            let Some(index)=rows.iter().position(|row|row.action.as_str()==section) else {return;};
+            self.setting(ui,index as i32,0);
+        }
         let action=format!("page:widgets-{id}");
         let widget_rows=ui.get_settings_rows();
         if let Some(row)=widget_rows.iter().position(|r|r.action.as_str()==action) {

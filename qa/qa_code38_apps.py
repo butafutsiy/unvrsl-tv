@@ -50,14 +50,14 @@ def verify_apps(q):
                     head=opened.crop((round(w*.025),round(h*.01),round(w*.35),round(h*.075)))
                     words=q["ocr_img"](head.resize((head.width*3,head.height*3)),"38-library-title-retry-"+tag,lang="rus",psm="7")
                 require("приложения" in words,"Library not visible after remote Down")
-                press("DPAD_UP",3);press("DPAD_LEFT",7);press("DPAD_RIGHT");press("DPAD_CENTER")
-                marker_ok(snap("favorites-"+tag,res),"favorites/"+tag)
-                require(prefs().get("order")==initial.get("order") and prefs().get("favorites")==initial.get("favorites"),
-                        "Changing category modified persistent catalogue")
-                press("DPAD_UP");press("DPAD_RIGHT");press("DPAD_CENTER")
-                marker_ok(snap("media-"+tag,res),"media/"+tag)
+                marker_ok(opened,"all/"+tag)
+                filters=opened.crop((0,round(h*.078),w,round(h*.133)))
+                header_text=q["ocr_img"](filters.resize((w*2,filters.height*2)),"38-library-actions-"+tag,lang="rus",psm="11")
+                require("поиск" in header_text and "скрытые" in header_text
+                        and not any(label in header_text for label in ("медиа","игры","утилиты","другие","избранное")),
+                        f"Unexpected actions or categories in All apps: {header_text}")
                 # Header -> search. Q Q returns no app; D-pad reaches every key.
-                press("DPAD_UP");press("DPAD_RIGHT",4);press("DPAD_CENTER")
+                press("DPAD_UP",3);press("DPAD_CENTER")
                 snap("keyboard-"+tag,res)
                 press("DPAD_DOWN");press("DPAD_RIGHT",7);press("DPAD_CENTER",2)
                 press("DPAD_DOWN",3);press("DPAD_RIGHT");press("DPAD_CENTER")
@@ -92,8 +92,8 @@ def verify_apps(q):
                 press("BACK",2)
                 q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
                 require(prefs().get("order")==restored.get("order"),"Restore did not survive process restart")
-                results[tag]={"categoryProjection":True,"searchEmpty":True,"searchQA":True,"menuHide":True,
-                              "directRestore":True,"restartPreserved":True,"filterDidNotMutateCatalogue":True,"coldDesktopIconPixels":icon_pixels}
+                results[tag]={"flatCatalogue":True,"searchEmpty":True,"searchQA":True,"menuHide":True,
+                              "directRestore":True,"restartPreserved":True,"searchDidNotMutateCatalogue":True,"coldDesktopIconPixels":icon_pixels}
                 (Path(q["OUT"])/"38-library-verification.json").write_text(json.dumps(results,indent=2))
     finally:
         for p in packages:

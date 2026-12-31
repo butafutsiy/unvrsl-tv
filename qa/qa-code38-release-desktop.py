@@ -193,12 +193,12 @@ def panel():
         or ("настройки лаунчера" in panel_text and "настройки телевизор" in panel_text),
         "Control Center not visible: " + panel_text)
     press("DPAD_CENTER", pause=1.1)
-    assert_text(snap_ocr("launcher-settings-" + str(time.monotonic_ns())), "рабочий стол", "виджеты", "обои")
+    assert_text(snap_ocr("launcher-settings-" + str(time.monotonic_ns())), "рабочий стол", "приложения", "управление")
 
 def desktop_page():
     panel()
     press("DPAD_CENTER", pause=.85)
-    assert_text(snap_ocr("desktop-settings-" + str(time.monotonic_ns())), "сбалансированный", "размер часов", "избранное")
+    assert_text(snap_ocr("desktop-settings-" + str(time.monotonic_ns())), "рабочий стол", "оформление", "виджеты")
 
 def dock():
     # Closing settings restores the profile selection. Down returns to the
@@ -208,11 +208,13 @@ def dock():
 
 def choose_layout(index):
     desktop_page()
+    press("DPAD_DOWN")
+    press("DPAD_CENTER")
     press("DPAD_RIGHT", index)
     press("DPAD_CENTER", pause=1.1)
     req(int(read_prefs(DASH).get("desktop_layout", "0")) == index,
         f"Layout {index} did not apply")
-    press("BACK", 2, pause=.45)
+    press("BACK", 3, pause=.45)
 
 def migration():
     req(hashlib.sha256(BASE32.read_bytes()).hexdigest() == SHA32, "Wrong base APK")
@@ -249,35 +251,39 @@ def migration():
     req(read_prefs(LAUNCHER).get("wall") == "false", "Explicit wallpaper choice lost")
 
 def choose_wallpaper():
-    panel()
+    desktop_page()
     press("DPAD_DOWN", 3)
     press("DPAD_CENTER", pause=1.1)
     wallpaper_settings = snap_ocr("wallpaper-settings")
     assert_text(wallpaper_settings, "байкал")
     req(not seek_text(wallpaper_settings,"живой предпросмотр"), "Old preview entry in wallpaper settings")
-    # Baikal is the fourth row in the side panel.
-    press("DPAD_DOWN", 3)
+    # Baikal follows source, which follows the two wallpaper-related toggles.
+    press("DPAD_DOWN", 4)
     frame("wallpaper-selected-row")
     press("DPAD_CENTER", pause=1.6)
     flags = read_prefs(LAUNCHER)
     req(flags.get("baikal") == "true" and flags.get("wall") == "true", "Bundled wallpaper not selected")
     frame("wallpaper-selected-check")
-    press("BACK", 2, pause=.5)
+    press("BACK", 3, pause=.5)
     frame("baikal-wallpaper", 3)
 
 def label_test():
     desktop_page()
     press("DPAD_DOWN", 6)
     press("DPAD_CENTER")
+    press("DPAD_DOWN")
+    press("DPAD_CENTER")
     req(read_prefs(DASH).get("desktop_dock_title") == "false", "Could not disable the large title")
-    press("BACK", 2)
+    press("BACK", 3)
     dock()
     hidden = frame("dock-title-off")
     desktop_page()
     press("DPAD_DOWN", 6)
     press("DPAD_CENTER")
+    press("DPAD_DOWN")
+    press("DPAD_CENTER")
     req(read_prefs(DASH).get("desktop_dock_title") == "true", "Could not enable the large title")
-    press("BACK", 2)
+    press("BACK", 3)
     dock()
     visible = frame("dock-title-on")
     w, h = visible.size
@@ -295,7 +301,8 @@ def balanced_editor_and_copy():
     choose_layout(0)
     baseline=read_prefs(DASH)
     desktop_page()
-    press("DPAD_DOWN",2)
+    press("DPAD_DOWN",4)
+    press("DPAD_CENTER",pause=.8)
     press("DPAD_CENTER",pause=.8)
     assert_text(snap_ocr("add-widget-editor"),"добавить","сохранить")
     press("DPAD_DOWN")
@@ -304,7 +311,7 @@ def balanced_editor_and_copy():
     req(read_prefs(DASH).get("show_weather")==baseline.get("show_weather"),"Add leaked before Save")
     press("BACK")
     req(read_prefs(DASH).get("show_weather")==baseline.get("show_weather"),"Cancel failed to restore widget visibility")
-    press("BACK",2,pause=.45)
+    press("BACK",3,pause=.45)
     # Enter the same real editor by long-pressing a focused balanced widget.
     dock()
     press("DPAD_UP")
@@ -446,10 +453,9 @@ def backup_roundtrip():
 
         # Save via real D-pad page, not by inserting a fabricated slot.
         desktop_page()
-        press("DPAD_DOWN",15,pause=.25)
+        press("DPAD_DOWN",7,pause=.25)
         press("DPAD_CENTER",pause=.8)
-        assert_text(snap_ocr("layout-copies"),"копии","макет")
-        press("DPAD_DOWN",2)
+        assert_text(snap_ocr("layout-copies"),"копии")
         press("DPAD_CENTER",pause=.8)
         assert_text(snap_ocr("backup-slot-one"),"копия","сохранить")
         press("DPAD_DOWN")
@@ -487,10 +493,8 @@ def backup_roundtrip():
         frame("copy-altered-before-restore",3)
 
         desktop_page()
-        press("DPAD_DOWN",15,pause=.25)
+        press("DPAD_DOWN",7,pause=.25)
         press("DPAD_CENTER",pause=.8)
-        # Widget mode has the additional grid-template row.
-        press("DPAD_DOWN",3)
         press("DPAD_CENTER",pause=.8)
         assert_text(snap_ocr("backup-slot-load"),"копия","применить")
         press("DPAD_DOWN")
