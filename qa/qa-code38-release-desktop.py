@@ -41,7 +41,8 @@ def snap_ocr(name,wait=1.5,size=None):
     return words
 
 BASE32 = Path(os.environ["QA_BASE32"])
-SHA32 = "9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977"
+SHA32 = os.environ.get("QA_BASE_HASH","9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977")
+TARGET_CODE = int(os.environ.get("QA_TARGET_CODE","38"))
 NOTE = "ReleaseUpgradeNote33"
 
 def launch():
@@ -230,7 +231,7 @@ def migration():
     frame("37-before-upgrade")
     baseline_id = identity()
     req("Success" in run("adb", "install", "-r", APK).decode(), "Signed replacement failed")
-    req("versionCode=38" in shell("dumpsys", "package", PKG), "Wrong installed candidate version")
+    req(f"versionCode={TARGET_CODE}" in shell("dumpsys", "package", PKG), "Wrong installed candidate version")
     req(identity() == baseline_id, "Package UID or first install time changed")
     for _ in range(15):
         if current_home() == ALIAS:
