@@ -4,7 +4,7 @@ import json, time
 from PIL import ImageOps
 
 def verify_appearance(q):
-    from qa_code38_visual import Fixture,_profile,_size,_require
+    from qa_code38_visual import Fixture,_profile,_size,_require,_row_readability
     f=Fixture(q); out=Path(q["OUT"]); report={}
     try:
         for res in ((1280,720),(1920,1080)):
@@ -49,6 +49,9 @@ def verify_appearance(q):
             q["press"]("DPAD_DOWN",4,pause=.2)
             q["press"]("DPAD_CENTER",pause=.7)
             im=q["frame"](f"38-direct-glass-{w}x{h}",.5,res)
+            for row in _row_readability(im):
+                _require(q,row["labelContrast"]>=7.0 and row["valueContrast"]>=4.5,
+                         f"Direct glass: distant-reading contrast insufficient {row}")
             crop=im.crop((round(w*10.30/16),round(h*.4/9),round(w*15.32/16),round(h*1.03/9)))
             words=q["ocr_img"](crop.resize((crop.width*3,crop.height*3)),f"38-direct-glass-title-{w}x{h}",lang="rus",psm="7")
             _require(q,all(t in words for t in ("стекло","интерфейсе")),f"Direct Glass shortcut did not open: {words}")
@@ -71,7 +74,19 @@ def verify_appearance(q):
             elapsed=time.monotonic()-a
             (out/f"38-gfxinfo-{w}x{h}.txt").write_text(q["shell"]("dumpsys","gfxinfo",q["PKG"],"framestats"))
             (out/f"38-surfaceflinger-{w}x{h}.txt").write_text(q["shell"]("dumpsys","SurfaceFlinger","--latency"))
-            report[f"{w}x{h}"]={"clockStyleCycle":True,"backFocus":True,"restartPersistence":True,"remoteSequenceSec":elapsed,"avdOnly":True}
+            # Match the reported physical TCL: Apps desktop, Crystal/Soft,
+            # detailed Baikal background and the real Desktop settings list.
+            d3,l3=_profile(layout=3)
+            d3.update({"glass_material":3,"widget_glass_style":2})
+            f.apply(dash=d3,launcher=l3)
+            q["panel"]()
+            q["press"]("DPAD_CENTER",pause=.85)
+            desktop=q["frame"](f"38-crystal-soft-apps-settings-{w}x{h}",.7,res)
+            title=desktop.crop((round(w*10.30/16),round(h*.4/9),round(w*15.32/16),round(h*1.03/9)))
+            dt=q["ocr_img"](title.resize((title.width*3,title.height*3)),f"38-crystal-soft-desktop-title-{w}x{h}",lang="rus",psm="7")
+            _require(q,"рабочий стол" in dt,f"Reported Desktop panel not visible: {dt}")
+            q["press"]("BACK",2,pause=.4)
+            report[f"{w}x{h}"]={"clockStyleCycle":True,"backFocus":True,"restartPersistence":True,"remoteSequenceSec":elapsed,"avdOnly":True,"crystalSoftDesktopScreenshot":True}
         (out/"38-appearance-responsiveness.json").write_text(json.dumps(report,indent=2))
     finally:
         _size(q,1280,720);f.restore()

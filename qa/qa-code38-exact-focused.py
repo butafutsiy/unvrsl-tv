@@ -25,6 +25,8 @@ try:
     elif mode=="apps":
         from qa_code38_apps import verify_apps
         verify_apps(q)
+        from qa_code38_banner_edges import verify_edge_banners
+        verify_edge_banners(q)
     else:raise RuntimeError(mode)
     for w,h in ((1280,720),(1920,1080)):
         q["shell"]("wm","size",f"{w}x{h}")

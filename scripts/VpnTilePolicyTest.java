@@ -26,6 +26,25 @@ public final class VpnTilePolicyTest {
         assert legacy.order.equals(k)&&legacy.favorites.equals("-");
         VpnTilePolicy.Change empty=VpnTilePolicy.toggle(false,"","");
         assert empty.favorites.equals(k);
-        System.out.println("VPN tile opt-in / capacity / hidden / rollback policy passed");
+        // One canonical wording for all consumer surfaces, including old
+        // "Не виден"/"Не обнаружен" fallbacks (neither is emitted).
+        assert VpnTilePolicy.status(VpnTilePolicy.Observation.ACTIVE,false).equals("Активен");
+        assert VpnTilePolicy.status(VpnTilePolicy.Observation.ACTIVE,true).equals("Активен");
+        assert VpnTilePolicy.status(VpnTilePolicy.Observation.ABSENT,true).equals("Не активен");
+        assert VpnTilePolicy.status(VpnTilePolicy.Observation.ABSENT,false).equals("Не настроен");
+        assert VpnTilePolicy.status(VpnTilePolicy.Observation.UNKNOWN,true).equals("Неизвестно");
+        assert VpnTilePolicy.status(VpnTilePolicy.Observation.UNKNOWN,false).equals("Неизвестно");
+        assert VpnTilePolicy.configuredRoute("@android",false,false,false);
+        assert VpnTilePolicy.configuredRoute("",false,true,false);
+        assert VpnTilePolicy.configuredRoute("",false,false,true);
+        assert !VpnTilePolicy.configuredRoute("",false,true,true);
+        assert !VpnTilePolicy.configuredRoute("",false,false,false);
+        assert VpnTilePolicy.configuredRoute("selected",true,false,false);
+        assert !VpnTilePolicy.configuredRoute("missing",false,true,false);
+        assert VpnTilePolicy.switching(VpnTilePolicy.Observation.ACTIVE,VpnTilePolicy.Observation.ACTIVE,100,200);
+        assert !VpnTilePolicy.switching(VpnTilePolicy.Observation.ABSENT,VpnTilePolicy.Observation.ACTIVE,100,200);
+        assert !VpnTilePolicy.switching(VpnTilePolicy.Observation.ACTIVE,VpnTilePolicy.Observation.ACTIVE,200,200);
+        assert VpnTilePolicy.SWITCHING.equals("Переключение…");
+        System.out.println("VPN tile and canonical network observation / routing / toggle policy passed");
     }
 }

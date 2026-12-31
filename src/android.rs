@@ -1823,8 +1823,8 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                 if ui.get_quick() >= 0 {
                     s.refresh_quick(&ui);
                 } else if ui.get_panel() >= 0 || (!ui.get_preview_session()
-                    && (ui.get_vpn_placement()==1 || s.apps.iter()
-                        .take(if s.library{s.apps.len()}else{s.favorite_count})
+                    && (ui.get_vpn_placement()!=0 || s.apps.iter()
+                        .take(if s.library||ui.get_desktop_layout()==3{s.apps.len()}else{s.favorite_count})
                         .any(|app|app.package==VPN_TILE))) {
                     s.loader.refresh_panel(&ui);
                 }

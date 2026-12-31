@@ -1337,7 +1337,7 @@ export component Launcher inherits Window {
         x:root.page-offset;y:root.unit*1.10;width:root.desktop-editing?root.unit*10.15:root.width;height:root.unit*(root.dashboard-grid-preset!=0?5.00:4.50);
         desktop-layout:root.desktop-layout;clock-selected:root.clock-selected;editor-workspace:root.desktop-editing;
         fast-motion:root.motion-fast || root.glass-economy;
-        u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;news-artwork:root.news-artwork;media-widget-art:root.media-widget-art;glass-enabled:root.enable-glass;cards:root.dashboard-cards;center-clock:root.enable-clock && root.center-clock;
+        u:root.unit;masks:root.masks;glass:root.widget-glass;spotify-artwork:root.spotify-artwork;news-artwork:root.news-artwork;media-widget-art:root.media-widget-art;glass-enabled:root.enable-glass;cards:root.dashboard-cards;vpn-status:root.vpn-status;center-clock:root.enable-clock && root.center-clock;
         forecast-strip:root.forecast-strip;calendar-days:root.calendar-days;sizes:root.dashboard-card-sizes;grid-preset:root.dashboard-grid-preset;grid-cells:root.dashboard-grid-cells;editing-grid:(root.preview-active&&root.preview-mode>=3)||root.desktop-editing;alignment:root.dashboard-alignment;glass-style:root.dashboard-glass-style;material:root.glass-material;clock-position:root.enable-clock ? (root.dashboard-clock-position==7?0:root.dashboard-clock-position) : 2;
         adaptive-ink:root.custom-wall;auto-ink:root.widget-ink-mode==0;dark-inks:root.widget-dark-inks;global-dark:root.widget-ink-mode==2 || (root.widget-ink-mode==0 && root.custom-wall && root.widget-row-dark);
         minutes:root.clock-minutes;date:root.dashboard-date;clock:root.dashboard-clock;clock-style:root.dashboard-clock-style;clock-size:root.dashboard-clock-size;dark-ink:root.custom-wall && root.center-dark-ink;selected:root.desktop-editing?root.editor-card:root.preview-active ? (root.preview-widget-mode ? root.preview-widget-visible-index : -1) : root.widget-index;tint:root.tint;
@@ -1396,6 +1396,7 @@ export component Launcher inherits Window {
             property <int> catalogue-slot:parent.first+j;
             visible:parent.first+j<root.applications.length;
             app:root.applications[parent.first+j];
+            vpn-status:root.vpn-status;
             masks:root.masks;direct-shadow:root.glass-ready;
             fast-motion:root.motion-fast || root.glass-economy;icon-style:0;name-in-tile:false;
             selected:parent.first+j==root.desktop-apps-index && root.settings-title=="";
@@ -1530,11 +1531,11 @@ export component Launcher inherits Window {
         property <color> ink:!self.selected && root.custom-wall && root.clock-dark-ink ? #17242d : #ffffffed;
         x:root.width - root.unit*(root.clock-width + 0.53) - self.width;
         y:root.unit*0.445;
-        width:root.unit*2.35; height:root.unit*root.clock-height;
+        width:root.unit*(root.vpn-status=="Переключение…"?2.95:2.65); height:root.unit*root.clock-height;
         border-radius:self.height/2; background:self.selected ? #243d5499 : transparent;border-width:self.selected?1.5px:0px;border-color:#ffffffce;
         opacity:0.36 + root.entrance*0.64;
         Symbol { action:17; ink:parent.ink; x:parent.height*0.17; y:parent.height*0.19; width:parent.height*0.60; height:self.width; }
-        Text { text:root.vpn-status=="Активен" ? "VPN · Активен" : root.vpn-status=="Переключение…" ? "VPN · …" : "VPN · "+root.vpn-status;
+        Text { text:"VPN · "+root.vpn-status;
             x:parent.height*0.90; y:0px; width:parent.width - self.x - parent.height*0.12; height:parent.height;
             color:parent.ink; font-size:root.unit*0.19; font-weight:500; vertical-alignment:center; horizontal-alignment:left; overflow:elide; wrap:no-wrap;
         }

@@ -369,7 +369,7 @@ def verify_settings_flow(q):
     finally:
         _size(q,*res);f.restore()
 
-def _mk_fixture(q,folder,package,w,h):
+def _mk_fixture(q,folder,package,w,h,artwork=None):
     # Fully synthetic TV banners with a deliberate bright colour in each
     # corner and contrasting near-edge bars. This catches both geometric
     # clipping and image-fit crop, independently of commercial artwork.
@@ -380,7 +380,7 @@ def _mk_fixture(q,folder,package,w,h):
     draw.rectangle((0,h//2-24,12,h//2+24),fill=(0,255,0))
     draw.rectangle((w-13,h//2-24,w-1,h//2+24),fill=(255,255,0))
     draw.rectangle((w//2-16,h//2-16,w//2+16,h//2+16),fill=(0,225,255))
-    im.save(res/"banner.png")
+    (artwork if artwork is not None else im).save(res/"banner.png")
     (folder/"AndroidManifest.xml").write_text(f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="1" android:versionName="1">
  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28"/>
  <application android:hasCode="false" android:label="QA Banner {w}x{h}" android:icon="@drawable/banner" android:banner="@drawable/banner">

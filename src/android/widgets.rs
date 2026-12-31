@@ -152,6 +152,12 @@ impl Android {
                 })
             })).collect()
         }) {
+            // The VPN card is sampled by the same Java QuickControls policy.
+            // Publish it once to the shared Launcher snapshot. Dock, Apps,
+            // Library and Dashboard then render identical text and shield.
+            if let Some(vpn)=rows.iter().find(|r|r.id=="vpn") {
+                if ui.get_vpn_status().as_str()!=vpn.value.as_str() {ui.set_vpn_status(vpn.value.clone());}
+            }
             // The one weather provider already supplies localized, dated lines.
             // Reuse the model on unchanged ticks, including forecast gaps.
             let forecast=rows.iter().find(|r|r.id=="weather" && (1..=3).contains(&r.format))

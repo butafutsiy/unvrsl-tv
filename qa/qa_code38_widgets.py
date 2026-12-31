@@ -57,9 +57,9 @@ def verify_widgets(q):
     note="FIRSTMARK\nSECONDMARK\nTHIRDMARK"
     all_ids=("weather","rates","notes","news","spotify","media","calendar","youtube","lampa","vkvideo","rutube")
 
-    def seed(cells,manual=False,private=False,missing=False,glass=True,baikal=False):
+    def seed(cells,manual=False,private=False,missing=False,glass=True,baikal=False,desktop_mode=2,vpn_route="",vpn_tile=False):
         tree=ET.fromstring(original)
-        values={"desktop_layout":2,"grid_preset":5,"grid_cells":",".join(f"{k}={v}" for k,v in cells.items()),
+        values={"desktop_layout":desktop_mode,"grid_preset":5,"grid_cells":",".join(f"{k}={v}" for k,v in cells.items()),
             "clock_position":8,"center_clock":False,"center_weather":False,"vpn_placement":2 if "vpn" in cells else 0,
             "order":",".join(cells),"widget_alignment":1,"widget_ink_mode":1,
             "note":note,"note_preview":not private,"note_size":0,"note_align":0,
@@ -78,9 +78,19 @@ def verify_widgets(q):
             else:ET.SubElement(tree,"string",name=k).text=str(v)
         launch_tree=ET.fromstring(original_launcher)
         for item in list(launch_tree):
-            if item.get("name") in ("glass","clock") or (baikal and item.get("name") in ("wall","baikal","local","phoneWall")):launch_tree.remove(item)
+            if item.get("name") in ("glass","clock","vpnClient") or (vpn_tile and item.get("name") in ("vpnTileEnabled","order","favorites","dock_size","dock_offset","dock_scale","zoom")) or (baikal and item.get("name") in ("wall","baikal","local","phoneWall")):launch_tree.remove(item)
         ET.SubElement(launch_tree,"boolean",name="glass",value=str(glass).lower())
         ET.SubElement(launch_tree,"boolean",name="clock",value="true")
+        ET.SubElement(launch_tree,"string",name="vpnClient").text=vpn_route
+        if vpn_tile:
+            # Same real sentinel that the ordinary user opt-in creates; no
+            # fabricated VPN network or replacement application.
+            key="com.unvrsl.tv.universal.vpn_tile"
+            ET.SubElement(launch_tree,"boolean",name="vpnTileEnabled",value="true")
+            ET.SubElement(launch_tree,"string",name="order").text=key
+            ET.SubElement(launch_tree,"string",name="favorites").text=key
+            for k in ("dock_size","dock_offset","dock_scale"):ET.SubElement(launch_tree,"int",name=k,value="0")
+            ET.SubElement(launch_tree,"boolean",name="zoom",value="false")
         if baikal:
             for flag,value in (("wall","true"),("baikal","true"),("local","false"),("phoneWall","false")):ET.SubElement(launch_tree,"boolean",name=flag,value=value)
         write(ET.tostring(tree,encoding="utf-8",xml_declaration=True),ET.tostring(launch_tree,encoding="utf-8",xml_declaration=True))
@@ -126,7 +136,48 @@ def verify_widgets(q):
                 except ValueError:pass
         return max(heights,default=0)
 
-    results={}; visual={}
+    def line_ocr(crop,tag,lang):
+        # Mixed-language block OCR reads VPN as Cyrillic УРМ. Read actual
+        # Latin heading separately, and actual Cyrillic body separately.
+        image=crop.resize((crop.width*4,crop.height*4))
+        return re.sub(r"\s+"," ",ocr(image,tag,lang=lang,psm="7")).strip()
+
+    def expected_vpn(route):
+        # The disposable emulator's network observation is never mocked.
+        # With no observed default or visible network, the truthful fallback
+        # is unknown. A real active VPN, if present, wins over route choice.
+        dump=shell("dumpsys","connectivity")
+        current=dump.split("Current Networks:",1)[-1].split("Network Requests:",1)[0]
+        lines=[l for l in current.splitlines() if "NetworkAgentInfo" in l or ("Transports:" in l and "Capabilities:" in l)]
+        if any(re.search(r"Transports:[^\]\n]*\bVPN\b",l,re.I) for l in lines):return "Активен"
+        default=re.search(r"Active default network:\s*(\d+)",dump,re.I)
+        visible=any(re.search(r"Transports:\s*(?:WIFI|ETHERNET|CELLULAR|BLUETOOTH|USB)\b",l,re.I) for l in lines)
+        if not default and not visible:return "Неизвестно"
+        return "Не активен" if route else "Не настроен"
+
+    def read_vpn_widget(crop,tag,u,expected):
+        # Card padding, shield and label follow shared TV units. Only the
+        # Latin label pixels are in this first crop, not the adjacent shield.
+        header=crop.crop((round(u*.48),0,round(u*1.35),round(u*.36)))
+        body=crop.crop((round(u*.08),round(u*.40),min(crop.width,round(u*3.25)),round(u*.99)))
+        label=line_ocr(header,tag+"-vpn-latin","eng")
+        status=line_ocr(body,tag+"-vpn-status","rus")
+        req(label.upper()=="VPN","VPN header not actually visible: "+tag+" "+label)
+        req(status.lower()==expected.lower(),"Wrong actual VPN state: "+tag+" "+status+" expected="+expected)
+        return status
+
+    def read_vpn_tile(crop,tag,expected):
+        # VPN tile has two separate lines below the shield, same proportions
+        # in Dock and Apps. Never infer text from icon fill or fixture prefs.
+        title=crop.crop((round(crop.width*.06),round(crop.height*.50),round(crop.width*.94),round(crop.height*.76)))
+        status=crop.crop((round(crop.width*.04),round(crop.height*.755),round(crop.width*.96),round(crop.height*.99)))
+        label=line_ocr(title,tag+"-tile-latin","eng")
+        value=line_ocr(status,tag+"-tile-status","rus")
+        req(label.upper()=="VPN","VPN tile title not actually visible: "+tag+" "+label)
+        req(value.lower()==expected.lower(),"VPN tile state diverges: "+tag+" "+value+" expected="+expected)
+        return value
+
+    results={}; visual={}; vpn_evidence={}
     try:
         layouts={
             "S":{"weather":0,"rates":1,"notes":2},
@@ -260,8 +311,16 @@ def verify_widgets(q):
                         today_circle=glyph_pixels(grid,(201,78,88),tolerance=18)
                         req(len(seen)>=8 and today_circle>=15,"Month grid or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
                         visual[tag].update({"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle})
-                for app in ("vpn","spotify","youtube"):
-                    if app in row:req(app in row[app],"Real service identity missing: "+tag+" "+app+" "+row[app])
+                if "vpn" in row:
+                    expected=expected_vpn("")
+                    status=read_vpn_widget(card_crop(im,cells["vpn"]),tag,min(w/16,h/9),expected)
+                    vpn_evidence[tag]={"widget":status,"expected":expected}
+                for app in ("spotify","youtube"):
+                    if app in row:
+                        crop=card_crop(im,cells[app])
+                        header=crop.crop((0,0,crop.width,round(crop.height*.29)))
+                        label=line_ocr(header,tag+"-"+app+"-latin","eng")
+                        req(app in label.lower(),"Real service identity missing: "+tag+" "+app+" "+label)
                 if "news" in row:
                     txt=row["news"].replace(" ","")
                     req("primaryheadline" in txt,"Actual headline not visible: "+tag+" "+txt)
@@ -274,6 +333,33 @@ def verify_widgets(q):
                 results[tag]=row
         p=q["read_prefs"](q["DASH"])
         req(p.get("weather_format")=="0" and p.get("rates_format")=="0","Legacy formats changed on restart")
-        (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual},ensure_ascii=False,indent=2))
+        # Real signed APK, native widgets and tiles, both renderer jobs.
+        # Explicit launcher routes change only configuration, never start VPN.
+        for route in ("","@android"):
+            for w,h in ((1280,720),(1920,1080)):
+                u=min(w/16,h/9);d=u/120
+                tag=f"vpn-shared-{route or 'auto'}-{w}x{h}"
+                for mode in (2,3):
+                    seed({"vpn":8},desktop_mode=mode,vpn_route=route,vpn_tile=True)
+                    shell("wm","size",f"{w}x{h}")
+                    shell("wm","density","160" if w==1280 else "240")
+                    time.sleep(6)
+                    expected=expected_vpn(route)
+                    im=frame(tag+("-dock" if mode==2 else "-apps"),1,(w,h))
+                    if mode==2:
+                        widget=read_vpn_widget(card_crop(im,8),tag+"-shared-widget",u,expected)
+                        center_y=h-203*d
+                        tile=im.crop(tuple(round(v) for v in (w/2-125*d,center_y-75*d,w/2+125*d,center_y+75*d)))
+                        dock=read_vpn_tile(tile,tag+"-dock",expected)
+                        req(widget.lower()==dock.lower(),"Widget/Dock VPN mismatch: "+tag)
+                        vpn_evidence[tag]={"expected":expected,"widget":widget,"dock":dock}
+                    else:
+                        left=(w-10.36*u)/2;top=2.40*u;tw=1.96*u;th=tw*.60
+                        tile=im.crop(tuple(round(v) for v in (left,top,left+tw,top+th)))
+                        apps=read_vpn_tile(tile,tag+"-apps",expected)
+                        req(apps.lower()==vpn_evidence[tag]["dock"].lower(),"Apps/Dock VPN mismatch: "+tag)
+                        vpn_evidence[tag]["apps"]=apps
+                req((q["read_prefs"](q["LAUNCHER"]).get("vpnClient") or "")==route,"Unexpected actual route change")
+        (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual,"vpn_consistency":vpn_evidence},ensure_ascii=False,indent=2))
     finally:
         write(original,original_launcher)

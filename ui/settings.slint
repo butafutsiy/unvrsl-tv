@@ -154,7 +154,11 @@ export component Preferences inherits Rectangle {
             border-width:focused?max(1px,root.u*0.014):1px;
             border-color:focused?white:#ffffff12;
             border-radius:root.u*0.09;
-            background:focused?(root.pressed?#ffffff42:#ffffff30):root.veil.darker(0.42).with-alpha(row.action==""?0.31:0.24);
+            // Contrast belongs to the control, not the material's optical sheet.
+            // Keep the same shared panel glass/edge, then isolate white text from
+            // fine mountain/ice details with a restrained, material-toned ink field.
+            background:root.veil.darker(focused?0.22:0.50).with-alpha(
+                focused?(root.pressed?0.80:0.72):(row.action==""?0.57:0.64));
             property <bool> checked:(row.action=="wall:baikal" && row.value=="Выбрано") || row.value=="✓";
             property <bool> chevron:!self.checked && row.value=="" && row.action!="";
             property <int> symbol:
@@ -240,7 +244,7 @@ export component Preferences inherits Rectangle {
                 x:parent.width - self.width - root.u*0.13;
                 width:(parent.checked || parent.chevron)?root.u*0.22:min(root.u*1.72,self.preferred-width);height:parent.height;
                 text:parent.checked?"":row.value;
-                color:row.action==""?#ffffffa8:#ffffffdb;font-size:root.u*0.19;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
+                color:row.action==""?#ffffffd0:#ffffffef;font-size:root.u*0.19;vertical-alignment:center;horizontal-alignment:right;overflow:elide;
             }
             if self.checked || self.chevron: Path {
                 x:value.x;y:(parent.height - self.height)/2;
