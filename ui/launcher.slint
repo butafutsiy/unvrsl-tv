@@ -1446,12 +1446,6 @@ export component Launcher inherits Window {
             && (root.render-library
                 ? self.visual-slot>=0 && floor(self.visual-slot/root.columns)>=root.page-row && floor(self.visual-slot/root.columns)<root.page-row+3
                 : entry.slot<root.favorite-count);
-        if root.render-library && entry.slot<root.favorite-count: Rectangle {
-            x:parent.width*0.04;y:parent.height*0.05;
-            width:root.unit*0.48;height:root.unit*0.25;border-radius:self.height/2;
-            background:#15191dde;
-            Text {text:"Dock";color:white;font-size:root.unit*0.14;horizontal-alignment:center;vertical-alignment:center;}
-        }
         if root.render-library || (entry.slot==root.render-index && root.moving): Text {
             text: root.moving && entry.slot==root.render-index ? "Переместить: " + entry.title : entry.title;
             color:entry.slot==root.render-index ? white : #ffffffb8;
