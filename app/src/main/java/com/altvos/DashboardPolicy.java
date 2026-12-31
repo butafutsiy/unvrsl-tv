@@ -9,8 +9,8 @@ import java.net.URI;
 /** Pure local dashboard policy, no network/Android dependencies. */
 final class DashboardPolicy {
     static final int MAX_VISIBLE = 4;
-    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news", "vpn", "spotify", "media", "calendar", "youtube","lampa","vkvideo","rutube");
-    static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media", "calendar", "youtube","lampa","vkvideo","rutube").contains(id); }
+    static final List<String> IDS = Arrays.asList("notes", "weather", "rates", "news", "vpn", "spotify", "media", "calendar", "youtube","lampa","vkvideo","rutube","worldclock");
+    static boolean defaultEnabled(String id) { return !Arrays.asList("vpn", "spotify", "media", "calendar", "youtube","lampa","vkvideo","rutube","worldclock").contains(id); }
     static int calendarWeeks(java.time.LocalDate date) {
         return (date.withDayOfMonth(1).getDayOfWeek().getValue()-1+date.lengthOfMonth()+6)/7;
     }
@@ -23,6 +23,12 @@ final class DashboardPolicy {
             int day=i-start+1;
             cells.add(day<1||day>date.lengthOfMonth()?"":Integer.toString(day));
         }
+        return String.join(",",cells);
+    }
+    static String calendarWeek(java.time.LocalDate date) {
+        java.time.LocalDate monday=date.minusDays(date.getDayOfWeek().getValue()-1);
+        List<String> cells=new ArrayList<>(7);
+        for(int i=0;i<7;i++)cells.add(Integer.toString(monday.plusDays(i).getDayOfMonth()));
         return String.join(",",cells);
     }
     static int vpnPlacement(int raw) { return raw>=0 && raw<=2 ? raw : 0; }

@@ -16,7 +16,7 @@ final class DashboardGrid {
     static final String[] SHAPES={"1×1","2×1","2×2","3×2","Во всю ширину"};
     private static final int[] WIDTHS={1,2,2,3,4};
     private static final int[] HEIGHTS={1,1,2,2,1};
-    private static final String[] IDS={"notes","weather","rates","news","vpn","spotify","media","calendar","youtube","lampa","vkvideo","rutube"};
+    private static final String[] IDS={"notes","weather","rates","news","vpn","spotify","media","calendar","youtube","lampa","vkvideo","rutube","worldclock"};
     static int preset(int raw){return raw>=0&&raw<PRESETS.length?raw:0;}
     static int nextPreset(int raw,int delta){return Math.floorMod(preset(raw)+(delta<0?-1:1),PRESETS.length);}
     static int shape(int raw){return raw>=0&&raw<SHAPES.length?raw:0;}

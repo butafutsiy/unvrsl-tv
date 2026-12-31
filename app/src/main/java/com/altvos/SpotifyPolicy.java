@@ -41,10 +41,17 @@ final class SpotifyPolicy {
     }
     // PlaybackState timestamps and elapsedRealtime share the boot clock.
     static String progress(long position,long duration,int state,float speed,long updated,long now){
-        if(position<0||duration<=0)return "";
+        long current=progressPosition(position,duration,state,speed,updated,now);
+        return current<0?"":progressLabel(current,duration);
+    }
+    static long progressPosition(long position,long duration,int state,float speed,long updated,long now){
+        if(position<0||duration<=0)return -1;
         if(state==PlaybackState.STATE_PLAYING&&updated>0&&updated<=now&&Float.isFinite(speed)&&speed>0)
             position=(long)(position+(now-updated)*(double)speed);
-        return elapsed(Math.min(position,duration))+" / "+elapsed(duration);
+        return Math.min(position,duration);
+    }
+    static String progressLabel(long position,long duration){
+        return elapsed(position)+" / "+elapsed(duration);
     }
     private static String elapsed(long ms){
         long seconds=ms/1000;

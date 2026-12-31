@@ -25,12 +25,14 @@ public final class SpotifySessions {
     public static final class Snapshot {
         public final String status, title, artist, state, progress;
         public final boolean canPlayPause, canPrevious, canNext;
+        public final float fraction;
+        public final String nextTrack;
         public final Bitmap artwork; // Optional in-memory, bounded software bitmap from the session only.
         Snapshot(String status, String title, String artist, String state, String progress,
-                 boolean canToggle, boolean canPrevious, boolean canNext, Bitmap artwork) {
+                 boolean canToggle, boolean canPrevious, boolean canNext, Bitmap artwork, float fraction, String nextTrack) {
             this.status = status; this.title = title; this.artist = artist; this.state = state; this.progress = progress;
             this.canPlayPause = canToggle; this.canPrevious = canPrevious; this.canNext = canNext;
-            this.artwork = artwork;
+            this.artwork = artwork; this.fraction = fraction; this.nextTrack = nextTrack;
         }
     }
     private final Activity host;
@@ -54,7 +56,7 @@ public final class SpotifySessions {
         invalidate();
     }
     private static Snapshot empty(String reason) {
-        return new Snapshot(reason, "", "", "unknown", "", false, false, false, null);
+        return new Snapshot(reason, "", "", "unknown", "", false, false, false, null, -1, "");
     }
     private void invalidate() {
         checkedAt = -1;
@@ -130,6 +132,21 @@ public final class SpotifySessions {
         // Never consult ART_URI, ALBUM_ART_URI or any remote URL.
         return null;
     }
+    private static String nextTrack(MediaController controller,PlaybackState playback){
+        if(playback==null||playback.getActiveQueueItemId()==android.media.session.MediaSession.QueueItem.UNKNOWN_ID)return "";
+        try{
+            List<android.media.session.MediaSession.QueueItem> queue=controller.getQueue();
+            if(queue==null)return "";
+            for(int i=0;i+1<queue.size();i++){
+                android.media.session.MediaSession.QueueItem current=queue.get(i),next=queue.get(i+1);
+                if(current!=null&&next!=null&&current.getQueueId()==playback.getActiveQueueItemId())
+                    return SpotifyPolicy.bounded(next.getDescription().getTitle());
+            }
+        }catch(RuntimeException ignored){
+            // Spotify may withdraw the optional queue independently of playback.
+        }
+        return "";
+    }
     private Snapshot current(Selected s) {
         if (s == null) return empty("no_session");
         MediaMetadata m = s.controller.getMetadata();
@@ -143,13 +160,15 @@ public final class SpotifySessions {
         int state = s.state(); long actions = s.actions();
         Bitmap cover = (!title.isEmpty() && title.equals(cached.title) && artist.equals(cached.artist)
                 && cached.artwork != null) ? cached.artwork : artwork(m);
-        String progress=m==null||s.playback==null?"":SpotifyPolicy.progress(
-                s.playback.getPosition(),m.getLong(MediaMetadata.METADATA_KEY_DURATION),state,
+        long duration=m==null?0:m.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        long position=s.playback==null?-1:SpotifyPolicy.progressPosition(s.playback.getPosition(),duration,state,
                 s.playback.getPlaybackSpeed(),s.playback.getLastPositionUpdateTime(),SystemClock.elapsedRealtime());
+        String progress=position<0?"":SpotifyPolicy.progressLabel(position,duration);
         return new Snapshot("ready", title, artist, SpotifyPolicy.state(state), progress,
                 SpotifyPolicy.command("toggle", state, actions) != SpotifyPolicy.Command.UNSUPPORTED,
                 SpotifyPolicy.command("previous", state, actions) != SpotifyPolicy.Command.UNSUPPORTED,
-                SpotifyPolicy.command("next", state, actions) != SpotifyPolicy.Command.UNSUPPORTED, cover);
+                SpotifyPolicy.command("next", state, actions) != SpotifyPolicy.Command.UNSUPPORTED, cover,
+                position<0?-1:position/(float)duration,nextTrack(s.controller,s.playback));
     }
     public synchronized Snapshot snapshot() {
         String blocked = blocked();

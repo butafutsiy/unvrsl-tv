@@ -91,6 +91,35 @@ final class DashboardContent {
     }
     static String shortDate(String raw){String day=date(raw);return day.isEmpty()?"—":day.substring(8,10)+"."+day.substring(5,7);}
     static String signTemp(double v){return !Double.isFinite(v)||Math.abs(v)>150?"—":(v>0?"+":"")+Math.round(v)+"°";}
+    /** Fixed-size plot coordinates. Missing dates break the line. */
+    static String ratePlot(double[] values){
+        if(values==null||values.length<2||values.length>7)return "";
+        double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY;
+        boolean adjacent=false,previous=false;
+        for(double value:values){
+            boolean valid=Double.isFinite(value)&&value>0;
+            if(valid){
+                min=Math.min(min,value);
+                max=Math.max(max,value);
+                adjacent|=previous;
+            }
+            previous=valid;
+        }
+        if(!adjacent)return "";
+        StringBuilder plot=new StringBuilder();
+        previous=false;
+        for(int i=0;i<values.length;i++){
+            double value=values[i];
+            boolean valid=Double.isFinite(value)&&value>0;
+            if(valid){
+                int x=5+i*230/(values.length-1);
+                int y=max==min?30:54-(int)Math.round(48*(value-min)/(max-min));
+                plot.append(previous?'L':'M').append(x).append(' ').append(y).append(' ');
+            }
+            previous=valid;
+        }
+        return plot.toString();
+    }
     /** Graph retains gaps rather than treating missing days as 0 or inventing samples. */
     static String sparkline(double[] values){
         if(values==null||values.length<2||values.length>7)return "Мало данных";

@@ -84,7 +84,9 @@ final class DashboardWidgets {
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
         final String id,title,value,detail,status,lines,compactLines;
-        String adaptiveHourly="",adaptiveWeekly="",adaptiveRates="";
+        String adaptiveHourly="",hourlyTimeline="",adaptiveWeekly="",adaptiveRates="",rateTrend="",weatherPlace="",weatherFeels="",calendarWeek="";
+        float playbackFraction=-1;
+        String nextTrack="";
         int[] providerArt;
         int providerKey;
         final int format,noteAlign,noteSize,lineCount,controls,weatherMark;
@@ -769,7 +771,7 @@ final class DashboardWidgets {
         return visibleIds().contains(id)?"Вкл.":"Вне первых 4";
     }
     private String order(){return host.appearance().string(true,"order","notes,weather,rates,news");}
-    static String label(String id){int p=PROVIDER_IDS.indexOf(id);if(p>=0)return MediaShelf.NAMES[p];switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";case "calendar":return "Календарь";default:return "";}}
+    static String label(String id){int p=PROVIDER_IDS.indexOf(id);if(p>=0)return MediaShelf.NAMES[p];switch(id){case "notes":return "Заметки";case "weather":return "Погода";case "rates":return "Курсы";case "news":return "Новости";case "vpn":return "VPN";case "spotify":return "Spotify";case "media":return "Медиа";case "calendar":return "Календарь";case "worldclock":return "Часы · карточка";default:return "";}}
     private final Object cacheLock=new Object();
     private final String[] cacheSource=new String[3];
     private final JSONObject[] cacheParsed=new JSONObject[3];
@@ -811,10 +813,10 @@ final class DashboardWidgets {
         if(out.isEmpty()&&format!=0)return "Прогноз пока недоступен";
         return String.join("\n",out);
     }
-    private String forecastCells(JSONArray rows,boolean daily){
+    private String forecastCells(JSONArray rows,boolean daily,int step,int limit){
         if(rows==null)return "";
         ArrayList<String> out=new ArrayList<>();
-        for(int i=0;i<rows.length()&&i<(daily?7:24)&&out.size()<(daily?7:4);i+=daily?1:4){
+        for(int i=0;i<Math.min(rows.length(),daily?7:24)&&out.size()<limit;i+=step){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
             String cell=DashboardContent.forecastVisual(daily?DashboardContent.shortDate(row.optString("day")):row.optString("hour"),row.optDouble(daily?"min":"temperature"),row.optDouble("max"),daily,DashboardPolicy.weatherMark(DashboardPolicy.weather(row.optInt("code",-1))));
             if(!cell.isEmpty())out.add(cell);
@@ -861,6 +863,15 @@ final class DashboardWidgets {
         if(items!=null)for(int i=format==DashboardContent.NEWS_AUTO?1:0;i<Math.min(limit,items.length());i++){JSONObject r=items.optJSONObject(i);if(r!=null)out.add("• "+DashboardPolicy.limit(r.optString("title"),130));}
         return String.join("\n",out);
     }
+    private static final java.time.format.DateTimeFormatter CLOCK_HOUR=java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+    private static final java.time.format.DateTimeFormatter CLOCK_DATE=java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale.forLanguageTag("ru"));
+    private static final java.time.ZoneId MOSCOW=java.time.ZoneId.of("Europe/Moscow"), ISTANBUL=java.time.ZoneId.of("Europe/Istanbul");
+    private Card worldClockCard(){
+        java.time.ZonedDateTime local=java.time.ZonedDateTime.now();
+        return new Card("worldclock",label("worldclock"),CLOCK_HOUR.format(local),CLOCK_DATE.format(local),
+            CLOCK_HOUR.format(local.withZoneSameInstant(MOSCOW)),CLOCK_HOUR.format(local.withZoneSameInstant(ISTANBUL)),
+            (local.getHour()%12)*60+local.getMinute(),0,0);
+    }
     private LocalDate calendarCacheDate;
     private Card calendarCache;
     private synchronized Card calendarCard(){
@@ -872,7 +883,8 @@ final class DashboardWidgets {
         int offset=local.withDayOfMonth(1).getDayOfWeek().getValue()-1;
         int weeks=DashboardPolicy.calendarWeeks(local);
         calendarCache=new Card("calendar",month.toUpperCase(ru),Integer.toString(local.getDayOfMonth()),
-            weekday,"",DashboardPolicy.calendarCells(local),weeks,(local.getDayOfMonth()+offset-1)/7,0);
+            weekday,"",DashboardPolicy.calendarCells(local),weeks,(local.getDayOfMonth()+offset-1)/7,local.getDayOfWeek().getValue()-1);
+        calendarCache.calendarWeek=DashboardPolicy.calendarWeek(local);
         calendarCacheDate=local;
         return calendarCache;
     }
@@ -891,9 +903,16 @@ final class DashboardWidgets {
                     int weatherFormat=contentChoice("weather_format",DashboardContent.WEATHER_FORMATS.length);
                     Card forecastCard=new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat==DashboardContent.WEATHER_AUTO?0:weatherFormat),weatherFormat,0,0,0,
                         weather?DashboardPolicy.weatherMark(d.optString("condition")):0);
+                    if(weather){
+                        forecastCard.weatherPlace=DashboardPolicy.limit(d.optString("place"),64);
+                        double feels=d.optDouble("feels");
+                        if(Double.isFinite(feels))forecastCard.weatherFeels="Ощущается как "+DashboardContent.signTemp(feels);
+                    }
                     if(weather&&weatherFormat==DashboardContent.WEATHER_AUTO){
-                        forecastCard.adaptiveHourly=forecastCells(d.optJSONArray("hourly"),false);
-                        forecastCard.adaptiveWeekly=forecastCells(d.optJSONArray("daily"),true);
+                        JSONArray hourly=d.optJSONArray("hourly");
+                        forecastCard.adaptiveHourly=forecastCells(hourly,false,4,4);
+                        forecastCard.hourlyTimeline=forecastCells(hourly,false,1,8);
+                        forecastCard.adaptiveWeekly=forecastCells(d.optJSONArray("daily"),true,1,7);
                     }
                     rows.add(forecastCard);break;
                 case "rates":
@@ -908,7 +927,10 @@ final class DashboardWidgets {
                     String rateStatus=ratesStatus(d,selected);
                     if(ratesFormat==0&&rateStatus.isEmpty()&&selected.size()>3)rateStatus="Ещё "+(selected.size()-3)+" · OK";
                     Card ratesCard=new Card(id,label(id),value,selected.size()>2?ratePrice(d,selected.get(2)):"",rateStatus,rateLines(d,selected,ratesFormat==DashboardContent.RATES_AUTO?1:ratesFormat),ratesFormat,0,0);
-                    if(ratesFormat==DashboardContent.RATES_AUTO)ratesCard.adaptiveRates=rateLines(d,selected,1).replace('\n','|');
+                    if(ratesFormat==DashboardContent.RATES_AUTO){
+                        ratesCard.adaptiveRates=rateLines(d,selected,1).replace('\n','|');
+                        ratesCard.rateTrend=DashboardContent.ratePlot(weekValues(d,selected.get(0)));
+                    }
                     rows.add(ratesCard);break;
                 case "spotify":
                     if(visualPreview){rows.add(new Card(id,label(id),"Spotify","После применения","Предпросмотр"));break;}
@@ -916,9 +938,14 @@ final class DashboardWidgets {
                     boolean ready=now.status.equals("ready");
                     int controls=(now.canPlayPause?1:0)|(now.canPrevious?2:0)|(now.canNext?4:0)
                         |("playing".equals(now.state)?8:0);
-                    rows.add(new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls));break;
+                    Card spotifyCard=new Card(id,label(id),ready?(now.title.isEmpty()?"Трек не указан":now.title):spotifyStatus(now.status),ready?(now.artist.isEmpty()?playback(now.state):now.artist):now.status.equals("not_installed")?"Установите приложение":"Открыть Spotify",ready?playback(now.state):"",ready?now.progress:"",0,0,0,controls);
+                    spotifyCard.playbackFraction=now.fraction;
+                    spotifyCard.nextTrack=now.nextTrack;
+                    rows.add(spotifyCard);break;
                 case "calendar":
                     rows.add(calendarCard());break;
+                case "worldclock":
+                    rows.add(worldClockCard());break;
                 case "youtube":case "lampa":case "vkvideo":case "rutube":
                     rows.add(visualPreview?new Card(id,label(id),"Подборка","После применения",""):media.providerCard(id,PROVIDER_IDS.indexOf(id)));
                     break;
@@ -1147,6 +1174,11 @@ final class DashboardWidgets {
                 if(host.appearancePreviewActive())return rows.toArray(new DeviceSettings.Row[0]);
                 configureMedia();
                 java.util.Collections.addAll(rows,media.rows(mediaConsent()));
+                return rows.toArray(new DeviceSettings.Row[0]);
+            }
+            if(id.equals("worldclock")){
+                rows.add(row("Часовой пояс","Местное время телевизора",""));
+                rows.add(row("Во всю ширину","Местное время, Москва, Стамбул",""));
                 return rows.toArray(new DeviceSettings.Row[0]);
             }
             if(id.equals("calendar")){
