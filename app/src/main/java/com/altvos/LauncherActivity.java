@@ -316,6 +316,7 @@ public final class LauncherActivity extends NativeActivity {
         int[] pixels = new int[width * height];
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
         bitmap.recycle();
+        if (wide) BannerFit.fill(pixels,width,height,left,top,targetW,targetH);
         return pixels;
     }
 
