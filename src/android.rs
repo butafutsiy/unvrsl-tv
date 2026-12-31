@@ -746,7 +746,8 @@ impl State {
             // Same bounded resident window as the original grid; project it
             // onto stable catalogue indices without sorting or rewriting storage.
             let visual_row=match self.focus {Focus::App(i)=>self.library_slots.iter().position(|&v|v==i).unwrap_or(0)/COLUMNS,_=>0};
-            crate::window::resident(visual_row,self.library_slots.len()).map(|p|self.library_slots[p]).collect()
+            crate::grid::catalogue_window(true,visual_row,self.library_slots.len(),self.favorite_count,COLUMNS)
+                .map(|p|self.library_slots[p]).collect()
         } else {
             self.desktop_window(ui).unwrap_or_else(||crate::grid::catalogue_window(false,row,self.apps.len(),self.favorite_count,COLUMNS)).collect()
         }
