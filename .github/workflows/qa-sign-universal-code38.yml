@@ -1,7 +1,7 @@
-name: UNVRSL TV altvOS 0.4.0 code38 source build
+name: UNVRSL TV code38 visual widget redesign
 on:
   push:
-    branches: [candidate/universal-tv-altvos-38]
+    branches: [candidate/universal-tv-altvos-38-visual]
 permissions:
   contents: read
   actions: read
