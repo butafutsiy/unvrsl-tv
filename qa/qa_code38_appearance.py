@@ -11,9 +11,8 @@ def verify_appearance(q):
             w,h=res; _size(q,*res); dash,launcher=_profile()
             dash.update({"clock_style":0,"glass_material":0,"widget_glass_style":0})
             f.apply(dash=dash,launcher=launcher)
-            q["panel"]()
-            # Root: desktop, widgets, clocks. D-pad action uses production path.
-            q["press"]("DPAD_DOWN",2,pause=.25)
+            q["desktop_page"]()
+            q["press"]("DPAD_DOWN",5,pause=.25)
             q["press"]("DPAD_CENTER",pause=.8)
             im=q["frame"](f"38-clock-picker-{w}x{h}",1,res)
             # Hyphenated rounded outline and wallpaper cause page OCR to split
@@ -44,9 +43,8 @@ def verify_appearance(q):
             label(again,1,"стиль часов",f"38-clock-retained-style-{w}x{h}")
             q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
             _require(q,int(q["read_prefs"](q["DASH"]).get("clock_style","0"))==2,"Clock selection lost on restart")
-            # Verify frequent direct shortcut without navigating nested pages.
-            q["panel"]()
-            q["press"]("DPAD_DOWN",4,pause=.2)
+            q["desktop_page"]()
+            q["press"]("DPAD_DOWN",2,pause=.2)
             q["press"]("DPAD_CENTER",pause=.7)
             im=q["frame"](f"38-direct-glass-{w}x{h}",.5,res)
             for row in _row_readability(im):
@@ -54,13 +52,13 @@ def verify_appearance(q):
                          f"Direct glass: distant-reading contrast insufficient {row}")
             crop=im.crop((round(w*10.30/16),round(h*.4/9),round(w*15.32/16),round(h*1.03/9)))
             words=q["ocr_img"](crop.resize((crop.width*3,crop.height*3)),f"38-direct-glass-title-{w}x{h}",lang="rus",psm="7")
-            _require(q,all(t in words for t in ("стекло","интерфейсе")),f"Direct Glass shortcut did not open: {words}")
+            _require(q,"оформление" in words,f"Direct Glass shortcut did not open: {words}")
             # The material swatch heading is explicitly positioned above the
             # samples, not against a gap between them.
-            label_crop=im.crop((round(w*10.32/16),round(h*3.04/9),round(w*15.05/16),round(h*3.30/9)))
+            label_crop=im.crop((round(w*10.32/16),round(h*3.62/9),round(w*15.05/16),round(h*3.87/9)))
             sw=q["ocr_img"](label_crop.resize((label_crop.width*4,label_crop.height*4)),f"38-glass-swatch-heading-{w}x{h}",lang="rus",psm="7")
             _require(q,all(t in sw for t in ("образцы","материалов")),f"Material preview heading clipped: {sw}")
-            q["press"]("BACK",2,pause=.45)
+            q["press"]("BACK",3,pause=.45)
             q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
             # Observe PSS and raw frame stats without pretending emulator GPU
             # timing is a physical TCL benchmark.

@@ -8,6 +8,7 @@ export component AppMenu inherits Rectangle {
     in property <[string]> entries;
     in property <int> selected;
     in property <bool> restoring;
+    in property <bool> glass-enabled:true;
     callback choose(int);
     callback close();
 
@@ -18,7 +19,7 @@ export component AppMenu inherits Rectangle {
         height: root.u * (1.13 + max(1,min(6,root.entries.length)) * 0.68);
         x: (root.width - self.width)/2;
         y: (root.height - self.height)/2;
-        background: GlassPalette.tone(root.material).with-alpha(min(0.96,GlassPalette.density(root.material,root.intensity)+0.37));
+        background:root.glass-enabled?GlassPalette.tone(root.material).with-alpha(min(0.96,GlassPalette.density(root.material,root.intensity)+0.37)):GlassPalette.opaque;
         border-width: max(1px,root.u*0.009);
         border-color: #ffffff38;
         border-radius: root.u*0.32;

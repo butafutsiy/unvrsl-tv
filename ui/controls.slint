@@ -71,8 +71,7 @@ export component Controls inherits Rectangle {
         width:root.u*lens.w*scale;
         height:root.u*lens.h*scale;
         border-radius:self.height/2;
-        property <float> alpha:root.glass-enabled?root.density+(root.optics?0:0.11):0.94;
-        background:root.optics?transparent:root.veil.with-alpha(alpha);
+        background:root.optics?transparent:root.glass-enabled?root.veil.with-alpha(root.density+0.11):GlassPalette.opaque;
         if current: Rectangle {border-radius:parent.border-radius;background:#ffffff16;}
         if current && root.optics: Rectangle {width:root.u*0.40;height:root.u*0.028;x:(parent.width - self.width)/2;y:parent.height - root.u*0.055;border-radius:self.height/2;background:#f8fbff;}
         border-width:root.optics?0px:current?max(1.5px,root.u*0.019):max(1px,root.u*0.009);

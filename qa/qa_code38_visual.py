@@ -86,10 +86,9 @@ def _profile(*,favorites=None,layout=0):
     return dash,launch
 
 def _glass_page(q,tag,res):
-    # Use real remote actions. Layout 0 has its four preview options plus four
-    # rows to the glass page (the prior release's row sequence is unchanged).
+    # Desktop > Appearance, using the real remote.
     q["desktop_page"]()
-    q["press"]("DPAD_DOWN",4,pause=.25)
+    q["press"]("DPAD_DOWN",2,pause=.25)
     q["press"]("DPAD_CENTER",pause=.9)
     im=q["frame"](tag,1.3,res)
     w,h=res
@@ -271,7 +270,7 @@ def verify_glass(q):
                     patches={
                         "dock":_samples(pane,bare,(6.4,6.56,9.6,6.655),material,intensity),
                         "widget":_samples(home,bare,(10.15,3.98,11.31,4.87),material,intensity),
-                        "settings":_samples(pane,bare,(10.55,4.45,15.16,5.15),material,intensity),
+                        "settings":_samples(pane,bare,(10.55,4.96,15.16,5.24),material,intensity),
                     }
                     worst=max(p["medianAbsMaxRGB"] for p in patches.values())
                     med=tuple(p["signedMedianResidualRGB"] for p in patches.values())
@@ -346,7 +345,7 @@ def verify_settings_flow(q):
         bare=Image.open(out/"37-baikal-bare-1280x720.png").convert("RGB")
         first=_glass_page(q,"37-settings-flow-initial",res)
         regions={"dock":(6.4,6.56,9.6,6.655),"widget":(9.38,4.05,9.91,4.86),
-                 "settings":(10.55,4.45,15.16,5.15)}
+                 "settings":(10.55,4.96,15.16,5.24)}
         def state(style,intensity,enabled):
             d=q["read_prefs"](q["DASH"]); l=q["read_prefs"](q["LAUNCHER"])
             actual=(int(d.get("glass_material","0")),int(d.get("widget_glass_style","0")),l.get("glass","true"))
@@ -375,6 +374,7 @@ def verify_settings_flow(q):
                         _require(q,v["meanAbsMaxRGB"]>=1.0,f"{tag}: no visible {k} change after native setting action: {v}")
             return im
         state(0,0,True)
+        q["press"]("DPAD_DOWN")
         q["press"]("DPAD_RIGHT")
         current=check("style-right",1,0,first)
         q["press"]("DPAD_LEFT")
@@ -388,9 +388,12 @@ def verify_settings_flow(q):
         current=check("intensity-left",1,0,current,expect_change=False)
         q["press"]("DPAD_CENTER")
         current=check("intensity-ok",1,1,current,expect_change=False)
-        q["press"]("DPAD_DOWN")
+        q["press"]("DPAD_UP",2)
         q["press"]("DPAD_CENTER")
         off=check("master-off",1,1,current,False,expect_change=False)
+        words=q["snap_ocr"]("37-settings-flow-opaque-options",1,res)
+        _require(q,"без стекла" in words and "интенсивность" not in words,
+                 f"Opaque mode did not hide glass-only options: {words}")
         q["press"]("DPAD_CENTER")
         current=check("master-restored",1,1,off,True,expect_change=False)
         # Restore focus when leaving the actual Glass child: OK must re-open
@@ -402,7 +405,7 @@ def verify_settings_flow(q):
                  f"Back lost selected Glass parent row: {text}")
         state(1,1,True)
         q["press"]("BACK")
-        q["press"]("DPAD_UP",3,pause=.25)
+        q["press"]("DPAD_UP",2,pause=.25)
         q["press"]("DPAD_CENTER")
         text=q["snap_ocr"]("37-settings-flow-editor-first",1,res)
         _require(q,"сохранить" in text or "редактирован" in text,f"Editor row inaccessible: {text}")

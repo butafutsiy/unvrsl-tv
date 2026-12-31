@@ -213,20 +213,20 @@ def check_glass_and_news(q):
     seed_widget("notes")
     settled_home("before-settings-desktop")
     q["desktop_page"]()
-    im=frame("settings-desktop-icons",1)
-    # Title row is now after Editor, Add widget, Clock, Glass and Favorites.
-    # Inspect the actual icon of the sixth settings destination.
-    check_icon(im,1.88,5,"settings-dock-title-icon")
-    press("BACK",2,pause=.4)
+    press("DPAD_DOWN",6)
+    press("DPAD_CENTER",pause=.9)
+    im=frame("settings-dock-icons",1)
+    check_icon(im,1.04,1,"settings-dock-title-icon")
+    press("BACK",3,pause=.4)
     seed_widget("notes")
     settled_home("before-settings-wallpaper")
-    q["panel"]()
+    q["desktop_page"]()
     press("DPAD_DOWN",3)
     press("DPAD_CENTER",pause=.9)
     assert_text(snap_ocr("settings-wallpaper-icons"),"обои","выбрать с диска")
     im=frame("settings-wallpaper-icons-rendered",1)
-    # Eight visible rows for the fixture's selected Baikal source.
-    for pos,label in enumerate(("wall-enabled","top-shelf","wall-source","baikal","wall-pick","wall-category","wall-interval","wall-dim")):
+    # Nine visible rows for the fixture's selected Baikal source.
+    for pos,label in enumerate(("wall-enabled","top-shelf","youtube-background","wall-source","baikal","wall-pick","wall-category","wall-interval","wall-dim")):
         check_icon(im,1.04,pos,"settings-icon-"+label)
 
     # Verify a real rendered thumbnail path without assuming internet works.

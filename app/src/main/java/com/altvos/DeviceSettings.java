@@ -272,16 +272,8 @@ final class DeviceSettings {
         switch (page) {
             case "launcher-panel":
                 page("Рабочий стол","desktop");
-                page("Виджеты","widgets");
-                page("Часы и погода","widgets-clock");
-                page("Обои","wall");
-                // Frequent appearance controls stay above occasional system setup.
-                page("Стекло во всём интерфейсе","widgets-glass");
-                page("Редактор и макеты","widgets-layout");
-                page("Dock и приложения","home");
-                page("Автоматизация VPN","network");
-                page("Подключение телефона по QR","phone");
-                page("Сцены и расписание","desks");
+                page("Приложения","launcher-apps");
+                page("Управление","launcher-control");
                 break;
             case "tv-panel":
                 system("Все настройки Android",Settings.ACTION_SETTINGS);
@@ -291,32 +283,37 @@ final class DeviceSettings {
                 page("О программе и обновления","system");
                 break;
             case "root":
-                page("Оформление", "look");
-                page("Главный экран и приложения", "home");
-                page("Виджеты", "widgets");
+                page("Рабочий стол", "desktop");
+                page("Приложения", "launcher-apps");
+                page("Управление", "launcher-control");
                 page("Сеть и устройства", "network");
                 page("Телефон", "phone");
                 page("О программе и обновления", "system");
                 page("Сцены и расписание","desks");
                 break;
             case "home":
-                page("Расположение и размеры виджетов","widgets-layout");
-                toggle("Рекомендации Top Shelf", "shelf");
-                toggle("Фон YouTube", "youtube");
-                toggle("Увеличение плиток", "zoom");
-                motion("Масштаб при выборе", "motion:scale");
-                motion("Режим анимации", "motion:mode");
-                motion("Качество стекла", "motion:quality");
+                add("Управлять избранным","","desktop:favorites");
+                add("Подпись выбранного приложения",host.desktop.titleEnabled()?"Вкл.":"Выкл.","desktop:title");
                 motion("Размер плиток Dock","motion:dockSize");
                 motion("Интервал Dock","motion:dockGap");
                 motion("Положение Dock","motion:dockOffset");
-                motion("Стиль приложений","motion:icons");
-                toggle("Звуки навигации", "navigationSounds");
+                motion("Стиль плиток","motion:icons");
+                toggle("Увеличивать при выборе", "zoom");
+                motion("Масштаб при выборе", "motion:scale");
                 add("Плитка VPN",host.vpnTileLabel(),"vpn-tile:toggle");
+                break;
+            case "launcher-apps":
+                add("Все приложения","","desktop:favorites");
                 page("Приложения Android", "apps");
                 add("Скрытые приложения", "", "hidden");
                 system("Главный экран по умолчанию", Settings.ACTION_HOME_SETTINGS);
                 page("Профили Android", "accounts");
+                break;
+            case "launcher-control":
+                toggle("Звуки навигации", "navigationSounds");
+                motion("Режим анимации", "motion:mode");
+                page("Подключить телефон","phone");
+                page("Сеть и VPN","network");
                 break;
             case "phone":
                 add("Сопряжение с телефоном", host.phone.status(), "phone:pair");
@@ -365,7 +362,8 @@ final class DeviceSettings {
             case "wall":
                 Wallpapers wall = host.walls;
                 add("Обои", on(wall.enabled()), "wall:enabled");
-                toggle("Top Shelf", "shelf");
+                toggle("Рекомендации Top Shelf", "shelf");
+                toggle("Фон YouTube", "youtube");
                 add("Источник", wall.baikal() ? "Байкал в сумерках" : wall.local() ? "Мои фото" : "Wallhaven", "wall:source");
                 add("Байкал в сумерках", wall.baikal() && wall.enabled() ? "Выбрано" : "", "wall:baikal");
                 add("Выбрать с диска", wall.value("count") + " / 12", "wall:pick");
@@ -375,7 +373,7 @@ final class DeviceSettings {
                 if (!wall.baikal() && (!wall.local() || wall.value("count") > 1)) add("Следующие обои", "", "wall:next");
                 break;
             case "look":
-                page("Стекло во всём интерфейсе", "widgets-glass");
+                page("Оформление поверхностей", "widgets-glass");
                 page("Обои", "wall");
                 break;
             case "media":
@@ -446,8 +444,6 @@ final class DeviceSettings {
                 info("Перезагрузка и сброс", "В меню Android");
                 break;
         }
-        if (!java.util.Arrays.asList("root","interval","launcher-panel","tv-panel").contains(page))
-            system("Все настройки Android", Settings.ACTION_SETTINGS);
     }
 
     Row[] list(String page) {

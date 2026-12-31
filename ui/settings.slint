@@ -54,12 +54,13 @@ export component Preferences inherits Rectangle {
     in property <bool> back;
     in property <image> glass;
     in property <bool> optical;
+    in property <bool> glass-enabled:true;
     callback choose(int);
     callback tab(int);
     callback navigate(int);
     callback move-selection(int);
 
-    property <bool> desktop:section=="desktop";
+    property <bool> desktop:section=="desktop-layouts";
     property <bool> launcher:section=="launcher-panel";
     property <bool> editor:section=="desktop-editor";
     property <bool> footer:editor && rows.length>=2 && rows[rows.length - 1].action=="editor:cancel";
@@ -81,7 +82,7 @@ export component Preferences inherits Rectangle {
     property <int> first:max(0,min(max(0,list-count - offset - max-rows),row-number(min(selected,rows.length - (footer?3:1))) - offset - max-rows + 1));
     in property <int> material;
     in property <int> intensity;
-    property <color> veil: GlassPalette.tone(material);
+    property <color> veil:root.glass-enabled?GlassPalette.tone(material):GlassPalette.opaque;
     property <float> density:GlassPalette.density(material,intensity);
     background:root.optical?transparent:root.veil;
     border-width:root.optical?0px:max(1px,u*0.009);
@@ -162,7 +163,7 @@ export component Preferences inherits Rectangle {
             property <bool> checked:(row.action=="wall:baikal" && row.value=="Выбрано") || row.value=="✓";
             property <bool> chevron:!self.checked && row.value=="" && row.action!="";
             property <int> symbol:
-                row.action=="page:desktop" || row.action=="page:apps" ? 0
+                row.action=="page:desktop" || row.action=="page:apps" || row.action=="page:launcher-apps" ? 0
                 :row.action=="page:widgets" || row.action=="page:widgets-order" ? 1
                 :row.action=="page:widgets-clock" || row.action=="widget:clock" || row.action=="widget:clockStyle" || row.action=="desktop:clockSize" || row.action=="widget:clockSize" ? 2
                 :row.action=="page:wall" || row.action=="wall:baikal" ? 3
@@ -177,7 +178,7 @@ export component Preferences inherits Rectangle {
                 :row.action=="page:widgets-news" ? 12
                 :row.action=="page:widgets-spotify" ? 13
                 :row.action=="page:widgets-media" || row.action=="page:widgets-youtube" || row.action=="page:widgets-lampa" || row.action=="page:widgets-vkvideo" || row.action=="page:widgets-rutube" ? 14
-                :row.action=="page:look" || row.action=="page:home" ? 15
+                :row.action=="page:look" || row.action=="page:home" || row.action=="page:widgets-glass" || row.action=="page:launcher-control" ? 15
                 :row.action=="desktop:favorites" ? 16
                 :row.action=="desktop:title" ? 17
                 :row.action=="wall:enabled" || row.action=="toggle:youtube" ? 3
@@ -258,8 +259,8 @@ export component Preferences inherits Rectangle {
 
     // Real glass itself is previewed globally by the existing shader.
     // Palette samples are small, vector-only material selectors.
-    if root.section=="widgets-glass": Rectangle {
-        x:root.u*0.23;y:root.u*2.74;width:parent.width - 2*self.x;height:root.u*1.33;
+    if root.section=="widgets-glass" && root.glass-enabled: Rectangle {
+        x:root.u*0.23;y:root.u*3.32;width:parent.width - 2*self.x;height:root.u*1.33;
         Text { x:0px;y:0px;width:parent.width;text:"Образцы материалов";height:root.u*0.25;color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center; }
         for item[i] in ["Классика","Матовое","Графит","Кристалл"]: Rectangle {
             property <bool> current:root.material==i;
@@ -306,9 +307,9 @@ export component Preferences inherits Rectangle {
 
     if root.section=="widgets-glass": Rectangle {
         x:root.u*0.23;y:parent.height - root.u*0.71;width:parent.width - 2*self.x;height:root.u*0.53;
-        Text {x:0px;y:0px;text:"Влево и вправо: изменить значение";width:parent.width;height:root.u*0.26;
+        Text {x:0px;y:0px;text:root.glass-enabled?"Влево и вправо: изменить значение":"OK: включить стекло";width:parent.width;height:root.u*0.26;
             color:#ffffffdb;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}
-        Text {text:"Dock, виджеты и настройки меняются сразу";y:root.u*0.28;width:parent.width;height:root.u*0.25;
+        Text {text:root.glass-enabled?"Dock, виджеты и настройки меняются сразу":"Непрозрачные карточки, Dock и панели";y:root.u*0.28;width:parent.width;height:root.u*0.25;
             color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}
     }
     if root.launcher && root.first+root.max-rows<root.list-count: Text {

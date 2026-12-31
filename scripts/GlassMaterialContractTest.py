@@ -28,8 +28,11 @@ assert "Math.min((float)width/intrinsicW,(float)height/intrinsicH)" in java
 assert "width - size * 2" not in java
 dashboard=(root/"app/src/main/java/com/altvos/DashboardWidgets.java").read_text()
 assert dashboard.count('row("Стиль стекла",MATERIALS[glassMaterial()]')==1
-assert dashboard.count('row("Интенсивность стекла",GLASS_STYLES[widgetGlassStyle()]')==1
-assert 'row("Стекло интерфейса",host.appearance().bool(false,"glass",true)' in dashboard
+assert dashboard.count('row("Интенсивность",GLASS_STYLES[widgetGlassStyle()]')==1
+mode=dashboard.index('row("Поверхности",glass?"Стекло":"Без стекла","toggle:glass")')
+assert mode < dashboard.index('if(glass){',mode) < dashboard.index('row("Стиль стекла"',mode)
+assert 'root.enable-glass?veil.with-alpha(density):GlassPalette.opaque' in launcher
+assert 'root.glass-enabled?GlassPalette.tone(material):GlassPalette.opaque' in (root/"ui/settings.slint").read_text()
 assert 'if let Some(page)=self.settings.stack.last_mut(){page.selected=index;}' in (root/"src/android/settings.rs").read_text()
 assert 'glass-enabled:root.enable-glass' in launcher
 settings=(root/"ui/settings.slint").read_text()

@@ -340,7 +340,6 @@ export component Launcher inherits Window {
     changed library-open => { if library-open { widget-index=-1; } else { library-control-pressed=false; } }
 
     in-out property <bool> library-open:false;
-    in-out property <int> library-filter:0;
     in-out property <string> library-query:"";
     in property <[int]> library-positions;
     in property <int> library-result-count;
@@ -357,15 +356,11 @@ export component Launcher inherits Window {
     }
     function library-choose(i:int) {
         root.library-header=i;
-        if i==6 {
+        if i==0 {
             root.library-draft=root.library-query;
             root.library-key=0;root.library-search-open=true;
-        } else if i==7 {
+        } else if i==1 {
             root.hidden-index=0;
-        } else {
-            root.library-filter=i;root.library-query="";
-            root.library-apply();
-            if root.library-result-count>0 {root.library-header=-1;}
         }
     }
     function library-key-choose(i:int) {
@@ -373,7 +368,7 @@ export component Launcher inherits Window {
         if i==36 {root.library-cyrillic=!root.library-cyrillic;root.library-key=0;}
         else if i==40 {
             root.library-query=root.library-draft;
-            root.library-filter=0;root.library-search-open=false;
+            root.library-search-open=false;
             root.library-apply();
             if root.library-result-count>0 {root.library-header=-1;}
         } else {root.library-type(i);}
@@ -876,7 +871,7 @@ export component Launcher inherits Window {
                         root.setting-index=event.text==Key.DownArrow?root.size-choice-count+1:0;
                     } else if root.size-choice-count>0 && root.setting-index==root.size-choice-count+1 && event.text==Key.UpArrow {
                         root.setting-index=1;
-                    } else if root.section=="desktop" && root.setting-index<4 && event.text==Key.DownArrow {root.setting-index=4;}
+                    } else if root.section=="desktop-layouts" && root.setting-index<4 && root.settings-rows.length>4 && event.text==Key.DownArrow {root.setting-index=4;}
                     else {root.setting-index=clamp(root.setting-index + (event.text==Key.UpArrow ? -1 : 1),0,root.settings-rows.length - 1);}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
                     if root.setting-index>=0 && root.setting-index<root.settings-rows.length && (!event.repeat || root.settings-rows[root.setting-index].action=="volume") {
@@ -884,7 +879,7 @@ export component Launcher inherits Window {
                         root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),1,root.size-choice-count);
                     } else if root.section=="launcher-panel" || root.section=="tv-panel" {
                         root.setting(event.text==Key.LeftArrow?-2:-3,0);
-                    } else if root.section=="desktop" && root.setting-index<4 {
+                    } else if root.section=="desktop-layouts" && root.setting-index<4 {
                         root.setting-index=clamp(root.setting-index+(event.text==Key.LeftArrow?-1:1),0,3);
                     } else {
                         root.setting(root.setting-index,event.text==Key.LeftArrow ? -1 : 1);
@@ -958,7 +953,7 @@ export component Launcher inherits Window {
                 if event.text==Key.Return {
                     if !event.repeat {root.library-control-pressed=true;}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
-                    let next=clamp(root.library-header+(event.text==Key.LeftArrow?-1:1),0,7);
+                    let next=clamp(root.library-header+(event.text==Key.LeftArrow?-1:1),0,1);
                     if next!=root.library-header {root.navigation-feedback(next - root.library-header,0);root.library-header=next;}
                 } else if event.text==Key.DownArrow && root.library-result-count>0 {
                     root.library-header=-1;root.navigation-feedback(0,1);
@@ -1361,7 +1356,7 @@ export component Launcher inherits Window {
         border-radius:self.height*0.292;
         property <color> veil:GlassPalette.tone(root.glass-material);
         property <float> density:GlassPalette.density(root.glass-material,root.dashboard-glass-style);
-        background:veil.with-alpha(root.enable-glass?density:0.94);
+        background:root.enable-glass?veil.with-alpha(density):GlassPalette.opaque;
         border-width:0px;
     }
     if root.can-turn: Rectangle {
@@ -1411,7 +1406,7 @@ export component Launcher inherits Window {
     if root.render-library: LibraryHeader {
         x:root.unit*0.52; y:root.unit*0.15;
         width:root.width - 2*self.x;u:root.unit;
-        active-filter:root.library-filter;focus-index:root.library-header;
+        focus-index:root.library-header;
         query:root.library-query;count:root.library-result-count;
         page:floor(root.grid-row/3)+1;
         pages:max(1,ceil(root.library-result-count/(root.columns*3)));
@@ -1482,7 +1477,7 @@ export component Launcher inherits Window {
         y: root.render-library ? root.unit*3.1 : root.grid-top;
         height: root.tile-height;
         text: root.render-library
-            ? root.library-query!="" ? "Ничего не найдено · измените запрос" : root.library-filter>0 ? "В этой категории нет приложений" : root.hidden-names.length>0 ? "Все приложения скрыты · откройте «Скрытые»" : "Нет приложений для запуска"
+            ? root.library-query!="" ? "Ничего не найдено · измените запрос" : root.hidden-names.length>0 ? "Все приложения скрыты · откройте «Скрытые»" : "Нет приложений для запуска"
             : "Dock пуст · откройте приложения, чтобы закрепить избранное";
         color: white;
         font-size: root.text-unit * 0.30;
@@ -1551,7 +1546,7 @@ export component Launcher inherits Window {
         // Keep a visible native focus pill even if a borrowed optical
         // texture is unavailable or transparent on this GPU.
         property <bool> highlighted:root.render-profile && !root.vpn-top-selected;
-        background:GlassPalette.tone(root.glass-material).with-alpha(root.enable-glass?GlassPalette.density(root.glass-material,root.dashboard-glass-style):0.94);
+        background:root.enable-glass?GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style)):GlassPalette.opaque;
         border-width:highlighted?1.5px:root.optics-ready && root.enable-glass ? 0px : root.unit*0.009;
         border-color:highlighted?#ffffffce:#ffffff35;border-radius:self.height/2;
         opacity:0.36 + root.entrance*0.64;
@@ -1605,7 +1600,7 @@ export component Launcher inherits Window {
             x:root.width - (5.6 - r.x)*root.unit; y:r.y*root.unit;
             width:r.w*root.unit;height:r.h*root.unit;border-radius:self.height/2;
             border-width:root.panel-ready&&root.enable-glass?0px:current?max(1.5px,root.unit*0.019):1px;border-color:current?#ffffffce:GlassPalette.rim(root.dashboard-glass-style);
-            background:root.panel-ready&&root.enable-glass?transparent:GlassPalette.tone(root.glass-material).with-alpha(root.enable-glass?GlassPalette.density(root.glass-material,root.dashboard-glass-style)+0.11:0.94);
+            background:root.panel-ready&&root.enable-glass?transparent:root.enable-glass?GlassPalette.tone(root.glass-material).with-alpha(GlassPalette.density(root.glass-material,root.dashboard-glass-style)+0.11):GlassPalette.opaque;
             if current: Rectangle {border-radius:parent.border-radius;background:#ffffff14;}
             if current && root.panel-ready && root.enable-glass: Rectangle {x:root.unit*0.10;y:(parent.height - self.height)/2;width:root.unit*0.028;height:root.unit*0.22;border-radius:self.width/2;background:#f8fbff;}
             property <color> ink:white;
@@ -1679,7 +1674,7 @@ export component Launcher inherits Window {
     if root.modal: AppMenu {
         width:root.width;height:root.height;
         u:root.unit;material:root.glass-material;intensity:root.dashboard-glass-style;
-        restoring:root.hidden-index>=0;
+        restoring:root.hidden-index>=0;glass-enabled:root.enable-glass;
         property <int> menu-slot:root.desktop-apps-index>=0 ? root.desktop-apps-index : root.hero;
         heading:self.restoring ? "Скрытые приложения" : root.applications[self.menu-slot].title;
         entries:self.restoring ? root.hidden-names : [
@@ -1702,7 +1697,7 @@ export component Launcher inherits Window {
         actual-clock-style:root.dashboard-clock-style;actual-clock:root.dashboard-clock;actual-minutes:root.clock-minutes;
         rows:root.settings-rows;selected:root.setting-index;
         back:root.going-back;progress:root.page-progress;
-        material:root.glass-material;intensity:root.dashboard-glass-style;glass:root.side-glass;optical:root.side-glass.width>0 && root.enable-glass;
+        material:root.glass-material;intensity:root.dashboard-glass-style;glass:root.side-glass;glass-enabled:root.enable-glass;optical:root.side-glass.width>0 && root.enable-glass;
         choose(i)=>{root.setting-index=i;root.setting(i,0);}
         tab(i)=>{root.setting(-2-i,0);}
         navigate(dir)=>{root.setting(root.setting-index,dir);}
