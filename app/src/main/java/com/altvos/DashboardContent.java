@@ -15,12 +15,28 @@ final class DashboardContent {
     static final List<String> CRYPTO=Collections.unmodifiableList(Arrays.asList("BTC","ETH","SOL","USDT"));
     static final List<String> SYMBOLS=Collections.unmodifiableList(Arrays.asList("USD","EUR","CNY","THB","TRY","BTC","ETH","SOL","USDT"));
     static final String DEFAULT_RATES="USD,EUR,CNY";
-    static final String[] WEATHER_FORMATS={"Сейчас","Почасовой · 24 ч","Прогноз · 3 дня","Прогноз · 7 дней"};
-    static final String[] RATES_FORMATS={"Компактный","Таблица","График · 7 дней"};
+    static final int WEATHER_AUTO=4;
+    static final int RATES_AUTO=3;
+    static final String[] WEATHER_FORMATS={"Сейчас","Почасовой · 24 ч","Прогноз · 3 дня","Прогноз · 7 дней","По размеру"};
+    static final String[] RATES_FORMATS={"Компактный","Таблица","График · 7 дней","По размеру"};
     static final String[] NEWS_FORMATS={"Один заголовок","3 новости","5 новостей","Крупная карточка"};
     static final String[] NOTE_SIZES={"Обычный","Мелкий","Крупный"};
     static final String[] NOTE_ALIGNMENTS={"Слева","По центру","Справа"};
     static final List<String> VISUAL_KEYS=Arrays.asList("weather_format","rates_format","rates_selection","news_format","note_size","note_align");
+    static int formatCount(String key){return "weather_format".equals(key)?WEATHER_FORMATS.length:"rates_format".equals(key)?RATES_FORMATS.length:"news_format".equals(key)?NEWS_FORMATS.length:3;}
+    // Existing explicit preferences keep their numeric meaning. Only unset ones
+    // use adaptive presentation; the user can return to it at any time.
+    static int defaultFormat(String key){return "weather_format".equals(key)?WEATHER_AUTO:"rates_format".equals(key)?RATES_AUTO:0;}
+    static String forecastCell(String label,double first,double second,boolean daily){
+        String day=DashboardPolicy.limit(label,12).trim();
+        if(day.isEmpty()||"—".equals(day))return "";
+        if(daily){
+            if(!Double.isFinite(first)&&!Double.isFinite(second))return "";
+            return day+"\n"+signTemp(first)+" / "+signTemp(second);
+        }
+        if(!Double.isFinite(first))return "";
+        return day+"\n"+signTemp(first);
+    }
     static int choice(int raw,int count){return raw>=0&&raw<count?raw:0;}
     static int next(int raw,int direction,int count){return Math.floorMod(choice(raw,count)+(direction<0?-1:1),count);}
     static boolean actionAllowed(String action){
