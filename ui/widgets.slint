@@ -486,16 +486,18 @@ export component Dashboard inherits Rectangle {
             }
             WidgetCopy {
                 x:parent.side||!parent.forecast?0px:parent.width - parent.hero-width;
-                y:parent.compact?parent.height*0.42:parent.side||!parent.forecast?root.u*0.31*parent.density:0px;
+                y:parent.compact?parent.height*0.38:parent.side||!parent.forecast?root.u*0.31*parent.density:0px;
                 width:parent.compact?parent.width:parent.side||!parent.forecast?parent.hero-width*0.76:parent.hero-width;
-                height:parent.compact?parent.height*0.37:parent.details?root.u*0.93:parent.side||!parent.forecast?root.u*0.77*parent.density:root.u*0.48*parent.density;
+                height:parent.compact?parent.height*0.40:parent.details?root.u*0.93:parent.side||!parent.forecast?root.u*0.77*parent.density:root.u*0.48*parent.density;
                 copy:card.value;ink:parent.ink;text-align:parent.compact?1:parent.side||!parent.forecast?0:2;
-                type-size:root.u*(parent.details?0.64:parent.side||!parent.forecast?0.52:0.37)*parent.density;type-weight:560;
+                // The font line box must fit inside the slot on both TV densities.
+                type-size:min(self.height*0.74,root.u*(parent.details?0.64:parent.side||!parent.forecast?0.52:0.37)*parent.density);
+                type-weight:560;
             }
             if card.weather-mark>0 && (self.side||!self.forecast): WeatherMark {
                 x:parent.compact?(parent.width - self.width)/2:parent.hero-width - self.width;
                 y:parent.compact?parent.height*0.04:root.u*0.35*parent.density;
-                width:parent.compact?min(parent.height*0.36,root.u*0.64):root.u*(parent.details?0.78:parent.side?0.46:0.67)*parent.density;height:self.width;
+                width:parent.compact?min(parent.height*0.33,root.u*0.64):root.u*(parent.details?0.78:parent.side?0.46:0.67)*parent.density;height:self.width;
                 ink:parent.ink;dark:parent.dark;mark:card.weather-mark;
             }
             if card.weather-mark>0 && !self.side && self.forecast && self.width>=root.u*3.65: WeatherMark {
