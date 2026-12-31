@@ -1,0 +1,197 @@
+name: UNVRSL TV code38 exact widget verification and OTA
+on:
+  push:
+    branches: [release/universal-tv-code38-verified]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: code38-verified-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native_stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: [normal, es2-request]
+        scenario: [widgets]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact tested signed APK and source evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/18316533641/zip" > candidate.zip
+          echo "d49d05f9ac5f0efa415daa05d1db6fe435f0bf04db411081e78a9e8d5888ea0b  candidate.zip" | sha256sum -c -
+          mkdir candidate
+          unzip -q candidate.zip -d candidate
+          echo "a441544f7cf62c657986b34c58fb857a7f15cda40873d9dd9746558a528534f7  candidate/output/Universal-TV.apk" | sha256sum -c -
+          grep -Fx "source=bdb792024c022583b2e0e840621e1fc2a26b757c" candidate/evidence/build-source.txt
+          git fetch --no-tags origin bdb792024c022583b2e0e840621e1fc2a26b757c
+          test -z "$(git diff --name-only bdb792024c022583b2e0e840621e1fc2a26b757c HEAD | grep -vE '^qa/|^\.github/workflows/release-code38-exact.yml$' || true)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          grep -Fx "source=bdb792024c022583b2e0e840621e1fc2a26b757c" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_BASE32="$RUNNER_TEMP/base32.apk"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-37/Universal-TV.apk -o "$QA_BASE32"
+          echo "9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977  $QA_BASE32" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code38-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          gpu=swiftshader_indirect
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu "$gpu" -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          export QA_EXACT_SHA=a441544f7cf62c657986b34c58fb857a7f15cda40873d9dd9746558a528534f7
+          apksigner="$(find "$ANDROID_HOME/build-tools" -path '*/apksigner'|sort -V|tail -1)"
+          "$apksigner" verify --print-certs candidate/output/Universal-TV.apk | tee native-evidence/signer.txt
+          grep -E '^(Signer #1|V3[.]0 Signer):? certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff$' native-evidence/signer.txt
+          case "$SCENARIO" in
+            release-desktop) python3 qa/qa-code38-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            widgets) python3 qa/qa-code38-exact-focused.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code38-${{ matrix.scenario }}-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7
+
+
+  publish_ota:
+    needs: native_stability
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    concurrency:
+      group: universal-tv-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CAND_RUN: '52933413797'
+      CAND_SHA: 'bdb792024c022583b2e0e840621e1fc2a26b757c'
+      GH_REPO: ${{ github.repository }}
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+      OLD_HASH: 9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977
+    steps:
+      - name: Gate the original build and all unaffected Android TV jobs
+        run: |
+          set -euo pipefail
+          for i in {1..110}; do
+            gh api "repos/$GH_REPO/actions/runs/$CAND_RUN" > original-run.json
+            jq -e --arg sha "$CAND_SHA" '.head_sha==$sha and .head_branch=="release/universal-tv-altvos-38-stage"' original-run.json
+            if jq -e '.status=="completed"' original-run.json; then break; fi
+            sleep 25
+          done
+          jq -e '.status=="completed"' original-run.json
+          gh api "repos/$GH_REPO/actions/runs/$CAND_RUN/jobs" | jq -e '
+            [.jobs[] | select(.name!="publish_ota" and (.name|endswith(", widgets)")|not))] as $required |
+            ($required|length)==13 and all($required[]; .status=="completed" and .conclusion=="success")'
+          gh run download "$CAND_RUN" --name Universal-TV-signed-code38 --dir candidate
+          mkdir -p native
+          for mode in normal es2-request; do
+            gh run download "$CAND_RUN" --name "Universal-TV-code38-release-desktop-$mode" --dir "native/Universal-TV-code38-release-desktop-$mode"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Universal-TV-code38-widgets-*
+          path: widgets
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;35.0.0
+      - name: Verify the signed APK and native QA evidence
+        run: |
+          set -euo pipefail
+          grep -Fx "source=$CAND_SHA" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          hash="$(sha256sum candidate/output/Universal-TV.apk | cut -d' ' -f1)"
+          size="$(stat -c %s candidate/output/Universal-TV.apk)"
+          apk=candidate/output/Universal-TV.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | grep -Fx "Signer #1 certificate SHA-256 digest: $CERT"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='38' versionName='3.9.0'" badging.txt
+          grep -Fx "sdkVersion:'26'" badging.txt
+          jq -e --arg hash "$hash" --argjson size "$size" --arg cert "$CERT" --arg url "https://github.com/$GH_REPO/releases/download/universal-tv-code-38/Universal-TV.apk" '
+            .schema==1 and .package=="com.unvrsl.tv.universal" and .signer==$cert and .versionCode==38 and .versionName=="3.9.0" and .size==$size and .sha256==$hash and .apkUrl==$url
+          ' candidate/output/update.json
+          for mode in normal es2-request; do
+            jq -e --arg hash "$hash" '
+              .apk==$hash and .home=="com.unvrsl.tv.universal/com.techgenius.tvoslauncher.MainActivity" and
+              .pss_kib["1280x720"]>0 and .pss_kib["1920x1080"]>0
+            ' "native/Universal-TV-code38-release-desktop-$mode/evidence.json"
+            jq -e --arg hash "$hash" '
+              .scenario=="widgets" and .apk==$hash and .migration==true and .noCrashANR==true
+            ' "widgets/Universal-TV-code38-widgets-$mode/code38-exact-evidence.json"
+          done
+      - name: Publish the verified APK and switch OTA v2
+        run: |
+          set -euo pipefail
+          tag=universal-tv-code-38
+          channel=universal-tv-ota-v2
+          download="https://github.com/$GH_REPO/releases/download"
+          fetch(){ curl --retry 4 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$1" -o "$2"; }
+          mkdir -p evidence rollback
+          fetch "$download/universal-tv-ota/update.json" evidence/legacy-before.json
+          fetch "$download/$channel/update.json" rollback/update.json
+          jq -e --arg hash "$OLD_HASH" --arg cert "$CERT" '.versionCode==37 and .sha256==$hash and .signer==$cert' rollback/update.json
+          gh api "repos/$GH_REPO/git/ref/heads/release/universal-tv-altvos-38-stage" | jq -e --arg sha "$CAND_SHA" '.object.sha==$sha'
+          if gh release view "$tag" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "A release or tag already exists for code38; inspect before updating the OTA channel."
+            exit 1
+          fi
+          printf '%s\n' "Виджеты под пять размеров, матовые карточки и четыре вида стекла с тремя уровнями интенсивности." "Подписанное обновление с 3.8.4 проверено в Normal и GLES2, 720p и 1080p." "Исходный код (GPL-3.0): https://github.com/$GH_REPO/tree/$CAND_SHA" > evidence/notes.md
+          gh release create "$tag" candidate/output/Universal-TV.apk candidate/output/update.json candidate/output/SHA256SUMS.txt --target "$CAND_SHA" --title 'UNVRSL TV 3.9.0 (code38)' --notes-file evidence/notes.md
+          fetch "$download/$tag/Universal-TV.apk" evidence/public.apk
+          cmp candidate/output/Universal-TV.apk evidence/public.apk
+          fetch "$download/$tag/update.json" evidence/release.json
+          cmp candidate/output/update.json evidence/release.json
+          fetch "$download/$channel/update.json" evidence/pre-promotion.json
+          cmp rollback/update.json evidence/pre-promotion.json
+          if ! gh release upload "$channel" candidate/output/update.json --clobber; then
+            if ! fetch "$download/$channel/update.json" evidence/failed-channel.json; then
+              gh release upload "$channel" rollback/update.json --clobber
+            fi
+            exit 1
+          fi
+          for attempt in {1..30}; do
+            if fetch "$download/$channel/update.json?verify=$GITHUB_RUN_ID-$attempt" evidence/ota-public.json &&
+               cmp -s candidate/output/update.json evidence/ota-public.json; then
+              fetch "$download/universal-tv-ota/update.json" evidence/legacy-after.json
+              cmp evidence/legacy-before.json evidence/legacy-after.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Public OTA readback did not match the signed build."
+          exit 1
+

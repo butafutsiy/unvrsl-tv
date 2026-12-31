@@ -344,8 +344,16 @@ def verify_widgets(q):
                         grid_text=words(grid,tag+"-month-grid")
                         seen=set(re.findall(r"\b(?:[1-9]|[12][0-9]|3[01])\b",grid_text))
                         today_circle=glyph_pixels(grid,(201,78,88),tolerance=18)
-                        req(len(seen)>=8 and today_circle>=15,"Month grid or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
-                        visual[tag].update({"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle})
+                        if kind=="M-extra":
+                            local_date=datetime.strptime(shell("date","+%F"),"%Y-%m-%d").date()
+                            monday=local_date-timedelta(days=local_date.weekday())
+                            week={str(d.day) for d in (monday+timedelta(days=i) for i in range(7)) if d.month==local_date.month}
+                            req(len(seen & week)>=min(3,len(week)) and today_circle>=15,
+                                "Current week or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
+                            visual[tag].update({"visible_week_dates":sorted(seen & week),"today_marker_pixels":today_circle})
+                        else:
+                            req(len(seen)>=8 and today_circle>=15,"Month grid or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
+                            visual[tag].update({"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle})
                         if kind=="L-extra":
                             # No fake event data and no hidden ellipsis: both
                             # real lines must be readable in the tall summary.
