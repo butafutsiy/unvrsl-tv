@@ -315,7 +315,7 @@ export component Dashboard inherits Rectangle {
                     if self.today: Rectangle {width:min(parent.width,parent.height)*0.95;height:self.width;
                         x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
                         border-radius:self.width/2;background:#c94e58;}
-                    Text {text:day;color:parent.today?white:parent.day-ink;opacity:mod(j,7)>=5&&!parent.today?0.68:1;
+                    Text {x:0px;y:0px;width:parent.width;height:parent.height;text:day;color:parent.today?white:parent.day-ink;opacity:mod(j,7)>=5&&!parent.today?0.68:1;
                         font-size:min(root.u*0.24,parent.height*0.76,self.width*0.52);font-weight:parent.today?700:550;
                         horizontal-alignment:center;vertical-alignment:center;}
                 }
