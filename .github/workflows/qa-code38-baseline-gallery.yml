@@ -1,0 +1,45 @@
+name: UNVRSL TV code38 baseline screenshot evidence
+on:
+  push:
+    branches: [qa/code38-baseline-gallery]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact original baseline and select actual screenshot evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/18305381119/zip" > original.zip
+          echo "5ae28a103724f4ce30e0c6f57b1e08655774268adf133099b12627c41a8e25dd  original.zip" | sha256sum -c -
+          mkdir evidence
+          python3 - <<'PY'
+          import zipfile, pathlib, re, hashlib
+          with zipfile.ZipFile('original.zip') as z:
+            names=z.namelist()
+            pathlib.Path('evidence/all-names.txt').write_text('\n'.join(names))
+            wanted=[]
+            for name in names:
+              base=pathlib.PurePosixPath(name).name
+              if base.endswith('.png') and '.ocr.' not in base and re.search(r'calendar-media-|home-(?:clean|initial)|news-|material|glass',base,re.I) and ('1920x1080' in base or '1280x720' in base or 'news-' in base):
+                if not re.search(r'(crop|focus|contrast|pixel|diff)',base,re.I):
+                  wanted.append(name)
+              if base.endswith('.json'):
+                wanted.append(name)
+            if len(wanted)>60: wanted=wanted[:60]
+            for name in wanted:
+              dest=pathlib.Path('evidence')/pathlib.PurePosixPath(name).name
+              dest.write_bytes(z.read(name))
+            allfiles=sorted(pathlib.Path('evidence').glob('*'))
+            pathlib.Path('evidence/SHA256SUMS.txt').write_text('\n'.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name for p in allfiles)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: code38-baseline-native-gallery
+          path: evidence/
+          retention-days: 7
