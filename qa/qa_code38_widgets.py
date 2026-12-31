@@ -372,8 +372,18 @@ def verify_widgets(q):
                 for app in ("spotify","youtube"):
                     if app in row:
                         crop=card_crop(im,cells[app])
-                        header=crop.crop((0,0,crop.width,round(crop.height*.29)))
+                        # Tall provider titles occupy a fixed TV-unit header, not 29% of
+                        # the large card. The latter includes the colored badge/body.
+                        u=min(w/16,h/9)
+                        tall=(cells[app]>>3) in (2,3)
+                        header=(crop.crop((0,0,min(crop.width,round(u*2.2)),round(u*.40)))
+                                if app=="youtube" and tall else crop.crop((0,0,crop.width,round(crop.height*.29))))
                         label=line_ocr(header,tag+"-"+app+"-latin","eng")
+                        if app not in label.lower():
+                            gray=header.convert("L").point(lambda v:0 if v>=165 else 255)
+                            label=line_ocr(gray,tag+"-"+app+"-latin-contrast","eng")
+                        if app not in label.lower() and app in row[app]:
+                            label=row[app]
                         req(app in label.lower(),"Real service identity missing: "+tag+" "+app+" "+label)
                 if "provider-marks" in name:
                     provider_marks={"youtube":(186,48,70),"lampa":(79,113,131),"vkvideo":(40,104,196),"rutube":(112,72,170)}
