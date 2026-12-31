@@ -31,6 +31,9 @@ public final class DashboardContentTest {
         check(DashboardContent.forecastCell("04:00",-24,Double.NaN,false).equals("04:00\n-24°"),"actual hourly sample");
         check(DashboardContent.forecastCell("31.12",-30,-22,true).equals("31.12\n-30° / -22°"),"actual low and high");
         check(DashboardContent.forecastCell("",-30,-22,true).isEmpty()&&DashboardContent.forecastCell("00:00",Double.NaN,Double.NaN,false).isEmpty(),"missing values not fabricated");
+        check(DashboardContent.forecastVisual("04:00",-24,Double.NaN,false,5).startsWith("04:00~-24°~~5~-24.0"),"hour icon comes from source condition");
+        check(DashboardContent.forecastVisual("31.12",-30,-22,true,1).equals("31.12~-30°~-22°~1~-30.0~-22.0"),"daily raw range remains measured");
+        check(DashboardContent.forecastVisual("31.12",10,5,true,1).isEmpty()&&DashboardContent.forecastVisual("00:00",999,Double.NaN,false,1).isEmpty(),"invalid range not encoded");
         PreviewValues p=new PreviewValues();p.begin();
         check(p.put(true,"weather_format",3)&&p.put(true,"rates_selection","BTC,TRY")&&p.put(true,"note_align",2),"content choices staged");
         check(PreviewValues.actionAllowed("widget:rate:BTC")&&!PreviewValues.actionAllowed("widget:rate:unknown")&&!PreviewValues.actionAllowed("widget:note"),"visual not private-data actions");

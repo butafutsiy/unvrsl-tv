@@ -43,9 +43,9 @@ def verify_widgets(q):
     original_map={n.get("name"):n.text if n.tag=="string" else n.get("value") for n in ET.fromstring(original)}
     city=original_map.get("city","Иркутск")
     weather={"received":now,"query":city,"place":city,"temperature":17,"feels":15,"condition":"Ясно","observed":days[0]+"T04:00","wind":14.2,"precip":0,
-        "hourly":[{"time":days[0]+f"T{i:02}:00","hour":f"{i:02}:00","temperature":18+i/2,"code":0}
+        "hourly":[{"time":days[0]+f"T{i:02}:00","hour":f"{i:02}:00","temperature":18+i/2,"code":(0,61,71,3,45)[((i-4)//4)%5]}
                   for i in range(4,24)],
-        "daily":[{"day":d,"min":10+i,"max":20+i,"code":0} for i,d in enumerate(days)]}
+        "daily":[{"day":d,"min":10+i,"max":20+i,"code":(0,61,71,3,45,0,61)[i]} for i,d in enumerate(days)]}
     symbols=("USD","EUR","CNY","THB","TRY","BTC","ETH","SOL","USDT")
     rates={"received":now,"fiat_date":days[0],"crypto_received":now,"fiat_seen":{s:now for s in symbols[:5]},
         "crypto_seen":{s:now for s in symbols[5:]},**dict(zip(symbols,(81.9,92.24,11.31,2.58,2.45,99000.5,3480,199.22,1.001)))}
@@ -94,7 +94,12 @@ def verify_widgets(q):
         return (ocr(enlarged,name,lang="rus+eng",psm="11")+" "+
                 ocr(gray.point(lambda v:0 if v>170 else 255),name+"-contrast",lang="rus+eng",psm="6")).lower()
 
-    results={}
+    def glyph_pixels(crop,rgb,tolerance=18):
+        # Target actual semantic ink, not an arbitrary wallpaper hue.
+        return sum(1 for p in crop.convert("RGB").getdata()
+                   if sum(abs(a-b) for a,b in zip(p,rgb))<=tolerance)
+
+    results={}; visual={}
     try:
         layouts={
             "S":{"weather":0,"rates":1,"notes":2},
@@ -117,23 +122,48 @@ def verify_widgets(q):
                 row={k:words(card_crop(im,c),tag+"-"+k) for k,c in cells.items()}
                 if "weather" in row:
                     weather_text=row["weather"]
+                    weather_crop=card_crop(im,cells["weather"])
+                    pixel_unit=min(w/16,h/9)
+                    ww,hh=weather_crop.size
+                    # In the current-only tile the warm source glyph is at
+                    # the far right of the hero. Forecasts use mixed fixture
+                    # codes to prove conditions, not repeated decorative sun.
+                    if name=="S":
+                        icon=weather_crop.crop((int(ww*.70),int(hh*.20),ww,int(hh*.78)))
+                        warm=glyph_pixels(icon,(255,209,107))
+                        req(warm>=max(8,round(pixel_unit*.10)),"Current sunny glyph absent: "+tag+" "+str(warm))
+                        visual[tag]={"sun_pixels":warm}
+                    elif name=="M":
+                        body=weather_crop.crop((int(ww*.28),int(hh*.19),ww,int(hh*.86)))
+                        warm=glyph_pixels(body,(255,209,107))
+                        rain=glyph_pixels(body,(131,213,255))
+                        req(warm>=5 and rain>=5,"Actual mixed hourly weather glyphs absent: "+tag+" "+str((warm,rain)))
+                        visual[tag]={"sun_pixels":warm,"rain_pixels":rain}
+                    elif name=="L":
+                        # Restrict to the actual range-bar column and count
+                        # distinct rows with the dedicated semantic range ink.
+                        track=weather_crop.crop((int(ww*.44),int(hh*.17),int(ww*.83),int(hh*.93)))
+                        bands=[track.crop((0,int(track.height*i/7),track.width,int(track.height*(i+1)/7))) for i in range(7)]
+                        active=[glyph_pixels(b,(139,216,255),tolerance=14) for b in bands]
+                        req(sum(n>=8 for n in active)>=3,"Weekly measured range bars absent: "+tag+" "+str(active))
+                        visual[tag]={"range_pixels_by_row":active}
                     if name in ("S","L-legacy","L-missing"):
                         req("17" in weather_text and "почасов" not in weather_text and "недел" not in weather_text,
                             "Current weather not visible/incorrect forecast: "+tag+" "+weather_text)
                     elif name=="M":
                         normalized=re.sub(r"\s*[:.]\s*",":",weather_text)
-                        req("почасов" in weather_text and sum(i in normalized for i in ("04:00","08:00","12:00","16:00"))>=2,
+                        req("17" in weather_text and "почасов" in weather_text and sum(i in normalized for i in ("04:00","08:00","12:00","16:00"))>=2,
                             "Hourly data missing: "+tag+" "+weather_text)
                     elif name=="L":
                         normalized=re.sub(r"\s*[.,/]\s*",".",weather_text)
-                        req("недел" in weather_text and sum(d in normalized for d in dates)>=3,
+                        req("17" in weather_text and "недел" in weather_text and sum(d in normalized for d in dates)>=3,
                             "Several real forecast days missing: "+tag+" "+weather_text)
                 if "rates" in row:
                     rate_text=row["rates"]
                     quoted=[s for s in symbols if re.search(r"\b"+s.lower()+r"\b",rate_text)]
                     # USD may be confused with '$' in legacy compact style;
                     # the legacy small/large selection itself remains explicit.
-                    if name=="S":req("USD" in quoted and len(quoted)==1,"Compact quote not isolated: "+tag+" "+rate_text)
+                    if name=="S":req("USD" in quoted and len(quoted)==1 and re.search(r"81[., ]*90",rate_text),"Compact quote not isolated: "+tag+" "+rate_text)
                     elif name=="M":req("USD" in quoted and "EUR" in quoted and "BTC" not in quoted,"Medium rates list missing: "+tag+" "+rate_text)
                     elif name=="L":req(len(quoted)>=6,"Expanded rates missing: "+tag+" "+rate_text)
                     elif name=="L-legacy":
@@ -148,6 +178,6 @@ def verify_widgets(q):
                 results[tag]=row
         p=q["read_prefs"](q["DASH"])
         req(p.get("weather_format")=="0" and p.get("rates_format")=="0","Legacy formats changed on restart")
-        (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results},ensure_ascii=False,indent=2))
+        (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual},ensure_ascii=False,indent=2))
     finally:
         write(original)

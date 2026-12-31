@@ -13,12 +13,39 @@ fn media_image(env: &mut JNIEnv<'_>, item: &JObject<'_>, field: &str) -> JniResu
     })
 }
 
-fn adaptive_model(raw: String, previous: Option<ModelRc<slint::SharedString>>, cap: usize) -> ModelRc<slint::SharedString> {
-    let cells=raw.split('|').filter(|v|!v.is_empty()).take(cap);
+fn reused_model<T: Clone+PartialEq+'static>(cells: Vec<T>, previous: Option<ModelRc<T>>) -> ModelRc<T> {
     if let Some(old)=previous {
-        if old.iter().map(|v|v.to_string()).eq(cells.clone()) {return old;}
+        if old.iter().eq(cells.iter().cloned()) {return old;}
     }
-    ModelRc::new(VecModel::from(cells.map(slint::SharedString::from).collect::<Vec<_>>()))
+    ModelRc::new(VecModel::from(cells))
+}
+
+fn forecast_model(raw:String, previous:Option<ModelRc<ForecastVisual>>, cap:usize)->ModelRc<ForecastVisual> {
+    let parsed=raw.split('|').filter_map(|row|{
+        let parts=row.split('~').collect::<Vec<_>>();
+        if parts.len()!=6 {return None;}
+        let lo=parts[4].parse::<f32>().ok()?;
+        let hi=parts[5].parse::<f32>().ok()?;
+        if !lo.is_finite()||!hi.is_finite()||lo>hi||lo.abs()>150.||hi.abs()>150. {return None;}
+        Some((parts[0],parts[1],parts[2],parts[3].parse::<i32>().unwrap_or(0).clamp(0,5),lo,hi))
+    }).take(cap).collect::<Vec<_>>();
+    let low=parsed.iter().map(|r|r.4).fold(f32::INFINITY,f32::min);
+    let high=parsed.iter().map(|r|r.5).fold(f32::NEG_INFINITY,f32::max);
+    let span=high-low;
+    let cells=parsed.into_iter().map(|(label,min,max,mark,lo,hi)| {
+        // Every day shares the same actual 7-day range; a flat interval is
+        // rendered as a small point, never as an invented trend.
+        let (range_low,range_high)=if span>0. {((lo-low)/span,(hi-low)/span)}else{(0.5,0.5)};
+        ForecastVisual{label:label.into(),minimum:min.into(),maximum:max.into(),mark,range_low,range_high}
+    }).collect();
+    reused_model(cells,previous)
+}
+fn quote_model(raw:String,previous:Option<ModelRc<QuoteVisual>>)->ModelRc<QuoteVisual>{
+    let cells=raw.split('|').filter_map(|row|{
+        let (code,amount)=row.split_once("  ")?;
+        Some(QuoteVisual{symbol:code.into(),amount:amount.trim().into()})
+    }).take(9).collect();
+    reused_model(cells,previous)
 }
 
 impl Android {
@@ -105,9 +132,9 @@ impl Android {
                 let c=env.get_object_array_element(&array,i)?;
                 let id=string_field(env,&c,"id")?;
                 let prior=previous.iter().find(|r|r.id==id.as_str());
-                let adaptive_hourly=adaptive_model(string_field(env,&c,"adaptiveHourly")?,prior.as_ref().map(|r|r.adaptive_hourly.clone()),4);
-                let adaptive_weekly=adaptive_model(string_field(env,&c,"adaptiveWeekly")?,prior.as_ref().map(|r|r.adaptive_weekly.clone()),7);
-                let adaptive_rates=adaptive_model(string_field(env,&c,"adaptiveRates")?,prior.as_ref().map(|r|r.adaptive_rates.clone()),9);
+                let adaptive_hourly=forecast_model(string_field(env,&c,"adaptiveHourly")?,prior.as_ref().map(|r|r.adaptive_hourly.clone()),4);
+                let adaptive_weekly=forecast_model(string_field(env,&c,"adaptiveWeekly")?,prior.as_ref().map(|r|r.adaptive_weekly.clone()),7);
+                let adaptive_rates=quote_model(string_field(env,&c,"adaptiveRates")?,prior.as_ref().map(|r|r.adaptive_rates.clone()));
                 let provider_key=env.get_field(&c,"providerKey","I")?.i()?;
                 let provider_art=if provider_key==0 {Image::default()}
                     else if let Some(old)=previous.row_data(i as usize).filter(|r| r.provider_key==provider_key) {old.provider_art}

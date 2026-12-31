@@ -1,19 +1,24 @@
 import {GlassPalette} from "glass-palette.slint";
 import {Dial} from "dial.slint";
 // Reuses the original launcher tile mask and restrained glass highlight.
-export struct DashboardCard { provider-art:image, provider-key:int, id:string, title:string, value:string, detail:string, status:string, lines:string, compact-lines:string, format:int, note-align:int, note-size:int, line-count:int, controls:int, weather-mark:int, adaptive-hourly:[string], adaptive-weekly:[string], adaptive-rates:[string] }
+// Typed snapshots, all bounded and derived from the existing provider cache.
+export struct ForecastVisual { label:string, minimum:string, maximum:string, mark:int, range-low:float, range-high:float }
+export struct QuoteVisual { symbol:string, amount:string }
+export struct DashboardCard { provider-art:image, provider-key:int, id:string, title:string, value:string, detail:string, status:string, lines:string, compact-lines:string, format:int, note-align:int, note-size:int, line-count:int, controls:int, weather-mark:int, adaptive-hourly:[ForecastVisual], adaptive-weekly:[ForecastVisual], adaptive-rates:[QuoteVisual] }
 
 // One glyph pass, no offset duplicates. Every widget uses the same glass
 // material; auto ink follows local wallpaper, explicit ink follows the row.
 component WeatherMark inherits Path {
     in property <int> mark;
     in property <color> ink;
+    in property <bool> dark:false;
     viewbox-width:32;viewbox-height:32;fill:transparent;
-    stroke:ink;stroke-width:1.55px;
+    stroke:mark==1?(dark?#935b00:#ffd16b):mark==4?(dark?#026696:#83d5ff):mark==5?(dark?#286b8a:#c7ecff):ink;
+    stroke-width:2.1px;
     commands:mark==1?"M11 16a5 5 0 1 1 10 0a5 5 0 1 1 -10 0M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M7 25l3 -3M22 10l3 -3"
         :mark==3?"M5 11h20M3 17h26M7 23h18"
         :("M9 22a5 5 0 0 1 -1 -10a8 8 0 0 1 15 -2a6 6 0 0 1 1 12z"
-           + (mark==4?" M11 25l-2 4M17 25l-2 4M23 25l-2 4":mark==5?" M9 27h2M15 29h2M21 27h2":""));
+           + (mark==4?" M11 25l-2 4M17 25l-2 4M23 25l-2 4":mark==5?" M10 25v4M8 27h4M17 27v4M15 29h4M24 25v4M22 27h4":""));
 }
 
 component WidgetCopy inherits Rectangle {
@@ -227,6 +232,8 @@ export component Dashboard inherits Rectangle {
         property <bool> week-view:weather-auto && large-slot && card.adaptive-weekly.length>0;
         property <bool> hourly-view:weather-auto && medium-slot && !week-view && card.adaptive-hourly.length>0;
         property <bool> auto-forecast:week-view || hourly-view;
+        property <bool> weather-polished:card.id=="weather" && (self.weather-auto || card.format==0);
+        property <color> accent:card.id=="vpn" && card.value=="Активен"?(local-dark?#16844c:#60dfa8):card.id=="notes"?(local-dark?#8d6200:#ffd46e):card.id=="rates"?(local-dark?#0c6797:#8bd8ff):(local-dark?#3e6e8e:#b5dfff);
         property <bool> expanded-vpn:card.id=="vpn" && large-slot && base-height>=root.u*2.05;
         property <bool> rates-auto:card.id=="rates" && card.format==3 && card.adaptive-rates.length>0;
         property <int> rate-column-count:large-slot && base-width>=root.u*7.8 ? 3 : large-slot && base-width>=root.u*4.85 ? 2 : 1;
@@ -237,10 +244,10 @@ export component Dashboard inherits Rectangle {
         property <bool> strip:card.id=="weather" && card.format>0 && card.format<4 && !self.compact-card
             && root.forecast-strip.length>0 && base-width>=root.u*(card.format==1?4.8:card.format==2?4.8:self.tall?4.1:7.0);
         property <bool> compact-rates:card.id=="rates" && card.format<2 && !self.tall && !self.compact-card && card.lines!="";
-        property <bool> compact-weather:card.id=="weather" && (card.format==0 || self.weather-auto) && !self.auto-forecast && (!self.tall || self.weather-auto) && card.weather-mark>0;
+        property <bool> compact-weather:card.id=="weather" && !self.weather-polished && (card.format==0 || self.weather-auto) && !self.auto-forecast && (!self.tall || self.weather-auto) && card.weather-mark>0;
         property <bool> compact-note:card.id=="notes" && !self.tall && self.medium-slot && card.lines!="";
         property <bool> compact-list:self.compact-rates || self.compact-note;
-        property <bool> rich:self.tall && !self.rates-auto && !self.auto-forecast && card.lines!="" && card.id!="spotify" && card.id!="calendar";
+        property <bool> rich:self.tall && !self.rates-auto && !self.weather-polished && !self.auto-forecast && card.lines!="" && card.id!="spotify" && card.id!="calendar";
         property <bool> rich-list:self.rich && (card.id=="notes" || ((card.id=="rates" || (card.id=="weather" && !self.weather-auto) || card.id=="news" || self.media) && card.format>0));
         property <length> value-height:root.u*(self.rich && card.id=="news"?0.78:0.66)*copy-scale;
         property <length> lines-start:self.rich-list?root.u*0.53:root.u*0.57+self.value-height;
@@ -270,7 +277,7 @@ export component Dashboard inherits Rectangle {
             property <length> lead:wide?self.width*0.34:self.width;
             Text {text:card.detail;color:parent.secondary;font-size:min(root.u*(parent.full?0.27:0.25),self.height*0.73);
                 x:0px;y:0px;width:parent.lead;height:parent.height*0.26;vertical-alignment:center;overflow:elide;}
-            Text {text:card.value;color:parent.ink;font-size:min(root.u*(parent.full?0.93:0.66),self.height*0.90);font-weight:550;
+            Text {text:card.value;color:parent.ink;font-size:min(root.u*(parent.full?0.93:0.66),self.height*0.90);font-weight:640;
                 x:0px;y:parent.height*0.24;width:parent.lead;height:parent.height*0.49;vertical-alignment:center;}
             Text {text:card.title;color:parent.secondary;font-size:min(root.u*0.24,self.height*0.73);
                 x:0px;y:parent.height*0.73;width:parent.lead;height:parent.height*0.27;vertical-alignment:center;overflow:elide;}
@@ -293,7 +300,7 @@ export component Dashboard inherits Rectangle {
                     property <color> day-ink:parent.ink;
                     if self.today: Rectangle {width:min(parent.width,parent.height)*0.90;height:self.width;
                         x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
-                        border-radius:self.width/2;background:#a93e35;}
+                        border-radius:self.width/2;background:#b34945;}
                     Text {text:day;color:parent.today?white:parent.day-ink;opacity:mod(j,7)>=5&&!parent.today?0.70:1;
                         font-size:min(root.u*0.24,parent.height*0.68);font-weight:parent.today?700:500;
                         horizontal-alignment:center;vertical-alignment:center;}
@@ -344,9 +351,17 @@ export component Dashboard inherits Rectangle {
                 copy:card.detail;ink:parent.secondary;type-size:min(root.u*0.24,self.height*0.69);type-weight:520;
             }
         }
-        if card.id!="calendar" && !self.media: WidgetCopy {
-            x:parent.card-pad;y:root.u*0.11*parent.copy-scale;width:max(0px,parent.width - 2*parent.card-pad - ((parent.transport && !parent.tall) || (card.id=="vpn" && card.controls==1 && !root.editing-grid) ? root.u*(parent.large-slot?0.77:0.60) : 0px));height:root.u*0.38*parent.copy-scale;
+        if card.id!="calendar" && !self.media && !self.weather-polished && !self.rates-auto: WidgetCopy {
+            x:parent.card-pad+((card.id=="notes"||card.id=="vpn"||card.id=="news")?root.u*0.30*parent.copy-scale:0px);y:root.u*0.11*parent.copy-scale;width:max(0px,parent.width - self.x - parent.card-pad - ((parent.transport && !parent.tall) || (card.id=="vpn" && card.controls==1 && !root.editing-grid) ? root.u*(parent.large-slot?0.77:0.60) : 0px));height:root.u*0.38*parent.copy-scale;
             copy:parent.week-view?"Неделя · "+card.value:parent.hourly-view?"Почасовой · "+card.value:card.id=="weather" && !parent.strip && !parent.rich-list ? "Погода" : card.title;ink:parent.secondary;type-size:root.u*parent.copy-scale*(parent.compact-card?0.238:0.26);type-weight:620;
+        }
+        if card.id=="notes" || card.id=="news" || card.id=="vpn": Path {
+            x:parent.card-pad;y:root.u*0.18*parent.copy-scale;
+            width:root.u*0.20*parent.copy-scale;height:self.width;
+            viewbox-width:24;viewbox-height:24;
+            fill:transparent;stroke:parent.accent;stroke-width:2px;
+            commands:card.id=="vpn"?"M12 2L21 6V12Q21 18 12 23Q3 18 3 12V6Z M8 12L11 15L16 9"
+                :card.id=="notes"?"M5 2H19V22H5Z M8 7H16M8 11H16M8 15H14":"M3 4H21V20H3Z M6 7H10V12H6Z M13 7H18M13 10H18M6 15H18";
         }
         if self.has-art: Rectangle {
             property <bool> article:parent.news-art;
@@ -354,33 +369,129 @@ export component Dashboard inherits Rectangle {
             height:self.width*(parent.news-art?0.5625:1);clip:true;border-radius:root.u*0.095;
             Image {source:parent.article?root.news-artwork:root.spotify-artwork;width:parent.width;height:parent.height;image-fit:cover;}
         }
-        if self.auto-forecast: Rectangle {
-            property <[string]> samples:parent.week-view?card.adaptive-weekly:card.adaptive-hourly;
-            property <bool> daily:parent.week-view;
-            property <bool> two-rows:daily && samples.length>4 && parent.base-width<root.u*8.25;
-            property <int> columns:two-rows ? ceil(samples.length/2) : max(1,samples.length);
+        // Weather hierarchy from real Apple Weather/Breezy Weather patterns:
+        // current temperature first; hours with condition glyphs; wider weekly
+        // cards reserve a readable row for actual min/max ranges, not a graph
+        // drawn from today's temperature.
+        if self.weather-polished: Rectangle {
+            property <bool> weekly:parent.week-view;
+            property <bool> hourly:parent.hourly-view;
+            property <bool> forecast:weekly||hourly;
+            property <bool> timeline:weekly && parent.base-height>=root.u*2.28;
+            property <bool> side:hourly && parent.base-width>=root.u*5.0;
+            property <bool> details:!forecast && parent.base-height>=root.u*2.05 && card.lines!="";
+            property <bool> dark:parent.local-dark;
             property <color> ink:parent.ink;
             property <color> faint:parent.secondary;
-            x:parent.card-pad;y:root.u*0.49*parent.copy-scale;
-            width:parent.width - self.x*2;height:max(0px,parent.height - self.y - root.u*0.35*parent.copy-scale);
-            for sample[j] in self.samples: Rectangle {
+            property <color> accent:parent.accent;
+            property <float> density:parent.copy-scale;
+            property <[ForecastVisual]> samples:weekly?card.adaptive-weekly:card.adaptive-hourly;
+            property <int> shown:timeline?samples.length:min(samples.length,weekly?(parent.base-width>=root.u*6.25?7:5):parent.base-width>=root.u*4.35?4:3);
+            x:parent.card-pad;y:root.u*0.09*density;
+            width:parent.width - 2*self.x;height:parent.height - 2*self.y;
+            property <length> hero-width:side?self.width*0.29:!forecast?self.width:self.width*0.40;
+            property <length> heading-height:root.u*0.30*density;
+            property <length> footer-height:root.u*0.20*density;
+            property <length> body-top:side?root.u*0.32*density:root.u*0.47*density;
+            WidgetCopy {
+                x:0px;y:0px;width:parent.side?parent.hero-width:parent.forecast?parent.width*0.54:parent.width;
+                height:parent.heading-height;copy:parent.side||!parent.forecast?"Погода":parent.weekly?"Неделя":"Почасовой";
+                ink:parent.faint;type-size:root.u*0.22*parent.density;type-weight:620;
+            }
+            WidgetCopy {
+                x:parent.side||!parent.forecast?0px:parent.width - parent.hero-width;
+                y:parent.side||!parent.forecast?root.u*0.31*parent.density:0px;
+                width:parent.side||!parent.forecast?parent.hero-width*0.76:parent.hero-width;
+                height:parent.details?root.u*0.93:parent.side||!parent.forecast?root.u*0.77*parent.density:root.u*0.48*parent.density;
+                copy:card.value;ink:parent.ink;text-align:parent.side||!parent.forecast?0:2;
+                type-size:root.u*(parent.details?0.64:parent.side||!parent.forecast?0.52:0.37)*parent.density;type-weight:560;
+            }
+            if card.weather-mark>0 && (self.side||!self.forecast): WeatherMark {
+                x:parent.hero-width - self.width;y:root.u*0.35*parent.density;
+                width:root.u*(parent.details?0.74:parent.side?0.40:0.58)*parent.density;height:self.width;
+                ink:parent.ink;dark:parent.dark;mark:card.weather-mark;
+            }
+            if card.weather-mark>0 && !self.side && self.forecast && self.width>=root.u*3.65: WeatherMark {
+                x:parent.width-parent.hero-width+root.u*0.06;y:root.u*0.045*parent.density;
+                width:root.u*0.34*parent.density;height:self.width;ink:parent.ink;dark:parent.dark;mark:card.weather-mark;
+            }
+            if self.details: WidgetCopy {
+                x:0px;y:root.u*1.20;width:parent.width;
+                height:max(0px,parent.height-self.y-parent.footer-height-root.u*0.11);copy:card.lines;
+                ink:parent.faint;multiline:true;top-align:true;type-size:root.u*0.24;type-weight:500;
+            }
+            if self.side: WidgetCopy {
+                x:parent.hero-width+root.u*0.18;y:0px;width:parent.width-self.x;
+                height:parent.heading-height;copy:"Почасовой";ink:parent.faint;
+                type-size:root.u*0.22*parent.density;type-weight:620;
+            }
+            if self.forecast: Rectangle {
+                property <bool> rows:parent.timeline;
+                property <bool> daily:parent.weekly;
+                property <bool> dark:parent.dark;
                 property <color> ink:parent.ink;
                 property <color> faint:parent.faint;
-                property <bool> daily:parent.daily;
-                x:mod(j,parent.columns)*parent.width/parent.columns;
-                y:floor(j/parent.columns)*parent.height/(parent.two-rows?2:1);
-                width:parent.width/parent.columns;height:parent.height/(parent.two-rows?2:1);
-                // Divider uses ink, not a second glass contour.
-                if mod(j,parent.columns)>0: Rectangle {
-                    width:max(1px,root.u*0.008);height:parent.height*0.72;
-                    y:(parent.height - self.height)/2;background:parent.faint;opacity:0.28;
+                property <color> accent:parent.accent;
+                property <int> shown:parent.shown;
+                property <[ForecastVisual]> data:parent.samples;
+                x:parent.side?parent.hero-width+root.u*0.18:0px;
+                y:parent.body-top;width:parent.width-self.x;
+                height:max(0px,parent.height-self.y-parent.footer-height-root.u*0.02);
+                for sample[j] in self.data: Rectangle {
+                    property <bool> rows:parent.rows;
+                    property <bool> daily:parent.daily;
+                    property <bool> dark:parent.dark;
+                    property <color> ink:parent.ink;
+                    property <color> faint:parent.faint;
+                    property <color> accent:parent.accent;
+                    visible:j<parent.shown;
+                    x:parent.rows?0px:j*parent.width/max(1,parent.shown);
+                    y:parent.rows?j*parent.height/max(1,parent.shown):0px;
+                    width:parent.rows?parent.width:parent.width/max(1,parent.shown);
+                    height:parent.rows?parent.height/max(1,parent.shown):parent.height;
+                    if self.rows: Rectangle {
+                        width:parent.width;height:parent.height;
+                        property <bool> dark:parent.dark;
+                        property <color> ink:parent.ink;
+                        property <color> faint:parent.faint;
+                        WidgetCopy {x:0px;y:0px;width:parent.width*0.20;height:parent.height;copy:sample.label;ink:parent.faint;type-size:min(root.u*0.21,self.height*0.69);type-weight:550;}
+                        if sample.mark>0: WeatherMark {x:parent.width*0.21;y:(parent.height-self.height)/2;width:min(parent.height*0.77,root.u*0.25);height:self.width;ink:parent.ink;dark:parent.dark;mark:sample.mark;}
+                        WidgetCopy {x:parent.width*0.29;y:0px;width:parent.width*0.16;height:parent.height;copy:sample.minimum;ink:parent.faint;text-align:2;type-size:min(root.u*0.20,self.height*0.69);type-weight:550;}
+                        Rectangle {
+                            property <bool> dark:parent.dark;
+                            x:parent.width*0.48;y:(parent.height-self.height)/2;
+                            width:parent.width*0.33;height:max(2px,root.u*0.045);
+                            border-radius:self.height/2;background:parent.dark?#19384e45:#ffffff38;
+                            Rectangle {
+                                x:clamp(sample.range-low,0,1)*(parent.width-parent.height);
+                                width:max(parent.height,(clamp(sample.range-high,0,1)-clamp(sample.range-low,0,1))*(parent.width-parent.height));
+                                height:parent.height;border-radius:self.height/2;
+                                background:parent.dark?#267da9:#8bd8ff;
+                            }
+                        }
+                        WidgetCopy {x:parent.width*0.82;y:0px;width:parent.width*0.18;height:parent.height;copy:sample.maximum;ink:parent.ink;text-align:2;type-size:min(root.u*0.20,self.height*0.69);type-weight:600;}
+                    }
+                    if !self.rows: Rectangle {
+                        width:parent.width;height:parent.height;
+                        property <bool> daily:parent.daily;
+                        property <bool> dark:parent.dark;
+                        property <color> ink:parent.ink;
+                        property <color> faint:parent.faint;
+                        WidgetCopy {x:0px;y:0px;width:parent.width;height:parent.height*(parent.daily?0.24:0.30);copy:sample.label;ink:parent.faint;text-align:1;type-size:min(root.u*0.20,self.height*0.84,self.width*0.23);type-weight:550;}
+                        if sample.mark>0: WeatherMark {
+                            x:(parent.width-self.width)/2;y:parent.height*(parent.daily?0.27:0.30);
+                            width:min(root.u*0.29,parent.height*(parent.daily?0.27:0.34));height:self.width;
+                            ink:parent.ink;dark:parent.dark;mark:sample.mark;
+                        }
+                        WidgetCopy {x:0px;y:parent.height*(parent.daily?0.55:0.67);width:parent.width;height:parent.height*(parent.daily?0.22:0.33);copy:sample.minimum;ink:parent.daily?parent.faint:parent.ink;text-align:1;type-size:min(root.u*0.22,self.height*0.83,self.width*0.24);type-weight:650;}
+                        if self.daily: WidgetCopy {x:0px;y:parent.height*0.77;width:parent.width;height:parent.height*0.23;copy:sample.maximum;ink:parent.ink;text-align:1;type-size:min(root.u*0.21,self.height*0.75,self.width*0.24);type-weight:650;}
+                    }
                 }
-                Text {
-                    width:parent.width - root.u*0.06;height:parent.height;
-                    x:root.u*0.03;text:sample;color:parent.ink;
-                    font-weight:600;font-size:min(root.u*(parent.daily?0.197:0.225),self.height*0.38,self.width*(parent.daily?0.145:0.17));
-                    horizontal-alignment:center;vertical-alignment:center;wrap:no-wrap;overflow:elide;
-                }
+            }
+            WidgetCopy {
+                x:0px;y:parent.height-parent.footer-height;width:parent.width;height:parent.footer-height;
+                copy:card.status==""?card.detail:card.status+" · "+card.detail;ink:parent.faint;
+                type-size:root.u*0.185*parent.density;type-weight:480;
             }
         }
         if self.rates-auto: Rectangle {
@@ -388,16 +499,44 @@ export component Dashboard inherits Rectangle {
             property <int> rows:min(parent.rate-row-count,max(1,ceil(parent.visible-quotes/max(1,self.columns))));
             property <int> visible-quotes:parent.visible-quotes;
             property <bool> solo:parent.visible-quotes==1;
+            property <float> density:parent.copy-scale;
             property <color> ink:parent.ink;
-            x:parent.card-pad;y:root.u*0.49*parent.copy-scale;
-            width:parent.width - self.x*2;height:max(0px,parent.height - self.y - root.u*0.36*parent.copy-scale);
-            for quote[j] in card.adaptive-rates: WidgetCopy {
-                visible:j<parent.visible-quotes;
-                x:floor(j/parent.rows)*parent.width/parent.columns;
-                y:mod(j,parent.rows)*parent.height/parent.rows;
-                width:parent.width/parent.columns - root.u*0.06;height:parent.height/parent.rows;
-                copy:quote;ink:parent.ink;type-weight:600;
-                type-size:min(root.u*(parent.solo?0.34:0.235),self.height*0.70);
+            property <color> faint:parent.secondary;
+            property <color> accent:parent.accent;
+            x:parent.card-pad;y:root.u*0.09*density;
+            width:parent.width-2*self.x;height:parent.height-2*self.y;
+            WidgetCopy {x:0px;y:0px;width:parent.width;height:root.u*0.30*parent.density;copy:parent.solo?"Курсы · "+card.adaptive-rates[0].symbol:"Курсы";ink:parent.faint;type-size:root.u*0.22*parent.density;type-weight:620;}
+            if self.solo: WidgetCopy {
+                x:0px;y:root.u*0.37*parent.density;width:parent.width;height:root.u*0.73*parent.density;
+                copy:card.adaptive-rates[0].amount;ink:parent.ink;type-weight:600;
+                type-size:min(root.u*0.49*parent.density,parent.width*0.14);
+            }
+            if !self.solo: Rectangle {
+                property <int> columns:parent.columns;
+                property <int> rows:parent.rows;
+                property <int> visible-quotes:parent.visible-quotes;
+                property <color> ink:parent.ink;
+                property <color> faint:parent.faint;
+                property <color> accent:parent.accent;
+                x:0px;y:root.u*0.34*parent.density;width:parent.width;height:max(0px,parent.height-self.y-root.u*0.25*parent.density);
+                for quote[j] in card.adaptive-rates: Rectangle {
+                    property <color> ink:parent.ink;
+                    property <color> faint:parent.faint;
+                    property <color> accent:parent.accent;
+                    visible:j<parent.visible-quotes;
+                    x:floor(j/parent.rows)*parent.width/parent.columns;
+                    y:mod(j,parent.rows)*parent.height/parent.rows;
+                    width:parent.width/parent.columns-root.u*0.10;height:parent.height/parent.rows;
+                    Rectangle {x:0px;y:(parent.height-self.height)/2;width:root.u*0.028;height:parent.height*0.55;border-radius:self.width/2;background:parent.accent;opacity:0.8;}
+                    WidgetCopy {x:root.u*0.10;y:0px;width:parent.width*0.34;height:parent.height;copy:quote.symbol;ink:parent.faint;type-weight:550;type-size:min(root.u*0.22,self.height*0.72);}
+                    WidgetCopy {x:parent.width*0.37;y:0px;width:parent.width-self.x;height:parent.height;copy:quote.amount;ink:parent.ink;text-align:2;type-weight:640;type-size:min(root.u*0.25,self.height*0.72,self.width*0.17);}
+                    if j>0: Rectangle {x:root.u*0.09;y:0px;width:parent.width-self.x;height:max(1px,root.u*0.006);background:parent.faint;opacity:0.20;}
+                }
+            }
+            WidgetCopy {
+                x:0px;y:parent.height-root.u*0.23*parent.density;width:parent.width;height:root.u*0.23*parent.density;
+                copy:card.status!=""?card.status:card.adaptive-rates.length>parent.visible-quotes?"Ещё "+(card.adaptive-rates.length - parent.visible-quotes)+" · OK":"Котировки · OK";
+                ink:parent.faint;type-size:root.u*0.185*parent.density;
             }
         }
         if self.strip: Rectangle {
@@ -428,7 +567,7 @@ export component Dashboard inherits Rectangle {
             x:parent.card-pad;y:root.u*0.54*parent.copy-scale;
             width:root.u*0.55*parent.copy-scale;height:self.width;
         }
-        if card.id!="calendar" && !self.media && !self.rich-list && !self.strip && !self.compact-list && !self.auto-forecast && !self.rates-auto: WidgetCopy {
+        if card.id!="calendar" && !self.media && !self.rich-list && !self.strip && !self.compact-list && !self.auto-forecast && !self.weather-polished && !self.rates-auto: WidgetCopy {
             // The font's line height is larger than its nominal point size.
             // Reserve enough height even on the 720p TV canvas so elision
             // never suppresses a short temperature (e.g. -30°).
@@ -453,7 +592,7 @@ export component Dashboard inherits Rectangle {
             x:parent.card-pad;y:root.u*1.22;width:parent.width - self.x*2;
             height:root.u*0.50;copy:card.detail;ink:parent.secondary;type-size:root.u*0.24;type-weight:550;
         }
-        if card.id!="calendar" && !self.media && !self.compact-note && (card.id!="vpn" || self.medium-slot) && (!self.compact-card || card.status!="" || self.weather-auto || self.rates-auto || card.id=="vpn"): WidgetCopy {
+        if card.id!="calendar" && !self.media && !self.weather-polished && !self.rates-auto && !self.compact-note && (card.id!="vpn" || self.medium-slot) && (!self.compact-card || card.status!="" || self.weather-auto || self.rates-auto || card.id=="vpn"): WidgetCopy {
             x:parent.text-edge;y:parent.footer-y;width:parent.width - self.x - parent.card-pad;height:root.u*0.26*parent.copy-scale;
             copy:parent.expanded-vpn?"Нажмите OK":parent.rates-auto?(card.status!=""?card.status:card.adaptive-rates.length>parent.visible-quotes?"Ещё "+(card.adaptive-rates.length - parent.visible-quotes)+" · OK":"Котировки · OK"):parent.auto-forecast?(card.status==""?card.detail:card.status):card.id=="rates" ? (card.status=="" && parent.compact-rates?card.detail:card.status) : card.id=="spotify" && card.lines!="" ? card.detail+"  ·  "+card.lines
                 :parent.strip ? (card.status==""?card.detail:card.status)

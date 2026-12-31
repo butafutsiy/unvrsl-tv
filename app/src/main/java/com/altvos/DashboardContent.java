@@ -37,6 +37,15 @@ final class DashboardContent {
         if(!Double.isFinite(first))return "";
         return day+"\n"+signTemp(first);
     }
+    /** Visual row uses only provider values. The delimiter cannot occur in
+     * validated time/day labels or numeric temperatures. Keep the old textual
+     * formatter for existing manual formats and source tests. */
+    static String forecastVisual(String label,double first,double second,boolean daily,int mark){
+        if(forecastCell(label,first,second,daily).isEmpty()||!label.matches("[0-9:.]{4,5}"))return "";
+        if(!Double.isFinite(first)||Math.abs(first)>150)return "";
+        if(daily&&(!Double.isFinite(second)||Math.abs(second)>150||first>second))return "";
+        return label+"~"+signTemp(first)+"~"+(daily?signTemp(second):"")+"~"+Math.max(0,Math.min(5,mark))+"~"+first+"~"+(daily?second:first);
+    }
     static int choice(int raw,int count){return raw>=0&&raw<count?raw:0;}
     static int next(int raw,int direction,int count){return Math.floorMod(choice(raw,count)+(direction<0?-1:1),count);}
     static boolean actionAllowed(String action){

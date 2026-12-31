@@ -816,7 +816,7 @@ final class DashboardWidgets {
         ArrayList<String> out=new ArrayList<>();
         for(int i=0;i<rows.length()&&i<(daily?7:24)&&out.size()<(daily?7:4);i+=daily?1:4){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;
-            String cell=DashboardContent.forecastCell(daily?DashboardContent.shortDate(row.optString("day")):row.optString("hour"),row.optDouble(daily?"min":"temperature"),row.optDouble("max"),daily);
+            String cell=DashboardContent.forecastVisual(daily?DashboardContent.shortDate(row.optString("day")):row.optString("hour"),row.optDouble(daily?"min":"temperature"),row.optDouble("max"),daily,DashboardPolicy.weatherMark(DashboardPolicy.weather(row.optInt("code",-1))));
             if(!cell.isEmpty())out.add(cell);
         }
         return String.join("|",out);
