@@ -885,7 +885,7 @@ final class DashboardWidgets {
             switch(id){
                 case "notes":
                     String note=note().trim();boolean revealed=!note.isEmpty()&&notePreview();
-                    rows.add(new Card(id,label(id),note.isEmpty()?"Новая заметка":revealed?DashboardContent.noteText(note,false):"Есть заметка",note.isEmpty()?"Нажмите OK":revealed?"На этом ТВ":"Просмотр скрыт","",revealed?DashboardContent.noteText(note,true):"",0,contentChoice("note_align",3),contentChoice("note_size",3)));break;
+                    rows.add(new Card(id,label(id),note.isEmpty()?"Новая заметка":revealed?DashboardPolicy.limit(DashboardContent.noteText(note,true).split("\\n",2)[0],80):"Есть заметка",note.isEmpty()?"Нажмите OK":revealed?"На этом ТВ":"Просмотр скрыт","",revealed?DashboardContent.noteText(note,true):"",0,contentChoice("note_align",3),contentChoice("note_size",3)));break;
                 case "weather":
                     boolean weather=d.has("temperature") && city().equals(d.optString("query"));
                     int weatherFormat=contentChoice("weather_format",DashboardContent.WEATHER_FORMATS.length);

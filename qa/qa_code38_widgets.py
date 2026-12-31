@@ -57,7 +57,7 @@ def verify_widgets(q):
     note="FIRSTMARK\nSECONDMARK\nTHIRDMARK"
     all_ids=("weather","rates","notes","news","spotify","media","calendar","youtube","lampa","vkvideo","rutube")
 
-    def seed(cells,manual=False,private=False,missing=False,glass=True):
+    def seed(cells,manual=False,private=False,missing=False,glass=True,baikal=False):
         tree=ET.fromstring(original)
         values={"desktop_layout":2,"grid_preset":5,"grid_cells":",".join(f"{k}={v}" for k,v in cells.items()),
             "clock_position":8,"center_clock":False,"center_weather":False,"vpn_placement":2 if "vpn" in cells else 0,
@@ -78,9 +78,11 @@ def verify_widgets(q):
             else:ET.SubElement(tree,"string",name=k).text=str(v)
         launch_tree=ET.fromstring(original_launcher)
         for item in list(launch_tree):
-            if item.get("name") in ("glass","clock"):launch_tree.remove(item)
+            if item.get("name") in ("glass","clock") or (baikal and item.get("name") in ("wall","baikal","local","phoneWall")):launch_tree.remove(item)
         ET.SubElement(launch_tree,"boolean",name="glass",value=str(glass).lower())
         ET.SubElement(launch_tree,"boolean",name="clock",value="true")
+        if baikal:
+            for flag,value in (("wall","true"),("baikal","true"),("local","false"),("phoneWall","false")):ET.SubElement(launch_tree,"boolean",name=flag,value=value)
         write(ET.tostring(tree,encoding="utf-8",xml_declaration=True),ET.tostring(launch_tree,encoding="utf-8",xml_declaration=True))
 
     def card_crop(im,code):
@@ -137,12 +139,15 @@ def verify_widgets(q):
             "L-note":{"notes":16},
             "L-private":{"notes":16},
             "L-missing":{"weather":16},
+            "M-baikal":{"weather":8,"rates":10,"notes":12},
+            "M-baikal-no-glass":{"weather":8,"rates":10,"notes":12},
+            "L-baikal":{"weather":16,"rates":18},
             "L-legacy":{"weather":16,"rates":18},
         }
         dates=[d[8:10]+"."+d[5:7] for d in days]
         for name,cells in layouts.items():
-            seed(cells,manual=name=="L-legacy",private=name=="L-private",missing=name=="L-missing",glass=name!="M-no-glass")
-            tier="M" if name=="M-no-glass" else name
+            seed(cells,manual=name=="L-legacy",private=name=="L-private",missing=name=="L-missing",glass="no-glass" not in name,baikal="baikal" in name)
+            tier="M" if name.startswith("M-") and name!="M-extra" else "L" if name=="L-baikal" else name
             for w,h in ((1280,720),(1920,1080)):
                 shell("wm","size",f"{w}x{h}")
                 shell("wm","density","160" if w==1280 else "240")
@@ -169,7 +174,7 @@ def verify_widgets(q):
                         rain=glyph_pixels(body,(131,213,255))
                         req(warm>=5 and rain>=5,"Actual mixed hourly weather glyphs absent: "+tag+" "+str((warm,rain)))
                         visual[tag]={"sun_pixels":warm,"rain_pixels":rain}
-                    elif name=="L":
+                    elif tier=="L":
                         # Restrict to the actual range-bar column and count
                         # distinct rows with the dedicated semantic range ink.
                         track=weather_crop.crop((int(ww*.44),int(hh*.17),int(ww*.83),int(hh*.93)))
@@ -185,6 +190,11 @@ def verify_widgets(q):
                             hour=observed_glyph_height(body,tag+"-hour",lambda t:re.sub(r"[^0-9:]","",t) in ("04:00","08:00","12:00","16:00"))
                             req(hour>=pixel_unit*.105,"Actual hourly numerals too small: "+tag+" "+str(hour))
                             visual[tag]["hourly_label_actual_px"]=hour
+                    # Source condition must be visible; separate line OCR
+                    # avoids headline/time/pictogram segmentation.
+                    footer=weather_crop.crop((0,int(hh*.77),int(ww*(.31 if tier=="M" else 1)),hh))
+                    weather_footer=ocr(footer.resize((footer.width*4,footer.height*4)),tag+"-weather-condition",lang="rus",psm="7").lower()
+                    req("ясно" in weather_footer or "ясно" in weather_text,"Actual current weather condition absent: "+tag+" "+weather_footer+" "+weather_text)
                     if name in ("S","L-legacy","L-missing"):
                         req("17" in weather_text and "почасов" not in weather_text and "недел" not in weather_text,
                             "Current weather not visible/incorrect forecast: "+tag+" "+weather_text)
@@ -192,7 +202,7 @@ def verify_widgets(q):
                         normalized=re.sub(r"\s*[:.]\s*",":",weather_text)
                         req("17" in weather_text and "почасов" in weather_text and sum(i in normalized for i in ("04:00","08:00","12:00","16:00"))>=2,
                             "Hourly data missing: "+tag+" "+weather_text)
-                    elif name=="L":
+                    elif tier=="L":
                         normalized=re.sub(r"\s*[.,/]\s*",".",weather_text)
                         req("17" in weather_text and "недел" in weather_text and sum(d in normalized for d in dates)>=3,
                             "Several real forecast days missing: "+tag+" "+weather_text)
@@ -203,7 +213,7 @@ def verify_widgets(q):
                     # the legacy small/large selection itself remains explicit.
                     if name=="S":req("USD" in quoted and len(quoted)==1 and re.search(r"81[., ]*90",rate_text),"Compact quote not isolated: "+tag+" "+rate_text)
                     elif tier=="M":req("USD" in quoted and "EUR" in quoted and "BTC" not in quoted,"Medium rates list missing: "+tag+" "+rate_text)
-                    elif name=="L":req(len(quoted)>=6,"Expanded rates missing: "+tag+" "+rate_text)
+                    elif tier=="L":req(len(quoted)>=6,"Expanded rates missing: "+tag+" "+rate_text)
                     elif name=="L-legacy":
                         req(set(quoted)=={"USD","EUR","CNY"} and "ещё" in rate_text.replace("еще","ещё"),
                             "Legacy compact must show exactly three complete quotes and more hint: "+tag+" "+rate_text)
@@ -212,7 +222,7 @@ def verify_widgets(q):
                     if name=="L-private":req(not any(t in txt for t in ("firstmark","secondmark","thirdmark")),"Private note leaked")
                     elif name=="L-note":req(all(t in txt for t in ("firstmark","secondmark","thirdmark")),"Large note missing real lines: "+tag+" "+txt)
                     elif tier=="M":req("firstmark" in txt and "secondmark" in txt and "thirdmark" not in txt,"Medium note not condensed: "+tag+" "+txt)
-                    else:req("firstmark" in txt and "thirdmark" not in txt,"Compact note not condensed: "+tag+" "+txt)
+                    else:req("firstmark" in txt and "secondmark" not in txt and "thirdmark" not in txt,"Compact note not condensed: "+tag+" "+txt)
                 if "calendar" in row:
                     crop=card_crop(im,cells["calendar"])
                     text=row["calendar"]
@@ -223,24 +233,44 @@ def verify_widgets(q):
                     # left-side or full S tile, not a fixture preference alone.
                     cw,ch=crop.size
                     lead=crop.crop((0,0,int(cw*(.38 if name!="S-extra" else 1)),ch))
-                    lead_text=words(lead,tag+"-date-summary")+" "+words(lead.crop((0,int(lead.height*.70),lead.width,lead.height)),tag+"-month-isolated")
-                    req(re.search(r"\b"+re.escape(current_day)+r"\b",lead_text) and month in lead_text,
-                        "Current local date or month not visible: "+tag+" "+lead_text)
+                    lead_text=words(lead,tag+"-date-summary")
+                    # A single numeral on a distinct line was missegmented
+                    # as an English word by mixed-language block OCR on the
+                    # real M tile. Read the actual hero pixels independently.
+                    hero_crop=lead.crop((0,int(lead.height*.23),min(lead.width,round(min(w/16,h/9)*(1.60 if name=="L-extra" else .98))),int(lead.height*.70)))
+                    hero_file=out/(tag+"-calendar-day.png")
+                    hero_crop.resize((hero_crop.width*3,hero_crop.height*3)).convert("L").point(lambda v:0 if v>175 else 255).save(hero_file)
+                    hero=run("tesseract",hero_file,"stdout","-l","eng","--psm","7","-c","tessedit_char_whitelist=0123456789").decode("utf8","replace").strip()
+                    if name=="M-extra":
+                        month_crop=lead.crop((int(lead.width*.47),0,lead.width,int(lead.height*.30)))
+                    else:
+                        month_crop=lead.crop((0,int(lead.height*.68),lead.width,lead.height))
+                    month_text=ocr(month_crop.resize((month_crop.width*4,month_crop.height*4)),tag+"-month-isolated",lang="rus",psm="7").lower()
+                    day_px=observed_glyph_height(hero_crop,tag+"-day",lambda t:re.sub(r"[^0-9]","",t)==current_day)
+                    # A measured matching TSV word is an independent exact
+                    # digit recognition on the same isolated hero pixels.
+                    req((hero==current_day or day_px>0) and (month in month_text or month in lead_text),
+                        "Current local date or month not visible: "+tag+" digit="+hero+" month="+month_text+" summary="+lead_text)
+                    req(day_px>=min(w/16,h/9)*.23,"Current calendar date glyph too small: "+tag+" "+str(day_px))
+                    visual[tag]={"calendar_day":current_day,"calendar_day_whitelist_ocr":hero,"calendar_day_actual_px":day_px}
                     if name!="S-extra":
                         grid=crop.crop((int(cw*.40),0,cw,ch))
                         grid_text=words(grid,tag+"-month-grid")
                         seen=set(re.findall(r"\b(?:[1-9]|[12][0-9]|3[01])\b",grid_text))
                         today_circle=glyph_pixels(grid,(201,78,88),tolerance=18)
                         req(len(seen)>=8 and today_circle>=15,"Month grid or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
-                        visual[tag]={"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle}
+                        visual[tag].update({"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle})
                 for app in ("vpn","spotify","youtube"):
                     if app in row:req(app in row[app],"Real service identity missing: "+tag+" "+app+" "+row[app])
                 if "news" in row:
                     txt=row["news"].replace(" ","")
                     req("primaryheadline" in txt,"Actual headline not visible: "+tag+" "+txt)
                     if name=="L-extra":req("secondheadline" in txt or "thirdheadline" in txt,"Actual expanded news not visible: "+tag+" "+txt)
-                if name=="M-no-glass":
+                if "no-glass" in name:
                     req(q["read_prefs"](q["LAUNCHER"]).get("glass")=="false","Glass-off fixture did not reach real launcher")
+                if "baikal" in name:
+                    flags=q["read_prefs"](q["LAUNCHER"])
+                    req(flags.get("baikal")=="true" and flags.get("wall")=="true","Authorized bundled wallpaper was not selected")
                 results[tag]=row
         p=q["read_prefs"](q["DASH"])
         req(p.get("weather_format")=="0" and p.get("rates_format")=="0","Legacy formats changed on restart")
