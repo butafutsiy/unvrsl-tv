@@ -73,19 +73,7 @@ jobs:
           export QA_EXACT_SHA=0a6eb9c28503688347d9a0ce6849cc225083930d4fe06fd90e5ba07df9b381e8
           apksigner="$(find "$ANDROID_HOME/build-tools" -path '*/apksigner'|sort -V|tail -1)"
           "$apksigner" verify --print-certs candidate/output/Universal-TV.apk | tee native-evidence/signer.txt
-          grep -E '^(Signer #1|V3\.0 Signer):? certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
-          case "$SCENARIO" in
-            release-desktop) python3 qa/qa-code38-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
-            widgets) python3 qa/qa-code38-exact-focused.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
-          esac
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Universal-TV-code38-${{ matrix.scenario }}-${{ matrix.graphics }}
-          path: native-evidence/
-          retention-days: 7
-
- native-evidence/signer.txt
+          grep -E '^(Signer #1|V3[.]0 Signer):? certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff$' native-evidence/signer.txt
           case "$SCENARIO" in
             release-desktop) python3 qa/qa-code38-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
             widgets) python3 qa/qa-code38-exact-focused.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
