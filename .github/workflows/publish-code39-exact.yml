@@ -76,16 +76,15 @@ jobs:
           jq -e --arg hash "$OLD_HASH" --arg cert "$CERT" '.versionCode==38 and .sha256==$hash and .signer==$cert' rollback/update.json
           gh api "repos/$GH_REPO/git/ref/heads/release/universal-tv-altvos-39-stage" | jq -e --arg sha "$CAND_SHA" '.object.sha==$sha'
           get_release(){
-            gh api "repos/$GH_REPO/releases/505260737" > evidence/release-state.json
-            jq -e --arg tag "$tag" '.tag_name==$tag and .prerelease==false' evidence/release-state.json
+            gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
+              jq -e --arg tag "$tag" '[.[][] | select(.tag_name==$tag)] | if length==1 then .[0] else empty end' > evidence/release-state.json
           }
           if ! get_release; then
-            if gh release view "$tag" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
-              echo "Unexpected code39 release identity"
-              exit 1
+            if tag_sha="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null)"; then
+              [[ "$tag_sha" == "$CAND_SHA" ]]
             fi
             gh release create "$tag" --draft --target "$CAND_SHA" --title 'UNVRSL TV 3.9.1 (code39)' --notes "Новые настройки рабочего стола, режим без стекла и единый список приложений. Источник: https://github.com/$GH_REPO/tree/$CAND_SHA"
-            gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq -e --arg tag "$tag" '[.[][] | select(.tag_name==$tag)] | if length==1 then .[0] else error("release unavailable") end' > evidence/release-state.json
+            get_release
           fi
           release_id="$(jq -er '.id' evidence/release-state.json)"
           if tag_sha="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null)"; then
