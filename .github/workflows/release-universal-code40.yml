@@ -1,0 +1,416 @@
+name: UNVRSL TV 3.9.2 signed build, native QA and OTA
+on:
+  push:
+    branches: [release/universal-tv-altvos-40-stage]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: unvrsl-tv-code40-ota-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source_tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Upstream Java/Rust tests
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/UpdatePolicy.java scripts/UpdatePolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.UpdatePolicyTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/WallpaperPolicy.java scripts/WallpaperPolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.WallpaperPolicyTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SetupFlow.java scripts/SetupFlowTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.SetupFlowTest
+          android_jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [[ ! -r "$android_jar" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+            "$sdkmanager" 'platforms;android-35' >/dev/null
+          fi
+          javac -encoding UTF-8 -cp "$android_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/SpotifyPolicy.java scripts/SpotifyPolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.SpotifyPolicyTest
+          # These policies refer to one another; compile the complete group before running tests.
+          json_jar="$RUNNER_TEMP/json-20240303.jar"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$json_jar"
+          echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json_jar" | sha256sum --strict -c -
+          javac -encoding UTF-8 -cp "$json_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/{DashboardPolicy,DashboardContent,DashboardProviderData,DashboardGrid,MotionPolicy,PreviewValues}.java scripts/{DashboardPolicy,DashboardContent,DashboardProviderData,DashboardGrid,MotionPolicy,PreviewValues}Test.java
+          for name in DashboardPolicy DashboardContent DashboardProviderData DashboardGrid MotionPolicy PreviewValues; do
+            java -ea -cp "$RUNNER_TEMP/classes:$json_jar" "com.altvos.${name}Test"
+          done
+          # Publisher RSS parser and native UI material/icon contract.
+          kxml_jar="$RUNNER_TEMP/kxml2.jar"
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.jar -o "$kxml_jar"
+          echo "f264dd9f79a1fde10ce5ecc53221eff24be4c9331c830b7d52f2f08a7b633de2  $kxml_jar" | sha256sum --strict -c -
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes:$json_jar:$kxml_jar" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DashboardNewsData.java scripts/DashboardNewsDataTest.java
+          java -ea -cp "$RUNNER_TEMP/classes:$json_jar:$kxml_jar" com.altvos.DashboardNewsDataTest
+          python3 scripts/NewsVisualContractTest.py
+          python3 scripts/GlassMaterialContractTest.py
+          python3 scripts/LayoutCopyContractTest.py
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneProtocol.java app/src/main/java/io/nayuki/qrcodegen/*.java scripts/PhoneProtocolTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneProtocolTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/PhoneCataloguePolicy.java scripts/PhoneCataloguePolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.PhoneCataloguePolicyTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/VpnTilePolicy.java scripts/VpnTilePolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.VpnTilePolicyTest
+          python3 scripts/VpnStatusContractTest.py
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/BannerFit.java scripts/BannerFitTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.BannerFitTest
+          python3 -m py_compile qa/qa-code39-native.py qa/qa_code38_apps.py qa/qa-code38-release-desktop.py
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/MediaWindow.java scripts/MediaWindowTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.MediaWindowTest
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/CataloguePersistence.java scripts/CataloguePersistenceTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.CataloguePersistenceTest
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/DesktopLayoutPolicy.java scripts/DesktopLayoutPolicyTest.java
+          java -ea -cp "$RUNNER_TEMP/classes" com.altvos.DesktopLayoutPolicyTest
+          node --check app/src/main/assets/phone/app.js
+          node scripts/PhoneGridTest.js
+          rustup toolchain install stable --profile minimal
+          cargo +stable test --locked
+  build_candidate:
+    needs: source_tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Android and Rust toolchains
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo fetch --locked
+          mkdir -p evidence
+          printf 'source=%s\n' "$(git rev-parse HEAD)" > evidence/build-source.txt
+          sha256sum Cargo.lock >> evidence/build-source.txt
+          rustc --version --verbose >> evidence/build-source.txt
+          cargo --version >> evidence/build-source.txt
+          cargo ndk --version >> evidence/build-source.txt
+          gradle --version >> evidence/build-source.txt
+      - name: Compile exact source into universal and per-ABI unsigned APKs
+        run: |
+          set -euo pipefail
+          free -h
+          gradle --no-daemon --stacktrace --max-workers=2 -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8' -PallApks=true :app:assembleRelease
+          mkdir unsigned inspect
+          for apk in app/build/outputs/apk/release/altvOS-*-3.9.2-release-unsigned.apk; do
+            b="$(basename "$apk")"
+            cp "$apk" "unsigned/$b"
+            cp "$apk" "inspect/${b/-unsigned/}"
+          done
+          python3 scripts/check_apks.py inspect --release | tee evidence/native-architectures.txt
+          sha256sum unsigned/*.apk > evidence/unsigned-SHA256SUMS.txt
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Universal-TV-unsigned-code40
+          path: |
+            unsigned/
+            evidence/
+          if-no-files-found: error
+          retention-days: 7
+
+  # No repository checkout, cargo, Gradle, or project scripts in this key-bearing job.
+  signed_candidate:
+    needs: [build_candidate, source_tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Universal-TV-unsigned-code40
+          path: input
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Prepare official Android tools
+        run: sdkmanager 'build-tools;35.0.0'
+      - name: Verify unsigned APK identity and architectures
+        run: |
+          set -euo pipefail
+          cd input
+          grep -Fx "source=$GITHUB_SHA" evidence/build-source.txt
+          sha256sum --strict -c evidence/unsigned-SHA256SUMS.txt
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          expected={"arm64-v8a":(2,183),"armeabi-v7a":(1,40),"x86":(1,3),"x86_64":(2,62)}
+          entries={abi:{abi} for abi in expected}
+          entries["universal"]=set(expected)
+          found=set(Path("unsigned").glob("*.apk"))
+          assert found=={Path(f"unsigned/altvOS-{name}-3.9.2-release-unsigned.apk") for name in entries},found
+          for name,abis in entries.items():
+            f=Path(f"unsigned/altvOS-{name}-3.9.2-release-unsigned.apk")
+            with ZipFile(f) as z:
+              libabis={p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}
+              assert libabis==abis,(name,libabis)
+              for abi in abis:
+                with z.open(f"lib/{abi}/libaltvos.so") as lib: h=lib.read(20)
+                c,m=expected[abi]
+                assert h[:4]==b"\x7fELF" and h[4:6]==bytes((c,1)) and int.from_bytes(h[18:20],"little")==m,abi
+          PY
+          for apk in unsigned/*.apk; do
+            "$bt/aapt" dump badging "$apk" > /tmp/altvos-badging.txt
+            grep -F "package: name='com.unvrsl.tv.universal' versionCode='40' versionName='3.9.2'" /tmp/altvos-badging.txt
+            grep -Fx "sdkVersion:'26'" /tmp/altvos-badging.txt
+          done
+      - name: Sign exact checked APKs using permanent UNVRSL key
+        env:
+          KS_B64: ${{ secrets.UNVRSL_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.UNVRSL_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UNVRSL_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UNVRSL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ -n "$KS_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/unvrsl-sign.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KS_B64" | base64 --decode > "$key"
+          unset KS_B64
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p output evidence architecture-apks
+          for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
+            input="input/unsigned/altvOS-$abi-3.9.2-release-unsigned.apk"
+            out="architecture-apks/UNVRSL-TV-$abi.apk"
+            [[ "$abi" != universal ]] || out="output/Universal-TV.apk"
+            "$bt/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$input"
+            "$bt/apksigner" verify --verbose --print-certs "$out" > "evidence/signed-$abi.txt"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff' "evidence/signed-$abi.txt"
+            "$bt/aapt" dump badging "$out" > "evidence/badging-$abi.txt"
+            grep -F "package: name='com.unvrsl.tv.universal' versionCode='40' versionName='3.9.2'" "evidence/badging-$abi.txt"
+          done
+          (cd output && sha256sum Universal-TV.apk > SHA256SUMS.txt)
+          (cd architecture-apks && sha256sum *.apk > SHA256SUMS.txt)
+          cp input/evidence/* evidence/
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          p=Path("output/Universal-TV.apk")
+          v={"schema":1,"package":"com.unvrsl.tv.universal","signer":"6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff","versionCode":40,"versionName":"3.9.2","size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"apkUrl":"https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-40/Universal-TV.apk","changelog":"UNVRSL TV 3.9.2 — плашки Dock убраны из списка всех приложений."}
+          assert 10*1024 <= v["size"] <= 160*1024*1024
+          Path("output/update.json").write_text(json.dumps(v,ensure_ascii=False,indent=2))
+          print(json.dumps(v,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Universal-TV-signed-code40
+          path: |
+            output/
+            evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Universal-TV-signed-code40-per-ABI
+          path: architecture-apks/
+          if-no-files-found: error
+          retention-days: 7
+
+  native_stability:
+    needs: signed_candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: [normal, es2-request]
+        scenario: [release-desktop]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Universal-TV-signed-code40
+          path: candidate
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native stability, actual control glass and signed upgrade
+        env:
+          GRAPHICS: ${{ matrix.graphics }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          grep -Fx "source=$GITHUB_SHA" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_EXACT_SHA="$(awk '{print $1}' candidate/output/SHA256SUMS.txt)"
+          export QA_BASE32="$RUNNER_TEMP/base38.apk"
+          export QA_BASE_HASH=9a5165547a1f5cbf3f2a4a3177f9ccfc1b7bcc5961e786c1e71471556607014f QA_TARGET_CODE=40
+          curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-39/Universal-TV.apk -o "$QA_BASE32"
+          echo "9a5165547a1f5cbf3f2a4a3177f9ccfc1b7bcc5961e786c1e71471556607014f  $QA_BASE32" | sha256sum -c -
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >/dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/code40-qa-avd"
+          mkdir -p "$ANDROID_AVD_HOME/qa.avd" native-evidence; sudo chmod 666 /dev/kvm
+          printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          printf '%s\n' 'AvdId=qa' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=2048' 'hw.dPad=yes' 'hw.keyboard=yes' 'hw.lcd.width=1280' 'hw.lcd.height=720' 'hw.lcd.density=160' 'hw.gpu.enabled=yes' 'hw.gpu.mode=swiftshader_indirect' 'disk.dataPartition.size=4096M' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' > "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5574
+          gpu=swiftshader_indirect
+          args=()
+          if [[ "$GRAPHICS" == es2-request ]]; then args+=(-feature -GLESDynamicVersion); fi
+          "$ANDROID_HOME/emulator/emulator" -avd qa -port 5574 -no-window -no-snapshot -no-boot-anim -no-audio -gpu "$gpu" -skin 1280x720 "${args[@]}" > native-evidence/emulator.log 2>&1 &
+          emu=$!; trap 'kill "$emu" || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emu" || { tail -30 native-evidence/emulator.log; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          python3 qa/qa-code39-native.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Universal-TV-code40-${{ matrix.scenario }}-${{ matrix.graphics }}
+          path: native-evidence/
+          retention-days: 7
+
+
+  publish_ota:
+    if: github.ref == 'refs/heads/release/universal-tv-altvos-40-stage'
+    needs: [source_tests, build_candidate, signed_candidate, native_stability]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: universal-tv-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+      OLD_HASH: 9a5165547a1f5cbf3f2a4a3177f9ccfc1b7bcc5961e786c1e71471556607014f
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Universal-TV-signed-code40
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Universal-TV-code40-release-desktop-*
+          path: native
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;35.0.0
+      - name: Verify the signed APK and native QA evidence
+        run: |
+          set -euo pipefail
+          grep -Fx "source=$GITHUB_SHA" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          hash="$(sha256sum candidate/output/Universal-TV.apk | cut -d' ' -f1)"
+          size="$(stat -c %s candidate/output/Universal-TV.apk)"
+          apk=candidate/output/Universal-TV.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | grep -Fx "Signer #1 certificate SHA-256 digest: $CERT"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='40' versionName='3.9.2'" badging.txt
+          grep -Fx "sdkVersion:'26'" badging.txt
+          jq -e --arg hash "$hash" --argjson size "$size" --arg cert "$CERT" --arg url "https://github.com/$GH_REPO/releases/download/universal-tv-code-40/Universal-TV.apk" '
+            .schema==1 and .package=="com.unvrsl.tv.universal" and .signer==$cert and .versionCode==40 and .versionName=="3.9.2" and .size==$size and .sha256==$hash and .apkUrl==$url
+          ' candidate/output/update.json
+          for mode in normal es2-request; do
+            jq -e --arg hash "$hash" '
+              .apk==$hash and .home=="com.unvrsl.tv.universal/com.techgenius.tvoslauncher.MainActivity" and
+              .pss_kib["1280x720"]>0 and .pss_kib["1920x1080"]>0
+            ' "native/Universal-TV-code40-release-desktop-$mode/evidence.json"
+          done
+      - name: Publish the verified APK and switch OTA v2
+        run: |
+          set -euo pipefail
+          tag=universal-tv-code-40
+          channel=universal-tv-ota-v2
+          download="https://github.com/$GH_REPO/releases/download"
+          fetch(){ curl --retry 4 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$1" -o "$2"; }
+          mkdir -p evidence rollback
+          fetch "$download/universal-tv-ota/update.json" evidence/legacy-before.json
+          fetch "$download/$channel/update.json" rollback/update.json
+          jq -e --arg hash "$OLD_HASH" --arg cert "$CERT" '.versionCode==39 and .sha256==$hash and .signer==$cert' rollback/update.json
+          gh api "repos/$GH_REPO/git/ref/heads/release/universal-tv-altvos-40-stage" | jq -e --arg sha "$GITHUB_SHA" '.object.sha==$sha'
+          title='UNVRSL TV 3.9.2 (code40)'
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" > evidence/tag.json; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > evidence/tag.json
+          fi
+          jq -e --arg sha "$GITHUB_SHA" '.object.type=="commit" and .object.sha==$sha' evidence/tag.json
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > evidence/releases.json
+          jq -e --arg tag "$tag" --arg title "$title" --arg sha "$GITHUB_SHA" '
+            [.[][] | select(.tag_name==$tag or (.draft and .name==$title and .target_commitish==$sha))]
+            | if length>1 then error("multiple matching releases") else . end
+          ' evidence/releases.json > evidence/matching.json
+          if [[ "$(jq length evidence/matching.json)" == 0 ]]; then
+            gh api --method POST "repos/$GH_REPO/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
+              -f name="$title" -f body="Убраны плашки Dock с плиток в списке всех приложений. Установка поверх 3.9.1 проверена в Normal и GLES2. Исходный код GPL-3.0: https://github.com/$GH_REPO/tree/$GITHUB_SHA" \
+              -F draft=true -F prerelease=false > evidence/release-state.json
+          else
+            jq '.[0]' evidence/matching.json > evidence/release-state.json
+          fi
+          release_id="$(jq -er '.id' evidence/release-state.json)"
+          for asset in Universal-TV.apk update.json SHA256SUMS.txt; do
+            file="candidate/output/$asset"
+            hash="$(sha256sum "$file" | cut -d' ' -f1)"
+            size="$(stat -c %s "$file")"
+            if ! jq -e --arg name "$asset" 'any(.assets[]; .name==$name)' evidence/release-state.json; then
+              curl --fail --silent --show-error --proto '=https' \
+                -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+                --data-binary "@$file" "https://uploads.github.com/repos/$GH_REPO/releases/$release_id/assets?name=$asset" > evidence/upload.json
+              gh api "repos/$GH_REPO/releases/$release_id" > evidence/release-state.json
+            fi
+            jq -e --arg name "$asset" --arg digest "sha256:$hash" --argjson size "$size" '
+              any(.assets[]; .name==$name and .state=="uploaded" and .digest==$digest and .size==$size)
+            ' evidence/release-state.json
+          done
+          if jq -e '.draft==true' evidence/release-state.json; then
+            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -f tag_name="$tag" \
+              -f target_commitish="$GITHUB_SHA" -f make_latest=false -F draft=false > evidence/publish-response.json
+          fi
+          gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg tag "$tag" '.draft==false and .tag_name==$tag'
+          fetch "$download/$tag/Universal-TV.apk" evidence/public.apk
+          cmp candidate/output/Universal-TV.apk evidence/public.apk
+          fetch "$download/$tag/update.json" evidence/release.json
+          cmp candidate/output/update.json evidence/release.json
+          fetch "$download/$channel/update.json" evidence/pre-promotion.json
+          cmp rollback/update.json evidence/pre-promotion.json
+          if ! gh release upload "$channel" candidate/output/update.json --clobber; then
+            if ! fetch "$download/$channel/update.json" evidence/failed-channel.json; then
+              gh release upload "$channel" rollback/update.json --clobber
+            fi
+            exit 1
+          fi
+          for attempt in {1..30}; do
+            if fetch "$download/$channel/update.json?verify=$GITHUB_RUN_ID-$attempt" evidence/ota-public.json &&
+               cmp -s candidate/output/update.json evidence/ota-public.json; then
+              fetch "$download/universal-tv-ota/update.json" evidence/legacy-after.json
+              cmp evidence/legacy-before.json evidence/legacy-after.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Public OTA readback did not match the signed build."
+          exit 1
