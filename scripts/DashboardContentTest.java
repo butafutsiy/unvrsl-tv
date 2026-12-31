@@ -19,6 +19,9 @@ public final class DashboardContentTest {
         check(DashboardContent.sparkline(new double[]{Double.NaN,100,Double.NaN,120,Double.NaN,Double.NaN,110}).equals("·▁·█··▅"),"missing days retained");
         check(DashboardContent.sparkline(new double[]{Double.NaN,1,Double.NaN}).equals("Мало данных"),"one observation not graph");
         check(DashboardContent.sparkline(new double[]{10,10}).equals("▄▄"),"flat graph actual observations");
+        check(DashboardContent.ratePlot(new double[]{10,12,Double.NaN,11,14}).equals("M5 54 L62 30 M177 42 L235 6 "),"line breaks at missing dates");
+        check(DashboardContent.ratePlot(new double[]{10,Double.NaN,12}).isEmpty(),"no invented connection");
+        check(DashboardContent.ratePlot(new double[]{10,10}).equals("M5 30 L235 30 "),"flat line stays centered");
         check(DashboardContent.date("25.12.2026").equals("2026-12-25"),"CBR date normalization");
         check(DashboardContent.date("2026-12-25T01:00:00+03:00").equals("2026-12-25"),"source local date retained");
         check(DashboardContent.date("garbage").isEmpty(),"no fake date");

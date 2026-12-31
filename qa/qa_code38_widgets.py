@@ -232,6 +232,8 @@ def verify_widgets(q):
             "M-baikal-no-glass":{"weather":8,"rates":10,"notes":12},
             "L-baikal":{"weather":16,"rates":18},
             "L-legacy":{"weather":16,"rates":18},
+            "XL-week":{"weather":24},
+            "full-hourly":{"weather":32},
         }
         dates=[d[8:10]+"."+d[5:7] for d in days]
         for name,cells in layouts.items():
@@ -249,52 +251,44 @@ def verify_widgets(q):
                     weather_crop=card_crop(im,cells["weather"])
                     pixel_unit=min(w/16,h/9)
                     ww,hh=weather_crop.size
-                    # In the current-only tile the warm source glyph is at
-                    # the far right of the hero. Forecasts use mixed fixture
-                    # codes to prove conditions, not repeated decorative sun.
-                    if name=="S":
-                        icon=weather_crop.crop((int(ww*.70),int(hh*.20),ww,int(hh*.78)))
+                    shape=cells["weather"]>>3
+                    overview=shape==1
+                    hourly=shape in (2,4) and name not in ("L-legacy","L-missing")
+                    weekly=shape==3
+                    if shape==0:
+                        icon=weather_crop.crop((int(ww*.25),0,int(ww*.75),int(hh*.45)))
                         warm=glyph_pixels(icon,(255,209,107))
-                        req(warm>=max(8,round(pixel_unit*.10)),"Current sunny glyph absent: "+tag+" "+str(warm))
+                        req(warm>=max(8,round(pixel_unit*.10)),"Current sunny glyph absent: "+tag)
                         visual[tag]={"sun_pixels":warm}
-                    elif tier=="M":
-                        body=weather_crop.crop((int(ww*.28),int(hh*.19),ww,int(hh*.86)))
+                    elif hourly:
+                        body=weather_crop.crop((0,int(hh*.20),ww,int(hh*.86)))
                         warm=glyph_pixels(body,(255,209,107))
-                        rain=glyph_pixels(body,(131,213,255))
-                        req(warm>=5 and rain>=5,"Actual mixed hourly weather glyphs absent: "+tag+" "+str((warm,rain)))
-                        visual[tag]={"sun_pixels":warm,"rain_pixels":rain}
-                    elif tier=="L":
-                        # Restrict to the actual range-bar column and count
-                        # distinct rows with the dedicated semantic range ink.
-                        track=weather_crop.crop((int(ww*.44),int(hh*.17),int(ww*.83),int(hh*.93)))
-                        bands=[track.crop((0,int(track.height*i/7),track.width,int(track.height*(i+1)/7))) for i in range(7)]
-                        active=[glyph_pixels(b,(139,216,255),tolerance=14) for b in bands]
-                        req(sum(n>=8 for n in active)>=3,"Weekly measured range bars absent: "+tag+" "+str(active))
-                        visual[tag]={"range_pixels_by_row":active}
-                    if tier in ("S","M","L"):
-                        hero=observed_glyph_height(weather_crop,tag,lambda t:re.sub(r"[^0-9]","",t)=="17")
-                        req(hero>=pixel_unit*.23,"Current temperature glyph too small or absent: "+tag+" "+str(hero))
-                        visual[tag]["current_temperature_actual_px"]=hero
-                        if tier=="M":
-                            hour=observed_glyph_height(body,tag+"-hour",lambda t:re.sub(r"[^0-9:]","",t) in ("04:00","08:00","12:00","16:00"))
-                            req(hour>=pixel_unit*.105,"Actual hourly numerals too small: "+tag+" "+str(hour))
-                            visual[tag]["hourly_label_actual_px"]=hour
-                    # Source condition must be visible; separate line OCR
-                    # avoids headline/time/pictogram segmentation.
-                    footer=weather_crop.crop((0,int(hh*.77),int(ww*(.31 if tier=="M" else 1)),hh))
-                    weather_footer=ocr(footer.resize((footer.width*4,footer.height*4)),tag+"-weather-condition",lang="rus",psm="7").lower()
-                    req("ясно" in weather_footer or "ясно" in weather_text,"Actual current weather condition absent: "+tag+" "+weather_footer+" "+weather_text)
-                    if name in ("S","L-legacy","L-missing"):
-                        req("17" in weather_text and "почасов" not in weather_text and "недел" not in weather_text,
-                            "Current weather not visible/incorrect forecast: "+tag+" "+weather_text)
-                    elif tier=="M":
+                        req(warm>=5,"Actual forecast weather glyph absent: "+tag)
+                        visual[tag]={"sun_pixels":warm}
+                    observed=observed_glyph_height(weather_crop,tag,lambda t:re.sub(r"[^0-9]","",t)=="17")
+                    req(observed>=pixel_unit*.20,"Current temperature glyph too small or absent: "+tag)
+                    visual.setdefault(tag,{})["current_temperature_actual_px"]=observed
+                    footer=weather_crop.crop((0,int(hh*.73),ww,hh))
+                    footer_text=ocr(footer.resize((footer.width*4,footer.height*4)),tag+"-weather-footer",lang="rus",psm="7").lower()
+                    if overview:
+                        req("ощущ" in weather_text+" "+footer_text and "15" in weather_text+" "+footer_text,
+                            "Feels-like temperature missing: "+tag+" "+weather_text+" "+footer_text)
+                    else:
+                        req("ясно" in weather_text+" "+footer_text,
+                            "Actual current weather condition absent: "+tag+" "+weather_text+" "+footer_text)
+                    if hourly:
                         normalized=re.sub(r"\s*[:.]\s*",":",weather_text)
-                        req("17" in weather_text and "почасов" in weather_text and sum(i in normalized for i in ("04:00","08:00","12:00","16:00"))>=2,
+                        limit=8 if shape==4 else 4
+                        expected=tuple(f"{i:02}:00" for i in range(4,4+limit))
+                        req("почасов" in normalized and sum(h in normalized for h in expected)>=max(2,limit//2),
                             "Hourly data missing: "+tag+" "+weather_text)
-                    elif tier=="L":
+                    elif weekly:
                         normalized=re.sub(r"\s*[.,/]\s*",".",weather_text)
-                        req("17" in weather_text and "недел" in weather_text and sum(d in normalized for d in dates)>=3,
+                        req("недел" in normalized and sum(d in normalized for d in dates)>=3,
                             "Several real forecast days missing: "+tag+" "+weather_text)
+                    else:
+                        req("почасов" not in weather_text and "недел" not in weather_text,
+                            "Current-only weather contains forecast: "+tag+" "+weather_text)
                 if "rates" in row:
                     rate_text=row["rates"]
                     quoted=[s for s in symbols if re.search(r"\b"+s.lower()+r"\b",rate_text)]

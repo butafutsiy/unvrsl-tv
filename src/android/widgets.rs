@@ -136,14 +136,21 @@ impl Android {
                 let hourly_timeline=forecast_model(string_field(env,&c,"hourlyTimeline")?,prior.as_ref().map(|r|r.hourly_timeline.clone()),8);
                 let adaptive_weekly=forecast_model(string_field(env,&c,"adaptiveWeekly")?,prior.as_ref().map(|r|r.adaptive_weekly.clone()),7);
                 let adaptive_rates=quote_model(string_field(env,&c,"adaptiveRates")?,prior.as_ref().map(|r|r.adaptive_rates.clone()));
+                let week=string_field(env,&c,"calendarWeek")?;
+                let calendar_week=reused_model(
+                    week.split(',').filter(|day|!day.is_empty()).take(7).map(slint::SharedString::from).collect(),
+                    prior.as_ref().map(|r|r.calendar_week.clone()),
+                );
                 let provider_key=env.get_field(&c,"providerKey","I")?.i()?;
                 let provider_art=if provider_key==0 {Image::default()}
                     else if let Some(old)=previous.row_data(i as usize).filter(|r| r.provider_key==provider_key) {old.provider_art}
                     else {media_image(env,&c,"providerArt")?};
                 Ok(DashboardCard {
                     provider_key,provider_art,
-                    adaptive_hourly,hourly_timeline,adaptive_weekly,adaptive_rates,
+                    adaptive_hourly,hourly_timeline,adaptive_weekly,adaptive_rates,calendar_week,
                     rate_trend:string_field(env,&c,"rateTrend")?.into(),
+                    weather_place:string_field(env,&c,"weatherPlace")?.into(),
+                    weather_feels:string_field(env,&c,"weatherFeels")?.into(),
                     playback_fraction:env.get_field(&c,"playbackFraction","F")?.f()?,
                     next_track:string_field(env,&c,"nextTrack")?.into(),
                     id:id.into(),title:string_field(env,&c,"title")?.into(),

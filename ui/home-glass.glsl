@@ -20,13 +20,15 @@ vec4 homeGlass(vec2 uv, vec4 crop, float aspect, float role) {
     normal *= sign(.5-uv);
     float depth=d*h;
     float coverage=smoothstep(0.,.012,depth);
-    float bend=clamp(1.0-max(depth,0.)/.18,0.,1.);
+    float intensity=material.y>1.5 ? .70 : material.y>.5 ? 1.27 : 1.0;
+    float refraction=material.x<.5 ? .10 : material.x<1.5 ? .045 : material.x<2.5 ? .065 : .15;
+    float bend=clamp(1.0-max(depth,0.)/(.18*intensity),0.,1.);
     vec2 unit=crop.zw/vec2(aspect,1.)/h;
-    vec2 pos=crop.xy+uv*crop.zw+normal*unit*(.10*bend*bend);
+    vec2 pos=crop.xy+uv*crop.zw+normal*unit*(refraction*intensity*bend*bend);
     vec3 clear=HOME_SAMPLE(pos);
     // Material appearance is independent of panel height/position and content.
-    float soft=material.y>1.5 ? .85 : material.y>.5 ? 1.15 : 1.0;
-    float scatter=material.x<.5 ? .37 : material.x<1.5 ? .81 : material.x<2.5 ? .56 : .24;
+    float soft=material.y>1.5 ? .82 : material.y>.5 ? 1.14 : 1.0;
+    float scatter=material.x<.5 ? .40 : material.x<1.5 ? .88 : material.x<2.5 ? .58 : .19;
     vec2 delta=unit*(.105*soft);
     vec3 blurred=clear*.32+(HOME_SAMPLE(pos+vec2(delta.x,0.))+HOME_SAMPLE(pos-vec2(delta.x,0.))+
         HOME_SAMPLE(pos+vec2(0.,delta.y))+HOME_SAMPLE(pos-vec2(0.,delta.y)))*.17;
@@ -39,8 +41,9 @@ vec4 homeGlass(vec2 uv, vec4 crop, float aspect, float role) {
     // the focused app. No second white rim from a tint or focus layer.
     float facing=dot(normal,normalize(vec2(.20,.80)));
     float rim=(1.0-smoothstep(.008,.025,depth));
-    float spec=.15+.12*max(facing,0.);
-    glass+=bend*bend*(.028+.018*max(facing,0.));
-    glass=mix(glass,vec3(.92,.97,1.),rim*spec*(material.y>1.5?.78:material.y>.5?1.12:1.));
+    float sheen=material.x<.5 ? 1.0 : material.x<1.5 ? .58 : material.x<2.5 ? .76 : 1.28;
+    float spec=(.15+.12*max(facing,0.))*sheen*intensity;
+    glass+=bend*bend*(.028+.018*max(facing,0.))*sheen;
+    glass=mix(glass,vec3(.92,.97,1.),rim*spec);
     return vec4(clamp(glass,0.,1.),coverage);
 }

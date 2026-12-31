@@ -84,7 +84,7 @@ final class DashboardWidgets {
     // Java field names are JNI contract. No mutable user/provider object reaches Slint.
     static final class Card {
         final String id,title,value,detail,status,lines,compactLines;
-        String adaptiveHourly="",hourlyTimeline="",adaptiveWeekly="",adaptiveRates="",rateTrend="";
+        String adaptiveHourly="",hourlyTimeline="",adaptiveWeekly="",adaptiveRates="",rateTrend="",weatherPlace="",weatherFeels="",calendarWeek="";
         float playbackFraction=-1;
         String nextTrack="";
         int[] providerArt;
@@ -883,7 +883,8 @@ final class DashboardWidgets {
         int offset=local.withDayOfMonth(1).getDayOfWeek().getValue()-1;
         int weeks=DashboardPolicy.calendarWeeks(local);
         calendarCache=new Card("calendar",month.toUpperCase(ru),Integer.toString(local.getDayOfMonth()),
-            weekday,"",DashboardPolicy.calendarCells(local),weeks,(local.getDayOfMonth()+offset-1)/7,0);
+            weekday,"",DashboardPolicy.calendarCells(local),weeks,(local.getDayOfMonth()+offset-1)/7,local.getDayOfWeek().getValue()-1);
+        calendarCache.calendarWeek=DashboardPolicy.calendarWeek(local);
         calendarCacheDate=local;
         return calendarCache;
     }
@@ -902,6 +903,11 @@ final class DashboardWidgets {
                     int weatherFormat=contentChoice("weather_format",DashboardContent.WEATHER_FORMATS.length);
                     Card forecastCard=new Card(id,label(id)+(weather&&weatherFormat>0?" · "+d.optInt("temperature")+"°":""),weather?d.optInt("temperature")+"°":"—",weather?d.optString("place")+" · "+d.optString("condition"):city(),status(id,d,60*MINUTE),weatherLines(d,weatherFormat==DashboardContent.WEATHER_AUTO?0:weatherFormat),weatherFormat,0,0,0,
                         weather?DashboardPolicy.weatherMark(d.optString("condition")):0);
+                    if(weather){
+                        forecastCard.weatherPlace=DashboardPolicy.limit(d.optString("place"),64);
+                        double feels=d.optDouble("feels");
+                        if(Double.isFinite(feels))forecastCard.weatherFeels="Ощущается как "+DashboardContent.signTemp(feels);
+                    }
                     if(weather&&weatherFormat==DashboardContent.WEATHER_AUTO){
                         JSONArray hourly=d.optJSONArray("hourly");
                         forecastCard.adaptiveHourly=forecastCells(hourly,false,4,4);
@@ -923,7 +929,7 @@ final class DashboardWidgets {
                     Card ratesCard=new Card(id,label(id),value,selected.size()>2?ratePrice(d,selected.get(2)):"",rateStatus,rateLines(d,selected,ratesFormat==DashboardContent.RATES_AUTO?1:ratesFormat),ratesFormat,0,0);
                     if(ratesFormat==DashboardContent.RATES_AUTO){
                         ratesCard.adaptiveRates=rateLines(d,selected,1).replace('\n','|');
-                        ratesCard.rateTrend=DashboardContent.sparkline(weekValues(d,selected.get(0)));
+                        ratesCard.rateTrend=DashboardContent.ratePlot(weekValues(d,selected.get(0)));
                     }
                     rows.add(ratesCard);break;
                 case "spotify":

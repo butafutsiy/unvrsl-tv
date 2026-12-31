@@ -25,6 +25,12 @@ final class DashboardPolicy {
         }
         return String.join(",",cells);
     }
+    static String calendarWeek(java.time.LocalDate date) {
+        java.time.LocalDate monday=date.minusDays(date.getDayOfWeek().getValue()-1);
+        List<String> cells=new ArrayList<>(7);
+        for(int i=0;i<7;i++)cells.add(Integer.toString(monday.plusDays(i).getDayOfMonth()));
+        return String.join(",",cells);
+    }
     static int vpnPlacement(int raw) { return raw>=0 && raw<=2 ? raw : 0; }
     static int nextVpnPlacement(int raw,int direction) { return Math.floorMod(vpnPlacement(raw)+(direction<0?-1:1),3); }
     // All enabled separate-card slots, including the overflow beyond Home's

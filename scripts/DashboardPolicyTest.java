@@ -6,6 +6,7 @@ public final class DashboardPolicyTest {
         assert DashboardPolicy.move("notes,weather,rates,news", "weather", -1).equals("weather,notes,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube,worldclock");
         assert DashboardPolicy.move("notes,weather,rates,news", "notes", -1).equals("notes,weather,rates,news,vpn,spotify,media,calendar,youtube,lampa,vkvideo,rutube,worldclock");
         assert !DashboardPolicy.defaultEnabled("worldclock");
+        assert DashboardPolicy.calendarWeek(java.time.LocalDate.of(2026,12,31)).equals("28,29,30,31,1,2,3");
         assert DashboardPolicy.limit("A😀B", 2).equals("A😀");
         assert DashboardPolicy.stale(100_000, 0, 1000);
         assert DashboardPolicy.stale(100_000, 50_000, 1000);

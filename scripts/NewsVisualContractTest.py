@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 root=Path(__file__).resolve().parents[1]
 widgets=(root/"ui/widgets.slint").read_text()
-material=widgets.split("// A single native optical outline.",1)[1].split('if card.id=="calendar":',1)[0]
+material=widgets.split("// A single native optical outline.",1)[1].split('// Native calendar follows',1)[0]
 assert "card.id" not in material, "All widgets must use one glass material"
 for layer in ("root.glass[i]", "parent.local-dark", "GlassPalette.rim", "if !self.optical: Rectangle"):
     assert layer in material, "Missing shared material layer "+layer
