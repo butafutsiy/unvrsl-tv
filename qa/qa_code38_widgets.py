@@ -163,7 +163,7 @@ def verify_widgets(q):
         label=line_ocr(header,tag+"-vpn-latin","eng")
         status=line_ocr(body,tag+"-vpn-status","rus")
         req(label.upper()=="VPN","VPN header not actually visible: "+tag+" "+label)
-        req(status.lower()==expected.lower(),"Wrong actual VPN state: "+tag+" "+status+" expected="+expected)
+        req(normalized_state(status)==normalized_state(expected),"Wrong actual VPN state: "+tag+" "+status+" expected="+expected)
         return status
 
     def read_vpn_tile(crop,tag,expected):
@@ -174,8 +174,37 @@ def verify_widgets(q):
         label=line_ocr(title,tag+"-tile-latin","eng")
         value=line_ocr(status,tag+"-tile-status","rus")
         req(label.upper()=="VPN","VPN tile title not actually visible: "+tag+" "+label)
-        req(value.lower()==expected.lower(),"VPN tile state diverges: "+tag+" "+value+" expected="+expected)
+        req(normalized_state(value)==normalized_state(expected),"VPN tile state diverges: "+tag+" "+value+" expected="+expected)
         return value
+
+    from pathlib import Path
+    from glass_news_checks import home_entrance_complete,home_material_delta
+    def settled_frame(tag,res,single_vpn=False):
+        previous=None
+        for attempt in range(12):
+            im=frame(tag+"-settling",1.5,res)
+            ready=home_entrance_complete(im)
+            if single_vpn and not ready:
+                # A single smaller VPN tile has fewer white pixels than the
+                # standard two-app Dock. Verify actual logo and center tile
+                # have completed entrance, then retain the real OCR gates.
+                width,height=im.size;u=min(width/16,height/9)
+                logo=im.crop(tuple(round(v*u) for v in (.25,.15,2.4,.65)))
+                dock=im.crop(tuple(round(v*u) for v in (6.9,6.74,9.1,8.22)))
+                ready=(sum(1 for p in logo.getdata() if min(p)>170)>=.025*u*u
+                       and sum(1 for p in dock.getdata() if min(p)>170)>=.025*u*u)
+            if ready:
+                if previous is not None and home_material_delta(previous,im)<=3:
+                    (Path(out)/(tag+"-settling.png")).replace(Path(out)/(tag+".png"))
+                    return im
+                previous=im
+            else:previous=None
+        raise RuntimeError("Widget screenshot did not complete entrance and settle: "+tag)
+
+    def normalized_state(value):
+        # Exact Cyrillic letters from independent state crops still required;
+        # OCR may omit an interword space despite real visible separation.
+        return re.sub(r"\s+","",value).casefold()
 
     results={}; visual={}; vpn_evidence={}
     try:
@@ -204,7 +233,7 @@ def verify_widgets(q):
                 shell("wm","density","160" if w==1280 else "240")
                 time.sleep(3)
                 tag=f"adaptive-{name}-{w}x{h}"
-                im=frame(tag,1,(w,h))
+                im=settled_frame(tag,(w,h))
                 row={k:words(card_crop(im,c),tag+"-"+k) for k,c in cells.items()}
                 if "weather" in row:
                     weather_text=row["weather"]
@@ -283,7 +312,7 @@ def verify_widgets(q):
                     # Independent date hero and month summary OCR, in the actual
                     # left-side or full S tile, not a fixture preference alone.
                     cw,ch=crop.size
-                    lead=crop.crop((0,0,int(cw*(.38 if name!="S-extra" else 1)),ch))
+                    lead=crop.crop((0,0,int(cw*(.42 if name=="M-extra" else .38 if name!="S-extra" else 1)),ch))
                     lead_text=words(lead,tag+"-date-summary")
                     # A single numeral on a distinct line was missegmented
                     # as an English word by mixed-language block OCR on the
@@ -345,19 +374,19 @@ def verify_widgets(q):
                     shell("wm","density","160" if w==1280 else "240")
                     time.sleep(6)
                     expected=expected_vpn(route)
-                    im=frame(tag+("-dock" if mode==2 else "-apps"),1,(w,h))
+                    im=settled_frame(tag+("-dock" if mode==2 else "-apps"),(w,h),single_vpn=True)
                     if mode==2:
                         widget=read_vpn_widget(card_crop(im,8),tag+"-shared-widget",u,expected)
                         center_y=h-203*d
                         tile=im.crop(tuple(round(v) for v in (w/2-125*d,center_y-75*d,w/2+125*d,center_y+75*d)))
                         dock=read_vpn_tile(tile,tag+"-dock",expected)
-                        req(widget.lower()==dock.lower(),"Widget/Dock VPN mismatch: "+tag)
+                        req(normalized_state(widget)==normalized_state(dock),"Widget/Dock VPN mismatch: "+tag)
                         vpn_evidence[tag]={"expected":expected,"widget":widget,"dock":dock}
                     else:
                         left=(w-10.36*u)/2;top=2.40*u;tw=1.96*u;th=tw*.60
                         tile=im.crop(tuple(round(v) for v in (left,top,left+tw,top+th)))
                         apps=read_vpn_tile(tile,tag+"-apps",expected)
-                        req(apps.lower()==vpn_evidence[tag]["dock"].lower(),"Apps/Dock VPN mismatch: "+tag)
+                        req(normalized_state(apps)==normalized_state(vpn_evidence[tag]["dock"]),"Apps/Dock VPN mismatch: "+tag)
                         vpn_evidence[tag]["apps"]=apps
                 req((q["read_prefs"](q["LAUNCHER"]).get("vpnClient") or "")==route,"Unexpected actual route change")
         (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual,"vpn_consistency":vpn_evidence},ensure_ascii=False,indent=2))
