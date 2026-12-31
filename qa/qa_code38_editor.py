@@ -53,9 +53,20 @@ def verify_editor(q):
         req(get_state()[dash].get("grid_preset")=="0","Movement committed early")
         press("BACK");frame("code38-editor-movement-cancelled")
         req(get_state()[dash].get("grid_preset")=="0","Move cancel committed the draft")
-        # Back returns to the move row. Repeat and commit only within editor.
-        press("DPAD_CENTER",pause=.6);press("DPAD_DOWN");press("DPAD_CENTER",pause=.6)
-        req(get_state()[dash].get("grid_preset")=="0","OK committed outside editor")
+        # Save the grid after cancelling this move, proving that its earlier
+        # draft coordinates (not merely disk prefs) were restored.
+        press("DPAD_DOWN",20,pause=.2);press("DPAD_UP");press("DPAD_CENTER",pause=.9)
+        cancelled={k:int(v) for k,v in (row.split("=") for row in read(dash)["grid_cells"].split(","))}
+        req(all(not ((cancelled[id]>>2)&1) for id in ("notes","rates")),
+            "Back failed to restore staged first-row positions")
+        # Return is the desktop settings editor row. Reopen and move again,
+        # accepting only within the editor, then commit the complete draft.
+        press("DPAD_CENTER",pause=.8)
+        press("DPAD_DOWN",4);press("DPAD_CENTER",pause=.8)
+        assert_text(snap_ocr("desktop-editor-moving-commit"),"готово","стрелки")
+        press("DPAD_DOWN");press("DPAD_CENTER",pause=.6)
+        before_move={k:int(v) for k,v in (row.split("=") for row in read(dash)["grid_cells"].split(","))}
+        req(before_move==cancelled,"OK committed outside editor")
         press("DPAD_DOWN",20,pause=.2);press("DPAD_UP");press("DPAD_CENTER",pause=.9)
         after=get_state()
         req(after[dash].get("grid_preset")=="5","Editor Save did not commit grid")
