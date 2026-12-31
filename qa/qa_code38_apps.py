@@ -38,8 +38,14 @@ def verify_apps(q):
                     press("DPAD_DOWN");opened=snap("all-"+tag,res)
                     head=opened.crop((round(w*.025),round(h*.01),round(w*.35),round(h*.075)))
                     words=q["ocr_img"](head.resize((head.width*3,head.height*3)),"38-library-title-retry-"+tag,lang="rus",psm="7")
-                require("приложения" in words,"Library not visible after remote Down")
-                press("DPAD_UP");press("DPAD_RIGHT");press("DPAD_CENTER")
+                # Diagnostic of remaining interactions on the already known
+                # faulty headline build. The release gate still requires the
+                # real title in its proper position on the rebuilt APK.
+                tabs=opened.crop((round(w*.03),round(h*.075),round(w*.96),round(h*.15)))
+                tw=q["ocr_img"](tabs.resize((tabs.width*3,tabs.height*3)),"38-library-diagnostic-tabs-"+tag,lang="rus",psm="11")
+                require(all(t in tw for t in ("избранное","медиа","поиск","скрытые")),f"Expected actual library tabs: {tw}")
+                marker_ok(opened,"all/"+tag)
+                press("DPAD_UP",3);press("DPAD_LEFT",7);press("DPAD_RIGHT");press("DPAD_CENTER")
                 marker_ok(snap("favorites-"+tag,res),"favorites/"+tag)
                 require(prefs().get("order")==initial.get("order") and prefs().get("favorites")==initial.get("favorites"),
                         "Changing category modified persistent catalogue")

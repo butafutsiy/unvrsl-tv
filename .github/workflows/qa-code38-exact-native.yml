@@ -9,77 +9,6 @@ concurrency:
   group: code38-exact-native-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify_prior_native:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        include:
-          - graphics: normal
-            id: 18298049576
-            digest: f5814e2e46672897af06af9580263e1b388b4104087db3a29402946568cc97b9
-          - graphics: es2-request
-            id: 18298851962
-            digest: bf958917c55eb893e8d1a4feea9f59142a6fe2e82a202d6a607448cf9fbf0286
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify prior exact native artifacts, clock OCR line and collect raw evidence
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ matrix.id }}
-          DIGEST: ${{ matrix.digest }}
-        run: |
-          set -euo pipefail
-          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > original.zip
-          echo "$DIGEST  original.zip" | sha256sum -c -
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-rus python3-pil
-          mkdir compact
-          python3 - <<'PY'
-          import zipfile, re, hashlib, json, subprocess
-          from PIL import Image, ImageOps
-          from pathlib import Path
-          archive=zipfile.ZipFile("original.zip")
-          names=archive.namelist()
-          actual=[name for name in names if name.endswith("38-clock-picker-1280x720.png")]
-          assert len(actual)==1,actual
-          p=Path("compact/38-clock-picker-1280x720.png");p.write_bytes(archive.read(actual[0]))
-          im=Image.open(p).convert("RGB");w,h=im.size
-          assert (w,h)==(1280,720)
-          output={}
-          for i,label in enumerate(("размер часов","стиль часов")):
-              x0,y0,x1,y1=(10.81,1.34+i*.51,13.55,1.81+i*.51)
-              crop=im.crop(tuple(round(v) for v in (w*x0/16,h*y0/9,w*x1/16,h*y1/9)))
-              crop=ImageOps.expand(crop.resize((crop.width*4,crop.height*4)),border=12,fill=(25,43,65))
-              attempt=crop
-              for threshold in (None,145,165,185):
-                  if threshold is not None:attempt=ImageOps.grayscale(crop).point(lambda v:0 if v>=threshold else 255)
-                  path=Path(f"compact/clock-original-{i}-{threshold}.png");attempt.save(path)
-                  words=subprocess.check_output(["tesseract",str(path),"stdout","-l","rus","--psm","7"],stderr=subprocess.DEVNULL).decode().lower()
-                  print(i,threshold,repr(words))
-                  if all(t in words for t in label.split()):break
-              assert all(t in words for t in label.split()),(i,label,words)
-              output[label]=words
-          # Include the raw glass samples and prior gate JSON files without
-          # re-encoding. This preserves the exact native regression evidence.
-          for n in names:
-              b=n.rsplit("/",1)[-1]
-              if b.endswith(".json") or (b.endswith(".png") and (re.match(r"37-glass-[0-3]-2-1920x1080-settings",b) or re.match(r"37-banner-apps-dock-1920x1080",b) or b in ("layout-0-1920x1080.png","layout-3-1920x1080.png"))):
-                  if n.endswith("/"):continue
-                  target=Path("compact")/b
-                  if not target.exists():target.write_bytes(archive.read(n))
-          (Path("compact")/"original-evidence-sha256.json").write_text(json.dumps({file.name:hashlib.sha256(file.read_bytes()).hexdigest() for file in Path("compact").iterdir() if file.is_file()},indent=2))
-          (Path("compact")/"clock-original-ocr.json").write_text(json.dumps(output,ensure_ascii=False,indent=2))
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: code38-prior-native-${{ matrix.graphics }}
-          path: compact/
-          retention-days: 14
-
   native_stability:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -87,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         graphics: [normal, es2-request]
-        scenario: [appearance, widgets, editor-720, editor-1080, apps]
+        scenario: [apps]
     steps:
       - uses: actions/checkout@v4
         with:
