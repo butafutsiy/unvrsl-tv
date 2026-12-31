@@ -63,7 +63,7 @@ jobs:
           python3 scripts/VpnStatusContractTest.py
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/BannerFit.java scripts/BannerFitTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.BannerFitTest
-          python3 -m py_compile qa/qa_code39_banner_edges.py qa/qa_code39_widgets.py qa/qa_code39_visual.py
+          python3 -m py_compile qa/qa-code39-native.py qa/qa_code38_apps.py qa/qa-code38-release-desktop.py
           javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/MediaWindow.java scripts/MediaWindowTest.java
           java -ea -cp "$RUNNER_TEMP/classes" com.altvos.MediaWindowTest
           javac -encoding UTF-8 -cp "$RUNNER_TEMP/classes" -d "$RUNNER_TEMP/classes" app/src/main/java/com/altvos/CataloguePersistence.java scripts/CataloguePersistenceTest.java
