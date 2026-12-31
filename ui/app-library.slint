@@ -50,14 +50,14 @@ export component LibraryKeyboard inherits Rectangle {
     property <[string]> actions:[root.cyrillic?"ABC":"АБВ","Пробел","Удалить","Очистить","Готово"];
     TouchArea {}
     panel := Rectangle {
-        x:(parent.width-self.width)/2;y:(parent.height-self.height)/2;
+        x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
         width:root.u*11.8;height:root.u*5.52;border-radius:root.u*0.27;
         background:#253348;border-width:1px;border-color:#ffffff40;
         Text {x:root.u*0.35;y:root.u*0.24;text:"Поиск приложений";font-size:root.u*0.36;font-weight:650;color:white;}
         Rectangle {
-            x:root.u*0.35;y:root.u*0.87;width:parent.width-root.u*0.70;height:root.u*0.61;
+            x:root.u*0.35;y:root.u*0.87;width:parent.width - root.u*0.70;height:root.u*0.61;
             background:#101827;border-radius:root.u*0.13;
-            Text {x:root.u*0.16;width:parent.width-root.u*0.32;text:root.draft==""?"Введите название":root.draft;
+            Text {x:root.u*0.16;width:parent.width - root.u*0.32;text:root.draft==""?"Введите название":root.draft;
                 color:root.draft==""?#ffffff80:white;vertical-alignment:center;font-size:root.u*0.26;overflow:elide;}
         }
         for letter[i] in root.keys: Rectangle {

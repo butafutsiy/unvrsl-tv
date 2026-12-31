@@ -941,11 +941,11 @@ export component Launcher inherits Window {
                     let start=root.library-key;
                     let d=event.text==Key.UpArrow?-1:1;
                     if d<0 {
-                        if start>=36 {root.library-key=27+min(8,(start-36)*2);}
-                        else {root.library-key=max(0,start-9);}
+                        if start>=36 {root.library-key=27+min(8,(start - 36)*2);}
+                        else {root.library-key=max(0,start - 9);}
                     } else {
                         if start<27 {root.library-key=start+9;}
-                        else if start<36 {root.library-key=36+min(4,floor((start-27)/2));}
+                        else if start<36 {root.library-key=36+min(4,floor((start - 27)/2));}
                     }
                     if start!=root.library-key {root.navigation-feedback(0,d);}
                 }
@@ -959,7 +959,7 @@ export component Launcher inherits Window {
                     if !event.repeat {root.library-control-pressed=true;}
                 } else if event.text==Key.LeftArrow || event.text==Key.RightArrow {
                     let next=clamp(root.library-header+(event.text==Key.LeftArrow?-1:1),0,7);
-                    if next!=root.library-header {root.navigation-feedback(next-root.library-header,0);root.library-header=next;}
+                    if next!=root.library-header {root.navigation-feedback(next - root.library-header,0);root.library-header=next;}
                 } else if event.text==Key.DownArrow && root.library-result-count>0 {
                     root.library-header=-1;root.navigation-feedback(0,1);
                 }
@@ -1407,7 +1407,7 @@ export component Launcher inherits Window {
     }
     if root.render-library: LibraryHeader {
         x:root.unit*0.52; y:root.unit*0.15;
-        width:root.width-2*self.x;u:root.unit;
+        width:root.width - 2*self.x;u:root.unit;
         active-filter:root.library-filter;focus-index:root.library-header;
         query:root.library-query;count:root.library-result-count;
         page:floor(root.grid-row/3)+1;
