@@ -443,7 +443,7 @@ def verify_banners(q):
                 lib=q["frame"](f"37-banner-library-{w}x{h}",3,res)
                 # Some devices move to footer before the grid. Bounded second
                 # key press uses actual D-pad behavior, not a bypassed view.
-                header=lib.crop((0,0,round(w*.5),round(h*.14)))
+                header=lib.crop((round(w*.025),round(h*.01),round(w*.35),round(h*.075)))
                 text=q["ocr_img"](header.resize((header.width*2,header.height*2)),f"37-banner-library-title-{w}x{h}",lang="rus",psm="7")
                 if "приложения" not in text:
                     q["press"]("DPAD_DOWN",pause=1.0);lib=q["frame"](f"37-banner-library-{w}x{h}",2,res)

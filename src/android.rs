@@ -1465,7 +1465,7 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     let slots=&state.library_slots;
                     let visual=match state.focus {Focus::App(i)=>slots.iter().position(|&v|v==i),_=>None};
                     if dy<0 && visual.is_none_or(|p|p<COLUMNS) {
-                        ui.set_library_header(ui.get_library_filter().clamp(0,5));
+                        ui.set_library_header(if ui.get_library_query().is_empty(){ui.get_library_filter().clamp(0,5)}else{6});
                         state.android.navigation_sound(dx,dy); return;
                     }
                     if let Some(p)=visual {

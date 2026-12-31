@@ -15,8 +15,8 @@ export component LibraryHeader inherits Rectangle {
     Text {
         x:parent.width*0.44;width:parent.width*0.56;
         y:root.u*0.03;height:root.u*0.45;
-        text:root.query!="" ? "Поиск: "+root.query+"   •   "+root.count :
-            root.count+"   •   "+root.page+"/"+root.pages;
+        text:root.query!="" ? "Поиск: "+root.query+"   ·   "+root.count :
+            root.count+"   ·   "+root.page+"/"+root.pages;
         color:#ffffffcc;font-size:root.u*0.25;overflow:elide;horizontal-alignment:right;
     }
     for title[i] in root.labels: Rectangle {
@@ -48,6 +48,7 @@ export component LibraryKeyboard inherits Rectangle {
       ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R",
        "S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9"];
     property <[string]> actions:[root.cyrillic?"ABC":"АБВ","Пробел","Удалить","Очистить","Готово"];
+    TouchArea {}
     panel := Rectangle {
         x:(parent.width-self.width)/2;y:(parent.height-self.height)/2;
         width:root.u*11.8;height:root.u*5.52;border-radius:root.u*0.27;
