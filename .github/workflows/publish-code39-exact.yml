@@ -1,0 +1,139 @@
+name: Publish exact signed UNVRSL TV 3.9.1 OTA
+on:
+  push:
+    branches: [release/universal-tv-code39-verified]
+permissions:
+  contents: read
+jobs:
+  publish_ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: universal-tv-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CAND_RUN: '52949576790'
+      CAND_SHA: 'ad1bf69fa05e20f161ecf16eb031973229c1776a'
+      GH_REPO: ${{ github.repository }}
+      CERT: 6d4516d78e0d642c4ea7527ea2d2742997afdaa72cf7b7bc6fb679ce5da2f3ff
+      OLD_HASH: a441544f7cf62c657986b34c58fb857a7f15cda40873d9dd9746558a528534f7
+    steps:
+      - name: Verify successful build, signing and both exact native runs
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$CAND_RUN" | jq -e --arg sha "$CAND_SHA" '.head_sha==$sha and .status=="completed"'
+          gh api "repos/$GH_REPO/actions/runs/$CAND_RUN/jobs" | jq -e '
+            .jobs as $jobs | all(["source_tests","build_candidate","signed_candidate",
+              "native_stability (normal, release-desktop)","native_stability (es2-request, release-desktop)"][];
+              . as $name | any($jobs[]; .name==$name and .conclusion=="success"))'
+          gh api "repos/$GH_REPO/actions/artifacts/18323624285" | jq -e --arg sha "$CAND_SHA" '
+            .name=="Universal-TV-signed-code39" and .workflow_run.id==52949576790 and .workflow_run.head_sha==$sha and
+            .digest=="sha256:1233d478b7d0c982c83f9f6634b5cd8c757b3bba9a8d583e0fca728c81adaf4b" and .expired==false'
+          gh api "repos/$GH_REPO/actions/artifacts/18323624285/zip" > candidate.zip
+          echo '1233d478b7d0c982c83f9f6634b5cd8c757b3bba9a8d583e0fca728c81adaf4b  candidate.zip' | sha256sum --strict -c -
+          unzip -q candidate.zip -d candidate
+          for mode in normal es2-request; do
+            gh run download "$CAND_RUN" --name "Universal-TV-code39-release-desktop-$mode" --dir "native/Universal-TV-code39-release-desktop-$mode"
+          done
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;35.0.0
+      - name: Verify the signed APK and native QA evidence
+        run: |
+          set -euo pipefail
+          grep -Fx "source=$CAND_SHA" candidate/evidence/build-source.txt
+          (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          hash="$(sha256sum candidate/output/Universal-TV.apk | cut -d' ' -f1)"
+          size="$(stat -c %s candidate/output/Universal-TV.apk)"
+          apk=candidate/output/Universal-TV.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | grep -Fx "Signer #1 certificate SHA-256 digest: $CERT"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.unvrsl.tv.universal' versionCode='39' versionName='3.9.1'" badging.txt
+          grep -Fx "sdkVersion:'26'" badging.txt
+          jq -e --arg hash "$hash" --argjson size "$size" --arg cert "$CERT" --arg url "https://github.com/$GH_REPO/releases/download/universal-tv-code-39/Universal-TV.apk" '
+            .schema==1 and .package=="com.unvrsl.tv.universal" and .signer==$cert and .versionCode==39 and .versionName=="3.9.1" and .size==$size and .sha256==$hash and .apkUrl==$url
+          ' candidate/output/update.json
+          for mode in normal es2-request; do
+            jq -e --arg hash "$hash" '
+              .apk==$hash and .home=="com.unvrsl.tv.universal/com.techgenius.tvoslauncher.MainActivity" and
+              .pss_kib["1280x720"]>0 and .pss_kib["1920x1080"]>0
+            ' "native/Universal-TV-code39-release-desktop-$mode/evidence.json"
+          done
+      - name: Publish the verified APK and switch OTA v2
+        run: |
+          set -euo pipefail
+          tag=universal-tv-code-39
+          channel=universal-tv-ota-v2
+          download="https://github.com/$GH_REPO/releases/download"
+          fetch(){ curl --retry 4 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$1" -o "$2"; }
+          mkdir -p evidence rollback
+          fetch "$download/universal-tv-ota/update.json" evidence/legacy-before.json
+          fetch "$download/$channel/update.json" rollback/update.json
+          jq -e --arg hash "$OLD_HASH" --arg cert "$CERT" '.versionCode==38 and .sha256==$hash and .signer==$cert' rollback/update.json
+          gh api "repos/$GH_REPO/git/ref/heads/release/universal-tv-altvos-39-stage" | jq -e --arg sha "$CAND_SHA" '.object.sha==$sha'
+          get_release(){
+            gh api "repos/$GH_REPO/releases/505260737" > evidence/release-state.json
+            jq -e --arg tag "$tag" '.tag_name==$tag and .prerelease==false' evidence/release-state.json
+          }
+          if ! get_release; then
+            if gh release view "$tag" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "Unexpected code39 release identity"
+              exit 1
+            fi
+            gh release create "$tag" --draft --target "$CAND_SHA" --title 'UNVRSL TV 3.9.1 (code39)' --notes "Новые настройки рабочего стола, режим без стекла и единый список приложений. Источник: https://github.com/$GH_REPO/tree/$CAND_SHA"
+            gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq -e --arg tag "$tag" '[.[][] | select(.tag_name==$tag)] | if length==1 then .[0] else error("release unavailable") end' > evidence/release-state.json
+          fi
+          release_id="$(jq -er '.id' evidence/release-state.json)"
+          if tag_sha="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null)"; then
+            [[ "$tag_sha" == "$CAND_SHA" ]]
+          else
+            jq -e --arg sha "$CAND_SHA" '.target_commitish==$sha and .draft==true' evidence/release-state.json
+          fi
+          for asset in Universal-TV.apk update.json SHA256SUMS.txt; do
+            file="candidate/output/$asset"
+            hash="$(sha256sum "$file" | cut -d' ' -f1)"
+            size="$(stat -c %s "$file")"
+            if ! jq -e --arg name "$asset" 'any(.assets[]; .name==$name)' evidence/release-state.json; then
+              gh release upload "$tag" "$file"
+              gh api "repos/$GH_REPO/releases/$release_id" > evidence/release-state.json
+            fi
+            jq -e --arg name "$asset" --arg digest "sha256:$hash" --argjson size "$size" '
+              any(.assets[]; .name==$name and .state=="uploaded" and .digest==$digest and .size==$size)
+            ' evidence/release-state.json
+          done
+          for attempt in 1 2 3 4; do
+            if jq -e '.draft==false' evidence/release-state.json; then break; fi
+            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false > evidence/publish-response.json || true
+            gh api "repos/$GH_REPO/releases/$release_id" > evidence/release-state.json
+            if jq -e '.draft==false' evidence/release-state.json; then break; fi
+            sleep 15
+          done
+          jq -e '.draft==false' evidence/release-state.json
+          gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha' | grep -Fx "$CAND_SHA"
+          fetch "$download/$tag/Universal-TV.apk" evidence/public.apk
+          cmp candidate/output/Universal-TV.apk evidence/public.apk
+          fetch "$download/$tag/update.json" evidence/release.json
+          cmp candidate/output/update.json evidence/release.json
+          fetch "$download/$channel/update.json" evidence/pre-promotion.json
+          cmp rollback/update.json evidence/pre-promotion.json
+          if ! gh release upload "$channel" candidate/output/update.json --clobber; then
+            if ! fetch "$download/$channel/update.json" evidence/failed-channel.json; then
+              gh release upload "$channel" rollback/update.json --clobber
+            fi
+            exit 1
+          fi
+          for attempt in {1..30}; do
+            if fetch "$download/$channel/update.json?verify=$GITHUB_RUN_ID-$attempt" evidence/ota-public.json &&
+               cmp -s candidate/output/update.json evidence/ota-public.json; then
+              fetch "$download/universal-tv-ota/update.json" evidence/legacy-after.json
+              cmp evidence/legacy-before.json evidence/legacy-after.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Public OTA readback did not match the signed build."
+          exit 1
