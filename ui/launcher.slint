@@ -1387,7 +1387,9 @@ export component Launcher inherits Window {
         x:(root.width - self.width)/2;y:root.unit*2.40;
         width:root.unit*10.36;height:root.unit*3.21;
         property <int> first: max(0,floor(root.desktop-apps-index/10)*10);
-        if root.applications.length>10: Text {
+        // When Dock is focused its optional title uses this band.
+        // The page indicator only belongs to the actively navigated Apps grid.
+        if root.applications.length>10 && root.desktop-apps-index>=0: Text {
             x:0px;y:root.unit*3.04;width:parent.width;height:root.unit*0.25;
             text:(floor(parent.first/10)+1)+" / "+ceil(root.applications.length/10);
             color:#ffffffdb;font-size:root.unit*0.18;horizontal-alignment:center;vertical-alignment:center;

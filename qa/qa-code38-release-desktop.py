@@ -652,8 +652,8 @@ def calendar_and_media_smoke():
         top=2.42*u+y*(ch+gap)
         width=sw*cw+(sw-1)*gap
         height=sh*ch+(sh-1)*gap
-        # The calendar lead occupies 34% of its inner content when wide.
-        right=left+(width*.36 if lead and sw>1 else width)
+        # M uses a weekday/month header and a 38% inner lead; include the complete month before the grid.
+        right=left+(width*(.42 if shape==1 else .36) if lead and sw>1 else width)
         return tuple(round(v) for v in (left+.10*u,top+.08*u,right-.06*u,top+height-.08*u))
     # Exercise all actual size variants, leaving the original large calendar
     # and medium media arrangement for the remote-navigation assertion.
@@ -674,13 +674,14 @@ def calendar_and_media_smoke():
             # that region against the translucent backdrop if segmentation
             # of the full lead column fails; the expected month stays exact.
             if month not in calendar_text:
-                month_crop=calendar_crop.crop((0,round(ch*.70),cw,ch))
+                month_crop=(calendar_crop.crop((round(cw*.47),0,cw,round(ch*.30))) if variant=="wide"
+                            else calendar_crop.crop((0,round(ch*.60 if variant=="default" else ch*.70),cw,round(ch*.77) if variant=="default" else ch)))
                 calendar_text+=" "+ocr_img(month_crop.resize((month_crop.width*3,month_crop.height*3)),
                     name+"-month-line",lang="rus",psm="7")
                 if month not in calendar_text:
                     calendar_text+=" "+contrast_text(month_crop,name+"-month-isolated","rus")
             assert_text(calendar_text,month)
-            day_crop = calendar_crop.crop((0,round(ch*.23),cw,round(ch*.71)))
+            day_crop = calendar_crop.crop((0,round(ch*(.17 if variant=="default" else .23)),min(cw,round(min(w/16,h/9)*(1.60 if variant=="default" else .98))),round(ch*(.61 if variant=="default" else .71))))
             day_path = OUT / (name+"-calendar-day.ocr.png")
             day_crop.save(day_path)
             observed_day = run("tesseract",day_path,"stdout","-l","eng","--psm","7",
