@@ -67,6 +67,7 @@ def verify_widgets(q):
             "data_rates":json.dumps(rates,ensure_ascii=False),"error_weather":False,"error_rates":False,
             "data_news":json.dumps({"received":now,"items":[{"title":"PRIMARYHEADLINE","link":"https://habr.com/ru/news/12345/","pubDate":days[0]},{"title":"SECONDHEADLINE","link":"https://habr.com/ru/news/12346/","pubDate":days[0]},{"title":"THIRDHEADLINE","link":"https://habr.com/ru/news/12347/","pubDate":days[0]}]}),"error_news":False,"news_source":0}
         values.update({"show_"+i:i in cells for i in all_ids})
+        if vpn_tile:values["desktop_dock_title"]=True
         # Test actual unset defaults for adaptive format, not a fabricated UI flag.
         # Fixed code37 choices are written in the legacy case to prove migration preserves them.
         for item in list(tree):
@@ -155,6 +156,11 @@ def verify_widgets(q):
         if not default and not visible:return "Неизвестно"
         return "Не активен" if route else "Не настроен"
 
+    def vpn_status_key(value):
+        # Exact letters and punctuation stay required. A small native tile
+        # can cause OCR to merge the visibly distinct words "Не настроен".
+        return re.sub(r"\s+","",value).casefold()
+
     def read_vpn_widget(crop,tag,u,expected):
         # Card padding, shield and label follow shared TV units. Only the
         # Latin label pixels are in this first crop, not the adjacent shield.
@@ -163,7 +169,7 @@ def verify_widgets(q):
         label=line_ocr(header,tag+"-vpn-latin","eng")
         status=line_ocr(body,tag+"-vpn-status","rus")
         req(label.upper()=="VPN","VPN header not actually visible: "+tag+" "+label)
-        req(status.lower()==expected.lower(),"Wrong actual VPN state: "+tag+" "+status+" expected="+expected)
+        req(vpn_status_key(status)==vpn_status_key(expected),"Wrong actual VPN state: "+tag+" "+status+" expected="+expected)
         return status
 
     def read_vpn_tile(crop,tag,expected):
@@ -174,7 +180,7 @@ def verify_widgets(q):
         label=line_ocr(title,tag+"-tile-latin","eng")
         value=line_ocr(status,tag+"-tile-status","rus")
         req(label.upper()=="VPN","VPN tile title not actually visible: "+tag+" "+label)
-        req(value.lower()==expected.lower(),"VPN tile state diverges: "+tag+" "+value+" expected="+expected)
+        req(vpn_status_key(value)==vpn_status_key(expected),"VPN tile state diverges: "+tag+" "+value+" expected="+expected)
         return value
 
     results={}; visual={}; vpn_evidence={}
@@ -288,12 +294,14 @@ def verify_widgets(q):
                     # A single numeral on a distinct line was missegmented
                     # as an English word by mixed-language block OCR on the
                     # real M tile. Read the actual hero pixels independently.
-                    hero_crop=lead.crop((0,int(lead.height*.23),min(lead.width,round(min(w/16,h/9)*(1.60 if name=="L-extra" else .98))),int(lead.height*.70)))
+                    hero_crop=lead.crop((0,int(lead.height*(.17 if name=="L-extra" else .23)),min(lead.width,round(min(w/16,h/9)*(1.60 if name=="L-extra" else .98))),int(lead.height*(.61 if name=="L-extra" else .70))))
                     hero_file=out/(tag+"-calendar-day.png")
                     hero_crop.resize((hero_crop.width*3,hero_crop.height*3)).convert("L").point(lambda v:0 if v>175 else 255).save(hero_file)
                     hero=run("tesseract",hero_file,"stdout","-l","eng","--psm","7","-c","tessedit_char_whitelist=0123456789").decode("utf8","replace").strip()
                     if name=="M-extra":
                         month_crop=lead.crop((int(lead.width*.47),0,lead.width,int(lead.height*.30)))
+                    elif name=="L-extra":
+                        month_crop=lead.crop((0,int(lead.height*.60),lead.width,int(lead.height*.77)))
                     else:
                         month_crop=lead.crop((0,int(lead.height*.68),lead.width,lead.height))
                     month_text=ocr(month_crop.resize((month_crop.width*4,month_crop.height*4)),tag+"-month-isolated",lang="rus",psm="7").lower()
@@ -311,6 +319,16 @@ def verify_widgets(q):
                         today_circle=glyph_pixels(grid,(201,78,88),tolerance=18)
                         req(len(seen)>=8 and today_circle>=15,"Month grid or red today marker missing: "+tag+" "+grid_text+" "+str(today_circle))
                         visual[tag].update({"visible_month_dates":sorted(seen),"today_marker_pixels":today_circle})
+                        if name=="L-extra":
+                            # No fake event data and no hidden ellipsis: both
+                            # real lines must be readable in the tall summary.
+                            event1=crop.crop((0,int(ch*.75),int(cw*.34),int(ch*.865)))
+                            event2=crop.crop((0,int(ch*.865),int(cw*.34),ch))
+                            status1=line_ocr(event1,tag+"-calendar-events-title","rus").lower()
+                            status2=line_ocr(event2,tag+"-calendar-events-state","rus").lower()
+                            req(status1=="события" and re.sub(r"\s+","",status2)=="неподключены",
+                                "Calendar real disconnected state truncated: "+tag+" "+status1+" / "+status2)
+                            visual[tag].update({"calendar_events_status":status1+" "+status2})
                 if "vpn" in row:
                     expected=expected_vpn("")
                     status=read_vpn_widget(card_crop(im,cells["vpn"]),tag,min(w/16,h/9),expected)
@@ -351,14 +369,34 @@ def verify_widgets(q):
                         center_y=h-203*d
                         tile=im.crop(tuple(round(v) for v in (w/2-125*d,center_y-75*d,w/2+125*d,center_y+75*d)))
                         dock=read_vpn_tile(tile,tag+"-dock",expected)
-                        req(widget.lower()==dock.lower(),"Widget/Dock VPN mismatch: "+tag)
+                        req(vpn_status_key(widget)==vpn_status_key(dock),"Widget/Dock VPN mismatch: "+tag)
                         vpn_evidence[tag]={"expected":expected,"widget":widget,"dock":dock}
                     else:
                         left=(w-10.36*u)/2;top=2.40*u;tw=1.96*u;th=tw*.60
                         tile=im.crop(tuple(round(v) for v in (left,top,left+tw,top+th)))
                         apps=read_vpn_tile(tile,tag+"-apps",expected)
-                        req(apps.lower()==vpn_evidence[tag]["dock"].lower(),"Apps/Dock VPN mismatch: "+tag)
+                        req(vpn_status_key(apps)==vpn_status_key(vpn_evidence[tag]["dock"]),"Apps/Dock VPN mismatch: "+tag)
                         vpn_evidence[tag]["apps"]=apps
+                        if route=="":
+                            # The old actual screenshot showed the small page
+                            # counter touching the large pref-enabled Dock title.
+                            # Verify both real focus states, not merely a UI flag.
+                            req(q["read_prefs"](q["DASH"]).get("desktop_dock_title")=="true","Dock title fixture unexpectedly disabled")
+                            indicator_idle=im.crop((round(w/2-.43*u),round(5.43*u),round(w/2+.43*u),round(5.60*u)))
+                            idle_ink=sum(1 for pixel in indicator_idle.convert("RGB").getdata() if min(pixel)>165)
+                            title=im.crop((round(w/2-1.55*u),round(5.60*u),round(w/2+1.55*u),round(6.17*u)))
+                            dock_title=line_ocr(title,tag+"-apps-dock-focus-title","eng")
+                            req(dock_title.upper()=="VPN" and idle_ink<=max(5,round(u*.06)),
+                                "Apps page indicator occupies optional Dock title band: "+tag+" "+dock_title+" pixels="+str(idle_ink))
+                            q["key"]("DPAD_UP",.7)
+                            focused=frame(tag+"-apps-grid-focus",1,(w,h))
+                            indicator=focused.crop((round(w/2-.50*u),round(5.41*u),round(w/2+.50*u),round(5.67*u)))
+                            page_text=line_ocr(indicator,tag+"-apps-page-indicator","eng")
+                            focus_ink=sum(1 for pixel in indicator.convert("RGB").getdata() if min(pixel)>165)
+                            parsed_page=re.fullmatch(r"1\s*/\s*(\d+)",page_text)
+                            req(parsed_page is not None and int(parsed_page.group(1))>=2 and focus_ink>idle_ink+10,
+                                "Apps page indicator absent on real D-pad grid focus: "+tag+" "+page_text)
+                            vpn_evidence[tag].update({"dock_title":dock_title,"idle_page_ink":idle_ink,"focused_page":page_text,"focused_page_ink":focus_ink})
                 req((q["read_prefs"](q["LAUNCHER"]).get("vpnClient") or "")==route,"Unexpected actual route change")
         (out/"adaptive-widgets-result.json").write_text(json.dumps({"native_rendering_fixture":True,"legacy_override":True,"screens":results,"semantic_ink_pixels":visual,"vpn_consistency":vpn_evidence},ensure_ascii=False,indent=2))
     finally:
