@@ -18,3 +18,6 @@ mod widget_geometry;
 
 #[cfg(any(target_os = "android", test))]
 mod phone_catalogue;
+
+#[cfg(any(target_os = "android", test))]
+mod app_library;
