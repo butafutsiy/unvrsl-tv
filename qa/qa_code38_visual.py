@@ -103,8 +103,8 @@ def _glass_page(q,tag,res):
         # Isolate real fixed line boxes and use psm7 (one line), retaining
         # every required word and additionally checking the second line.
         for line,top,bottom,lang,tokens in (
-            ("first",5.60,5.80,"rus",("влево","вправо","изменить","значение")),
-            ("second",5.80,6.00,"rus+eng",("dock","виджеты","настройки","меняются","сразу"))):
+            ("first",5.46,5.73,"rus",("влево","вправо","изменить","значение")),
+            ("second",5.74,6.02,"rus+eng",("dock","виджеты","настройки","меняются","сразу"))):
             crop=im.crop((round(w*10.25/16),round(h*top/9),round(w*15.52/16),round(h*bottom/9)))
             crop=ImageOps.expand(crop.resize((crop.width*4,crop.height*4),Image.Resampling.LANCZOS),
                                  border=(15,10,15,10),fill=(28,46,66))

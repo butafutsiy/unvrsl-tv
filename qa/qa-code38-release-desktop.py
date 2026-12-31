@@ -836,14 +836,6 @@ def main():
     from glass_news_checks import check_glass_and_news
     check_glass_and_news(globals())
     verify_banners(globals())
-    from qa_code38_appearance import verify_appearance
-    from qa_code38_widgets import verify_widgets
-    from qa_code38_editor import verify_editor
-    from qa_code38_apps import verify_apps
-    verify_appearance(globals())
-    verify_widgets(globals())
-    verify_editor(globals())
-    verify_apps(globals())
     crashes = run("adb", "logcat", "-d", "-b", "crash").decode(errors="replace").splitlines()
     req(set(geometry) == {"1280x720", "1920x1080"}, "Missing measured PSS for both resolutions")
     req(not any(PKG in line for line in crashes), "Launcher crash in Android crash buffer")

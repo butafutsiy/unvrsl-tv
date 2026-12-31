@@ -11,7 +11,8 @@ export component LibraryHeader inherits Rectangle {
     callback choose(int);
     property <[string]> labels:["Все","Избранное","Медиа","Игры","Утилиты","Другие","Поиск","Скрытые"];
     height:root.u*1.43;
-    Text {text:"Приложения";font-size:root.u*0.46;font-weight:650;color:white;}
+    Text {x:0px;y:0px;width:parent.width*0.42;height:root.u*0.53;
+        text:"Приложения";font-size:root.u*0.46;font-weight:650;color:white;vertical-alignment:center;overflow:elide;}
     Text {
         x:parent.width*0.44;width:parent.width*0.56;
         y:root.u*0.03;height:root.u*0.45;
@@ -32,7 +33,7 @@ export component LibraryHeader inherits Rectangle {
             vertical-alignment:center;horizontal-alignment:center;}
         TouchArea {clicked=>{root.choose(i);}}
     }
-    Text {y:root.u*1.18; font-size:root.u*0.17;color:#ffffffb7;
+    Text {x:0px;y:root.u*1.18;width:parent.width;height:root.u*0.23;horizontal-alignment:center;vertical-alignment:center;font-size:root.u*0.17;color:#ffffffb7;
         text:"OK: открыть  ·  удерживайте OK: действия  ·  Назад: главная";}
 }
 export component LibraryKeyboard inherits Rectangle {

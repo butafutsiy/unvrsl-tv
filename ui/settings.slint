@@ -256,7 +256,7 @@ export component Preferences inherits Rectangle {
     // Palette samples are small, vector-only material selectors.
     if root.section=="widgets-glass": Rectangle {
         x:root.u*0.23;y:root.u*2.74;width:parent.width - 2*self.x;height:root.u*1.33;
-        Text { text:"Образцы материалов";height:root.u*0.25;color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center; }
+        Text { x:0px;y:0px;width:parent.width;text:"Образцы материалов";height:root.u*0.25;color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center; }
         for item[i] in ["Классика","Матовое","Графит","Кристалл"]: Rectangle {
             property <bool> current:root.material==i;
             width:(parent.width - root.u*0.24)/4;height:root.u*0.70;
@@ -302,7 +302,7 @@ export component Preferences inherits Rectangle {
 
     if root.section=="widgets-glass": Rectangle {
         x:root.u*0.23;y:parent.height - root.u*0.71;width:parent.width - 2*self.x;height:root.u*0.53;
-        Text {text:"Влево и вправо: изменить значение";width:parent.width;height:root.u*0.26;
+        Text {x:0px;y:0px;text:"Влево и вправо: изменить значение";width:parent.width;height:root.u*0.26;
             color:#ffffffdb;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}
         Text {text:"Dock, виджеты и настройки меняются сразу";y:root.u*0.28;width:parent.width;height:root.u*0.25;
             color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center;overflow:elide;}

@@ -39,7 +39,7 @@ def verify_apps(q):
                     head=opened.crop((round(w*.025),round(h*.01),round(w*.35),round(h*.075)))
                     words=q["ocr_img"](head.resize((head.width*3,head.height*3)),"38-library-title-retry-"+tag,lang="rus",psm="7")
                 require("приложения" in words,"Library not visible after remote Down")
-                press("DPAD_UP");press("DPAD_RIGHT");press("DPAD_CENTER")
+                press("DPAD_UP",3);press("DPAD_LEFT",7);press("DPAD_RIGHT");press("DPAD_CENTER")
                 marker_ok(snap("favorites-"+tag,res),"favorites/"+tag)
                 require(prefs().get("order")==initial.get("order") and prefs().get("favorites")==initial.get("favorites"),
                         "Changing category modified persistent catalogue")

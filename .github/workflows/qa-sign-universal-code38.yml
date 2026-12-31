@@ -234,7 +234,7 @@ jobs:
       fail-fast: false
       matrix:
         graphics: [normal, es2-request]
-        scenario: [release-desktop]
+        scenario: [release-desktop, appearance, widgets, editor-720, editor-1080, apps]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -255,6 +255,7 @@ jobs:
           set -euo pipefail
           grep -Fx "source=$GITHUB_SHA" candidate/evidence/build-source.txt
           (cd candidate/output && sha256sum --strict -c SHA256SUMS.txt)
+          export QA_EXACT_SHA="$(awk '{print $1}' candidate/output/SHA256SUMS.txt)"
           export QA_BASE32="$RUNNER_TEMP/base32.apk"
           curl --retry 4 --fail --location --proto '=https' --proto-redir '=https' https://github.com/butafutsiy/unvrsl-tv/releases/download/universal-tv-code-37/Universal-TV.apk -o "$QA_BASE32"
           echo "9dc6402d6b8a6bbd5501033635d31ac310fcceb225f80daf1035cc8322e14977  $QA_BASE32" | sha256sum -c -
@@ -282,6 +283,8 @@ jobs:
           case "$SCENARIO" in
             release-desktop)
               python3 qa/qa-code38-release-desktop.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
+            appearance|widgets|editor-720|editor-1080|apps)
+              python3 qa/qa-code38-exact-focused.py candidate/output/Universal-TV.apk unused.apk unused.apk native-evidence ;;
             *) exit 1 ;;
           esac
       - uses: actions/upload-artifact@v4
