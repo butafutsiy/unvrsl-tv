@@ -231,9 +231,10 @@ def verify_widgets(q):
             "M-baikal":{"weather":8,"rates":10,"notes":12},
             "M-baikal-no-glass":{"weather":8,"rates":10,"notes":12},
             "L-baikal":{"weather":16,"rates":18},
-            "L-legacy":{"weather":16,"rates":18},
             "XL-week":{"weather":24},
             "full-hourly":{"weather":32},
+            # Keep the explicit legacy fixtures active for the restart assertion below.
+            "L-legacy":{"weather":16,"rates":18},
         }
         dates=[d[8:10]+"."+d[5:7] for d in days]
         for name,cells in layouts.items():
