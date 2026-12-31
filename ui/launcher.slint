@@ -31,7 +31,7 @@ component Tile inherits Rectangle {
     in property <bool> direct-shadow;
     in property <bool> fast-motion:false;
     in property <bool> show-focus-ring:true;
-    property <duration> motion-time: fast-motion ? 65ms : 125ms;
+    property <duration> motion-time: fast-motion ? 65ms : 110ms;
     property <float> shadow-alpha: selected ? 0.36 : 0.24;
     animate shadow-alpha { duration:root.motion-time; easing:ease-out; }
     in property <AppTile> app;
@@ -428,7 +428,7 @@ export component Launcher inherits Window {
     property <bool> going-back;
     property <duration> transition-start;
     property <float> page-progress: outgoing.title=="" ? 1 :
-        clamp((animation-tick() - transition-start)/(motion-fast ? 150ms : 240ms),0,1);
+        clamp((animation-tick() - transition-start)/(motion-fast || glass-economy ? 95ms : 160ms),0,1);
     public function begin-page-change(back:bool) {
         root.outgoing = {title:settings-title, section:section, rows:settings-rows, selected:setting-index};
         root.going-back = back;
@@ -1301,7 +1301,7 @@ export component Launcher inherits Window {
             visible:parent.first+j<root.applications.length;
             app:root.applications[parent.first+j];
             masks:root.masks;direct-shadow:root.glass-ready;
-            fast-motion:root.motion-fast;icon-style:0;name-in-tile:false;
+            fast-motion:root.motion-fast || root.glass-economy;icon-style:0;name-in-tile:false;
             selected:parent.first+j==root.desktop-apps-index && root.settings-title=="";
             x:mod(j,5)*root.unit*2.10;y:floor(j/5)*root.unit*1.55;
             width:root.unit*1.96;height:self.width*0.60;
@@ -1597,13 +1597,14 @@ export component Launcher inherits Window {
     }
 
     property <float> settings-open: settings-title!="" && !preview-active ? 1 : 0;
-    animate settings-open {duration:root.motion-fast ? 100ms : 225ms;easing:ease-out;}
+    animate settings-open {duration:root.motion-fast || root.glass-economy ? 110ms : 175ms;easing:ease-out;}
     out property <bool> side-glass-visible:root.settings-open>0 && root.enable-glass && root.active;
     in property <image> side-glass;
     if root.settings-open>0: Preferences {
         x:root.width - root.unit*5.90 + root.unit*5.94*(1 - root.settings-open);
         y:root.unit*0.30;width:root.unit*5.55;height:root.unit*5.87;u:root.unit;
         title:root.settings-title;section:root.section;pressed:root.setting-pressed;active-desktop:root.desktop-layout;
+        actual-clock-style:root.dashboard-clock-style;actual-clock:root.dashboard-clock;actual-minutes:root.clock-minutes;
         rows:root.settings-rows;selected:root.setting-index;
         back:root.going-back;progress:root.page-progress;
         material:root.glass-material;intensity:root.dashboard-glass-style;glass:root.side-glass;optical:root.side-glass.width>0 && root.enable-glass;

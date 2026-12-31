@@ -331,11 +331,17 @@ impl State {
                 || row.action.starts_with("timeout:")
                 || (row.action == "volume" && direction != 0)
             {
-                self.android.preferences(ui);
+                // Style-only controls do not move a card or change its identity.
+                // Keep D-pad focus and the retained wallpaper intact; only redraw
+                // the actual appearance fields and the current settings row.
+                let visual_only=matches!(row.action.as_str(),
+                    "widget:material"|"widget:glassStyle"|"widget:clockStyle"|"widget:inkMode");
+                if !visual_only { self.android.preferences(ui); }
                 if row.action.starts_with("widget:") || row.action.starts_with("desktop:") {
                     self.android.refresh_dashboard(ui);
-                    self.sync_focus_inner(ui,true);
+                    if !visual_only { self.sync_focus_inner(ui,true); }
                 }
+                ui.window().request_redraw();
                 self.show_page(ui, index);
             }
         }

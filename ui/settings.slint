@@ -1,4 +1,5 @@
 import {GlassPalette} from "glass-palette.slint";
+import {Dial} from "dial.slint";
 export struct SettingRow { label: string, value: string, action: string, signal: int }
 
 export struct SettingsPage { title:string, section:string, rows:[SettingRow], selected:int }
@@ -42,6 +43,9 @@ export component Preferences inherits Rectangle {
     in property <length> u;
     in property <string> title;
     in property <int> active-desktop;
+    in property <int> actual-clock-style;
+    in property <string> actual-clock;
+    in property <int> actual-minutes;
     in property <string> section;
     in property <[SettingRow]> rows;
     in property <int> selected;
@@ -63,7 +67,7 @@ export component Preferences inherits Rectangle {
         ? (rows.length>2 && rows[2].action=="editor:size:1" ? (rows.length>3 && rows[3].action=="editor:size:2" ? 3 : 2) : 1) : 0;
     property <int> compressed:max(0,size-count - 1);
     property <length> size-extra:size-count>0 ? u*0.37 : 0px;
-    property <length> footer-height:footer?u*1.14:0px;
+    property <length> footer-height:footer?u*1.14:section=="widgets-clock"?u*1.12:0px;
     property <length> previews-height:launcher?u*0.79:0px;
     pure function row-number(index:int)->int {
         return index<=size-count && size-count>0 ? min(index,1) : index - compressed;
@@ -245,6 +249,49 @@ export component Preferences inherits Rectangle {
                 commands:parent.checked?"M4 12L9 17L20 6":"M9 6L15 12L9 18";
             }
             TouchArea {clicked=>{root.choose(i);}}
+        }
+    }
+
+    // Real glass itself is previewed globally by the existing shader.
+    // Palette samples are small, vector-only material selectors.
+    if root.section=="widgets-glass": Rectangle {
+        x:root.u*0.23;y:root.u*2.74;width:parent.width - 2*self.x;height:root.u*1.33;
+        Text { text:"Материал";height:root.u*0.25;color:#ffffffba;font-size:root.u*0.18;vertical-alignment:center; }
+        for item[i] in ["Классика","Матовое","Графит","Кристалл"]: Rectangle {
+            property <bool> current:root.material==i;
+            width:(parent.width - root.u*0.24)/4;height:root.u*0.70;
+            x:i*(self.width + root.u*0.08); y:root.u*0.29;
+            border-radius:root.u*0.13;
+            border-width:self.current?max(1px,root.u*0.013):1px;
+            border-color:self.current?white:GlassPalette.rim(root.intensity);
+            background:@linear-gradient(151deg,#90a8bc, #2c4d73);
+            clip:true;
+            Rectangle { width:parent.width;height:parent.height; background:GlassPalette.tone(i).with-alpha(GlassPalette.density(i,root.intensity));border-radius:root.u*0.13; }
+            Rectangle {x:root.u*0.15;y:root.u*0.15;width:parent.width - 2*self.x;height:root.u*0.04;border-radius:self.height/2;background:#ffffff80;}
+            Rectangle {x:root.u*0.15;y:root.u*0.28;width:parent.width*0.43;height:root.u*0.07;border-radius:self.height/2;background:#ffffffb0;}
+            Text {text:item;y:root.u*0.40;width:parent.width;height:root.u*0.25;color:white;font-weight:parent.current?650:500;horizontal-alignment:center;vertical-alignment:center;font-size:root.u*0.145;overflow:elide;}
+        }
+        Text { y:root.u*1.02;height:root.u*0.25;width:parent.width;text:"Выбранный материал виден на самом рабочем столе";font-size:root.u*0.16;color:#ffffffb5;vertical-alignment:center;overflow:elide; }
+    }
+    if root.section=="widgets-clock": Rectangle {
+        x:root.u*0.23;y:parent.height - root.u*1.04;width:parent.width - 2*self.x;height:root.u*0.92;
+        for i in 3: Rectangle {
+            property <int> style:mod(root.actual-clock-style+i+9,10);
+            property <bool> current:i==1;
+            x:i*(self.width + root.u*0.08);width:(parent.width - root.u*0.16)/3;height:root.u*0.90;
+            border-radius:root.u*0.10;background:self.current?#ffffff24:#ffffff0a;
+            border-width:self.current?max(1px,root.u*0.013):1px;border-color:self.current?white:#ffffff36;
+            if parent.style!=9: Text {
+                y:root.u*0.02; width:parent.width;height:root.u*0.53;horizontal-alignment:center;vertical-alignment:center;
+                text:root.actual-clock;font-size:root.u*0.44;color:white;
+                font-weight:parent.style==1?300:parent.style==7?400:parent.style==2||parent.style==3||parent.style==8?700:500;
+                font-family:parent.style==3?"Roboto Condensed":parent.style==4||parent.style==8?"Droid Sans Mono":"";
+                letter-spacing:root.u*(parent.style==6?0.04:parent.style==5?0.02:parent.style==7?0.014:0);
+            }
+            if parent.style==9: Dial { width:root.u*0.47;height:self.width;x:(parent.width - self.width)/2;y:root.u*0.04;minutes:root.actual-minutes;ink:white; }
+            Text { y:root.u*0.56;width:parent.width;height:root.u*0.26;color:white;
+                text:["Классика","Тонкий","Жирный","Узкий","Моно","Разреж.","Широкий","Мягкий","Табло","Стрелочные"][parent.style];
+                horizontal-alignment:center;vertical-alignment:center;font-size:root.u*0.17;overflow:elide;}
         }
     }
 
