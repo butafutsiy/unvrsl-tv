@@ -716,7 +716,7 @@ export component Launcher inherits Window {
     property <length> edge-shift: max(0px,(dock.height - tile-height*dock-zoom) / 2
         + tile-width*(dock-zoom - 1) / 2 - end-padding);
     property <bool> dock-active: !render-library && favorite-count>1 && render-index>=0 && render-index<favorite-count && card<0 && !render-profile && media-index<0 && ((widget-index<0 && !preview-active) || (preview-active && !preview-widget-mode));
-    property <int> grid-row: floor(max(0, render-library ? library-position(render-index) : render-index) / columns);
+    property <int> grid-row: floor(max(0, render-index) / columns);
     // Keep shader/preview state non-home even on the first library row.
     out property <int> focused-row: render-library ? max(1,grid-row) : 0;
     property <int> page-row: floor(grid-row / 3) * 3;
