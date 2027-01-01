@@ -53,31 +53,21 @@ def verify_apps(q):
                 marker_ok(opened,"all/"+tag)
                 filters=opened.crop((0,round(h*.078),w,round(h*.133)))
                 header_text=q["ocr_img"](filters.resize((w*2,filters.height*2)),"38-library-actions-"+tag,lang="rus",psm="11")
-                require("поиск" in header_text and "скрытые" in header_text
-                        and not any(label in header_text for label in ("медиа","игры","утилиты","другие","избранное")),
+                require(not any(label in header_text for label in ("поиск","скрытые","медиа","игры","утилиты","другие","избранное")),
                         f"Unexpected actions or categories in All apps: {header_text}")
-                # Header -> search. Q Q returns no app; D-pad reaches every key.
-                press("DPAD_UP",3);press("DPAD_CENTER")
-                snap("keyboard-"+tag,res)
-                press("DPAD_DOWN");press("DPAD_RIGHT",7);press("DPAD_CENTER",2)
-                press("DPAD_DOWN",3);press("DPAD_RIGHT");press("DPAD_CENTER")
-                empty=snap("empty-"+tag,res)
-                crop=empty.crop((round(w*.18),round(h*.30),round(w*.82),round(h*.55)))
-                words=q["ocr_img"](crop.resize((crop.width*2,crop.height*2)),"38-library-empty-ocr-"+tag,lang="rus",psm="11")
-                require("найден" in words,f"Search empty state text missing: {words}")
-                # Return to focused search tab, clear QQ, then type QA.
-                press("DPAD_CENTER");press("DPAD_DOWN",4);press("DPAD_RIGHT",3);press("DPAD_CENTER")
-                press("DPAD_UP",4);press("DPAD_LEFT",6);press("DPAD_DOWN")
-                press("DPAD_RIGHT",7);press("DPAD_CENTER") # Q
-                press("DPAD_UP");press("DPAD_LEFT",7);press("DPAD_CENTER") # A
-                press("DPAD_DOWN",4);press("DPAD_RIGHT",4);press("DPAD_CENTER")
-                marker_ok(snap("search-qa-"+tag,res),"query QA/"+tag)
-                require(prefs().get("order")==initial.get("order"),"Search modified saved order")
+                # The first row retains tile focus when pressing Up.
+                press("DPAD_UP",3);press("DPAD_LEFT",5)
+                require(prefs().get("order")==initial.get("order"),"Grid navigation modified saved order")
                 q["shell"]("input","keyevent","--longpress","DPAD_CENTER")
                 snap("actions-"+tag,res);press("DPAD_DOWN",2);press("DPAD_CENTER")
                 hidden=prefs()
                 require("!"+packages[0] in hidden.get("order","").splitlines(),"Hide did not persist")
-                press("DPAD_UP");press("DPAD_RIGHT");press("DPAD_CENTER")
+                press("BACK")
+                q["panel"]()
+                press("DPAD_DOWN")
+                press("DPAD_CENTER")
+                press("DPAD_DOWN",2)
+                press("DPAD_CENTER")
                 hidden_screen=snap("hidden-"+tag,res)
                 # Validate the newly legible selected-row action in its real
                 # screenshot before actually restoring with the remote.
@@ -88,12 +78,12 @@ def verify_apps(q):
                 restored=prefs()
                 require(packages[0] in restored.get("order","").splitlines()
                         and "!"+packages[0] not in restored.get("order","").splitlines(),
-                        "Restore from direct Hidden menu failed")
+                        "Restore from app settings failed")
                 press("BACK",2)
                 q["shell"]("am","force-stop",q["PKG"]);q["launch"]()
                 require(prefs().get("order")==restored.get("order"),"Restore did not survive process restart")
-                results[tag]={"flatCatalogue":True,"searchEmpty":True,"searchQA":True,"menuHide":True,
-                              "directRestore":True,"restartPreserved":True,"searchDidNotMutateCatalogue":True,"coldDesktopIconPixels":icon_pixels}
+                results[tag]={"flatCatalogue":True,"noHeaderActions":True,"menuHide":True,
+                              "settingsRestore":True,"restartPreserved":True,"navigationDidNotMutateCatalogue":True,"coldDesktopIconPixels":icon_pixels}
                 (Path(q["OUT"])/"38-library-verification.json").write_text(json.dumps(results,indent=2))
     finally:
         for p in packages:
